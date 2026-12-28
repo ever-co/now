@@ -1,0 +1,21 @@
+{
+  "contractId": "F007-SEED-RIGHTS-CONTINUATION-v1",
+  "semanticVersion": "1.0.0",
+  "packageDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+  "receiptId": "rights_00001",
+  "operation": "resolveSeedClaimContinuation",
+  "purpose": "delete",
+  "scopeId": "scope_000001",
+  "seedId": "seed_0000001",
+  "recipientDigest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+  "capabilityTokenDigest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+  "capabilityGeneration": 2,
+  "continuationId": "continuation_001",
+  "principalId": "account_0001",
+  "principalKind": "account",
+  "proofReceiptId": "identity_001",
+  "proofKind": "mailbox",
+  "idempotencyKeyDigest": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+  "issuedAt": "2026-08-31T11:55:00Z",
+  "expiresAt": "2026-08-31T12:05:00Z"
+}

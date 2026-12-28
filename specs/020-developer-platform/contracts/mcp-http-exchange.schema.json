@@ -1,0 +1,349 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/developer/mcp-http-exchange.schema.json",
+  "title": "Pinned MCP 2026-07-28 HTTP request exchange",
+  "description": "Executable request/header contract. The typed verifier additionally compares Mcp-Name byte-for-byte with params.name because standard JSON Schema has no cross-instance equality operator.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["headers", "body"],
+  "properties": {
+    "headers": { "$ref": "#/$defs/baseHeaders" },
+    "body": { "$ref": "#/$defs/requestBody" }
+  },
+  "oneOf": [
+    { "$ref": "#/$defs/serverDiscover" },
+    { "$ref": "#/$defs/toolsList" },
+    { "$ref": "#/$defs/toolsCall" },
+    { "$ref": "#/$defs/resourcesList" },
+    { "$ref": "#/$defs/resourcesRead" },
+    { "$ref": "#/$defs/promptsList" },
+    { "$ref": "#/$defs/promptsGet" },
+    { "$ref": "#/$defs/tasksGet" },
+    { "$ref": "#/$defs/tasksUpdate" },
+    { "$ref": "#/$defs/subscriptionsListen" }
+  ],
+  "$defs": {
+    "baseHeaders": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["content-type", "mcp-protocol-version", "mcp-method"],
+      "properties": {
+        "content-type": { "const": "application/json" },
+        "mcp-protocol-version": { "const": "2026-07-28" },
+        "mcp-method": {
+          "enum": [
+            "server/discover",
+            "tools/list",
+            "tools/call",
+            "resources/list",
+            "resources/read",
+            "prompts/list",
+            "prompts/get",
+            "tasks/get",
+            "tasks/update",
+            "subscriptions/listen"
+          ]
+        },
+        "mcp-name": { "type": "string", "minLength": 1, "maxLength": 128 }
+      }
+    },
+    "requestBody": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["jsonrpc", "id", "method", "params"],
+      "properties": {
+        "jsonrpc": { "const": "2.0" },
+        "id": {
+          "oneOf": [{ "type": "integer" }, { "type": "string", "minLength": 1, "maxLength": 128 }]
+        },
+        "method": {
+          "enum": [
+            "server/discover",
+            "tools/list",
+            "tools/call",
+            "resources/list",
+            "resources/read",
+            "prompts/list",
+            "prompts/get",
+            "tasks/get",
+            "tasks/update",
+            "subscriptions/listen"
+          ]
+        },
+        "params": { "type": "object" }
+      }
+    },
+    "unnamedEmptyParams": {
+      "type": "object",
+      "properties": {
+        "headers": { "type": "object", "properties": { "mcp-name": false } },
+        "body": {
+          "type": "object",
+          "properties": { "params": { "type": "object", "additionalProperties": false } }
+        }
+      }
+    },
+    "serverDiscover": {
+      "allOf": [
+        { "$ref": "#/$defs/unnamedEmptyParams" },
+        {
+          "type": "object",
+          "properties": {
+            "headers": {
+              "type": "object",
+              "properties": { "mcp-method": { "const": "server/discover" } }
+            },
+            "body": { "type": "object", "properties": { "method": { "const": "server/discover" } } }
+          }
+        }
+      ]
+    },
+    "toolsList": {
+      "allOf": [
+        { "$ref": "#/$defs/unnamedEmptyParams" },
+        {
+          "type": "object",
+          "properties": {
+            "headers": {
+              "type": "object",
+              "properties": { "mcp-method": { "const": "tools/list" } }
+            },
+            "body": { "type": "object", "properties": { "method": { "const": "tools/list" } } }
+          }
+        }
+      ]
+    },
+    "resourcesList": {
+      "allOf": [
+        { "$ref": "#/$defs/unnamedEmptyParams" },
+        {
+          "type": "object",
+          "properties": {
+            "headers": {
+              "type": "object",
+              "properties": { "mcp-method": { "const": "resources/list" } }
+            },
+            "body": { "type": "object", "properties": { "method": { "const": "resources/list" } } }
+          }
+        }
+      ]
+    },
+    "promptsList": {
+      "allOf": [
+        { "$ref": "#/$defs/unnamedEmptyParams" },
+        {
+          "type": "object",
+          "properties": {
+            "headers": {
+              "type": "object",
+              "properties": { "mcp-method": { "const": "prompts/list" } }
+            },
+            "body": { "type": "object", "properties": { "method": { "const": "prompts/list" } } }
+          }
+        }
+      ]
+    },
+    "namedParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "arguments"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "arguments": { "type": "object" }
+      }
+    },
+    "toolsCall": {
+      "type": "object",
+      "properties": {
+        "headers": {
+          "type": "object",
+          "required": ["mcp-name"],
+          "properties": {
+            "mcp-name": { "type": "string" },
+            "mcp-method": { "const": "tools/call" }
+          }
+        },
+        "body": {
+          "type": "object",
+          "properties": {
+            "method": { "const": "tools/call" },
+            "params": { "$ref": "#/$defs/namedParams" }
+          }
+        }
+      }
+    },
+    "resourcesRead": {
+      "type": "object",
+      "properties": {
+        "headers": {
+          "type": "object",
+          "required": ["mcp-name"],
+          "properties": {
+            "mcp-name": { "type": "string" },
+            "mcp-method": { "const": "resources/read" }
+          }
+        },
+        "body": {
+          "type": "object",
+          "properties": {
+            "method": { "const": "resources/read" },
+            "params": { "$ref": "#/$defs/namedParams" }
+          }
+        }
+      }
+    },
+    "promptsGet": {
+      "type": "object",
+      "properties": {
+        "headers": {
+          "type": "object",
+          "required": ["mcp-name"],
+          "properties": {
+            "mcp-name": { "type": "string" },
+            "mcp-method": { "const": "prompts/get" }
+          }
+        },
+        "body": {
+          "type": "object",
+          "properties": {
+            "method": { "const": "prompts/get" },
+            "params": { "$ref": "#/$defs/namedParams" }
+          }
+        }
+      }
+    },
+    "taskParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["task_id"],
+      "properties": {
+        "task_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "expected_version": { "type": "integer", "minimum": 1 },
+        "decision": { "enum": ["cancel", "resume"] }
+      }
+    },
+    "tasksGet": {
+      "type": "object",
+      "properties": {
+        "headers": {
+          "type": "object",
+          "properties": { "mcp-method": { "const": "tasks/get" }, "mcp-name": false }
+        },
+        "body": {
+          "type": "object",
+          "properties": {
+            "method": { "const": "tasks/get" },
+            "params": { "$ref": "#/$defs/taskParams" }
+          }
+        }
+      }
+    },
+    "tasksUpdate": {
+      "type": "object",
+      "properties": {
+        "headers": {
+          "type": "object",
+          "properties": { "mcp-method": { "const": "tasks/update" }, "mcp-name": false }
+        },
+        "body": {
+          "type": "object",
+          "properties": {
+            "method": { "const": "tasks/update" },
+            "params": {
+              "allOf": [
+                { "$ref": "#/$defs/taskParams" },
+                {
+                  "type": "object",
+                  "required": ["expected_version", "decision"],
+                  "properties": {
+                    "expected_version": { "type": "integer", "minimum": 1 },
+                    "decision": { "enum": ["cancel", "resume"] }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "subscriptionsListen": {
+      "type": "object",
+      "properties": {
+        "headers": {
+          "type": "object",
+          "properties": { "mcp-method": { "const": "subscriptions/listen" }, "mcp-name": false }
+        },
+        "body": {
+          "type": "object",
+          "properties": {
+            "method": { "const": "subscriptions/listen" },
+            "params": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["action_run_id", "after_sequence"],
+              "properties": {
+                "action_run_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+                "after_sequence": { "type": "integer", "minimum": 0 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "resultBody": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["jsonrpc", "id"],
+      "properties": {
+        "jsonrpc": { "const": "2.0" },
+        "id": { "oneOf": [{ "type": "integer" }, { "type": "string" }] },
+        "result": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["trusted_control", "untrusted_content"],
+          "properties": {
+            "trusted_control": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["status"],
+              "properties": {
+                "status": {
+                  "enum": ["completed", "input_required", "approval_required", "reconciling"]
+                },
+                "action_run_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+                "continuation_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+                "as_of_sequence": { "type": "integer", "minimum": 0 }
+              }
+            },
+            "untrusted_content": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["media_type", "text"],
+                "properties": {
+                  "media_type": { "enum": ["text/plain", "text/markdown"] },
+                  "text": { "type": "string", "maxLength": 65536 }
+                }
+              }
+            }
+          }
+        },
+        "error": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["code", "message"],
+          "properties": {
+            "code": { "type": "integer" },
+            "message": { "type": "string", "maxLength": 256 },
+            "data": { "type": "object", "additionalProperties": false }
+          }
+        }
+      },
+      "oneOf": [
+        { "required": ["result"], "properties": { "error": false } },
+        { "required": ["error"], "properties": { "result": false } }
+      ]
+    }
+  }
+}

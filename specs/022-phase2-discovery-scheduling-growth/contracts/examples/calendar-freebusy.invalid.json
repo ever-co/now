@@ -1,0 +1,16 @@
+{
+  "connectionId": "calendar_001",
+  "selectionVersion": 3,
+  "pollGeneration": 9,
+  "windowStart": "2026-09-01T00:00:00Z",
+  "windowEnd": "2026-09-08T00:00:00Z",
+  "requestFingerprint": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+  "adapterVersion": "freebusy-adapter@1",
+  "timezone": "Europe/Madrid",
+  "freshness": "2026-08-31T12:00:00Z",
+  "state": "active",
+  "busy": [
+    { "start": "2026-09-01T08:00:00Z", "end": "2026-09-01T09:00:00Z", "title": "Private meeting" }
+  ],
+  "errorClass": "none"
+}

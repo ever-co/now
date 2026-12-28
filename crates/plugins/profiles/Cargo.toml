@@ -1,0 +1,36 @@
+[package]
+name = "ever-now-plugin-profiles"
+description = "The seller identity card: display name, bio, kind badge, typed links (D45/D58)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ever-now-core = { workspace = true }
+ever-now-plugin-api = { workspace = true }
+async-trait = { workspace = true }
+# The track record and the Ever Ops link are JSON on the card (spec 031), and the link's instance is
+# checked as a real origin rather than by prefix.
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+# The visitor key behind the click-dedupe window is a SHA-256 of what the request carried, salted
+# with the UTC day. A hash rather than the raw origin and agent, because the row it lands on must
+# never be an address or an identity (spec 018 FR-066/FR-071).
+sha2 = { workspace = true }
+time = { workspace = true }
+# A stored value this build cannot read is logged and shown as absent, never an outage (spec 031).
+tracing = { workspace = true }
+ulid = { workspace = true }
+url = { workspace = true }
+
+[dev-dependencies]
+ever-now-db = { workspace = true }
+tokio = { workspace = true, features = ["rt", "macros", "rt-multi-thread"] }

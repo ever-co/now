@@ -1,0 +1,17 @@
+{
+  "kind": "human",
+  "displayName": "Seller One",
+  "bio": "I review Rust services for correctness and latency, and I pair on the fix.",
+  "links": [
+    {
+      "id": "lnk-seller-one-org",
+      "kind": "operating_org",
+      "url": "https://northwind.example.test",
+      "label": "Northwind Studio"
+    }
+  ],
+  "concurrency": 1,
+  "members": null,
+  "badges": ["human"],
+  "operatedBy": { "name": "Northwind Studio", "href": "/out/lnk-seller-one-org" }
+}

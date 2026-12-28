@@ -1,0 +1,26 @@
+{
+  "amount_minor": 6100,
+  "currency": "USD",
+  "lines": [
+    {
+      "amount_minor": 5400,
+      "kind": "sale",
+      "minutes": null,
+      "sale": "bid:k44484300x9:capture",
+      "slot_id": "01M67GCNZTJFHM4KGQ4H106ZXA"
+    },
+    {
+      "amount_minor": 700,
+      "kind": "usage",
+      "minutes": 25,
+      "sale": null,
+      "slot_id": null
+    }
+  ],
+  "paid_at": "2026-10-31T09:12:44.512Z",
+  "payee_account": "01M67GCNYG91CFC68S7X0JFTWD",
+  "payout_id": "48213",
+  "platform_entity": "ever-now-us",
+  "schema_version": 1,
+  "workspace_id": "01M67GCNTV5BVRXJH00Z5VXJEJ"
+}

@@ -1,0 +1,518 @@
+{
+  "schema_version": "ever-now-feature017-evidence-v2",
+  "git_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "generated_at": "2026-08-31T12:00:00Z",
+  "dependency_pins_sha256": "0101010101010101010101010101010101010101010101010101010101010101",
+  "dependency_readiness": {
+    "implementation_ready": true,
+    "blocking_interfaces": [],
+    "verified_against_pin_digest": true
+  },
+  "decisions": {
+    "D77": {
+      "status": "ruled",
+      "digest": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    "D87": {
+      "status": "ruled",
+      "digest": "1212121212121212121212121212121212121212121212121212121212121212"
+    },
+    "D88": {
+      "status": "ruled",
+      "digest": "1313131313131313131313131313131313131313131313131313131313131313"
+    },
+    "GATE-017-01": {
+      "status": "ruled",
+      "digest": "2121212121212121212121212121212121212121212121212121212121212121"
+    },
+    "GATE-017-02": {
+      "status": "ruled",
+      "digest": "2222222222222222222222222222222222222222222222222222222222222222"
+    },
+    "GATE-017-03": {
+      "status": "ruled",
+      "digest": "2323232323232323232323232323232323232323232323232323232323232323"
+    },
+    "GATE-017-04": {
+      "status": "ruled",
+      "digest": "2424242424242424242424242424242424242424242424242424242424242424"
+    },
+    "GATE-017-05": {
+      "status": "ruled",
+      "digest": "2525252525252525252525252525252525252525252525252525252525252525"
+    },
+    "GATE-017-06": {
+      "status": "ruled",
+      "digest": "2626262626262626262626262626262626262626262626262626262626262626"
+    },
+    "GATE-017-07": {
+      "status": "ruled",
+      "digest": "2727272727272727272727272727272727272727272727272727272727272727"
+    },
+    "GATE-017-08": {
+      "status": "ruled",
+      "digest": "2828282828282828282828282828282828282828282828282828282828282828"
+    }
+  },
+  "contracts": [
+    {
+      "path": "contracts/openapi.yaml",
+      "sha256": "3131313131313131313131313131313131313131313131313131313131313131"
+    },
+    {
+      "path": "contracts/lifecycle-evidence.schema.json",
+      "sha256": "3232323232323232323232323232323232323232323232323232323232323232"
+    },
+    {
+      "path": "contracts/dependency-pins.json",
+      "sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+    }
+  ],
+  "corpus": {
+    "seed": 42,
+    "version": "feature017-v2",
+    "digest": "4141414141414141414141414141414141414141414141414141414141414141",
+    "counts": {
+      "accounts": 100000,
+      "attention_items": 100000,
+      "sales": 100000,
+      "purchases": 100000,
+      "payment_operations": 100000,
+      "fulfilment_cases": 100000,
+      "notification_deliveries": 100000,
+      "action_records": 100000,
+      "lifecycle_operations": 100000,
+      "export_rows": 100000
+    },
+    "distribution": {
+      "active_accounts": 50000,
+      "multi_seller_accounts": 5000,
+      "money_ambiguity_accounts": 1000,
+      "delegated_operator_accounts": 5000,
+      "legal_hold_accounts": 100,
+      "self_host_accounts": 1000
+    }
+  },
+  "performance": {
+    "policy_version": "owner01708-v1",
+    "policy_digest": "4242424242424242424242424242424242424242424242424242424242424242",
+    "measurements": {
+      "overview": {
+        "p95_ms": 20,
+        "p95_budget_ms": 50,
+        "p99_ms": 40,
+        "p99_budget_ms": 100,
+        "rows_read_max": 100,
+        "buffers_max": 100,
+        "payload_bytes_max": 65536,
+        "query_plan_sha256": "4343434343434343434343434343434343434343434343434343434343434343",
+        "within_budget": true
+      },
+      "attention": {
+        "p95_ms": 20,
+        "p95_budget_ms": 50,
+        "p99_ms": 40,
+        "p99_budget_ms": 100,
+        "rows_read_max": 100,
+        "buffers_max": 100,
+        "payload_bytes_max": 65536,
+        "query_plan_sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+        "within_budget": true
+      },
+      "activity": {
+        "p95_ms": 20,
+        "p95_budget_ms": 50,
+        "p99_ms": 40,
+        "p99_budget_ms": 100,
+        "rows_read_max": 100,
+        "buffers_max": 100,
+        "payload_bytes_max": 65536,
+        "query_plan_sha256": "4545454545454545454545454545454545454545454545454545454545454545",
+        "within_budget": true
+      },
+      "sales": {
+        "p95_ms": 20,
+        "p95_budget_ms": 50,
+        "p99_ms": 40,
+        "p99_budget_ms": 100,
+        "rows_read_max": 100,
+        "buffers_max": 100,
+        "payload_bytes_max": 65536,
+        "query_plan_sha256": "4646464646464646464646464646464646464646464646464646464646464646",
+        "within_budget": true
+      },
+      "purchases": {
+        "p95_ms": 20,
+        "p95_budget_ms": 50,
+        "p99_ms": 40,
+        "p99_budget_ms": 100,
+        "rows_read_max": 100,
+        "buffers_max": 100,
+        "payload_bytes_max": 65536,
+        "query_plan_sha256": "4747474747474747474747474747474747474747474747474747474747474747",
+        "within_budget": true
+      },
+      "wallet": {
+        "p95_ms": 20,
+        "p95_budget_ms": 50,
+        "p99_ms": 40,
+        "p99_budget_ms": 100,
+        "rows_read_max": 100,
+        "buffers_max": 100,
+        "payload_bytes_max": 65536,
+        "query_plan_sha256": "4848484848484848484848484848484848484848484848484848484848484848",
+        "within_budget": true
+      },
+      "export": {
+        "p95_ms": 200,
+        "p95_budget_ms": 500,
+        "p99_ms": 400,
+        "p99_budget_ms": 1000,
+        "rows_read_max": 1000,
+        "buffers_max": 1000,
+        "payload_bytes_max": 1048576,
+        "query_plan_sha256": "4949494949494949494949494949494949494949494949494949494949494949",
+        "within_budget": true
+      }
+    }
+  },
+  "database": {
+    "plans": {
+      "overview": {
+        "path": "plans/overview.json",
+        "sha256": "5151515151515151515151515151515151515151515151515151515151515151"
+      },
+      "attention": {
+        "path": "plans/attention.json",
+        "sha256": "5252525252525252525252525252525252525252525252525252525252525252"
+      },
+      "activity": {
+        "path": "plans/activity.json",
+        "sha256": "5353535353535353535353535353535353535353535353535353535353535353"
+      },
+      "sales": {
+        "path": "plans/sales.json",
+        "sha256": "5454545454545454545454545454545454545454545454545454545454545454"
+      },
+      "purchases": {
+        "path": "plans/purchases.json",
+        "sha256": "5555555555555555555555555555555555555555555555555555555555555555"
+      },
+      "wallet": {
+        "path": "plans/wallet.json",
+        "sha256": "5656565656565656565656565656565656565656565656565656565656565656"
+      },
+      "export": {
+        "path": "plans/export.json",
+        "sha256": "5757575757575757575757575757575757575757575757575757575757575757"
+      }
+    },
+    "cross_account_zero": true,
+    "unbounded_scans_zero": true,
+    "n_plus_one_zero": true,
+    "provider_calls_during_reads_zero": true
+  },
+  "browser": {
+    "manifest_sha256": "6161616161616161616161616161616161616161616161616161616161616161",
+    "journey_manifest": [
+      { "journey_id": "F017-OVERVIEW", "actor_class": "human_buyer" },
+      { "journey_id": "F017-MULTI_SELLER", "actor_class": "multi_seller_operator" },
+      { "journey_id": "F017-MONEY", "actor_class": "human_seller" },
+      { "journey_id": "F017-WITHDRAWAL", "actor_class": "human_seller" },
+      { "journey_id": "F017-OPERATOR", "actor_class": "delegated_agent" },
+      { "journey_id": "F017-LIFECYCLE", "actor_class": "human_seller" },
+      { "journey_id": "F017-MULTITAB", "actor_class": "human_buyer" },
+      { "journey_id": "F017-SELF_HOST", "actor_class": "self_host_operator" },
+      { "journey_id": "F017-D87_EVIDENCE", "actor_class": "human_seller" },
+      { "journey_id": "F017-D88_HANDLES", "actor_class": "human_seller" }
+    ],
+    "compatibility": {
+      "results": [
+        {
+          "journey_id": "F017-OVERVIEW",
+          "actor_class": "human_buyer",
+          "status": "passed",
+          "started_at": "2026-08-31T12:00:00Z",
+          "completed_at": "2026-08-31T12:00:01Z",
+          "result_sha256": "7171717171717171717171717171717171717171717171717171717171717171"
+        },
+        {
+          "journey_id": "F017-MULTI_SELLER",
+          "actor_class": "multi_seller_operator",
+          "status": "passed",
+          "started_at": "2026-08-31T12:00:01Z",
+          "completed_at": "2026-08-31T12:00:02Z",
+          "result_sha256": "7272727272727272727272727272727272727272727272727272727272727272"
+        },
+        {
+          "journey_id": "F017-MONEY",
+          "actor_class": "human_seller",
+          "status": "passed",
+          "started_at": "2026-08-31T12:00:02Z",
+          "completed_at": "2026-08-31T12:00:03Z",
+          "result_sha256": "7373737373737373737373737373737373737373737373737373737373737373"
+        },
+        {
+          "journey_id": "F017-WITHDRAWAL",
+          "actor_class": "human_seller",
+          "status": "passed",
+          "started_at": "2026-08-31T12:00:03Z",
+          "completed_at": "2026-08-31T12:00:04Z",
+          "result_sha256": "7474747474747474747474747474747474747474747474747474747474747474"
+        },
+        {
+          "journey_id": "F017-OPERATOR",
+          "actor_class": "delegated_agent",
+          "status": "passed",
+          "started_at": "2026-08-31T12:00:04Z",
+          "completed_at": "2026-08-31T12:00:05Z",
+          "result_sha256": "7575757575757575757575757575757575757575757575757575757575757575"
+        },
+        {
+          "journey_id": "F017-LIFECYCLE",
+          "actor_class": "human_seller",
+          "status": "passed",
+          "started_at": "2026-08-31T12:00:05Z",
+          "completed_at": "2026-08-31T12:00:06Z",
+          "result_sha256": "7676767676767676767676767676767676767676767676767676767676767676"
+        },
+        {
+          "journey_id": "F017-MULTITAB",
+          "actor_class": "human_buyer",
+          "status": "passed",
+          "started_at": "2026-08-31T12:00:06Z",
+          "completed_at": "2026-08-31T12:00:07Z",
+          "result_sha256": "7777777777777777777777777777777777777777777777777777777777777777"
+        },
+        {
+          "journey_id": "F017-SELF_HOST",
+          "actor_class": "self_host_operator",
+          "status": "passed",
+          "started_at": "2026-08-31T12:00:07Z",
+          "completed_at": "2026-08-31T12:00:08Z",
+          "result_sha256": "7878787878787878787878787878787878787878787878787878787878787878"
+        },
+        {
+          "journey_id": "F017-D87_EVIDENCE",
+          "actor_class": "human_seller",
+          "status": "passed",
+          "started_at": "2026-08-31T12:00:08Z",
+          "completed_at": "2026-08-31T12:00:09Z",
+          "result_sha256": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        },
+        {
+          "journey_id": "F017-D88_HANDLES",
+          "actor_class": "human_seller",
+          "status": "passed",
+          "started_at": "2026-08-31T12:00:09Z",
+          "completed_at": "2026-08-31T12:00:10Z",
+          "result_sha256": "a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2"
+        }
+      ],
+      "exact_manifest_match": true,
+      "duplicates": 0,
+      "skipped": 0,
+      "filtered": 0,
+      "missing": 0,
+      "interrupted": 0
+    },
+    "launch_auth": {
+      "results": [
+        {
+          "journey_id": "F017-OVERVIEW",
+          "actor_class": "human_buyer",
+          "status": "passed",
+          "started_at": "2026-08-31T12:10:00Z",
+          "completed_at": "2026-08-31T12:10:01Z",
+          "result_sha256": "8181818181818181818181818181818181818181818181818181818181818181"
+        },
+        {
+          "journey_id": "F017-MULTI_SELLER",
+          "actor_class": "multi_seller_operator",
+          "status": "passed",
+          "started_at": "2026-08-31T12:10:01Z",
+          "completed_at": "2026-08-31T12:10:02Z",
+          "result_sha256": "8282828282828282828282828282828282828282828282828282828282828282"
+        },
+        {
+          "journey_id": "F017-MONEY",
+          "actor_class": "human_seller",
+          "status": "passed",
+          "started_at": "2026-08-31T12:10:02Z",
+          "completed_at": "2026-08-31T12:10:03Z",
+          "result_sha256": "8383838383838383838383838383838383838383838383838383838383838383"
+        },
+        {
+          "journey_id": "F017-WITHDRAWAL",
+          "actor_class": "human_seller",
+          "status": "passed",
+          "started_at": "2026-08-31T12:10:03Z",
+          "completed_at": "2026-08-31T12:10:04Z",
+          "result_sha256": "8484848484848484848484848484848484848484848484848484848484848484"
+        },
+        {
+          "journey_id": "F017-OPERATOR",
+          "actor_class": "delegated_agent",
+          "status": "passed",
+          "started_at": "2026-08-31T12:10:04Z",
+          "completed_at": "2026-08-31T12:10:05Z",
+          "result_sha256": "8585858585858585858585858585858585858585858585858585858585858585"
+        },
+        {
+          "journey_id": "F017-LIFECYCLE",
+          "actor_class": "human_seller",
+          "status": "passed",
+          "started_at": "2026-08-31T12:10:05Z",
+          "completed_at": "2026-08-31T12:10:06Z",
+          "result_sha256": "8686868686868686868686868686868686868686868686868686868686868686"
+        },
+        {
+          "journey_id": "F017-MULTITAB",
+          "actor_class": "human_buyer",
+          "status": "passed",
+          "started_at": "2026-08-31T12:10:06Z",
+          "completed_at": "2026-08-31T12:10:07Z",
+          "result_sha256": "8787878787878787878787878787878787878787878787878787878787878787"
+        },
+        {
+          "journey_id": "F017-SELF_HOST",
+          "actor_class": "self_host_operator",
+          "status": "passed",
+          "started_at": "2026-08-31T12:10:07Z",
+          "completed_at": "2026-08-31T12:10:08Z",
+          "result_sha256": "8888888888888888888888888888888888888888888888888888888888888888"
+        },
+        {
+          "journey_id": "F017-D87_EVIDENCE",
+          "actor_class": "human_seller",
+          "status": "passed",
+          "started_at": "2026-08-31T12:10:08Z",
+          "completed_at": "2026-08-31T12:10:09Z",
+          "result_sha256": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1"
+        },
+        {
+          "journey_id": "F017-D88_HANDLES",
+          "actor_class": "human_seller",
+          "status": "passed",
+          "started_at": "2026-08-31T12:10:09Z",
+          "completed_at": "2026-08-31T12:10:10Z",
+          "result_sha256": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+        }
+      ],
+      "exact_manifest_match": true,
+      "duplicates": 0,
+      "skipped": 0,
+      "filtered": 0,
+      "missing": 0,
+      "interrupted": 0
+    },
+    "accessibility_min": 100
+  },
+  "provider_posture": {
+    "mode": "enabled_external_effects",
+    "enabled_effects": ["payout.usd"],
+    "effects": [
+      {
+        "effect_id": "payout.usd.express",
+        "corridor": "usd",
+        "rail": "stripe_connect_express",
+        "posture": "protected_real",
+        "enabled": true,
+        "outcome": "provider_confirmed",
+        "payment_operation_id": "01J00000000000000000000001",
+        "correlation_id": "corr-provider-control-1",
+        "paired_control_id": "pair-payout-usd-1",
+        "dispatcher_path_sha256": "9191919191919191919191919191919191919191919191919191919191919191",
+        "provider_receipt_sha256": "9292929292929292929292929292929292929292929292929292929292929292",
+        "outward_call_count": 1,
+        "refusal_code": null,
+        "evidence_sha256": "9393939393939393939393939393939393939393939393939393939393939393"
+      },
+      {
+        "effect_id": "payout.usd.facilitated_refusal",
+        "corridor": "usd",
+        "rail": "facilitated",
+        "posture": "protected_real",
+        "enabled": false,
+        "outcome": "permanently_refused",
+        "payment_operation_id": "01J00000000000000000000002",
+        "correlation_id": "corr-provider-refusal-1",
+        "paired_control_id": "pair-payout-usd-1",
+        "dispatcher_path_sha256": "9191919191919191919191919191919191919191919191919191919191919191",
+        "provider_receipt_sha256": null,
+        "outward_call_count": 0,
+        "refusal_code": "facilitated_mode_permanently_refused",
+        "evidence_sha256": "9494949494949494949494949494949494949494949494949494949494949494"
+      }
+    ]
+  },
+  "security": {
+    "secret_findings": 0,
+    "provider_locator_findings": 0,
+    "cross_account_mutations": 0,
+    "body_authority_mutations": 0,
+    "leak_control_detected": true,
+    "appeal_upload_surfaces": 0,
+    "appeal_urls_preserved_as_given": true,
+    "appeal_link_label": "unverified_seller_assertion",
+    "retired_public_reason_fields": 0,
+    "retired_sitemap_entries": 0,
+    "automatic_release_paths": 0,
+    "suspension_implies_release": false,
+    "retired_release_action_id": "identity.handle.release_retired@1",
+    "retired_release_capability": "staff.handle_retired.release",
+    "retired_release_dependency": "published_reciprocal_contract_verified",
+    "reissue_inherited_rows": {
+      "identity": 0,
+      "history": 0,
+      "feedback": 0,
+      "rank": 0,
+      "sales": 0,
+      "private_references": 0,
+      "source_watermarks": 0,
+      "cache_metadata": 0
+    },
+    "d87_d88_controls_sha256": "9494949494949494949494949494949494949494949494949494949494949494"
+  },
+  "ci": {
+    "run_id": 1,
+    "workflow_ref": "ever-co/now/.github/workflows/ci.yml@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "subject_sha_verification": {
+      "method": "github_api_run_head_equals_document_git_sha",
+      "passed": true,
+      "attestation_sha256": "9595959595959595959595959595959595959595959595959595959595959595"
+    },
+    "jobs": {
+      "gates": {
+        "status": "completed",
+        "conclusion": "success",
+        "artifact_sha256": "9696969696969696969696969696969696969696969696969696969696969696"
+      },
+      "performance": {
+        "status": "completed",
+        "conclusion": "success",
+        "artifact_sha256": "9797979797979797979797979797979797979797979797979797979797979797"
+      },
+      "end_to_end": {
+        "status": "completed",
+        "conclusion": "success",
+        "artifact_sha256": "9898989898989898989898989898989898989898989898989898989898989898"
+      },
+      "end_to_end_launch": {
+        "status": "completed",
+        "conclusion": "success",
+        "artifact_sha256": "9999999999999999999999999999999999999999999999999999999999999999"
+      },
+      "protected_provider": {
+        "status": "completed",
+        "conclusion": "success",
+        "artifact_sha256": "abababababababababababababababababababababababababababababababab"
+      },
+      "self_host": {
+        "status": "completed",
+        "conclusion": "success",
+        "artifact_sha256": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+      }
+    }
+  }
+}

@@ -1,0 +1,378 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ever.invalid/schemas/feature024/feature024-evidence.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "feature",
+    "gitSha",
+    "packageFingerprint",
+    "dependencyDigest",
+    "runtimeDigest",
+    "templateDigest",
+    "methodologyDigest",
+    "configDigest",
+    "decisionDigest",
+    "generatedAt",
+    "d89BlockSale",
+    "lanes",
+    "knownBad",
+    "roadmapStates"
+  ],
+  "properties": {
+    "feature": { "const": "024" },
+    "gitSha": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
+    "packageFingerprint": { "$ref": "#/$defs/digest" },
+    "dependencyDigest": { "$ref": "#/$defs/digest" },
+    "runtimeDigest": { "$ref": "#/$defs/digest" },
+    "templateDigest": { "$ref": "#/$defs/digest" },
+    "methodologyDigest": { "$ref": "#/$defs/digest" },
+    "configDigest": { "$ref": "#/$defs/digest" },
+    "decisionDigest": { "$ref": "#/$defs/digest" },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "d89BlockSale": {
+      "description": "Exact receipt evidence for D89. The evidence verifier must additionally require chargedMinor === capturedWinningBidMinor.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "saleUnit",
+        "capturedWinningBidMinor",
+        "chargedMinor",
+        "unusedTimeRefundMinor",
+        "calculationSource",
+        "ordinaryTotalRefundControlsPassed",
+        "receiptArtifactDigest"
+      ],
+      "properties": {
+        "saleUnit": { "const": "whole_block" },
+        "capturedWinningBidMinor": { "type": "integer", "minimum": 0 },
+        "chargedMinor": { "type": "integer", "minimum": 0 },
+        "unusedTimeRefundMinor": { "const": 0 },
+        "calculationSource": { "const": "captured_winning_bid_once" },
+        "ordinaryTotalRefundControlsPassed": { "const": true },
+        "receiptArtifactDigest": { "$ref": "#/$defs/digest" }
+      }
+    },
+    "lanes": {
+      "type": "array",
+      "minItems": 11,
+      "uniqueItems": true,
+      "allOf": [
+        {
+          "contains": {
+            "type": "object",
+            "required": ["name"],
+            "properties": { "name": { "const": "contracts" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["name"],
+            "properties": { "name": { "const": "route-framing" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["name"],
+            "properties": { "name": { "const": "no-js-host" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["name"],
+            "properties": { "name": { "const": "realtime-100k" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["name"],
+            "properties": { "name": { "const": "assets-100k" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["name"],
+            "properties": { "name": { "const": "index-100k" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["name"],
+            "properties": { "name": { "const": "index-1m" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["name"],
+            "properties": { "name": { "const": "privacy" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["name"],
+            "properties": { "name": { "const": "d89-absence" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["name"],
+            "properties": { "name": { "const": "browser-host" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["name"],
+            "properties": { "name": { "const": "accessibility" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        }
+      ],
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "command", "status", "artifactDigest", "simulated"],
+        "properties": {
+          "name": {
+            "enum": [
+              "contracts",
+              "route-framing",
+              "no-js-host",
+              "realtime-100k",
+              "assets-100k",
+              "index-100k",
+              "index-1m",
+              "privacy",
+              "d89-absence",
+              "browser-host",
+              "accessibility"
+            ]
+          },
+          "command": { "type": "string", "minLength": 1, "maxLength": 300 },
+          "status": { "const": "passed" },
+          "artifactDigest": { "$ref": "#/$defs/digest" },
+          "simulated": { "type": "boolean" },
+          "corpusCount": { "type": "integer", "minimum": 0 },
+          "hostBeforeArtifactDigest": { "$ref": "#/$defs/digest" }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "name": { "enum": ["route-framing", "no-js-host", "browser-host", "accessibility"] }
+              },
+              "required": ["name"]
+            },
+            "then": { "properties": { "simulated": { "const": false } } }
+          },
+          {
+            "if": { "properties": { "name": { "const": "browser-host" } }, "required": ["name"] },
+            "then": {
+              "required": ["hostBeforeArtifactDigest"],
+              "properties": { "hostBeforeArtifactDigest": { "$ref": "#/$defs/digest" } }
+            }
+          },
+          {
+            "if": { "properties": { "name": { "const": "index-1m" } }, "required": ["name"] },
+            "then": {
+              "required": ["corpusCount"],
+              "properties": { "corpusCount": { "type": "integer", "minimum": 1000000 } }
+            }
+          },
+          {
+            "if": {
+              "properties": { "name": { "enum": ["realtime-100k", "assets-100k", "index-100k"] } },
+              "required": ["name"]
+            },
+            "then": {
+              "required": ["corpusCount"],
+              "properties": { "corpusCount": { "type": "integer", "minimum": 100000 } }
+            }
+          }
+        ]
+      }
+    },
+    "knownBad": {
+      "type": "array",
+      "minItems": 12,
+      "uniqueItems": true,
+      "allOf": [
+        {
+          "contains": {
+            "type": "object",
+            "required": ["control"],
+            "properties": { "control": { "const": "no-js-blank" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["control"],
+            "properties": { "control": { "const": "forged-postmessage" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["control"],
+            "properties": { "control": { "const": "extra-connection" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["control"],
+            "properties": { "control": { "const": "bidder-leak" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["control"],
+            "properties": { "control": { "const": "stale-event" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["control"],
+            "properties": { "control": { "const": "stale-tombstone" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["control"],
+            "properties": { "control": { "const": "divergent-card" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["control"],
+            "properties": { "control": { "const": "frameable-checkout" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["control"],
+            "properties": { "control": { "const": "named-buyer" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["control"],
+            "properties": { "control": { "const": "unsettled-index" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["control"],
+            "properties": { "control": { "const": "metered-route" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["control"],
+            "properties": { "control": { "const": "stale-sha" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        }
+      ],
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["control", "gateTurnedRed"],
+        "properties": {
+          "control": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "gateTurnedRed": { "const": true }
+        }
+      }
+    },
+    "roadmapStates": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "P1-FEAT-037",
+        "P2-FEAT-009",
+        "P2-FEAT-012",
+        "P2-FEAT-013",
+        "P2-SURF-001",
+        "P2-SURF-002",
+        "P2-SURF-003",
+        "P3-SURF-002"
+      ],
+      "properties": {
+        "P1-FEAT-037": { "$ref": "#/$defs/state" },
+        "P2-FEAT-009": { "$ref": "#/$defs/state" },
+        "P2-FEAT-012": { "$ref": "#/$defs/state" },
+        "P2-FEAT-013": { "$ref": "#/$defs/state" },
+        "P2-SURF-001": { "$ref": "#/$defs/state" },
+        "P2-SURF-002": { "const": "struck_by_D89" },
+        "P2-SURF-003": { "$ref": "#/$defs/state" },
+        "P3-SURF-002": { "$ref": "#/$defs/state" }
+      }
+    }
+  },
+  "$defs": {
+    "digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
+    "state": { "enum": ["blocked", "specified", "implemented_unverified", "verified"] }
+  }
+}

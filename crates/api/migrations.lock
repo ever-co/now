@@ -1,0 +1,127 @@
+# SPDX-License-Identifier: Apache-2.0
+# Every migration this build applies, with the checksum the runner stores for it in
+# `ever_now_migrations`. One line each: schema version name checksum [earlier].
+#
+# An applied migration is immutable, comments included: a database that ran it holds this
+# checksum, and a build whose file differs by one byte refuses to start (`MigrationChanged`).
+# So a line here never changes and never leaves. A new migration adds its line:
+#
+#   EVER_NOW_WRITE_MIGRATION_LOCK=1 cargo test -p ever-now-api --test migration_lock
+#
+# That command only adds lines. If `crates/api/tests/migration_lock.rs` fails on a line that is
+# already here, restore the migration file (`git checkout <commit> -- <file>`) and put the change
+# in a new migration.
+#
+# The fifth field is on the migrations whose comments were reworded after they were applied: the
+# checksum of the earlier text, which the runner accepts for exactly this pair (`REWORDED` in
+# `crates/db/src/migrate.rs`). Their statements are the same in both texts.
+#
+# To see whether a database will accept a build, compare what it stores with this file:
+#
+#   psql -At -F' ' -c "SELECT schema_name, version, checksum FROM ever_now_migrations
+#                       ORDER BY schema_name COLLATE \"C\", version"
+#   grep -v '^#' crates/api/migrations.lock | awk '{print $1, $2, $4; if ($5) print $1, $2, $5}'
+#
+# Every line the database prints must be in the second list. A migration with no line in the first
+# list is one the build will apply.
+core 20260829120000 core_outbox 1cf14dd72b696277
+core 20260829140000 seed_corpus 0d382961fae91ec8
+core 20260829160000 core_ledger 291a584c8c98dd09
+core 20260829180000 core_jobs 61be8aeccaf4838a
+core 20260829200000 seed_slot_preset 13c0d54d9ec0bc38 ee0881439b5c6a09
+core 20260829210000 seed_board_signals a5360e9c3ef63ff0
+core 20260829220000 seed_concurrency ce84afee026a3425
+core 20260830120000 ledger_idempotency bb7fbcc4fa2f49ac
+core 20260830150000 ledger_entry_dimensions 700e5790bc98ca58 39ff3bdbaef5d0d8
+core 20260830220000 ledger_read_paths 4a37049c7e0b76ea
+core 20260830230000 core_identity 1c3ac105279accac f357bcd9265da5a8
+core 20260901120000 rail_dispatch 82c42d5017ebba76
+core 20260901130000 rail_resolution_winner b43fbbe23788402d
+core 20260902120000 checkout_intent 82c0c5eb79ade340 2fbfb4325e32c835
+core 20260902120100 account_activation 8baefab386691af5
+core 20260902120200 rail_event_inbox 55de3c9c8df38a61
+core 20260903100000 staff_scopes_and_2fa 92346be300b31ee4 f160d2172cfb9e89
+core 20260903120000 checkout_hardening 6e24aed879f19e5c
+core 20260904120000 handle_hold 1b925611a1201b03
+core 20260905140000 ledger_attestation_ref 7425c186c9991999
+core 20260905180000 operator_api_keys bc53a117beff45e4
+core 20260905190000 scope_seller_kind 7b5f082fed97a14e 6d0b296daedbc633
+core 20260913120000 handle_retirement c94641794bea3c8d
+core 20261021130000 fee_schedule 6764021a13d79cdc a06b5be6be2b1614
+core 20261025120000 seller_workspace 899373e2aa283d86 ca70c9b5ad9111e4
+core 20261029120000 scope_payee_register 9bcd6febf18caba3 9d9ac40c59f4e1ae
+core 20261029120100 rail_call_payee_position 4a6886cc67a3ed5a
+core 20261031120000 workspace_events_read_scope 0e2099da00ab43ff 4b454c6e6f3e4b73
+core 20261031130000 job_block_capture_index 12c7fa9f7ec61fbb 9b533104a4ec2972
+core 20261031160000 checkout_intent_engagement_ref bcd87d3f9e5f954c
+core 20261031180000 checkout_intent_engagement_ref_comment bdbd004f7bee9b6a 3ed4d8cf9127327f
+core 20261101090000 checkout_purchase cde55726ff9a2785
+core 20261106150000 rail_resolution_capture_failed 407898b92bdd0634 3fd219169f7d9437
+core 20261206180000 oidc_sign_in d90b17569046831b
+core 20261208120000 workspace_staff_provisioned fc31ae9bbe9c428c
+core 20261208140000 workspace_page a7b38dccb556dc21
+core 20261208160000 checkout_intent_return_to f0211c7ec0dbc7e1
+p_assistant 20260917180000 assistant_schema 81c410298e9c6b30
+p_auction 20260830160000 auction_schema 03d7c3b737d4f07b
+p_auction 20260830180000 escrow f1ed662d509f95f2
+p_auction 20260831060000 bid_claim_fingerprint d2add470d55ba929
+p_auction 20260831090000 round_freezes_its_terms 080785134d6a7bbe
+p_auction 20260831100000 round_terms_survive_an_old_writer 01f0ed582a23f819
+p_auction 20260831130000 slot_recent 8eb1d37f7dbe0570
+p_auction 20260902140000 slot_transfer a1fd64e294417b05 cd64a4025cf29244
+p_auction 20260903140000 bid_money_and_settlement 6111e9942c8a2319
+p_auction 20260905120000 slot_settled_at 067bfbf685f2248b
+p_auction 20261021120000 listing_search_indexes 0594403610f22939
+p_auction 20261021130000 slot_buyer_volume 748aceac5a62d67b
+p_auction 20261029110000 slot_capture_ref_index e340a00a332fe9fa
+p_auction 20261029130000 operator_slots 56a3fec9096e1852 cfd3645f70fe7043
+p_auction 20261031140000 slot_release_state_void ec85f671191ba551 237f13dd34c8bbe1
+p_auction 20261101100000 fixed_price_listings 12a695c0c21376d1 306715d5a24f735c
+p_feedback 20260831120000 feedback_schema df5b26ad19ea547c 9bbdfa546b639744
+p_gauzy 20261031120000 gauzy_schema a689ee680b9ad05c
+p_gauzy 20261101090000 gauzy_blocked_by_existing_time 5c128444edef8c44 9fb72da8268d4978
+p_mail_resend 20260902120000 mail_resend_delivery 0386d280032ad8a2
+p_moderation 20260903140000 moderation_schema 025dec245dd2c8ab
+p_moderation 20260903170000 appeal 2332df5402bc06fe c9eb2320c04944ba
+p_moderation 20260903190000 submission_owner a63e271d73812782
+p_moderation 20260905160000 surface_tagline_intake d856fd778611ab83 e189567cc08aa06a
+p_moderation 20261029140100 surface_team_member 5a2abb31bbab4968 758ab6c9641f990f
+p_moderation 20261029160100 surface_operated_fields 6b70483aa3c0af96 98f6b3c1ee66744b
+p_notify 20260831020000 notify_schema 1bb647f3474e2e2f
+p_notify 20260903150000 notification_identity_and_relay b9b1403acee22854
+p_payments_ever_pay 20261106120000 ever_pay_schema 7080a35baaa0cbf3
+p_payments_ever_pay 20261106140000 ever_pay_opening 291f265e9cc87bab
+p_payments_ever_pay 20261106160000 ever_pay_retry_and_claims c5dff589b339a822 b2148958140ba0c0
+p_payments_ever_pay 20261107040000 ever_pay_opening_last_sent d075c9e3325e276d 66c0a8aaf537525a
+p_payments_ever_pay 20261107120000 ever_pay_refund_pending c5e4a78a99984316 b35ca9ed42da29c2
+p_payments_ever_pay 20261211010000 ever_pay_payee_routing 792be46bdb4b881d 632261d82fc8e285
+p_payments_stripe 20260902130000 stripe_schema bff883e75101717d b83fcab675e68534
+p_payments_stripe 20260914040000 instrument_fingerprint d2d6976ad09aaa52
+p_payments_stripe 20260914060000 instrument_digest a2bc1ab1210f5fb7 537a7662716788ef
+p_payments_stripe 20261029120000 payee_routing 3ea59afe74578ca3 3d6294f0c58bef39
+p_profiles 20260831000000 profiles_schema 9168a2ee58334313 4daafa8b2f6ba46f
+p_profiles 20260903090000 avatar_and_version 6942222a9692d479 f4c6eddac14be860
+p_profiles 20260903150000 profiles_publication 80a422401396d733
+p_profiles 20260904120000 link_clicks 41ddc2699113deb7 6dd622fecc67e9df
+p_profiles 20260905090000 tagline_and_concurrency 29ec0227ab80ac82 a19a68f046121f1b
+p_profiles 20260905130000 seller_concurrency 86b458c0ad677e5f
+p_profiles 20260905140000 intake 365b455938222626
+p_profiles 20260905160000 seller_access f1a63b1d3020568a 1766d5af3453305c
+p_profiles 20261021120000 search_indexes b0cbbc7344318f7e bbcc13391d5d1450
+p_profiles 20261029140000 team_profiles a808848c215d67d6 112ae49eb53c1f0b
+p_profiles 20261029160000 operated_badges aa6b94fab32005c4 b53442fdcee929df
+p_profiles 20261101110000 team_member_rates 7a02d0bb397b18f7 f43aa00744e02dae
+p_ranks 20260830190000 ranks_schema 5283d13af44c96d6
+p_ranks 20260830210000 ranks_read_paths 21299d735c41c352
+p_ranks 20260831070000 claim_key_fingerprint 7f9a9614168a8e03
+p_ranks 20260831080000 claim_key_fingerprint_comment 8357b6aa992fb6c3 0cc3fb6f9b434a81
+p_ranks 20260831120000 claim_recent a6f7f1ef8851c448
+p_ranks 20260904150000 tenure_schema 41d7bf12a118d2c9 8f10dbc4d0fc618a
+p_ranks 20260904150100 tenure_backfill 6aec3bcf43476d51
+p_ranks 20261021120000 tag_name ae2c91ea2deda771 0937968bcdb7558d
+p_ranks 20261030120000 team_board 7fd7805fd09fcf7a 5f947fb41ea866af
+p_wallet 20260831040000 wallet_schema d96d2072127e771f
+p_webhooks 20260913160000 webhooks_schema 3f3ad6427e19a2dc
+p_webhooks 20261025130000 workspace_endpoints d57686783cccf886 454d9e1f164c454e
+p_webhooks 20261031150000 endpoint_event_versions c5fa55ae9e144a15 2d6fb6e54899d8bc
+p_webhooks 20261031170000 delivery_schema_version 8f4d61605b3dcba2 3053fbde690d68a9

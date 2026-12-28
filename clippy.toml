@@ -1,0 +1,6 @@
+# The unbounded_channel ban is load-bearing, not stylistic: the realtime hub's
+# bounded fan-out exists to prevent a slow SSE client from OOM-ing the node.
+# One unbounded_channel reintroduces exactly that failure.
+disallowed-methods = [
+  { path = "tokio::sync::mpsc::unbounded_channel", reason = "use a bounded channel; unbounded fan-out is how the realtime hub OOMs" },
+]

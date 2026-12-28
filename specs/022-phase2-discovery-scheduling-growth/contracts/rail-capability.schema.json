@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ever.invalid/schemas/feature022/rail-capability.schema.json",
+  "title": "Opaque enabled payment option",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["optionId", "capabilityVersion", "currency", "actions", "state", "copyVersion"],
+  "properties": {
+    "optionId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,80}$" },
+    "capabilityVersion": { "type": "string", "pattern": "^payment-option@[1-9][0-9]*$" },
+    "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+    "actions": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 6,
+      "uniqueItems": true,
+      "items": { "enum": ["authorize", "capture", "release", "refund", "transfer", "payout"] }
+    },
+    "state": { "const": "enabled" },
+    "copyVersion": { "type": "string", "pattern": "^rail-copy@[1-9][0-9]*$" }
+  }
+}

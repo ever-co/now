@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0.0",
+  "event_type": "identity.account_created_from_qualifying_capture.v1",
+  "occurred_at": "2026-08-31T10:00:00Z",
+  "account_id": "acct_01JACCOUNT000000000000001",
+  "account_creation_proof_id": "proof_01JACCOUNT00000000000001",
+  "identity_continuation_id": "icont_01JACCOUNT00000000000001",
+  "action_intent_id": "aint_01JACCOUNT000000000000001",
+  "payment_operation_id": "payop_01JACCOUNT00000000000001",
+  "capture_kind": "capture",
+  "provider_observation_id": "pobs_01JACCOUNT00000000000001",
+  "provider_outcome": "succeeded",
+  "application_state_before": "pending",
+  "application_state_after": "applied",
+  "consent_receipt_id": "receipt_01JACCOUNT0000000000001",
+  "legal_package_version_id": "lpkgv_01JACCOUNT0000000000001",
+  "action_fingerprint_sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "money": { "amount_minor": 500, "currency": "USD" }
+}

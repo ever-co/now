@@ -1,0 +1,6 @@
+{
+  "schema_version": "ever-now-feature017-evidence-mutation-v1",
+  "base": "./lifecycle-evidence.valid.json",
+  "mutation": { "op": "remove", "path": "/decisions/GATE-017-07" },
+  "expected": { "validator": "json_schema", "valid": false, "rule": "exact_decision_set_required" }
+}

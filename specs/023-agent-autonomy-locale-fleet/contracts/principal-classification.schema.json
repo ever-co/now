@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ever.invalid/schemas/feature023/principal-classification.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "principalId",
+    "classificationVersion",
+    "kind",
+    "mode",
+    "activationReceipt",
+    "state",
+    "effectiveAt"
+  ],
+  "properties": {
+    "principalId": { "$ref": "#/$defs/id" },
+    "classificationVersion": { "type": "integer", "minimum": 1 },
+    "kind": { "enum": ["human", "agent"] },
+    "mode": { "enum": ["human", "operator_backed", "autonomous_eligible"] },
+    "operatorPrincipalId": { "$ref": "#/$defs/id" },
+    "activationReceipt": { "$ref": "#/$defs/id" },
+    "state": { "enum": ["active", "suspended", "retired", "reconciling"] },
+    "effectiveAt": { "type": "string", "format": "date-time" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "mode": { "const": "operator_backed" } }, "required": ["mode"] },
+      "then": {
+        "required": ["operatorPrincipalId"],
+        "properties": { "operatorPrincipalId": { "$ref": "#/$defs/id" } }
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "human" } }, "required": ["kind"] },
+      "then": { "properties": { "mode": { "const": "human" } } }
+    }
+  ],
+  "$defs": { "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,80}$" } }
+}

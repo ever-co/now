@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ever-now:events:money.refund_failed:v2",
+  "title": "money.refund_failed v2",
+  "description": "The rail could not return the money; the payer is still owed it. Published on the payer's money topic and, when the refund returns the money of a sold slot, as the seller's copy on the seller's topic: the same body, so both copies of one refund are one fact (dedupe on movement_key and the type). Version 2 adds the sale the refund returns, null on a refund of money that never bought a slot (an outbid bid, a refused payment), which has no seller copy. slot_id, sale, seller, buyer and reason are null together or present together: a body that names a slot names its sale, both parties and why, and one that names no slot names none.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "movement_key",
+    "payer",
+    "amount_minor",
+    "currency",
+    "slot_id",
+    "sale",
+    "seller",
+    "buyer",
+    "reason",
+    "minutes_refunded"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "minimum": 2,
+      "description": "The version of the shape this body was written at — at least 2, so a body written at a later version (a strict superset) still validates against this one. Always present from version 2 on."
+    },
+    "movement_key": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The refund's movement. The payer's and the seller's copies of one refund carry the same one, so a consumer that hears both acts once."
+    },
+    "payer": {
+      "$ref": "#/$defs/account"
+    },
+    "amount_minor": {
+      "$ref": "#/$defs/minor"
+    },
+    "currency": {
+      "$ref": "#/$defs/currency"
+    },
+    "slot_id": {
+      "type": ["string", "null"],
+      "description": "The sold slot whose money this returns (p_auction.slot.id), or null when the refund returns money that never bought a slot. Private: it joins to the buyer."
+    },
+    "sale": {
+      "type": ["string", "null"],
+      "description": "The sale it returns, as time.slot_won names it, or null with slot_id."
+    },
+    "seller": {
+      "type": ["string", "null"],
+      "description": "The seller's handle, or null with slot_id. The seller's copy is published on seller/{handle}."
+    },
+    "buyer": {
+      "type": ["string", "null"],
+      "description": "The buyer's account id (the payer), or null with slot_id. Private."
+    },
+    "reason": {
+      "enum": ["cancellation", "refusal", "dispute_upheld", "money_back", null],
+      "description": "Why the sale's money comes back: cancellation, the buyer cancelled before the start; dispute_upheld, the buyer's refusal was upheld; refusal, a refusal that refunded by itself (not used yet); money_back, a pool's unused minutes (not used yet). Null with slot_id."
+    },
+    "minutes_refunded": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "The minutes of a pool this returns (not used yet); null for a block, which is returned whole."
+    }
+  },
+  "if": {
+    "properties": {
+      "slot_id": { "type": "null" }
+    }
+  },
+  "then": {
+    "properties": {
+      "sale": { "type": "null" },
+      "seller": { "type": "null" },
+      "buyer": { "type": "null" },
+      "reason": { "type": "null" }
+    }
+  },
+  "else": {
+    "properties": {
+      "sale": { "type": "string" },
+      "seller": { "type": "string" },
+      "buyer": { "type": "string" },
+      "reason": { "type": "string" }
+    }
+  },
+  "$defs": {
+    "currency": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 3,
+      "description": "ISO 4217 code of every amount beside it."
+    },
+    "minor": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "An amount in the currency's minor units (cents)."
+    },
+    "account": {
+      "type": "string",
+      "minLength": 1,
+      "description": "An account id (a ULID). Private: never on the public stream."
+    }
+  }
+}

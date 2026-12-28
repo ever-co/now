@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/015/post-win-action-result.schema.json",
+  "title": "Feature 015 PostWinActionHandlerPort result",
+  "description": "Closed result from Feature 015 handlePurchasedTimeAction inside the caller-owned Feature 011 transaction. It contains domain references and optional Feature 010 command truth only; no provider payload, credential, browser identity, mutable legal snapshot, commit instruction, or network effect is allowed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "outcome_code",
+    "post_win_decision_id",
+    "post_win_decision_version",
+    "domain_event_ids"
+  ],
+  "properties": {
+    "outcome_code": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_.-]{0,95}$"
+    },
+    "post_win_decision_id": { "$ref": "#/$defs/id" },
+    "post_win_decision_version": { "type": "integer", "minimum": 1 },
+    "domain_event_ids": {
+      "type": "array",
+      "description": "Immutable domain event identifiers in the exact order Feature 015 expects Feature 011 to persist them in the caller-owned transaction.",
+      "minItems": 1,
+      "maxItems": 64,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/id" }
+    },
+    "payment_command_id": { "$ref": "#/$defs/id" },
+    "provider_outcome": {
+      "enum": [
+        "not_started",
+        "action_required",
+        "pending",
+        "succeeded",
+        "declined",
+        "failed",
+        "reversed",
+        "unknown"
+      ]
+    },
+    "application_state": {
+      "enum": [
+        "pending",
+        "not_required",
+        "applied",
+        "inadmissible",
+        "break_required",
+        "compensation_pending",
+        "compensated"
+      ]
+    }
+  },
+  "dependentRequired": {
+    "payment_command_id": ["provider_outcome", "application_state"],
+    "provider_outcome": ["payment_command_id", "application_state"],
+    "application_state": ["payment_command_id", "provider_outcome"]
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    }
+  }
+}

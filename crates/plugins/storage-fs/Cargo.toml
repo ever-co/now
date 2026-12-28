@@ -1,0 +1,21 @@
+[package]
+name = "ever-now-plugin-storage-fs"
+description = "Filesystem provider — the self-host default."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ever-now-storage-api = { workspace = true }
+async-trait = { workspace = true }
+tokio = { workspace = true, features = ["fs", "io-util"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "macros", "rt-multi-thread", "fs", "io-util"] }

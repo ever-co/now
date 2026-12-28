@@ -1,0 +1,432 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/feature018-release-evidence-v1.json",
+  "title": "Feature 018 release evidence v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract_version",
+    "repository",
+    "implementation_sha",
+    "package_fingerprint",
+    "dependency_lock_sha256",
+    "decision_digest",
+    "run_id",
+    "corpus",
+    "tool_versions",
+    "approval_gates",
+    "negative_controls",
+    "lanes"
+  ],
+  "properties": {
+    "contract_version": { "const": "feature018-release-evidence.v1" },
+    "repository": { "const": "ever-co/now" },
+    "implementation_sha": { "$ref": "#/$defs/GitSha" },
+    "package_fingerprint": { "$ref": "#/$defs/Sha256" },
+    "dependency_lock_sha256": { "$ref": "#/$defs/Sha256" },
+    "decision_digest": { "$ref": "#/$defs/Sha256" },
+    "run_id": { "$ref": "#/$defs/OpaqueId" },
+    "corpus": { "$ref": "#/$defs/Corpus" },
+    "tool_versions": { "$ref": "#/$defs/ToolVersions" },
+    "approval_gates": {
+      "type": "array",
+      "minItems": 6,
+      "maxItems": 6,
+      "items": { "$ref": "#/$defs/ApprovalGate" },
+      "allOf": [
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "gate_id": { "const": "GATE-018-001" } },
+            "required": ["gate_id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "gate_id": { "const": "GATE-018-002" } },
+            "required": ["gate_id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "gate_id": { "const": "GATE-018-003" } },
+            "required": ["gate_id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "gate_id": { "const": "GATE-018-005" } },
+            "required": ["gate_id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "gate_id": { "const": "GATE-018-006" } },
+            "required": ["gate_id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "gate_id": { "const": "GATE-018-007" } },
+            "required": ["gate_id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        }
+      ]
+    },
+    "negative_controls": {
+      "type": "array",
+      "minItems": 8,
+      "maxItems": 32,
+      "items": { "$ref": "#/$defs/NegativeControl" },
+      "allOf": [
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "control_id": { "const": "wrong_sha" } },
+            "required": ["control_id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "control_id": { "const": "skipped_lane" } },
+            "required": ["control_id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "control_id": { "const": "stale_dependency" } },
+            "required": ["control_id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "control_id": { "const": "enabled_unresolved_gate" } },
+            "required": ["control_id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "control_id": { "const": "undersized_corpus" } },
+            "required": ["control_id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "control_id": { "const": "f024_divergent_projection" } },
+            "required": ["control_id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "control_id": { "const": "forbidden_product_field" } },
+            "required": ["control_id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "control_id": { "const": "out_existence_oracle" } },
+            "required": ["control_id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        }
+      ]
+    },
+    "lanes": {
+      "type": "array",
+      "minItems": 13,
+      "maxItems": 24,
+      "items": { "$ref": "#/$defs/Lane" },
+      "allOf": [
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "lane_id": { "const": "contracts" } },
+            "required": ["lane_id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "lane_id": { "const": "dependencies" } },
+            "required": ["lane_id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "lane_id": { "const": "postgres" } },
+            "required": ["lane_id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "lane_id": { "const": "browser_no_js" } },
+            "required": ["lane_id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "lane_id": { "const": "serializer_parity" } },
+            "required": ["lane_id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "lane_id": { "const": "security_privacy" } },
+            "required": ["lane_id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "lane_id": { "const": "oauth_providers" } },
+            "required": ["lane_id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "lane_id": { "const": "out_redirect" } },
+            "required": ["lane_id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "lane_id": { "const": "accessibility" } },
+            "required": ["lane_id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "lane_id": { "const": "scale_100k" } },
+            "required": ["lane_id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "lane_id": { "const": "fault_restart_soak" } },
+            "required": ["lane_id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "lane_id": { "const": "rollout_rollback" } },
+            "required": ["lane_id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "lane_id": { "const": "self_host" } },
+            "required": ["lane_id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "GitSha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "Sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "OpaqueId": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9._:-]+$"
+    },
+    "Corpus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "seed",
+        "profile_count",
+        "link_count",
+        "digest",
+        "isolated",
+        "seed_publication_refused"
+      ],
+      "properties": {
+        "seed": { "type": "integer", "minimum": 0 },
+        "profile_count": { "type": "integer", "minimum": 100000 },
+        "link_count": { "type": "integer", "minimum": 100000 },
+        "digest": { "$ref": "#/$defs/Sha256" },
+        "isolated": { "const": true },
+        "seed_publication_refused": { "const": true }
+      }
+    },
+    "ToolVersions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["node", "ajv", "ajv_formats", "redocly", "rust", "postgres", "browser"],
+      "properties": {
+        "node": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "ajv": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "ajv_formats": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "redocly": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "rust": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "postgres": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "browser": { "type": "string", "minLength": 1, "maxLength": 128 }
+      }
+    },
+    "ApprovalGate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gate_id", "state", "dependent_surface_enabled", "decision_digest"],
+      "allOf": [
+        {
+          "if": {
+            "properties": { "state": { "const": "blocked_feature_disabled" } },
+            "required": ["state"]
+          },
+          "then": {
+            "properties": {
+              "dependent_surface_enabled": { "const": false },
+              "decision_digest": { "type": "null" }
+            }
+          },
+          "else": {
+            "properties": {
+              "decision_digest": { "$ref": "#/$defs/Sha256" }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "gate_id": {
+          "type": "string",
+          "enum": [
+            "GATE-018-001",
+            "GATE-018-002",
+            "GATE-018-003",
+            "GATE-018-005",
+            "GATE-018-006",
+            "GATE-018-007"
+          ]
+        },
+        "state": { "type": "string", "enum": ["decided", "blocked_feature_disabled"] },
+        "dependent_surface_enabled": { "type": "boolean" },
+        "decision_digest": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/Sha256" }] }
+      }
+    },
+    "NegativeControl": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["control_id", "injected", "rejected", "artifact_sha256"],
+      "properties": {
+        "control_id": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 96,
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "injected": { "const": true },
+        "rejected": { "const": true },
+        "artifact_sha256": { "$ref": "#/$defs/Sha256" }
+      }
+    },
+    "Lane": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "lane_id",
+        "repository",
+        "implementation_sha",
+        "run_id",
+        "status",
+        "command",
+        "started_at",
+        "finished_at",
+        "artifact_sha256",
+        "real_runtime"
+      ],
+      "properties": {
+        "lane_id": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "repository": { "const": "ever-co/now" },
+        "implementation_sha": { "$ref": "#/$defs/GitSha" },
+        "run_id": { "$ref": "#/$defs/OpaqueId" },
+        "status": { "const": "passed" },
+        "command": { "type": "string", "minLength": 3, "maxLength": 1000 },
+        "started_at": { "type": "string", "format": "date-time" },
+        "finished_at": { "type": "string", "format": "date-time" },
+        "artifact_sha256": { "$ref": "#/$defs/Sha256" },
+        "real_runtime": { "const": true }
+      }
+    }
+  }
+}

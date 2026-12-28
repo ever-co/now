@@ -1,0 +1,5 @@
+# Granular exception for the executable-false legacy compatibility tombstone.
+# The route is normatively 410-only; adding a fictitious 2xx would create false proof.
+contracts/openapi.yaml:
+  operation-2xx-response:
+    - '#/paths/~1v1~1slots~1{id}~1resolve/post/responses'

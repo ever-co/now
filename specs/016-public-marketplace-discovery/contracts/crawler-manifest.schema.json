@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/crawler-manifest.schema.json",
+  "title": "Ever Now crawler and sitemap manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract_version",
+    "source_sha",
+    "public_origin",
+    "configuration_digest",
+    "source_watermark",
+    "generated_at",
+    "families"
+  ],
+  "properties": {
+    "contract_version": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "source_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "public_origin": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https?://(?:\\[[0-9A-Fa-f:.]+\\]|[^/?#@:]+)(?::[0-9]{1,5})?$",
+      "maxLength": 2048
+    },
+    "configuration_digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "source_watermark": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "families": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": { "$ref": "#/$defs/Family" },
+      "allOf": [
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "kind": { "const": "static" } },
+            "required": ["kind"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "kind": { "const": "tags" } },
+            "required": ["kind"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "kind": { "const": "profiles" } },
+            "required": ["kind"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "kind": { "const": "daily" } },
+            "required": ["kind"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "EntryWithoutLastmod": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["canonical_url", "stable_key", "lastmod", "lastmod_source"],
+      "properties": {
+        "canonical_url": { "type": "string", "format": "uri", "maxLength": 2048 },
+        "stable_key": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "lastmod": { "type": "null" },
+        "lastmod_source": { "type": "null" }
+      }
+    },
+    "EntryWithLastmod": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["canonical_url", "stable_key", "lastmod", "lastmod_source"],
+      "properties": {
+        "canonical_url": { "type": "string", "format": "uri", "maxLength": 2048 },
+        "stable_key": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "lastmod": { "type": "string", "format": "date-time" },
+        "lastmod_source": {
+          "type": "string",
+          "enum": ["content_commit", "profile_snapshot", "tag_snapshot", "closed_day_snapshot"]
+        }
+      }
+    },
+    "Entry": {
+      "oneOf": [{ "$ref": "#/$defs/EntryWithoutLastmod" }, { "$ref": "#/$defs/EntryWithLastmod" }]
+    },
+    "Chunk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sequence",
+        "location",
+        "first_key",
+        "last_key",
+        "url_count",
+        "uncompressed_bytes",
+        "body_digest",
+        "entries"
+      ],
+      "properties": {
+        "sequence": { "type": "integer", "minimum": 1 },
+        "location": { "type": "string", "format": "uri", "maxLength": 2048 },
+        "first_key": { "type": ["string", "null"], "maxLength": 512 },
+        "last_key": { "type": ["string", "null"], "maxLength": 512 },
+        "url_count": { "type": "integer", "minimum": 0, "maximum": 50000 },
+        "uncompressed_bytes": { "type": "integer", "minimum": 1, "maximum": 52428800 },
+        "body_digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "entries": {
+          "type": "array",
+          "maxItems": 50000,
+          "items": { "$ref": "#/$defs/Entry" }
+        }
+      }
+    },
+    "Family": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "chunk_url_limit", "chunks"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["static", "tags", "profiles", "daily"] },
+        "chunk_url_limit": { "type": "integer", "minimum": 1, "maximum": 50000 },
+        "chunks": { "type": "array", "items": { "$ref": "#/$defs/Chunk" } }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "kind": { "const": "profiles" } }, "required": ["kind"] },
+          "then": { "properties": { "chunk_url_limit": { "type": "integer", "maximum": 10000 } } }
+        }
+      ]
+    }
+  }
+}

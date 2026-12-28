@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/feature021/retrieval-snapshot.schema.json",
+  "title": "Immutable grounded-answer retrieval snapshot",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "snapshot_id",
+    "conversation_id",
+    "message_id",
+    "created_at",
+    "sources",
+    "citations",
+    "answer_state"
+  ],
+  "properties": {
+    "snapshot_id": { "$ref": "#/$defs/opaqueId" },
+    "conversation_id": { "$ref": "#/$defs/opaqueId" },
+    "message_id": { "$ref": "#/$defs/opaqueId" },
+    "created_at": { "type": "string", "format": "date-time" },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source_id",
+          "owner_feature",
+          "source_kind",
+          "source_version",
+          "source_sha256",
+          "as_of",
+          "visibility",
+          "state",
+          "content_class"
+        ],
+        "properties": {
+          "source_id": { "$ref": "#/$defs/opaqueId" },
+          "owner_feature": { "enum": ["010", "012", "016", "018", "021"] },
+          "source_kind": {
+            "enum": [
+              "money_quote",
+              "legal_document",
+              "marketplace_projection",
+              "profile_projection",
+              "product_explanation"
+            ]
+          },
+          "source_version": { "type": "string", "minLength": 1, "maxLength": 128 },
+          "source_sha256": { "$ref": "#/$defs/sha256" },
+          "as_of": { "type": "string", "format": "date-time" },
+          "visibility": { "const": "public" },
+          "state": { "enum": ["current", "withdrawn", "revoked", "stale", "conflicting"] },
+          "content_class": { "enum": ["trusted_controlled", "untrusted_marketplace_text"] }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": { "source_kind": { "const": "money_quote" } },
+              "required": ["source_kind"]
+            },
+            "then": { "properties": { "owner_feature": { "const": "010" } } }
+          },
+          {
+            "if": {
+              "properties": { "source_kind": { "const": "legal_document" } },
+              "required": ["source_kind"]
+            },
+            "then": { "properties": { "owner_feature": { "const": "012" } } }
+          },
+          {
+            "if": {
+              "properties": { "source_kind": { "const": "marketplace_projection" } },
+              "required": ["source_kind"]
+            },
+            "then": { "properties": { "owner_feature": { "const": "016" } } }
+          },
+          {
+            "if": {
+              "properties": { "source_kind": { "const": "profile_projection" } },
+              "required": ["source_kind"]
+            },
+            "then": { "properties": { "owner_feature": { "const": "018" } } }
+          },
+          {
+            "if": {
+              "properties": { "source_kind": { "const": "product_explanation" } },
+              "required": ["source_kind"]
+            },
+            "then": { "properties": { "owner_feature": { "const": "021" } } }
+          }
+        ]
+      }
+    },
+    "citations": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["citation_id", "source_id", "claim_ordinal", "label", "url", "fact_kind"],
+        "properties": {
+          "citation_id": { "$ref": "#/$defs/opaqueId" },
+          "source_id": { "$ref": "#/$defs/opaqueId" },
+          "claim_ordinal": { "type": "integer", "minimum": 1 },
+          "label": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "url": { "type": "string", "format": "uri", "pattern": "^https://now\\.ever\\.co/" },
+          "fact_kind": { "enum": ["confirmed_fact", "inference", "recommendation"] }
+        }
+      }
+    },
+    "answer_state": { "enum": ["grounded", "cannot_confirm", "deterministic_fallback"] }
+  },
+  "$defs": {
+    "opaqueId": { "type": "string", "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$" },
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "answer_state": { "const": "grounded" } },
+        "required": ["answer_state"]
+      },
+      "then": {
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": { "type": "object", "properties": { "state": { "const": "current" } } }
+          }
+        }
+      }
+    }
+  ]
+}

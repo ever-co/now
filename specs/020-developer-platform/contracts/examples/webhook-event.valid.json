@@ -1,0 +1,19 @@
+{
+  "id": "evt_01J00000000000000000000000",
+  "type": "developer.webhook_endpoint.updated",
+  "schema_version": 1,
+  "timestamp": "2026-08-31T12:00:00Z",
+  "environment": "sandbox",
+  "account_id": "acct_01J00000000000000000000000",
+  "resource": {
+    "type": "webhook_endpoint",
+    "id": "whep_01J00000000000000000000000",
+    "version": "7",
+    "partition_key": "webhook_endpoint:whep_01J00000000000000000000000"
+  },
+  "data": {
+    "endpoint_id": "whep_01J00000000000000000000000",
+    "status": "active",
+    "subscribed_event_count": 2
+  }
+}

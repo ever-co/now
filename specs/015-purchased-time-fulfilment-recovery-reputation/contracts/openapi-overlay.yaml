@@ -1,0 +1,1081 @@
+overlay: 1.0.0
+info:
+  title: Feature 015 purchased-time fulfilment and reputation overlay
+  version: 0.3.0
+extends: ../../011-shared-action-authority/contracts/openapi.yaml
+actions:
+  - target: $.info
+    description: Declare the Feature 015 composition and ownership boundary.
+    update:
+      x-ever-now-feature-015:
+        contract_version: 1
+        prerequisite_order: [feature-010, feature-011, feature-012, feature-015]
+        authority_owner: feature-011
+        legal_owner: feature-012
+        payment_owner: feature-010
+        generic_action_endpoint_forbidden: true
+        caller_supplied_principal_forbidden: true
+        caller_supplied_legal_context_forbidden: true
+        caller_supplied_provider_truth_forbidden: true
+        outward_money_rail: stripe_connect_express
+        express_legal_launch_gate: FEATURE012-GATE-006
+        facilitated_outward_money: permanently_refused_by_D77
+        post_win_handler_port:
+          owner: feature-015
+          name: PostWinActionHandlerPort
+          operation: handlePurchasedTimeAction
+          input_schema: https://now.ever.co/schemas/015/purchased-time-action.schema.json
+          input_contract_version: 1
+          result_schema: https://now.ever.co/schemas/015/post-win-action-result.schema.json
+          caller_transaction: required
+          opaque_lock_token: required
+          nested_commit: forbidden
+          nested_transaction: forbidden
+          earlier_lock_acquisition: forbidden
+          network_or_provider_io: forbidden
+          activation_dependency: DEP-015-01
+
+  - target: $.paths
+    description: Add every Feature 015-owned public and administrative resource operation. Internal worker actions have no externally callable path.
+    update:
+      /v1/purchased-times/{id}:
+        get:
+          operationId: getPurchasedTime
+          summary: Read an authorized purchased-time projection
+          x-ever-now-action-id: purchased_time.read
+          x-ever-now-action-version: 1
+          x-ever-now-authority-context: feature-011-server-frozen
+          security:
+            - humanSession: []
+            - apiCredential: []
+          parameters:
+            - $ref: '#/components/parameters/PurchasedTimeIdPath'
+          responses:
+            '200':
+              description: Private lifecycle projection with Feature 010 truth and honest as-of state
+              content:
+                application/json:
+                  schema: { $ref: '#/components/schemas/PurchasedTimeView' }
+            '401': { $ref: '#/components/responses/Unauthenticated' }
+            '403': { $ref: '#/components/responses/Forbidden' }
+            '404': { $ref: '#/components/responses/NotFound' }
+            '429': { $ref: '#/components/responses/RateLimited' }
+            '503': { $ref: '#/components/responses/FeatureDependencyUnavailable' }
+      /v1/purchased-times/{id}/access-instructions:
+        post:
+          operationId: publishPurchasedTimeAccessInstructions
+          summary: Publish a new private access-instruction version
+          x-ever-now-action-id: access.publish
+          x-ever-now-action-version: 1
+          x-ever-now-authority-context: feature-011-server-frozen
+          security:
+            - humanSession: []
+            - apiCredential: []
+          parameters:
+            - $ref: '#/components/parameters/PurchasedTimeIdPath'
+            - $ref: '#/components/parameters/IdempotencyKey'
+          requestBody:
+            required: true
+            content:
+              application/json:
+                schema: { $ref: '#/components/schemas/AccessInstructionSubmission' }
+          responses:
+            '201': { $ref: '#/components/responses/ActionAccepted' }
+            '400': { $ref: '#/components/responses/BadRequest' }
+            '401': { $ref: '#/components/responses/Unauthenticated' }
+            '403': { $ref: '#/components/responses/Forbidden' }
+            '404': { $ref: '#/components/responses/NotFound' }
+            '409': { $ref: '#/components/responses/ConflictOrLegalConsentRequired' }
+            '422': { $ref: '#/components/responses/Unprocessable' }
+            '429': { $ref: '#/components/responses/RateLimited' }
+      /v1/purchased-times/{id}/access-acknowledgements:
+        post:
+          operationId: acknowledgePurchasedTimeAccess
+          summary: Acknowledge the current private access-instruction version
+          x-ever-now-action-id: access.acknowledge
+          x-ever-now-action-version: 1
+          x-ever-now-authority-context: feature-011-server-frozen
+          security:
+            - humanSession: []
+            - apiCredential: []
+          parameters:
+            - $ref: '#/components/parameters/PurchasedTimeIdPath'
+            - $ref: '#/components/parameters/IdempotencyKey'
+          requestBody:
+            required: true
+            content:
+              application/json:
+                schema: { $ref: '#/components/schemas/AccessAcknowledgementRequest' }
+          responses:
+            '200': { $ref: '#/components/responses/ActionAccepted' }
+            '400': { $ref: '#/components/responses/BadRequest' }
+            '401': { $ref: '#/components/responses/Unauthenticated' }
+            '403': { $ref: '#/components/responses/Forbidden' }
+            '404': { $ref: '#/components/responses/NotFound' }
+            '409': { $ref: '#/components/responses/ConflictOrLegalConsentRequired' }
+            '422': { $ref: '#/components/responses/Unprocessable' }
+            '429': { $ref: '#/components/responses/RateLimited' }
+      /v1/purchased-times/{id}/buyer-cancellation:
+        post:
+          operationId: cancelPurchasedTimeByBuyer
+          summary: Cancel strictly before start under the frozen purchase terms
+          x-ever-now-action-id: slot.cancel_buyer
+          x-ever-now-action-version: 1
+          x-ever-now-boundary: db_now < start_at
+          x-ever-now-authority-context: feature-011-server-frozen
+          security:
+            - humanSession: []
+            - apiCredential: []
+          parameters:
+            - $ref: '#/components/parameters/PurchasedTimeIdPath'
+            - $ref: '#/components/parameters/IdempotencyKey'
+          requestBody:
+            required: true
+            content:
+              application/json:
+                schema: { $ref: '#/components/schemas/CancellationRequest' }
+          responses:
+            '202': { $ref: '#/components/responses/MoneyActionAccepted' }
+            '400': { $ref: '#/components/responses/BadRequest' }
+            '401': { $ref: '#/components/responses/Unauthenticated' }
+            '403': { $ref: '#/components/responses/Forbidden' }
+            '404': { $ref: '#/components/responses/NotFound' }
+            '409': { $ref: '#/components/responses/ConflictOrLegalConsentRequired' }
+            '422': { $ref: '#/components/responses/Unprocessable' }
+            '429': { $ref: '#/components/responses/RateLimited' }
+      /v1/purchased-times/{id}/seller-cancellation:
+        post:
+          operationId: cancelPurchasedTimeBySeller
+          summary: Seller cancels and requests the approved buyer reimbursement
+          x-ever-now-action-id: slot.cancel_seller
+          x-ever-now-action-version: 1
+          x-ever-now-authority-context: feature-011-server-frozen
+          x-ever-now-buyer-refund-independent-of-seller-recovery: true
+          security:
+            - humanSession: []
+            - apiCredential: []
+          parameters:
+            - $ref: '#/components/parameters/PurchasedTimeIdPath'
+            - $ref: '#/components/parameters/IdempotencyKey'
+          requestBody:
+            required: true
+            content:
+              application/json:
+                schema: { $ref: '#/components/schemas/CancellationRequest' }
+          responses:
+            '202': { $ref: '#/components/responses/MoneyActionAccepted' }
+            '400': { $ref: '#/components/responses/BadRequest' }
+            '401': { $ref: '#/components/responses/Unauthenticated' }
+            '403': { $ref: '#/components/responses/Forbidden' }
+            '404': { $ref: '#/components/responses/NotFound' }
+            '409': { $ref: '#/components/responses/ConflictOrLegalConsentRequired' }
+            '422': { $ref: '#/components/responses/Unprocessable' }
+            '429': { $ref: '#/components/responses/RateLimited' }
+      /v1/purchased-times/{id}/reschedule-proposals:
+        post:
+          operationId: proposePurchasedTimeReschedule
+          summary: Propose a successor scheduled generation
+          x-ever-now-action-id: slot.reschedule_propose
+          x-ever-now-action-version: 1
+          x-ever-now-authority-context: feature-011-server-frozen
+          security:
+            - humanSession: []
+            - apiCredential: []
+          parameters:
+            - $ref: '#/components/parameters/PurchasedTimeIdPath'
+            - $ref: '#/components/parameters/IdempotencyKey'
+          requestBody:
+            required: true
+            content:
+              application/json:
+                schema: { $ref: '#/components/schemas/RescheduleProposalRequest' }
+          responses:
+            '201': { $ref: '#/components/responses/ActionAccepted' }
+            '400': { $ref: '#/components/responses/BadRequest' }
+            '401': { $ref: '#/components/responses/Unauthenticated' }
+            '403': { $ref: '#/components/responses/Forbidden' }
+            '404': { $ref: '#/components/responses/NotFound' }
+            '409': { $ref: '#/components/responses/ConflictOrLegalConsentRequired' }
+            '422': { $ref: '#/components/responses/Unprocessable' }
+            '429': { $ref: '#/components/responses/RateLimited' }
+      /v1/purchased-times/{id}/reschedule-proposals/{proposal_id}/acceptance:
+        post:
+          operationId: acceptPurchasedTimeReschedule
+          summary: Accept a proposal after Feature 012 resolves successor legal authority
+          description: Feature 015 neither creates a legal package nor substitutes the currently published package. The server consumes Feature 012's immutable legal-change classification and returned controlling package, receipt, and successor snapshot.
+          x-ever-now-action-id: slot.reschedule_accept
+          x-ever-now-action-version: 1
+          x-ever-now-authority-context: feature-011-server-frozen
+          x-ever-now-successor-legal-owner: feature-012
+          security:
+            - humanSession: []
+            - apiCredential: []
+          parameters:
+            - $ref: '#/components/parameters/PurchasedTimeIdPath'
+            - $ref: '#/components/parameters/ProposalIdPath'
+            - $ref: '#/components/parameters/IdempotencyKey'
+          requestBody:
+            required: true
+            content:
+              application/json:
+                schema: { $ref: '#/components/schemas/RescheduleDecisionRequest' }
+          responses:
+            '201': { $ref: '#/components/responses/ActionAccepted' }
+            '400': { $ref: '#/components/responses/BadRequest' }
+            '401': { $ref: '#/components/responses/Unauthenticated' }
+            '403': { $ref: '#/components/responses/Forbidden' }
+            '404': { $ref: '#/components/responses/NotFound' }
+            '409': { $ref: '#/components/responses/ConflictOrLegalConsentRequired' }
+            '422': { $ref: '#/components/responses/Unprocessable' }
+            '429': { $ref: '#/components/responses/RateLimited' }
+      /v1/purchased-times/{id}/reschedule-proposals/{proposal_id}/decline:
+        post:
+          operationId: declinePurchasedTimeReschedule
+          summary: Decline an open proposal without changing the active generation
+          x-ever-now-action-id: slot.reschedule_decline
+          x-ever-now-action-version: 1
+          x-ever-now-authority-context: feature-011-server-frozen
+          security:
+            - humanSession: []
+            - apiCredential: []
+          parameters:
+            - $ref: '#/components/parameters/PurchasedTimeIdPath'
+            - $ref: '#/components/parameters/ProposalIdPath'
+            - $ref: '#/components/parameters/IdempotencyKey'
+          requestBody:
+            required: true
+            content:
+              application/json:
+                schema: { $ref: '#/components/schemas/RescheduleDecisionRequest' }
+          responses:
+            '200': { $ref: '#/components/responses/ActionAccepted' }
+            '400': { $ref: '#/components/responses/BadRequest' }
+            '401': { $ref: '#/components/responses/Unauthenticated' }
+            '403': { $ref: '#/components/responses/Forbidden' }
+            '404': { $ref: '#/components/responses/NotFound' }
+            '409': { $ref: '#/components/responses/ConflictOrLegalConsentRequired' }
+            '422': { $ref: '#/components/responses/Unprocessable' }
+            '429': { $ref: '#/components/responses/RateLimited' }
+      /v1/purchased-times/{id}/evidence:
+        get:
+          operationId: listPurchasedTimeEvidence
+          summary: Read an authorized privacy-filtered evidence summary
+          x-ever-now-action-id: slot.evidence_read
+          x-ever-now-action-version: 1
+          x-ever-now-private: true
+          security:
+            - humanSession: []
+            - apiCredential: []
+          parameters:
+            - $ref: '#/components/parameters/PurchasedTimeIdPath'
+          responses:
+            '200':
+              description: Authorized evidence summaries; no raw provider, signature, contact, or storage locator
+              content:
+                application/json:
+                  schema:
+                    type: array
+                    items: { $ref: '#/components/schemas/FulfilmentEvidenceSummary' }
+            '401': { $ref: '#/components/responses/Unauthenticated' }
+            '403': { $ref: '#/components/responses/Forbidden' }
+            '404': { $ref: '#/components/responses/NotFound' }
+            '429': { $ref: '#/components/responses/RateLimited' }
+        post:
+          operationId: submitPurchasedTimeEvidence
+          summary: Submit privacy-classified time-occurrence evidence
+          x-ever-now-action-id: slot.evidence_submit
+          x-ever-now-action-version: 1
+          x-ever-now-authority-context: feature-011-server-frozen
+          x-ever-now-forbidden-concepts: [task, deliverable, satisfaction, quality, work_product, transcript]
+          security:
+            - humanSession: []
+            - apiCredential: []
+          parameters:
+            - $ref: '#/components/parameters/PurchasedTimeIdPath'
+            - $ref: '#/components/parameters/IdempotencyKey'
+          requestBody:
+            required: true
+            content:
+              application/json:
+                schema: { $ref: '#/components/schemas/FulfilmentEvidenceSubmission' }
+          responses:
+            '201': { $ref: '#/components/responses/ActionAccepted' }
+            '400': { $ref: '#/components/responses/BadRequest' }
+            '401': { $ref: '#/components/responses/Unauthenticated' }
+            '403': { $ref: '#/components/responses/Forbidden' }
+            '404': { $ref: '#/components/responses/NotFound' }
+            '409': { $ref: '#/components/responses/ConflictOrLegalConsentRequired' }
+            '422': { $ref: '#/components/responses/Unprocessable' }
+            '429': { $ref: '#/components/responses/RateLimited' }
+      /v1/purchased-times/{id}/reviews:
+        post:
+          operationId: submitPurchasedTimeReview
+          summary: Submit one transaction-gated concealed review
+          x-ever-now-action-id: review.submit
+          x-ever-now-action-version: 1
+          x-ever-now-authority-context: feature-011-server-frozen
+          x-ever-now-review-policy-gate: OWN015-005
+          security:
+            - humanSession: []
+            - apiCredential: []
+          parameters:
+            - $ref: '#/components/parameters/PurchasedTimeIdPath'
+            - $ref: '#/components/parameters/IdempotencyKey'
+          requestBody:
+            required: true
+            content:
+              application/json:
+                schema: { $ref: '#/components/schemas/ReviewSubmissionInput' }
+          responses:
+            '201': { $ref: '#/components/responses/ActionAccepted' }
+            '400': { $ref: '#/components/responses/BadRequest' }
+            '401': { $ref: '#/components/responses/Unauthenticated' }
+            '403': { $ref: '#/components/responses/Forbidden' }
+            '404': { $ref: '#/components/responses/NotFound' }
+            '409': { $ref: '#/components/responses/ConflictOrLegalConsentRequired' }
+            '422': { $ref: '#/components/responses/Unprocessable' }
+            '429': { $ref: '#/components/responses/RateLimited' }
+      /v1/admin/fulfilment/recovery-cases:
+        get:
+          operationId: listFulfilmentRecoveryCases
+          summary: List sanitized recovery cases for an authorized operations capability
+          x-ever-now-action-id: recovery.read
+          x-ever-now-action-version: 1
+          x-ever-now-invocation-surface: admin
+          x-ever-now-forbidden-surfaces: [web, rest, assistant, mcp, worker]
+          security:
+            - staffCapability: []
+          parameters:
+            - $ref: '#/components/parameters/Cursor'
+            - $ref: '#/components/parameters/PageLimit'
+          responses:
+            '200':
+              description: Sanitized recovery case page
+              content:
+                application/json:
+                  schema: { $ref: '#/components/schemas/FulfilmentRecoveryCasePage' }
+            '401': { $ref: '#/components/responses/Unauthenticated' }
+            '403': { $ref: '#/components/responses/Forbidden' }
+            '429': { $ref: '#/components/responses/RateLimited' }
+      /v1/slots/{id}/appeals/{appeal_id}:
+        get:
+          operationId: getSellerRefundAppealStatus
+          summary: Read the legal seller's private append-only appeal status
+          x-ever-now-action-id: appeal.read
+          x-ever-now-action-version: 1
+          x-ever-now-authority-context: feature-011-server-frozen
+          x-ever-now-buyer-refusal-rate-visible: false
+          security:
+            - humanSession: []
+            - apiCredential: []
+          parameters:
+            - $ref: '#/components/parameters/PurchasedTimeIdPath'
+            - $ref: '#/components/parameters/AppealIdPath'
+          responses:
+            '200':
+              description: Seller-safe appeal status; no buyer risk rate or staff annotation
+              content:
+                application/json:
+                  schema: { $ref: '#/components/schemas/SellerAppealStatus' }
+            '401': { $ref: '#/components/responses/Unauthenticated' }
+            '403': { $ref: '#/components/responses/Forbidden' }
+            '404': { $ref: '#/components/responses/NotFound' }
+            '429': { $ref: '#/components/responses/RateLimited' }
+      /v1/slots/{id}/appeals/{appeal_id}/evidence:
+        post:
+          operationId: submitSellerRefundAppealEvidence
+          summary: Submit private D87 free text and unverified links to the legal seller's open appeal
+          description: >-
+            Amended by D109: the submission may also name evidence files by Feature 027
+            upload id. PROPOSAL awaiting approval with Feature 027; the file half stays unmounted
+            until that approval and the answers on resolution and the scanner. Buyer evidence
+            files have no operation until a buyer evidence step or no-show claim flow is ruled.
+          x-ever-now-action-id: appeal.evidence_submit
+          x-ever-now-action-version: 1
+          x-ever-now-authority-context: feature-011-server-frozen
+          x-ever-now-money-effect: forbidden
+          x-ever-now-max-evidence-submissions-per-appeal: 100
+          x-ever-now-limit-error-code: appeal_evidence_limit_reached
+          x-ever-now-d109-evidence-files:
+            status: proposal_pending_owner_approval
+            owner: Feature 027
+            accepted: server-issued-upload-id
+            rejected: [client-storage-locator, url, presigned-url, base64-body, encrypted-body, media-envelope, content-digest, scan-claim]
+            max_files_per_appeal: 10
+            file_credential: human_session
+            file_limit_error_code: appeal_evidence_file_limit_reached
+            retention: feature027-hold-until-resolution-plus-180-days
+            resolution_event: open
+          security:
+            - humanSession: []
+            - apiCredential: []
+          parameters:
+            - $ref: '#/components/parameters/PurchasedTimeIdPath'
+            - $ref: '#/components/parameters/AppealIdPath'
+            - $ref: '#/components/parameters/IdempotencyKey'
+          requestBody:
+            required: true
+            content:
+              application/json:
+                schema: { $ref: '#/components/schemas/RefundAppealEvidenceSubmission' }
+          responses:
+            '201':
+              description: Append-only evidence receipt; refund and provider state are unchanged
+              content:
+                application/json:
+                  schema: { $ref: '#/components/schemas/AppealEvidenceReceipt' }
+            '400': { $ref: '#/components/responses/BadRequest' }
+            '401': { $ref: '#/components/responses/Unauthenticated' }
+            '403': { $ref: '#/components/responses/Forbidden' }
+            '404': { $ref: '#/components/responses/NotFound' }
+            '409': { $ref: '#/components/responses/ConflictOrLegalConsentRequired' }
+            '422':
+              description: Invalid bounded evidence shape, or `appeal_evidence_limit_reached` when the locked appeal already has 100 committed submissions
+              content:
+                application/problem+json:
+                  schema: { $ref: '#/components/schemas/Problem' }
+            '429': { $ref: '#/components/responses/RateLimited' }
+      /v1/admin/fulfilment/appeals/{appeal_id}:
+        get:
+          operationId: getRefundAppealForStaffReview
+          summary: Read appeal evidence and refusal-rate basis under D82 evidence-review capability
+          x-ever-now-action-id: appeal.staff_read
+          x-ever-now-action-version: 1
+          x-ever-now-invocation-surface: admin
+          x-ever-now-forbidden-surfaces: [web, rest, assistant, mcp, worker]
+          x-ever-now-required-capabilities: [staff.seller_evidence.review]
+          x-ever-now-staff-boolean-forbidden: true
+          x-ever-now-refund-capability-implied: false
+          x-ever-now-audit-required: true
+          security:
+            - staffCapability: []
+          parameters:
+            - $ref: '#/components/parameters/AppealIdPath'
+          responses:
+            '200':
+              description: Capability-only private appeal view after current staff.seller_evidence.review resolves; never cache it
+              headers:
+                Cache-Control:
+                  required: true
+                  schema: { type: string, const: 'private, no-store' }
+              content:
+                application/json:
+                  schema: { $ref: '#/components/schemas/StaffAppealView' }
+            '401': { $ref: '#/components/responses/Unauthenticated' }
+            '403': { $ref: '#/components/responses/Forbidden' }
+            '404': { $ref: '#/components/responses/NotFound' }
+            '429': { $ref: '#/components/responses/RateLimited' }
+            '503': { $ref: '#/components/responses/FeatureDependencyUnavailable' }
+      /v1/admin/fulfilment/recovery-cases/{case_id}:
+        get:
+          operationId: getFulfilmentRecoveryCase
+          summary: Read one sanitized recovery case
+          x-ever-now-action-id: recovery.read
+          x-ever-now-action-version: 1
+          x-ever-now-invocation-surface: admin
+          x-ever-now-forbidden-surfaces: [web, rest, assistant, mcp, worker]
+          security:
+            - staffCapability: []
+          parameters:
+            - $ref: '#/components/parameters/RecoveryCaseIdPath'
+          responses:
+            '200':
+              description: Sanitized recovery case
+              content:
+                application/json:
+                  schema: { $ref: '#/components/schemas/FulfilmentRecoveryCase' }
+            '401': { $ref: '#/components/responses/Unauthenticated' }
+            '403': { $ref: '#/components/responses/Forbidden' }
+            '404': { $ref: '#/components/responses/NotFound' }
+            '429': { $ref: '#/components/responses/RateLimited' }
+      /v1/admin/fulfilment/recovery-cases/{case_id}/resolutions:
+        post:
+          operationId: resolveFulfilmentRecoveryCase
+          summary: Request one capability-scoped recovery command
+          description: The request selects a server-defined recovery command. It cannot submit provider identifiers, provider outcomes, ledger results, principals, legal parties, or legal snapshots. Resolution is recorded only after server re-verification and, for money, a distinct Feature 010 fact/application.
+          x-ever-now-action-id: recovery.resolve
+          x-ever-now-action-version: 1
+          x-ever-now-invocation-surface: admin
+          x-ever-now-forbidden-surfaces: [web, rest, assistant, mcp, worker]
+          x-ever-now-authority-context: feature-011-server-frozen
+          security:
+            - staffCapability: []
+          parameters:
+            - $ref: '#/components/parameters/RecoveryCaseIdPath'
+            - $ref: '#/components/parameters/IdempotencyKey'
+          requestBody:
+            required: true
+            content:
+              application/json:
+                schema: { $ref: '#/components/schemas/RecoveryResolutionRequest' }
+          responses:
+            '202': { $ref: '#/components/responses/ActionAccepted' }
+            '400': { $ref: '#/components/responses/BadRequest' }
+            '401': { $ref: '#/components/responses/Unauthenticated' }
+            '403': { $ref: '#/components/responses/Forbidden' }
+            '404': { $ref: '#/components/responses/NotFound' }
+            '409': { $ref: '#/components/responses/ConflictOrLegalConsentRequired' }
+            '422': { $ref: '#/components/responses/Unprocessable' }
+            '429': { $ref: '#/components/responses/RateLimited' }
+
+  - target: $.paths['/v1/slots/{id}/dispute'].post
+    description: Preserve the Feature 011/012 canonical post-slot route and operation id while adding Feature 015 lifecycle semantics.
+    update:
+      operationId: refusePurchasedTime
+      x-ever-now-action-id: slot.refuse
+      x-ever-now-action-version: 1
+      x-ever-now-authority-context: feature-011-server-frozen
+      x-ever-now-required-authority: current-feature-011-credential-resolved-to-immutable-legal-buyer
+      x-ever-now-forbidden-authority-sources: [request_body, anonymous_guest, mailbox, receipt, settlement_account_proof, identity_continuation, payment_continuation, action_continuation]
+      x-ever-now-post-slot-boundary: end_at
+      x-ever-now-eligibility: end_at <= db_now < immutable_response_deadline
+      x-ever-now-terminal-effect: immediate_auto_refund_no_staff
+      x-ever-now-feature-010-truth-fields: [state, provider_outcome, application_state, continuation_id]
+      x-ever-now-refund-operation-kind: refund
+      x-ever-now-refund-source-correlation: primary_source_operation_id
+      x-ever-now-refund-amount: full_charge_including_buyer_fee
+      x-ever-now-refusal-rate-counted-once: true
+      security:
+        - humanSession: []
+        - apiCredential: []
+
+  - target: $.paths['/v1/slots/{id}/appeals'].post
+    description: Preserve the canonical seller contest route and staff-appeal-only semantics.
+    update:
+      operationId: contestAutoRefund
+      x-ever-now-action-id: slot.appeal_refund
+      x-ever-now-action-version: 1
+      x-ever-now-authority-context: feature-011-server-frozen
+      x-ever-now-refund-unaffected: true
+      x-ever-now-staff-appeal-only: true
+      x-ever-now-appeal-window: 72h_from_refund_decision
+      security:
+        - humanSession: []
+        - apiCredential: []
+
+  - target: $.paths['/v1/slots/{id}/appeals/{appeal_id}/decisions'].post
+    description: Preserve the canonical staff appeal decision route; D76/D78 forbid every appeal outcome from moving money.
+    update:
+      operationId: decideSellerRefundAppeal
+      x-ever-now-action-id: appeal.review
+      x-ever-now-action-version: 1
+      x-ever-now-invocation-surface: admin
+      x-ever-now-forbidden-surfaces: [web, rest, assistant, mcp, worker]
+      x-ever-now-refund-mutation-forbidden: true
+      x-ever-now-decision-discriminator: decision
+      x-ever-now-forbidden-request-fields: [upheld]
+      x-ever-now-money-operation-forbidden: true
+      x-ever-now-required-capabilities: [staff.escrow_appeal.rule]
+      x-ever-now-conditional-capability:
+        when: feature015_decision_context_includes_seller_evidence
+        require: staff.seller_evidence.review
+      x-ever-now-staff-boolean-forbidden: true
+      x-ever-now-refund-capability-implied: false
+      x-ever-now-audit-required: true
+      security:
+        - staffCapability: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AppealDecisionRequest015' }
+      responses:
+        '503': { $ref: '#/components/responses/FeatureDependencyUnavailable' }
+
+  - target: $.components.parameters
+    update:
+      PurchasedTimeIdPath:
+        name: id
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/OpaqueId' }
+      ProposalIdPath:
+        name: proposal_id
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/OpaqueId' }
+      RecoveryCaseIdPath:
+        name: case_id
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/OpaqueId' }
+      AppealIdPath:
+        name: appeal_id
+        in: path
+        required: true
+        schema: { $ref: '#/components/schemas/OpaqueId' }
+      Cursor:
+        name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 512
+          pattern: '^[A-Za-z0-9_-]+$'
+      PageLimit:
+        name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+
+  - target: $.components.schemas
+    description: Add closed Feature 015 public schemas. The standalone dispatch/evidence/review record schemas are internal and no public operation accepts them.
+    update:
+      FulfilmentRecoveryCase:
+        $ref: './recovery-case.schema.json'
+      FulfilmentRecoveryCasePage:
+        type: object
+        additionalProperties: false
+        required: [items, as_of, next_cursor]
+        properties:
+          items:
+            type: array
+            maxItems: 100
+            items: { $ref: '#/components/schemas/FulfilmentRecoveryCase' }
+          as_of: { type: string, format: date-time }
+          next_cursor:
+            type: [string, 'null']
+            minLength: 16
+            maxLength: 512
+            pattern: '^[A-Za-z0-9_-]+$'
+      Feature010MoneyTruth:
+        type: object
+        additionalProperties: false
+        required: [payment_operation_id, kind, primary_source_operation_id, rail_mode, state, provider_outcome, application_state, operation_requested_at, as_of]
+        properties:
+          payment_operation_id: { $ref: '#/components/schemas/OpaqueId' }
+          kind: { enum: [capture, release, refund, transfer, alternative_refund, inspect] }
+          primary_source_operation_id: { $ref: '#/components/schemas/OpaqueId' }
+          rail_mode: { enum: [stripe_connect_express, facilitated] }
+          safe_failure_code:
+            type: [string, 'null']
+            maxLength: 64
+            description: For facilitated outward operations this is exactly facilitated_outward_money_permanently_refused.
+          state:
+            enum: [requested, executing, action_required, provider_pending, retry_wait, ambiguous, succeeded, declined, permanent_failure, failed, break_required, money_moved_compensation_pending, compensated]
+          provider_outcome:
+            enum: [not_started, action_required, pending, succeeded, declined, failed, reversed, unknown]
+          application_state:
+            enum: [pending, not_required, applied, inadmissible, break_required, compensation_pending, compensated]
+          continuation_id: { $ref: '#/components/schemas/OpaqueId' }
+          operation_requested_at:
+            type: string
+            format: date-time
+            description: Durable Feature 010 operation creation; this proves requested, not dispatched or moved.
+          first_dispatch_attempt_at:
+            type: [string, 'null']
+            format: date-time
+            description: Owning Feature 010 attempt evidence; null means no dispatch is proved.
+          provider_fact_verified_at:
+            type: [string, 'null']
+            format: date-time
+            description: Authenticated/re-read provider fact time; only a succeeded provider outcome can support moved-money copy.
+          application_recorded_at:
+            type: [string, 'null']
+            format: date-time
+            description: Owning Feature 010 application evidence; operation/provider success alone does not prove domain/ledger application.
+          as_of: { type: string, format: date-time }
+        allOf:
+          - if:
+              properties:
+                rail_mode: { const: facilitated }
+                kind: { enum: [release, refund, transfer, alternative_refund] }
+              required: [rail_mode, kind]
+            then:
+              required: [safe_failure_code]
+              properties:
+                state: { const: permanent_failure }
+                provider_outcome: { const: not_started }
+                application_state: { const: not_required }
+                safe_failure_code: { const: facilitated_outward_money_permanently_refused }
+                first_dispatch_attempt_at: { type: 'null' }
+                provider_fact_verified_at: { type: 'null' }
+      PurchasedTimeView:
+        type: object
+        additionalProperties: false
+        required: [purchased_time_id, generation, finalized_at, source_start_at, source_end_at, start_at, end_at, purchased_duration_seconds, response_window_seconds, response_window_policy_id, response_window_policy_version, checkout_window_disclosure_sha256, late_finalization_treatment, response_deadline, lifecycle, allowed_actions, money, as_of]
+        properties:
+          purchased_time_id: { $ref: '#/components/schemas/OpaqueId' }
+          generation: { type: integer, minimum: 1 }
+          finalized_at:
+            type: string
+            format: date-time
+            description: Post-lock database finalization time; no completed generation may have end_at at/before this instant.
+          source_start_at:
+            type: string
+            format: date-time
+            description: Concrete promised start preserved for comparison; never silently overwritten.
+          source_end_at:
+            type: string
+            format: date-time
+            description: Concrete promised end preserved for comparison; never silently overwritten.
+          start_at: { type: string, format: date-time }
+          end_at: { type: string, format: date-time }
+          purchased_duration_seconds: { type: integer, minimum: 1 }
+          response_window_seconds:
+            type: integer
+            enum: [7200, 86400]
+            description: D79 selects 7200 only below 8h and 86400 at or above 8h; the server enforces the cross-field branch.
+          response_window_policy_id: { $ref: '#/components/schemas/OpaqueId' }
+          response_window_policy_version: { type: integer, minimum: 1 }
+          checkout_window_disclosure_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+          late_finalization_treatment:
+            enum: [not_late, consented_shift, bounded_automatic_shift]
+            description: Server-derived signed OWN015-008 treatment for a completed generation. Fail/compensate creates no completed PurchasedTimeView.
+          response_deadline:
+            type: string
+            format: date-time
+            description: Feature 012-authorized immutable deadline, strictly after the effective authorized end_at.
+          lifecycle: { type: string, maxLength: 64 }
+          economic_decision_recorded_at:
+            type: [string, 'null']
+            format: date-time
+            description: Feature 015 decision evidence; it does not prove provider dispatch, provider success, or application.
+          allowed_actions:
+            type: array
+            uniqueItems: true
+            items: { type: string, pattern: '^[a-z][a-z0-9_.:-]{0,95}$' }
+          money: { $ref: '#/components/schemas/Feature010MoneyTruth' }
+          as_of: { type: string, format: date-time }
+      AccessInstructionSubmission:
+        type: object
+        additionalProperties: false
+        required: [generation, instruction_version, encrypted_content]
+        properties:
+          generation: { type: integer, minimum: 1 }
+          instruction_version: { type: integer, minimum: 1 }
+          encrypted_content: { type: string, minLength: 1 }
+          legal_acceptance:
+            oneOf:
+              - $ref: '#/components/schemas/LegalAcceptanceSubmission'
+              - type: 'null'
+      AccessAcknowledgementRequest:
+        type: object
+        additionalProperties: false
+        required: [generation, instruction_version]
+        properties:
+          generation: { type: integer, minimum: 1 }
+          instruction_version: { type: integer, minimum: 1 }
+      CancellationRequest:
+        type: object
+        additionalProperties: false
+        required: [generation, reason_code]
+        properties:
+          generation: { type: integer, minimum: 1 }
+          reason_code: { type: string, pattern: '^[a-z][a-z0-9_.-]{0,95}$' }
+          legal_acceptance:
+            oneOf:
+              - $ref: '#/components/schemas/LegalAcceptanceSubmission'
+              - type: 'null'
+      RescheduleProposalRequest:
+        type: object
+        additionalProperties: false
+        required: [generation, proposed_start_at, proposed_end_at, reason_code]
+        properties:
+          generation: { type: integer, minimum: 1 }
+          proposed_start_at: { type: string, format: date-time }
+          proposed_end_at: { type: string, format: date-time }
+          reason_code: { type: string, pattern: '^[a-z][a-z0-9_.-]{0,95}$' }
+          legal_acceptance:
+            oneOf:
+              - $ref: '#/components/schemas/LegalAcceptanceSubmission'
+              - type: 'null'
+      RescheduleDecisionRequest:
+        type: object
+        additionalProperties: false
+        required: [expected_generation, legal_acceptance]
+        properties:
+          expected_generation: { type: integer, minimum: 1 }
+          legal_acceptance: { $ref: '#/components/schemas/LegalAcceptanceSubmission' }
+      FulfilmentEvidenceSubmission:
+        type: object
+        additionalProperties: false
+        required: [schema_version, generation, kind, captured_at, integrity_sha256]
+        properties:
+          schema_version: { type: integer, const: 1 }
+          generation: { type: integer, minimum: 1 }
+          kind:
+            enum: [party_attendance_attestation, party_availability_attestation, authenticated_heartbeat_interval, approved_external_attestation, correction]
+          captured_at: { type: string, format: date-time }
+          interval:
+            type: object
+            additionalProperties: false
+            required: [start_at, end_at]
+            properties:
+              start_at: { type: string, format: date-time }
+              end_at: { type: string, format: date-time }
+          sequence:
+            type: object
+            additionalProperties: false
+            required: [first, last]
+            properties:
+              first: { type: integer, minimum: 0 }
+              last: { type: integer, minimum: 0 }
+          signature: { type: string, minLength: 1 }
+          corrects_evidence_id: { $ref: '#/components/schemas/OpaqueId' }
+          reason_code: { type: string, pattern: '^[a-z][a-z0-9_.-]{0,95}$' }
+          integrity_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+      FulfilmentEvidenceSummary:
+        type: object
+        additionalProperties: false
+        required: [evidence_id, generation, kind, captured_at, integrity_sha256, privacy_class]
+        properties:
+          evidence_id: { $ref: '#/components/schemas/OpaqueId' }
+          generation: { type: integer, minimum: 1 }
+          kind: { type: string, maxLength: 64 }
+          captured_at: { type: string, format: date-time }
+          integrity_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+          privacy_class: { enum: [private_party, restricted_staff, legal_hold] }
+      ReviewSubmissionInput:
+        type: object
+        additionalProperties: false
+        required: [schema_version, direction, content_sha256, fields, legal_acceptance]
+        properties:
+          schema_version: { type: integer, const: 1 }
+          direction: { enum: [buyer_reviews_seller, seller_reviews_buyer] }
+          content_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+          fields:
+            type: object
+            description: Closed until OWN015-005 supplies the versioned schema.
+            additionalProperties: false
+            maxProperties: 0
+          legal_acceptance: { $ref: '#/components/schemas/LegalAcceptanceSubmission' }
+      RefundAppealEvidenceSubmission:
+        type: object
+        additionalProperties: false
+        required: [schema_version]
+        anyOf:
+          - required: [free_text]
+          - required: [links]
+          - required: [upload_ids]
+        properties:
+          schema_version: { type: integer, const: 1 }
+          upload_ids:
+            type: array
+            minItems: 1
+            maxItems: 10
+            uniqueItems: true
+            description: >-
+              D109 (PROPOSAL, Feature 027). Opaque ids of evidence files the same legal seller uploaded to
+              this open appeal from a console session. Never a storage key, URL, or bytes.
+            items: { type: string, pattern: '^[0-9A-HJKMNP-TV-Z]{26}$' }
+          free_text:
+            type: string
+            minLength: 1
+            maxLength: 65536
+            description: Private seller assertion stored as text; never fulfilment proof or money authority.
+          links:
+            type: array
+            minItems: 1
+            maxItems: 32
+            items:
+              type: object
+              additionalProperties: false
+              required: [url_as_given]
+              properties:
+                url_as_given:
+                  type: string
+                  format: uri
+                  pattern: '^[Hh][Tt][Tt][Pp][Ss]?://'
+                  minLength: 1
+                  maxLength: 2048
+                  description: Preserved byte-for-byte as submitted; Ever Now does not fetch, proxy, preview, store, scan, or verify the target.
+      AppealEvidenceReceipt:
+        type: object
+        additionalProperties: false
+        required: [appeal_evidence_id, appeal_id, has_free_text, link_count, verification_status, retention_state, submitted_at]
+        properties:
+          appeal_evidence_id: { $ref: '#/components/schemas/OpaqueId' }
+          appeal_id: { $ref: '#/components/schemas/OpaqueId' }
+          has_free_text: { type: boolean }
+          link_count: { type: integer, minimum: 0, maximum: 32 }
+          file_count:
+            type: integer
+            minimum: 0
+            maximum: 10
+            description: D109 (PROPOSAL, Feature 027). Files named by this submission; seller-safe count only.
+          verification_status: { const: unverified }
+          retention_state: { const: dispute_lifetime_pending_q4 }
+          submitted_at: { type: string, format: date-time }
+      AppealEvidencePrivateView:
+        type: object
+        additionalProperties: false
+        description: Private staff-only D87 view. It exposes only the stored seller text and URL bytes; Ever Now never fetches, proxies, previews, stores, scans, or verifies linked content. Amended by D109 (PROPOSAL, Feature 027) — it may also list evidence files by upload id, each readable only through Feature 027's audited staff read under staff.seller_evidence.review and labelled unverified.
+        required: [appeal_evidence_id, appeal_id, free_text, links, submission_sha256, verification_status, linked_content_fetched, linked_content_stored, linked_content_scanned, retention_state, submitted_at]
+        anyOf:
+          - properties:
+              free_text: { type: string, minLength: 1 }
+          - properties:
+              links: { type: array, minItems: 1 }
+        properties:
+          appeal_evidence_id: { $ref: '#/components/schemas/OpaqueId' }
+          appeal_id: { $ref: '#/components/schemas/OpaqueId' }
+          free_text: { type: [string, 'null'], maxLength: 65536 }
+          links:
+            type: array
+            maxItems: 32
+            items:
+              type: object
+              additionalProperties: false
+              required: [url_as_given, submitted_at, verification_status]
+              properties:
+                url_as_given:
+                  type: string
+                  format: uri
+                  pattern: '^[Hh][Tt][Tt][Pp][Ss]?://'
+                  minLength: 1
+                  maxLength: 2048
+                  description: Original submitted URL bytes. A staff client may render a no-referrer external link but must not embed or preview the target.
+                submitted_at: { type: string, format: date-time }
+                verification_status: { const: unverified }
+          submission_sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+          verification_status: { const: unverified }
+          linked_content_fetched: { const: false }
+          linked_content_stored: { const: false }
+          linked_content_scanned: { const: false }
+          files:
+            type: array
+            maxItems: 10
+            items:
+              type: object
+              additionalProperties: false
+              required: [upload_id, kind, byte_length, verification_status]
+              properties:
+                upload_id: { type: string, pattern: '^[0-9A-HJKMNP-TV-Z]{26}$' }
+                kind: { enum: [image/png, image/jpeg, image/webp] }
+                byte_length: { type: integer, minimum: 1, maximum: 5242880 }
+                verification_status: { const: unverified }
+          retention_state: { const: dispute_lifetime_pending_q4 }
+          submitted_at: { type: string, format: date-time }
+      AppealStatus:
+        enum: [open, awaiting_staff_authority, under_review, appeal_rejected, appeal_upheld_non_money, risk_review_required, expired]
+      SellerAppealStatus:
+        type: object
+        additionalProperties: false
+        required: [appeal_id, status, appeal_until, evidence_receipt_count, refund_unchanged, as_of]
+        properties:
+          appeal_id: { $ref: '#/components/schemas/OpaqueId' }
+          status: { $ref: '#/components/schemas/AppealStatus' }
+          appeal_until: { type: string, format: date-time }
+          evidence_receipt_count: { type: integer, minimum: 0 }
+          decision_at: { type: [string, 'null'], format: date-time }
+          refund_unchanged: { const: true }
+          as_of: { type: string, format: date-time }
+      RefusalRateSnapshot:
+        type: object
+        additionalProperties: false
+        required: [refusal_count, completed_purchase_count, window_started_at, window_ended_at, rate_basis_points, suspension_threshold_basis_points, automatic_suspension_enabled, as_of]
+        properties:
+          refusal_count: { type: integer, minimum: 0 }
+          completed_purchase_count: { type: integer, minimum: 0 }
+          window_started_at: { type: string, format: date-time }
+          window_ended_at: { type: string, format: date-time }
+          rate_basis_points: { type: integer, minimum: 0, maximum: 10000 }
+          suspension_threshold_basis_points: { type: 'null' }
+          automatic_suspension_enabled: { const: false }
+          as_of: { type: string, format: date-time }
+      StaffAppealView:
+        type: object
+        additionalProperties: false
+        required: [appeal, evidence, refusal_rate, capability_context]
+        properties:
+          appeal: { $ref: '#/components/schemas/SellerAppealStatus' }
+          evidence:
+            type: array
+            maxItems: 100
+            items: { $ref: '#/components/schemas/AppealEvidencePrivateView' }
+          refusal_rate: { $ref: '#/components/schemas/RefusalRateSnapshot' }
+          capability_context:
+            type: object
+            additionalProperties: false
+            required: [evidence_read_scope, appeal_rule_scope, evidence_context_included, refund_scope_implied]
+            properties:
+              evidence_read_scope: { const: staff.seller_evidence.review }
+              appeal_rule_scope:
+                oneOf:
+                  - { const: staff.escrow_appeal.rule }
+                  - { type: 'null' }
+              evidence_context_included: { type: boolean }
+              refund_scope_implied: { const: false }
+      AppealDecisionRequest015:
+        discriminator:
+          propertyName: decision
+        oneOf:
+          - type: object
+            additionalProperties: false
+            required: [decision, expected_appeal_status, reason_code]
+            properties:
+              decision: { const: appeal_rejected }
+              expected_appeal_status: { enum: [open, awaiting_staff_authority, under_review] }
+              reason_code: { type: string, pattern: '^[a-z][a-z0-9_.-]{0,95}$' }
+          - type: object
+            additionalProperties: false
+            required: [decision, expected_appeal_status, reason_code]
+            properties:
+              decision: { const: appeal_upheld_non_money }
+              expected_appeal_status: { enum: [open, awaiting_staff_authority, under_review] }
+              reason_code: { type: string, pattern: '^[a-z][a-z0-9_.-]{0,95}$' }
+          - type: object
+            additionalProperties: false
+            required: [decision, expected_appeal_status, reason_code]
+            properties:
+              decision: { const: risk_review_required }
+              expected_appeal_status: { enum: [open, awaiting_staff_authority, under_review] }
+              reason_code: { type: string, pattern: '^[a-z][a-z0-9_.-]{0,95}$' }
+      RecoveryResolutionRequest:
+        discriminator:
+          propertyName: command
+        oneOf:
+          - type: object
+            additionalProperties: false
+            required: [command, expected_case_state, reason_code]
+            properties:
+              command: { const: inspect_existing_feature010_operation }
+              expected_case_state: { enum: [open, investigating, awaiting_authority, compensating] }
+              reason_code: { type: string, pattern: '^[a-z][a-z0-9_.-]{0,95}$' }
+          - type: object
+            additionalProperties: false
+            required: [command, expected_case_state, reason_code]
+            properties:
+              command: { const: resume_existing_continuation }
+              expected_case_state: { enum: [open, investigating, awaiting_authority, compensating] }
+              reason_code: { type: string, pattern: '^[a-z][a-z0-9_.-]{0,95}$' }
+          - type: object
+            additionalProperties: false
+            required: [command, expected_case_state, reason_code]
+            properties:
+              command: { const: verify_and_close_without_mutation }
+              expected_case_state: { enum: [open, investigating, awaiting_authority] }
+              reason_code: { type: string, pattern: '^[a-z][a-z0-9_.-]{0,95}$' }
+          - type: object
+            additionalProperties: false
+            required: [command, expected_case_state, reason_code, legal_acceptance]
+            properties:
+              command: { const: request_separate_compensation_review }
+              expected_case_state: { enum: [open, investigating, awaiting_authority] }
+              reason_code: { type: string, pattern: '^[a-z][a-z0-9_.-]{0,95}$' }
+              legal_acceptance: { $ref: '#/components/schemas/LegalAcceptanceSubmission' }
+
+  - target: $.components.responses
+    update:
+      ActionAccepted:
+        description: Action accepted or exact stored replay
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ActionRun' }
+      MoneyActionAccepted:
+        description: Domain decision committed; Feature 010 operation or continuation remains authoritative
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action_run, money]
+              properties:
+                action_run: { $ref: '#/components/schemas/ActionRun' }
+                money: { $ref: '#/components/schemas/Feature010MoneyTruth' }

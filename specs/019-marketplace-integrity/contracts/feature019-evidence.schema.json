@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/feature019/feature019-evidence.schema.json",
+  "title": "Feature 019 launch evidence manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "candidate_sha",
+    "package_fingerprint",
+    "registries",
+    "corpus",
+    "gates",
+    "provider_lanes",
+    "browser_manifests",
+    "generated_at"
+  ],
+  "properties": {
+    "schema_version": { "const": "ever_now.feature019-evidence.v1" },
+    "candidate_sha": { "$ref": "#/$defs/gitSha" },
+    "package_fingerprint": { "$ref": "#/$defs/sha256" },
+    "registries": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "notification_catalogue",
+        "scope_registry",
+        "owner_registry",
+        "analytics_dictionary"
+      ],
+      "properties": {
+        "notification_catalogue": { "$ref": "#/$defs/sha256" },
+        "scope_registry": { "$ref": "#/$defs/sha256" },
+        "owner_registry": { "$ref": "#/$defs/sha256" },
+        "analytics_dictionary": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "corpus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seed", "version", "digest", "counts", "distribution_digest"],
+      "properties": {
+        "seed": { "type": "integer", "minimum": 0 },
+        "version": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "digest": { "$ref": "#/$defs/sha256" },
+        "distribution_digest": { "$ref": "#/$defs/sha256" },
+        "counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "notification_intents",
+            "notification_attempts",
+            "cases",
+            "reports",
+            "risk_observations",
+            "analytics_facts"
+          ],
+          "properties": {
+            "notification_intents": { "type": "integer", "minimum": 100000 },
+            "notification_attempts": { "type": "integer", "minimum": 100000 },
+            "cases": { "type": "integer", "minimum": 100000 },
+            "reports": { "type": "integer", "minimum": 100000 },
+            "risk_observations": { "type": "integer", "minimum": 100000 },
+            "analytics_facts": { "type": "integer", "minimum": 100000 }
+          }
+        }
+      }
+    },
+    "gates": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/terminalGate" }
+    },
+    "provider_lanes": {
+      "type": "array",
+      "minItems": 2,
+      "items": { "$ref": "#/$defs/providerLane" }
+    },
+    "browser_manifests": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "digest",
+          "expected",
+          "passed",
+          "skipped",
+          "flaky",
+          "retries",
+          "root_errors"
+        ],
+        "properties": {
+          "name": { "enum": ["web_normal", "web_launch_auth", "admin"] },
+          "digest": { "$ref": "#/$defs/sha256" },
+          "expected": { "type": "integer", "minimum": 1 },
+          "passed": { "type": "integer", "minimum": 1 },
+          "skipped": { "const": 0 },
+          "flaky": { "const": 0 },
+          "retries": { "const": 0 },
+          "root_errors": { "const": 0 }
+        }
+      }
+    },
+    "generated_at": { "type": "string", "format": "date-time" }
+  },
+  "$defs": {
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "gitSha": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
+    "terminalGate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "status", "candidate_sha", "artifact_digest"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z0-9_.-]+$", "maxLength": 100 },
+        "status": { "const": "passed" },
+        "candidate_sha": { "$ref": "#/$defs/gitSha" },
+        "artifact_digest": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "providerLane": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "environment",
+        "status",
+        "logical_transactions",
+        "terminal_observations",
+        "evidence_digest"
+      ],
+      "properties": {
+        "name": {
+          "enum": [
+            "novu_resend_delivery",
+            "novu_resend_bounce",
+            "moderation_pass",
+            "moderation_fail",
+            "moderation_unsure"
+          ]
+        },
+        "environment": { "enum": ["protected_test", "stage"] },
+        "status": { "const": "passed" },
+        "logical_transactions": { "type": "integer", "minimum": 1 },
+        "terminal_observations": { "type": "integer", "minimum": 1 },
+        "evidence_digest": { "$ref": "#/$defs/sha256" }
+      }
+    }
+  }
+}

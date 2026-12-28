@@ -1,0 +1,125 @@
+{
+  "contract_version": "feature018-dependency-lock.v1",
+  "repository": "ever-co/now",
+  "implementation_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "generated_at": "2026-09-01T12:00:00Z",
+  "capabilities": [
+    {
+      "feature": "F003",
+      "capability": "profile_offer",
+      "source_digest": "0303030303030303030303030303030303030303030303030303030303030303",
+      "contract_digest": "1303030303030303030303030303030303030303030303030303030303030303",
+      "state": "compatible",
+      "surface_enabled": true,
+      "reason_code": null
+    },
+    {
+      "feature": "F006",
+      "capability": "tag_rank_facts",
+      "source_digest": "0606060606060606060606060606060606060606060606060606060606060606",
+      "contract_digest": "1606060606060606060606060606060606060606060606060606060606060606",
+      "state": "compatible",
+      "surface_enabled": true,
+      "reason_code": null
+    },
+    {
+      "feature": "F007",
+      "capability": "browser_session_admission",
+      "source_digest": "0707070707070707070707070707070707070707070707070707070707070707",
+      "contract_digest": "1707070707070707070707070707070707070707070707070707070707070707",
+      "state": "compatible",
+      "surface_enabled": true,
+      "reason_code": null
+    },
+    {
+      "feature": "F009",
+      "capability": "public_seller_identity",
+      "source_digest": "0909090909090909090909090909090909090909090909090909090909090909",
+      "contract_digest": "1909090909090909090909090909090909090909090909090909090909090909",
+      "state": "compatible",
+      "surface_enabled": true,
+      "reason_code": null
+    },
+    {
+      "feature": "F010",
+      "capability": "profile_payout_boundary",
+      "source_digest": "1010101010101010101010101010101010101010101010101010101010101010",
+      "contract_digest": null,
+      "state": "not_applicable",
+      "surface_enabled": false,
+      "reason_code": "profile_exposes_no_payout_surface"
+    },
+    {
+      "feature": "F011",
+      "capability": "profile_mutation_actions",
+      "source_digest": "1111111111111111111111111111111111111111111111111111111111111111",
+      "contract_digest": null,
+      "state": "blocked_missing_contract",
+      "surface_enabled": true,
+      "reason_code": "profile_actions_unregistered"
+    },
+    {
+      "feature": "F012",
+      "capability": "d89_purchase_disclosure",
+      "source_digest": "1212121212121212121212121212121212121212121212121212121212121212",
+      "contract_digest": null,
+      "state": "blocked_missing_contract",
+      "surface_enabled": false,
+      "reason_code": "d89_act_unpublished"
+    },
+    {
+      "feature": "F015",
+      "capability": "public_track_record",
+      "source_digest": "1515151515151515151515151515151515151515151515151515151515151515",
+      "contract_digest": null,
+      "state": "blocked_missing_contract",
+      "surface_enabled": false,
+      "reason_code": "public_aggregate_schema_unpublished"
+    },
+    {
+      "feature": "F016",
+      "capability": "profile_sitemap_consumer",
+      "source_digest": "1616161616161616161616161616161616161616161616161616161616161616",
+      "contract_digest": "2616161616161616161616161616161616161616161616161616161616161616",
+      "state": "compatible",
+      "surface_enabled": true,
+      "reason_code": null
+    },
+    {
+      "feature": "F017",
+      "capability": "retired_reissued_projection",
+      "source_digest": "1717171717171717171717171717171717171717171717171717171717171717",
+      "contract_digest": "2717171717171717171717171717171717171717171717171717171717171717",
+      "state": "compatible",
+      "surface_enabled": true,
+      "reason_code": null
+    },
+    {
+      "feature": "F019",
+      "capability": "moderation_analytics_aggregates",
+      "source_digest": "1919191919191919191919191919191919191919191919191919191919191919",
+      "contract_digest": null,
+      "state": "blocked_missing_contract",
+      "surface_enabled": false,
+      "reason_code": "feature019_package_absent"
+    },
+    {
+      "feature": "F020",
+      "capability": "profile_transport",
+      "source_digest": "2020202020202020202020202020202020202020202020202020202020202020",
+      "contract_digest": "3020202020202020202020202020202020202020202020202020202020202020",
+      "state": "compatible",
+      "surface_enabled": true,
+      "reason_code": null
+    },
+    {
+      "feature": "F024",
+      "capability": "portable_profile_card",
+      "source_digest": "2424242424242424242424242424242424242424242424242424242424242424",
+      "contract_digest": "3424242424242424242424242424242424242424242424242424242424242424",
+      "state": "blocked_incompatible_contract",
+      "surface_enabled": false,
+      "reason_code": "divergent_profile_card_schema"
+    }
+  ]
+}

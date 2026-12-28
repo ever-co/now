@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "git_sha": "1111111111111111111111111111111111111111",
+  "package_fingerprint": "2222222222222222222222222222222222222222222222222222222222222222",
+  "generated_at": "2026-08-31T12:00:00Z",
+  "repository": "ever-co/now",
+  "dependency_locks": [],
+  "approvals": [],
+  "approval_gates": [],
+  "route_digests": [],
+  "action_digests": [],
+  "schema_digests": [],
+  "corpus": {
+    "seed": 1,
+    "marketplace_records": 3,
+    "account_messages": 3,
+    "hottest_board_records": 3,
+    "distribution_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "lanes": {
+    "contracts": {
+      "status": "success",
+      "command": "false pass",
+      "artifact_url": "https://ci.ever.co/f021/invalid",
+      "started_at": "2026-08-31T10:00:00Z",
+      "finished_at": "2026-08-31T10:01:00Z",
+      "git_sha": "9999999999999999999999999999999999999999"
+    }
+  },
+  "known_bad": [],
+  "external_blockers": []
+}

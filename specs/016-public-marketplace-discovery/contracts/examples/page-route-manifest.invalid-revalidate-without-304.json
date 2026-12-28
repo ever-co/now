@@ -1,0 +1,25 @@
+{
+  "contract_version": "016.v1",
+  "source_sha": "5111999fa76765512072d9ba9e27e5e98c485e31",
+  "public_origin": "https://market.example.test",
+  "configuration_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "generated_at": "2026-09-17T09:30:00Z",
+  "routes": [
+    {
+      "id": "row_details_card",
+      "path_pattern": "/api/row-details/{handle}",
+      "methods": ["GET"],
+      "success_status": 200,
+      "redirect_statuses": [],
+      "error_statuses": [404, 503],
+      "indexing": "noindex",
+      "canonical_policy": "none",
+      "cache_class": "revalidate",
+      "runtime": "data",
+      "representations": ["json"],
+      "live_policy": "none",
+      "coordinate_query": null,
+      "approval_gate": null
+    }
+  ]
+}

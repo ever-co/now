@@ -1,0 +1,13 @@
+{
+  "policyId": "policy_00001",
+  "version": 3,
+  "operatorPrincipalId": "operator_001",
+  "agentPrincipalId": "principal_001",
+  "allowedActions": ["place_time_bid"],
+  "currencyCaps": [
+    { "currency": "EUR", "perActionMinor": 5000, "perDayMinor": 25000, "approvalAboveMinor": 10000 }
+  ],
+  "concurrency": 2,
+  "effectiveAt": "2026-08-31T13:00:00Z",
+  "configDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+}

@@ -1,0 +1,2086 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * The whole stylesheet, hand-written, one file.
+ *
+ * It is inlined into every HTML response by `serve.mjs` while it stays under 32 KB, which
+ * deletes the one render-blocking request a stylesheet would otherwise be — and that ceiling is
+ * the discipline this file is written under: shared selector lists over per-page rules, tokens
+ * over literals, and no utility framework (its output would be larger than this file before a
+ * single component existed).
+ *
+ * The identity, in one line: Ever's, set like a market board. The logo is the Ever lockup every
+ * Ever product draws (the turning figure, "ever®", the product word: docs/brand/ever-logo-lockup.md),
+ * and it is the only place the figure's gradient appears. Around it: ink on paper, tabular figures
+ * everywhere a number can move, monospace for anything that reads like a board, and ONE signal
+ * colour for whatever is live, current or focused. Never on a money button. See
+ * docs/architecture/ui-shell-and-theme.md.
+ */
+
+/* ── Tokens ─────────────────────────────────────────────────────────────────────
+   Feature 025: the market wears the shared Ever design's palette and type so the two
+   sites read as one company. DARK IS THE DEFAULT — the Ever design has no light theme, and "must look the
+   same" means the state a visitor lands in, so this app is not light by
+   default. A light theme still exists because the shell offers a toggle: its
+   values are derived from the Ever design's accents on white and checked with the same contrast script as the
+   previous set (table in docs/architecture/ui-shell-and-theme.md). The light set is written twice
+   on purpose: once for the OS, which a page with no script at all must honour, and once for the
+   pin, which must beat the OS. `color-scheme` rides with each so native controls follow. */
+:root {
+  color-scheme: dark;
+  /* Every colour is written once as light-dark(light, dark); which side applies is decided by
+     `color-scheme` alone — set by the media query for the OS and by the attribute for the pin,
+     both below. The DARK values are the shared design's tokens verbatim (--bg --fg --muted --faint
+     --border --card --accent --hl --util --grad); the market's own semantic names map onto them so
+     no component rule had to be rewritten. */
+  --bg: light-dark(#ffffff, #0a0a0b);
+  --surface: light-dark(#f6f6f8, #101012);
+  --surface-2: light-dark(#eeeef2, #17171b);
+  --fg: light-dark(#0a0a0b, #ededee);
+  --muted: light-dark(#5b5b66, #8b8b95);
+  --faint: light-dark(#8b8b95, #6f6f7a);
+  /* The Ever design's `--faint #565660` verbatim, for the aria-hidden single-glyph separator the footer
+     draws ("·"; the header's "/" crumb went with the Ever lockup). `--faint` itself was
+     lightened to #6f6f7a so that
+     PLACEHOLDER text clears 3:1 on --surface (#565660 measured 2.62:1 there and failed);
+     a decorative glyph is not text with a contrast obligation, so it keeps the Ever design's value and the two
+     sites' headers render the same pixels. Light side unchanged, so light mode does not move. */
+  --faint-glyph: light-dark(#8b8b95, #565660);
+  --line: light-dark(#e6e6ea, #222228);
+  /* 3:1 against both white and the dark ground (WCAG 1.4.11): the input border, not decoration.
+     It stays on the input/select/textarea family, the table head rule and the board's column rule —
+     the places where the boundary IS the only identifier and 1.4.11 genuinely bites. */
+  --line-strong: light-dark(#8a8a96, #6a6a76);
+  /* A LABELLED control carries its own identifier, so its boundary is not the only thing naming it,
+     and the Ever design draws every one of them on the hairline: `.getstarted`, `.nav-icon`, `.btn-ghost`,
+     `.kicker` and `.legaldoc-badge` all take `--border #222228` (1.25:1 on the ground) and hover one
+     shade lighter — `#3a3a44` (1.76:1), `.nav-icon` `#34343d` (1.61:1) — never to mid-grey and never
+     to full ink. Dark values are those literals. Light values are derived, because the Ever design has no light
+     theme and the dark literal on white is a 1.24:1 line no one can see on a button:
+       --line-control        #8a8a96  3.41:1 on #fff / 3.16:1 on --surface  (unchanged from before)
+       --line-hover          #c2c2ce  1.76:1 on #fff — the Ever design's hover ratio, matched
+       --line-control-hover  #71717d  4.82:1 on #fff — the Ever design's hover STEP (x1.41), matched
+     Measured ratios in docs/architecture/ui-shell-and-theme.md §9. */
+  --line-control: light-dark(#8a8a96, #222228);
+  --line-hover: light-dark(#c2c2ce, #3a3a44);
+  --line-control-hover: light-dark(#71717d, #3a3a44);
+  /* The primary action fill and its ink — the Ever design's .btn-primary is ink on paper (white on black, black
+     on white), so the token pair keeps that shape and every existing button rule recolours from
+     here. */
+  --accent: light-dark(#0a0a0b, #ededee);
+  --accent-ink: light-dark(#ffffff, #0a0a0a);
+  /* The Ever design's brand accents: violet, indigo, the sky blue the console uses, and the gradient. */
+  --brand: light-dark(#7c3aed, #a78bfa);
+  --brand-hl: light-dark(#4f46e5, #818cf8);
+  --brand-util: light-dark(#2563eb, #7fb5e6);
+  /* The Ever design colours prose links indigo inside the legal document and nowhere else
+     (`.legaldoc-body a{color:var(--hl)}`). Named so a route sheet can say what it means. */
+  --link: var(--brand-hl);
+  --brand-grad: linear-gradient(100deg, #818cf8 0%, #a78bfa 45%, #22d3ee 100%);
+  /* The signal: the one colour kept for what is live, current or focused (D64's live dot,
+     aria-current, the focus ring). In this palette that is the violet. */
+  --signal: light-dark(#7c3aed, #a78bfa);
+  --signal-ink: light-dark(#fff, #0a0a0b);
+  --ok: light-dark(#1e7f4f, #34d399);
+  --warn-fg: light-dark(#5a4a10, #facc15);
+  --warn-bg: light-dark(#fff6dc, rgb(234 179 8 / 0.07));
+  --danger-fg: light-dark(#7a1c1c, #ff9f9f);
+  --danger-bg: light-dark(#fdeaea, #3b1616);
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.06), 0 1px 1px rgb(0 0 0 / 0.04);
+  --shadow-2: 0 10px 28px rgb(0 0 0 / 0.14), 0 2px 6px rgb(0 0 0 / 0.08);
+  /* Menus that float over the page: the Ever design gives them their own ground (`#0c0c0f`, a shade BELOW the
+     card) and a soft drop shadow with no ring. The light side keeps --surface and --shadow-2, since
+     the Ever design has no light theme to copy and a 0.7-alpha black under a white menu reads as a smudge. */
+  --popover: light-dark(#f6f6f8, #0c0c0f);
+  --shadow-pop: var(--shadow-2);
+
+  /* Geist Sans and Geist Mono, self-hosted (latin subsets, see @font-face below) — the faces
+     the shared Ever design sets through next/font. The serif stays defined because headings on the legal
+     drafts and a few component rules still name it; the shell no longer uses it. */
+  --font-sans:
+    "Geist Sans", "Geist Sans Fallback", system-ui, -apple-system, "Segoe UI", Roboto, Arial,
+    sans-serif;
+  /* The Ever design sets ONE stack and overrides nothing for headings. This token stays — component rules
+     still name it — but its value is now the sans, metric-matched fallback included. Spelling the
+     stack out a second time WITHOUT "Geist Sans Fallback" meant every h1/h2/h3, the avatar, the
+     board's rank mark and every stat value painted their first frame at unadjusted system-ui
+     metrics (-4.3% width at 32px/600) while --font-sans painted at -3.6%: a layout shift on the
+     swap, which FR-004 forbids. */
+  --font-serif: var(--font-sans);
+  --font-mono:
+    "Geist Mono", "Geist Mono Fallback", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: clamp(1.75rem, 1.35rem + 1.4vw, 2.25rem);
+  --text-3xl: clamp(2.1rem, 1.6rem + 2vw, 2.9rem);
+  --leading-tight: 1.15;
+  /* The Ever design's `body{line-height:1.6}`. The ported marketing pages inherit it, so
+     /pricing, /sell and /start run at the pitch their originals do. */
+  --leading: 1.6;
+  --leading-loose: 1.65;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+  --radius-sm: 4px;
+  --radius: 8px;
+  /* The Ever design's CTA radius (`.pg-home .btn`, `.pg-mf .cta a`), between --radius and --radius-lg. */
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+
+  /* The frame every Ever website shares: one column, 84rem wide with its gutters inside, that the
+     bar, every page and the footer line up on. */
+  --frame-max: 84rem;
+  --gutter: clamp(1.25rem, 0.55rem + 3vw, 2.5rem);
+  --head-h: 4rem;
+  --measure: 42rem;
+  --canvas-max: var(--frame-max);
+  --focus-ring: 2px solid var(--signal);
+}
+/* Dark is the ground state (Feature 025): a shadow on black is invisible, so the default shadows
+   are hairlines, and the light pin restores the soft shadows. The OS preference is deliberately
+   not consulted — the shared Ever design is dark for everyone, and "the same" means the same ground. */
+:root {
+  /* NOT a ring. Every consumer of --shadow-1 already draws `border: 1px solid var(--line)`, so the
+     ring was a SECOND hairline outside the first: cards measured a 2px edge where the Ever design's `.ptier`,
+     `.pricing-bill`, `.pmatrix` and `.legaldoc-body pre` all draw one. The card keeps its border;
+     the shadow stops doubling it. (Also why `.start-card.is-open` stopped changing edge weight
+     when it swaps in the accent glow.) */
+  --shadow-1: 0 0 #0000;
+  --shadow-2: 0 0 0 1px var(--line-strong), 0 24px 60px -12px rgb(0 0 0 / 0.7);
+  /* The Ever design's dropdown shadow verbatim — soft, deep, and ringless. */
+  --shadow-pop: 0 24px 60px -12px rgb(0 0 0 / 0.7);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.06), 0 1px 1px rgb(0 0 0 / 0.04);
+  --shadow-2: 0 10px 28px rgb(0 0 0 / 0.14), 0 2px 6px rgb(0 0 0 / 0.08);
+  --shadow-pop: var(--shadow-2);
+}
+
+/* ── Fonts ──────────────────────────────────────────────────────────────────────
+   Geist Sans and Geist Mono, the faces the shared Ever design sets, self-hosted as latin-subset variable
+   files (29 KB and 23 KB). `font-display: swap` so the first paint never waits; the fallback faces
+   are metric-matched (size-adjust and the three overrides, from Geist's own metrics against
+   Arial / Consolas) so the swap moves no line — CLS stays 0. The wordmark is an SVG and needs
+   neither. Recorded in docs/architecture/ui-shell-and-theme.md §1 (the ≤ 40 KB one-file budget
+   was amended for this feature). */
+@font-face {
+  font-family: "Geist Sans";
+  font-style: normal;
+  font-weight: 300 800;
+  font-display: swap;
+  src: url("/fonts/GeistSans-latin.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Geist Mono";
+  font-style: normal;
+  font-weight: 300 800;
+  font-display: swap;
+  src: url("/fonts/GeistMono-latin.woff2") format("woff2");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Geist Sans Fallback";
+  src: local("Arial"), local("Helvetica Neue"), local("Segoe UI"), local("Roboto");
+  size-adjust: 103%;
+  ascent-override: 92%;
+  descent-override: 24%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Geist Mono Fallback";
+  src: local("Consolas"), local("Menlo"), local("Liberation Mono");
+  size-adjust: 108.4%;
+  ascent-override: 92%;
+  descent-override: 24%;
+  line-gap-override: 0%;
+}
+
+/* ── Base ───────────────────────────────────────────────────────────────────── */
+* {
+  box-sizing: border-box;
+}
+html {
+  -webkit-text-size-adjust: 100%;
+  /* Fragment targets land below the sticky bar, not under it. */
+  scroll-padding-top: calc(var(--head-h) + var(--space-4));
+}
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  line-height: var(--leading);
+  -webkit-font-smoothing: antialiased;
+}
+h1,
+h2,
+h3 {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  line-height: var(--leading-tight);
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+  margin: 0;
+}
+h1 {
+  font-size: var(--text-2xl);
+}
+h2 {
+  font-size: var(--text-xl);
+}
+h3 {
+  font-size: var(--text-lg);
+}
+p {
+  margin: 0;
+}
+/* Links are ink with a red hairline under them — distinguishable by shape, never by colour
+   alone. The board's own link classes override the underline for their rows. */
+a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--signal);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+a:hover {
+  text-decoration-thickness: 2px;
+}
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+/* Every figure that can move, and every column that compares figures, sets tabular numerals so
+   a live patch changes a digit and nothing beside it. */
+.num,
+.rank,
+.amount,
+.sold,
+.earned,
+.slot-range,
+.fact-amount,
+.market-facts dd,
+.dash-facts dd,
+.counter-value,
+.stat-value,
+.dash-amount,
+.dash-when,
+.tag-paid,
+.tag-claims,
+.tag-chip-count,
+.activity-amount,
+.activity-at,
+.claim-quote strong,
+.day-link {
+  font-variant-numeric: tabular-nums;
+}
+/* Screen-reader-only text — the clip pattern, because display:none removes it from the
+   accessibility tree, which is the opposite of the point. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+/* Fine print: the explanations and disclosures a page carries but does not
+   lead with, a size down and in the muted ink, never bold. A ruling's disclosure that must sit
+   beside a control stays visible as fine print; anything else may move into an InfoTip. */
+.fineprint {
+  font-size: var(--text-xs);
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.fineprint strong,
+.fineprint b {
+  font-weight: 500;
+}
+/* `ui/info-tip.tsx`: an ⓘ whose text opens on hover and keyboard focus — CSS only. */
+.info-tip {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+  cursor: help;
+  border-radius: 50%;
+}
+.info-tip-glyph {
+  display: inline-grid;
+  place-items: center;
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid var(--line-control, var(--line));
+  border-radius: 50%;
+  color: var(--muted);
+  font: 600 0.625rem / 1 var(--font-mono);
+}
+.info-tip-text {
+  position: absolute;
+  z-index: 20;
+  left: 50%;
+  bottom: calc(100% + 6px);
+  width: max-content;
+  max-width: min(18rem, 80vw);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  color: var(--fg);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: left;
+  white-space: normal;
+  transform: translateX(-50%);
+  /* Out of layout while closed: a hidden box still widens the page's scroll area, and near the
+     right edge at 320px that is sideways scroll. Open, it is bounded by the viewport. */
+  display: none;
+}
+.info-tip:hover .info-tip-text,
+.info-tip:focus .info-tip-text,
+.info-tip:focus-within .info-tip-text {
+  display: block;
+}
+/* On a phone the tip is a strip pinned above the bottom edge, whatever side of the screen its
+   glyph sits on, so it can never run off the page. */
+@media (max-width: 40em) {
+  .info-tip-text {
+    position: fixed;
+    left: var(--space-4);
+    right: var(--space-4);
+    bottom: var(--space-4);
+    width: auto;
+    max-width: none;
+    transform: none;
+  }
+}
+/* The one place `!important` is right: a reader who has asked their OS to stop motion is not
+   making a styling suggestion, and this rule has to beat every animation any later, more
+   specific selector declares. Without the flag it is just another declaration in the cascade,
+   which the very rules it exists to override would outrank. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: an accessibility preference must win over
+       every animation declared anywhere below it. */
+    animation: none !important;
+    /* biome-ignore lint/complexity/noImportantStyles: same — the reduced-motion override is the
+       one declaration that cannot be beaten by specificity. */
+    transition: none !important;
+  }
+}
+
+/* ── Components ─────────────────────────────────────────────────────────────────
+   One vocabulary. Each rule names its own class AND the existing class on markup this file
+   must theme without restructuring (the bid sheet, the claim forms), so both look the same. */
+
+/* Buttons. The primary is an ink fill — not the red: a money button must never read as a
+   warning. Height and padding are pinned so a label change never resizes a form. */
+.btn,
+.bid-submit,
+.claim-form button,
+.dash-form button,
+.dash-inline-form button,
+.tag-filter button,
+.dash-withdraw {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 2.25rem;
+  padding: 0 var(--space-4);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius);
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    color 0.2s,
+    background 0.2s,
+    border-color 0.2s;
+}
+.btn-primary,
+.bid-submit,
+.claim-form button,
+.dash-form button,
+.dash-inline-form button {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+/* The Ever design's ghost button hovers ONE shade off the hairline (`.btn-ghost:hover{border-color:#3a3a44}`,
+   `.tn-btn:hover`, `.ob-docs:hover`), never to ink. Full ink on hover made a secondary button
+   shout louder than the primary beside it. */
+.btn:hover,
+.tag-filter button:hover {
+  border-color: var(--line-control-hover);
+}
+.btn-quiet {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+  padding: 0 var(--space-2);
+}
+.btn-quiet:hover {
+  color: var(--fg);
+  border-color: var(--line-control-hover);
+}
+.btn[disabled],
+.bid-submit[disabled],
+.dash-form button[disabled],
+.dash-inline-form button[disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Inputs. Pinned height, ink text, a stronger border on focus so the ring is not the only cue. */
+.input,
+.select,
+.bid-amount,
+.claim-form input,
+.claim-form select,
+.tag-filter input,
+.dash-form input[type="text"],
+.dash-form input[type="url"],
+.dash-form select,
+.dash-inline-form input[type="text"],
+.page-prose input[type="email"],
+.dash-form textarea {
+  font: inherit;
+  font-size: var(--text-md);
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  padding: 0 var(--space-3);
+  min-height: 2.25rem;
+}
+.input::placeholder,
+.bid-amount::placeholder,
+.claim-form input::placeholder,
+.tag-filter input::placeholder,
+.dash-form input::placeholder,
+.page-prose input::placeholder {
+  color: var(--faint);
+}
+.dash-form textarea {
+  padding: var(--space-2) var(--space-3);
+  line-height: var(--leading);
+  resize: vertical;
+}
+
+/* Field labels and the small-caps kicker share a voice: quiet, spaced, above the thing they name. */
+.label,
+.bid-amount-label,
+.claim-form label,
+.tag-filter label,
+.dash-form label,
+.dash-inline-form label,
+.page-prose label {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.kicker,
+.slot-label,
+.dash-table th,
+.board-cols,
+.tag-cols,
+.stat-label,
+.counter-label {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* Badges: what kind of seller this is (D54), and the concurrency marker beside hours. */
+.badge,
+.profile-kind,
+.parallel,
+.dash-tier-now {
+  display: inline-block;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-pill);
+  padding: 0.05rem 0.5rem;
+  line-height: 1.4;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+.badge {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 0.65rem;
+}
+/* D115's Pro seller: the one badge in the brand colour, because it is earned, not declared. */
+.badge-pro,
+.profile-pro {
+  color: var(--brand);
+  border-color: currentColor;
+}
+/* How an agent is run (spec 031): the label "Ops" and Automated are set like the
+   kind pill beside them, small and quiet, sized by their own text; both explain themselves in a
+   tooltip, so they wear the help cursor. */
+.badge-ops,
+.badge-automated,
+.profile-ops,
+.profile-automated {
+  cursor: help;
+}
+.parallel {
+  margin-left: var(--space-1);
+  border: 0;
+  padding: 0;
+}
+
+/* Chips: linked pills — market switches, closing CTAs, the A–Z grid, the login card's exits. */
+.chip,
+.market-switch .market,
+.meta-ctas a,
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2rem;
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    color 0.2s,
+    background 0.2s,
+    border-color 0.2s;
+}
+.chip:hover,
+.market-switch .market:hover,
+.meta-ctas a:hover,
+.tag-chip:hover {
+  border-color: var(--line-hover);
+}
+/* The current chip is stated twice — colour and aria-current — because a state carried by
+   colour alone is a state some readers do not get. */
+.market-switch .market[aria-current="page"] {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+/* A board's ordering chips (Paid / Time sold / Earned) are a size down from the page's other
+   chips: a setting of the board, not a call to action. 1.5rem is still the
+   24px target WCAG 2.5.8 asks for. */
+.market-switch .market {
+  min-height: 1.5rem;
+  padding: 0 var(--space-2);
+  font-size: var(--text-xs);
+}
+
+/* Cards and panels: a sheet of paper on the desk. */
+.card,
+.profile-card,
+.claim-widget,
+.tag-mint,
+.stat-tile,
+.counter-strip .counter,
+.dash-panel,
+.login-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-1);
+}
+/* Things that decide money or ask for something carry a stronger border than a panel. */
+.slot-commitment,
+.dash-attention,
+.dash-gate {
+  border: 1.5px solid var(--fg);
+  border-radius: var(--radius);
+}
+
+/* Facts: a dt/dd ledger with pinned row heights, so a patched value never resizes its row. */
+.market-facts,
+.dash-facts {
+  margin: 0;
+  padding: 0;
+}
+.market-facts .fact,
+.dash-facts .fact {
+  display: grid;
+  grid-template-columns: 10rem 1fr;
+  align-items: center;
+  min-height: 2.5rem;
+  border-bottom: 1px solid var(--line);
+}
+.market-facts dt,
+.dash-facts dt {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.market-facts dd,
+.dash-facts dd {
+  margin: 0;
+}
+.fact-amount {
+  font-weight: 600;
+}
+
+/* Labelled notes: stale, draft, refused. A labelled box, never dimmed text — reduced legibility
+   is not information (an earlier version dimmed a stale board and Lighthouse scored it as the
+   contrast failure it was). */
+.stale-note,
+.draft-banner,
+.dash-error,
+.note-danger {
+  margin: 0 0 var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm);
+  color: var(--warn-fg);
+  background: var(--warn-bg);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-sm);
+}
+.dash-error,
+.note-danger {
+  color: var(--danger-fg);
+  background: var(--danger-bg);
+}
+
+/* Floating notices from the patchers: positioned OVER the surface they belong to, so appearing
+   displaces nothing. */
+.order-notice,
+.refresh-notice {
+  position: absolute;
+  top: var(--space-1);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  padding: var(--space-2) var(--space-4);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--signal-ink);
+  background: var(--signal);
+  border: 0;
+  border-radius: var(--radius-pill);
+  box-shadow: var(--shadow-2);
+  cursor: pointer;
+}
+
+/* The live marker: a red dot that ticks. Text beside it, so the state is said, not only shown. */
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--signal);
+  font-weight: 600;
+}
+.live-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--signal);
+  animation: tick 2s steps(1) infinite;
+}
+@keyframes tick {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* Empty states are sentences, set like body copy — an absence is information. */
+.empty,
+.board-empty,
+.tags-empty {
+  margin: var(--space-4) 0 0;
+  color: var(--muted);
+  max-width: var(--measure);
+}
+
+/* The avatar: a letter on a disc, in the serif, derived from the address. */
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: none;
+  border-radius: 50%;
+  background: var(--fg);
+  color: var(--bg);
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-size: var(--text-lg);
+}
+
+/* ══ THE FRAME ══════════════════════════════════════════════════════════════
+   Two shells (ruling D128). THIS sheet draws the website: the strip, the bar and its menus, the
+   row under it, the page at its full width, the footer. The app a signed-in person works in is
+   `shell/app-shell.css`, which only a signed-in page carries.
+
+   One column holds everything, `--frame-max` wide with `--gutter` inside it: the bar, every page
+   and the footer start and end on the same two lines, as on every Ever website. No page has a
+   side column.
+
+   `.canvas` is a size container, because a board's columns answer to the width they are given and
+   not to the window's: beside the app's sidebar and Ever SI the two are far apart. */
+.shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+.canvas {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+  container-name: canvas;
+}
+#main {
+  flex: 1;
+}
+.skip-link {
+  position: fixed;
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: 90;
+  transform: translateY(-300%);
+  padding: var(--space-2) var(--space-4);
+  background: var(--fg);
+  color: var(--bg);
+  border-radius: var(--radius);
+  text-decoration: none;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.skip-link:focus {
+  transform: none;
+}
+
+/* The strip over the bar. It scrolls away; the bar stays. */
+.site-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 var(--gutter);
+  background: color-mix(in srgb, var(--fg) 3%, var(--bg));
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.3;
+}
+.site-strip-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: light-dark(#d97706, #fbbf24);
+  animation: tick 2s steps(1) infinite;
+}
+/* Solid, with a hairline: a bar the page shows through reads as a different site. */
+.site-head {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.site-bar {
+  display: flex;
+  align-items: center;
+  height: var(--head-h);
+  max-width: var(--frame-max);
+  margin: 0 auto;
+  padding: 0 var(--gutter);
+}
+/* THE LOCKUP (docs/brand/ever-logo-lockup.md): 32px figure, 8px, wordmark, then 40px of air. */
+.lockup {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-right: 28px;
+}
+.brand-word {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 32px;
+  overflow: hidden;
+  color: var(--fg);
+  text-decoration: none;
+}
+.launcher {
+  display: inline-flex;
+  flex: none;
+}
+/* The launcher's button before its own stylesheet arrives (`/switcher.css`, the shared package's):
+   the same box and the same turn, so nothing changes when it does. */
+.ever-sw-trigger {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  line-height: 0;
+  cursor: pointer;
+}
+.ever-mark {
+  --ever-mark-from: var(--em-df);
+  --ever-mark-to: var(--em-dt);
+}
+[data-theme="light"] .ever-mark {
+  --ever-mark-from: var(--em-lf);
+  --ever-mark-to: var(--em-lt);
+}
+.ever-figure,
+.ever-wordmark {
+  display: block;
+  flex: none;
+}
+.ever-turn,
+.ever-mark[data-spin="true"] {
+  animation: ever-mark-spin 9s linear infinite;
+}
+@keyframes ever-mark-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+.site-menu {
+  display: flex;
+  align-items: center;
+}
+.nav-flat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--muted);
+  font: 500 15px / 1.1 var(--font-sans);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 0.15s,
+    background 0.15s;
+}
+.nav-flat:hover,
+.navitem:focus-within > .nav-flat,
+.nav-flat[aria-current="page"] {
+  color: var(--fg);
+}
+.nav-flat:hover,
+.navitem:hover > .nav-flat {
+  background: color-mix(in srgb, var(--fg) 5%, transparent);
+}
+.nav-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+.nav-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    color 0.15s,
+    background 0.15s;
+}
+.nav-icon:hover {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+}
+.icon {
+  display: block;
+  flex: none;
+}
+/* The bar's two buttons, and the only two shapes a link in it takes: a hairline, and ink. */
+.pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 16px;
+  border: 1px solid var(--fg);
+  border-radius: var(--radius-pill);
+  background: var(--fg);
+  color: var(--bg);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.pill:hover {
+  box-shadow: 0 4px 12px -2px rgb(0 0 0 / 0.25);
+}
+.pill-line {
+  border-color: var(--line-hover);
+  background: none;
+  color: var(--fg);
+}
+.pill-line:hover {
+  border-color: var(--line-strong);
+  background: color-mix(in srgb, var(--fg) 4%, transparent);
+  box-shadow: none;
+}
+.site-session {
+  margin: 0 4px 0 8px;
+}
+.who {
+  padding-left: 5px;
+}
+/* Somebody with an account has nothing to get started with, and the bar has no room for both. */
+.site-session:has(.who) + .getstarted {
+  display: none;
+}
+.who .avatar {
+  width: 26px;
+  height: 26px;
+  font-size: 12px;
+}
+/* The initial decorates the account link. Its visible label starts with Dashboard. */
+.who .avatar::before {
+  content: attr(data-initial);
+}
+
+/* The menus: CSS only, on hover and on focus, so they work on a page with no script. */
+.navitem {
+  position: relative;
+}
+.chev {
+  opacity: 0.65;
+  transition: transform 0.2s;
+}
+.navitem:hover .chev,
+.page-toc[open] .chev {
+  transform: rotate(180deg);
+}
+.dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 70;
+  min-width: 13rem;
+  padding: 8px;
+  background: var(--popover);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow-pop);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-6px);
+  transition:
+    opacity 0.15s,
+    transform 0.15s,
+    visibility 0.15s;
+}
+.dropdown-end {
+  left: auto;
+  right: 0;
+}
+.navitem:hover > .dropdown,
+.navitem:focus-within > .dropdown {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+/* The gap between an entry and its menu, made part of the entry while it is open. */
+.navitem:hover::after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 -10px;
+}
+.menu-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 12px;
+  border-radius: 9px;
+  color: var(--muted);
+  font-size: 14px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+a.menu-row:hover,
+.menu-row[aria-current="page"] {
+  color: var(--fg);
+}
+a.menu-row:hover {
+  background: color-mix(in srgb, var(--fg) 5%, transparent);
+}
+.flag {
+  display: block;
+  width: 16px;
+  height: auto;
+  border-radius: 2.5px;
+}
+.dd-soon {
+  padding: 1px 5px;
+  border: 1px solid color-mix(in srgb, var(--brand) 40%, transparent);
+  border-radius: 5px;
+  color: var(--brand);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  line-height: 1.5;
+  text-transform: uppercase;
+}
+.theme-toggle[aria-pressed="true"] {
+  color: var(--fg);
+}
+html:not([data-js]) .theme-toggle {
+  display: none;
+}
+
+/* The row under the bar: this page's neighbours, and its sections. */
+.page-row {
+  position: sticky;
+  top: calc(var(--head-h) + 1px);
+  z-index: 20;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.page-row-in {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  height: 3rem;
+  max-width: var(--frame-max);
+  margin: 0 auto;
+  padding: 0 var(--gutter);
+}
+.page-tabs {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  margin-left: -12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.page-tabs a,
+.page-toc summary {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 2rem;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.page-tabs a:hover,
+.page-toc summary:hover {
+  color: var(--fg);
+}
+.page-tabs a[aria-current="page"] {
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  color: var(--fg);
+}
+.page-toc {
+  position: relative;
+  margin-left: auto;
+}
+.page-toc:first-child {
+  margin-left: -12px;
+}
+.page-toc summary {
+  cursor: pointer;
+  list-style: none;
+}
+.page-toc summary::-webkit-details-marker {
+  display: none;
+}
+.page-toc-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 70;
+  display: grid;
+  width: min(22rem, calc(100vw - 2 * var(--gutter)));
+  max-height: min(32rem, calc(100vh - 10rem));
+  overflow-y: auto;
+  padding: 8px;
+  background: var(--popover);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow-pop);
+}
+.page-toc:first-child .page-toc-list {
+  right: auto;
+  left: 12px;
+}
+.page-toc-list a {
+  padding: 7px 12px;
+  border-radius: 9px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.35;
+  text-decoration: none;
+}
+.page-toc-list a:hover,
+.page-toc-list a[aria-current="location"] {
+  background: color-mix(in srgb, var(--fg) 5%, transparent);
+  color: var(--fg);
+}
+html:has(.page-row) {
+  scroll-padding-top: calc(var(--head-h) + 3rem);
+}
+
+/* The menu drawer: a sheet under the bar on a phone, not there at all on a desktop. */
+.bar-btn,
+.site-drawer {
+  display: none;
+}
+
+/* Search: one field over the page, in both shells (~/shell/search-box). */
+.site-search {
+  display: none;
+}
+html[data-search="open"] .site-search {
+  display: block;
+  position: fixed;
+  z-index: 80;
+  top: min(14vh, 8rem);
+  left: max(1rem, calc(50% - 20rem));
+  right: max(1rem, calc(50% - 20rem));
+  border: 1px solid var(--line-hover);
+  border-radius: 16px;
+  background: var(--popover);
+  box-shadow:
+    var(--shadow-pop),
+    0 0 0 100vmax rgb(0 0 0 / 0.45);
+  overflow: hidden;
+}
+.site-search-form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 3.25rem;
+  padding: 0 10px 0 16px;
+  color: var(--muted);
+}
+.site-q {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+}
+.site-q::placeholder {
+  color: var(--muted);
+}
+.site-q::-webkit-search-cancel-button {
+  display: none;
+}
+.site-search-close {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* The round send button of every prompt: a page's own, and Ever SI's. */
+.ask-send {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--fg);
+  color: var(--bg);
+  cursor: pointer;
+}
+
+/* ── The footer: columns, Ever's products, the brand, the legal line. Space separates them. ── */
+.site-foot {
+  margin-top: var(--space-8);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.foot-in {
+  max-width: var(--frame-max);
+  margin: 0 auto;
+  padding: var(--space-8) var(--gutter) var(--space-6);
+}
+.site-foot a {
+  color: inherit;
+  text-decoration: none;
+}
+.site-foot a:hover {
+  color: var(--fg);
+}
+.foot-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: var(--space-6) var(--space-5);
+}
+.foot-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+.foot-col a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+}
+.foot-title {
+  margin-bottom: 4px;
+  color: var(--fg);
+  font-weight: 600;
+}
+.products {
+  margin: var(--space-8) 0;
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent);
+}
+.products-track {
+  display: flex;
+  width: max-content;
+  animation: products 90s linear infinite;
+}
+.products:hover .products-track,
+.products:focus-within .products-track {
+  animation-play-state: paused;
+}
+@keyframes products {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .products {
+    overflow-x: auto;
+  }
+}
+.products-list {
+  display: flex;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0 var(--space-3) 0 0;
+  list-style: none;
+}
+.product {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 17.5rem;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+.product:hover {
+  border-color: var(--line-hover);
+}
+.product-tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  border-radius: 9px;
+}
+.product-text {
+  display: grid;
+  min-width: 0;
+  line-height: 1.35;
+}
+.product-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fg);
+  font-weight: 600;
+}
+.product-line {
+  overflow: hidden;
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.foot-brand-row,
+.foot-legal-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-6);
+}
+.foot-legal-row {
+  margin-top: var(--space-6);
+  font-size: var(--text-xs);
+}
+.site-foot .foot-lockup-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fg);
+}
+.foot-lockup {
+  display: block;
+}
+.foot-brand {
+  margin-top: var(--space-3);
+}
+.foot-social {
+  display: flex;
+  margin-right: -9px;
+}
+.site-foot-legal {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+}
+.site-foot-legal a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+}
+.site-foot-tm {
+  margin-top: var(--space-4);
+  font-size: 11px;
+}
+
+.cookie-notice {
+  position: fixed;
+  inset: auto var(--space-4) var(--space-4);
+  /* Over the page, and under the header with its menu and the app's sidebar: a notice on top of an
+     open menu is a menu nobody can close. */
+  z-index: 29;
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: var(--space-3) var(--space-4);
+  background: var(--popover);
+  box-shadow: var(--shadow-pop);
+}
+.cookie-notice-copy {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.cookie-notice-copy a {
+  color: var(--link);
+}
+.cookie-notice-actions {
+  flex: none;
+  margin-left: auto;
+}
+
+/* ── Below 64rem ────────────────────────────────────────────────────────────── */
+/* The menus and both buttons are the bar. What is in the footer too gives way first. */
+@media (max-width: 71.99em) {
+  .wide-only {
+    display: none;
+  }
+}
+@media (max-width: 63.99em) {
+  .site-menu {
+    display: none;
+  }
+  .lockup {
+    margin-right: 8px;
+  }
+  .bar-btn {
+    display: grid;
+  }
+  .drawer-theme {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    cursor: pointer;
+  }
+  html[data-drawer="open"] .site-drawer,
+  .site-drawer:target {
+    display: flex;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    flex-direction: column;
+    gap: var(--space-5);
+    height: calc(100dvh - var(--head-h));
+    overflow-y: auto;
+    padding: var(--space-5) var(--gutter) 5rem;
+    border-top: 1px solid var(--line);
+    background: var(--bg);
+  }
+  html[data-drawer="open"] body {
+    overflow: hidden;
+  }
+  .site-nav {
+    display: grid;
+    gap: var(--space-4);
+  }
+  .drawer-part {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .site-nav a {
+    display: flex;
+    align-items: center;
+    min-height: 2.5rem;
+    color: var(--muted);
+    font-size: 15px;
+    text-decoration: none;
+  }
+  .site-nav .drawer-head {
+    grid-column: 1 / -1;
+    color: var(--fg);
+    font-size: 1.125rem;
+    font-weight: 600;
+  }
+  .site-nav a[aria-current="page"] {
+    color: var(--brand);
+  }
+  .drawer-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-5);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--line);
+  }
+  .drawer-links a,
+  .drawer-theme,
+  .drawer-lang,
+  .drawer-close {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 2.25rem;
+    color: var(--muted);
+    font-size: var(--text-sm);
+    text-decoration: none;
+  }
+  .cookie-notice {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-3);
+  }
+  .cookie-notice-actions {
+    margin-left: 0;
+  }
+  .cookie-notice-actions .btn {
+    width: 100%;
+  }
+}
+@media (max-width: 40em) {
+  .site-strip-more {
+    display: none;
+  }
+  /* On a phone the bar has room for one button. Signing in is in the menu and in Get Started. */
+  .site-session {
+    margin: 0;
+  }
+  .site-session .pill-line:not(.who) {
+    display: none;
+  }
+  .pill {
+    padding: 0 12px;
+  }
+  /* The picture alone: the word stays for a screen reader. */
+  .who {
+    padding: 0 4px;
+  }
+  .who-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+/* A narrow bar keeps the brand and drops the rest: first the product's word (the drawing is cropped
+   after the registered ring) and the theme, which is in the menu too, then Get Started. */
+@media (max-width: 30em) {
+  .brand-word {
+    width: 72.6px;
+  }
+  .nav-icon.theme-toggle {
+    display: none;
+  }
+}
+@media (max-width: 23.5em) {
+  .getstarted {
+    display: none;
+  }
+}
+
+/* ── Page frames ────────────────────────────────────────────────────────────── */
+.board,
+.tags-page,
+.dash,
+.market-page,
+.page-prose {
+  width: 100%;
+  max-width: var(--canvas-max);
+  margin-inline: auto;
+  padding: var(--space-7) var(--gutter) var(--space-8);
+}
+.market-page {
+  max-width: 44rem;
+}
+.page-prose {
+  max-width: calc(var(--measure) + 2 * var(--gutter));
+}
+/* A word longer than the measure breaks, rather than pushing the page sideways.
+
+   Found by the 320 px entry in `responsive-a11y.spec.ts`'s `WIDTHS`, and found only on ubuntu:
+   `/docs/api` describes `GET /out/{id}` in a paragraph carrying tokens no line-breaking algorithm
+   will split on its own — `facebookexternalhit/WhatsApp/Embedly`, `X-Robots-Tag: noindex, nofollow`,
+   `python-requests`. At a 320 px viewport that paragraph wants 304 px inside a 288 px box either
+   way; on a narrower system font the 16 px of overflow lands in the frame's own right padding and
+   nothing shows, and on a wider one it lands 4 px past the document edge and the whole page scrolls
+   sideways. A layout whose correctness depends on which font the reader's operating system ships is
+   not a layout that has been decided.
+
+   `anywhere` and not `break-word`, matching `code` above: only `anywhere` also lets the container's
+   min-content width shrink, which is what stops the box demanding 304 px in the first place rather
+   than merely letting its text spill more politely. It changes nothing on any line that already
+   fits — the property applies only where a word would otherwise overflow. */
+.page-prose {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 40em) {
+  .board,
+  .tags-page,
+  .dash,
+  .market-page,
+  .page-prose {
+    padding-block: var(--space-6) var(--space-7);
+  }
+}
+
+/* The masthead every board and index opens with: kicker, title, standfirst, disclosure. */
+.board-head,
+.tags-head,
+.dash-head,
+.market-head {
+  margin-bottom: var(--space-5);
+}
+.board-head h1,
+.tags-head h1,
+.dash-head h1 {
+  font-size: var(--text-3xl);
+  margin: var(--space-2) 0 var(--space-3);
+}
+.kicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.kicker-day {
+  font-family: var(--font-mono);
+  letter-spacing: 0;
+  text-transform: none;
+  font-weight: 500;
+}
+.home-tagline {
+  font-size: var(--text-lg);
+  max-width: var(--measure);
+  margin: 0 0 var(--space-2);
+}
+/* The standfirst under an h1. Capped to the reading measure like every other line of running
+   text in a masthead — it was the ONE that was not, so on a 1440px desktop it ran to 848px while
+   `.home-tagline` above it and `.board-basis` below it both stopped at 672px, and the page's right
+   edge stepped 672 → 848 → 672 → 848 four times down a single scroll. A measure is a measure or
+   it is decoration. (Same cap on the tags/dash/market variants: they are the same line doing the
+   same job on pages with the same wide frame.) */
+.board-sub,
+.tags-sub,
+.dash-sub,
+.market-mode,
+.closed-note {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  margin: var(--space-1) 0 0;
+  max-width: var(--measure);
+}
+/* Paid-ranking disclosure: body size, ink, never fine print (D48). */
+.board-basis {
+  margin: var(--space-3) 0 0;
+  max-width: var(--measure);
+}
+.switches {
+  display: flex;
+  flex-wrap: wrap;
+  /* The row gap is what separates the two switch groups WHEN THEY WRAP. It has to live here,
+     on the flex container, and not as a `margin-top` on the second group: a margin applies on
+     one line as readily as on two, which sat "Today / All-time" 8 px below "Both / People /
+     AI agents" whenever both fitted — two rows of chips that are one control, visibly out of
+     line with each other. */
+  gap: var(--space-2) var(--space-5);
+  margin-top: var(--space-4);
+}
+.market-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+/* ── The ranking table ────────────────────────────────────────────────────────
+   The skeleton every board shares: a header row and body rows on ONE column template (a custom
+   property, so the two can never disagree), the leader's marks, and the figures' type. The row
+   itself — its four tracks (# | Seller | Time sold | Earned), its fixed heights and its
+   narrow-canvas shape — is `board/rows.css`, which only the pages that render a board load. */
+.board-table {
+  margin-top: var(--space-3);
+}
+.board-live {
+  position: relative;
+}
+.board-cols,
+.board-row {
+  display: grid;
+  grid-template-columns: var(--cols);
+  gap: var(--space-3);
+  align-items: center;
+  padding: 0 var(--space-3);
+}
+.board-cols {
+  height: 2rem;
+  border-bottom: 1px solid var(--line-strong);
+}
+.board-cols .right,
+.sold,
+.earned {
+  text-align: right;
+}
+.board-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.board-row {
+  border-bottom: 1px solid var(--line);
+}
+.board-row:hover {
+  background: var(--surface);
+}
+/* The stale note floats OVER the board, so losing the stream displaces nothing (the layout-shift
+   budget is zero, and a notice that shoved every row down would be the shift its own surface
+   exists to prevent). The selector names `.board-live` — the positioned wrapper — because the
+   patcher inserts the note as the list's PREVIOUS SIBLING, not as its child: `.board-list
+   .stale-note` was a descendant selector that could never match, so the rule was dead and the
+   note landed in flow. */
+.board-live > .stale-note {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  margin: 0;
+  z-index: 2;
+}
+/* The row's identity mark: the first letter of the handle on a disc — the same glyph
+   the profile card uses (`initialOf`), at a quarter of the size.
+
+   A board row said `#1 tomas-haddad-2 $641 176h $110,900` and nothing else: five figures and a
+   slug, with no trace of the identity card that renders above every market. This is the cheapest
+   honest half of that — DERIVED from the handle, never invented, and `aria-hidden` because the
+   name beside it is already the accessible text.
+
+   1.5rem, the height of the name's line, so the mark never decides a row's height: the
+   layout-shift budget is zero, and a mark that moved the row would have bought decoration with
+   the one property the board is not allowed to spend. */
+.row-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-family: var(--font-serif);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1;
+}
+/* The leader, said twice over: a red mark and a red edge. An inset shadow rather than a border,
+   because a border would change the row's height and every row below it. */
+.board-row:first-child .row-mark {
+  border-color: var(--signal);
+  background: var(--signal);
+  color: var(--signal-ink);
+}
+.board-row:first-child {
+  box-shadow: inset 2px 0 0 var(--signal);
+}
+/* The rank: a timetable numeral, quiet. The leader's is red — the hand at the top of the dial. */
+.rank {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.board-row:first-child .rank {
+  color: var(--signal);
+  font-weight: 600;
+}
+.handle {
+  color: var(--fg);
+  font-weight: 600;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.handle:hover {
+  text-decoration: underline;
+}
+.sold,
+.earned {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+/* ── The claim widget's FORM (markup owned by the checkout lane) ───────────────
+   The card's own rules — `.claim-widget`, `.claim-basis`, `.claim-quote`, `.claim-context`,
+   `.claim-noscript` — MOVED to `routes/index.css`, because `/` is the only page that renders
+   them and this sheet is over the 32 KB inline ceiling (`tools/check-css-inline.mjs`: past it,
+   the sheet stops being inlined and first paint waits on a CSS request on EVERY page). Nothing
+   was deleted; the rules are in the route sheet verbatim, plus the column rule's max-width.
+   `.claim-form`, `.claim-form input` and `.field` stay HERE on purpose: `/sell` renders the same
+   form, and the dashboard renders `.field`, so they are not page-only rules. */
+
+/* Tag | Amount | Board, then the button on its own row. A GRID, not a wrapping flex row.
+   Measured on `/` and `/sell`, which share this markup:
+
+     1440px  the three fields need 631px on line 1 and are given 622, so flex wrapped after the
+             FIRST field — "Tag" alone with 346px of dead air, then Amount+Board, then "Claim
+             rank" orphaned on a third line. 124px of three ragged rows.
+      375px  worse than ragged: the Amount field's min-content is 303px (its label's 78px plus
+             the 8px gap plus the input's OWN 217px min-content — `min-width: 7rem` is a floor,
+             it does not make an <input> shrink) inside a 293px form, so the box hung 10px past
+             the card it lives in.
+
+   Grid fixes both because a track can be told to go below its content's minimum and a flex line
+   cannot. Hence `minmax(0, 1fr)` rather than a bare `1fr`: `1fr` is `minmax(auto, 1fr)`, whose
+   automatic minimum is exactly the 303px that overflowed — the same blowout in a new box. The
+   0-floor lets the track take the form's width and hands the shrinking to the input, which has
+   an explicit `min-width` and so may legally shrink to it.
+
+   The break is a CONTAINER query, not a media query, for the reason `.board-row` learned the
+   hard way further up this file: the width this layout depends on is the CANVAS, and a 1025px
+   viewport gets 481px of canvas — narrower than a 640px phone that a `max-width: 40em` media
+   query would have switched. Below 44rem of canvas the three fields stack.
+
+   🛑 The doubled class is not a typo and not superstition. `/sell` renders this same form inside
+   a `.page-prose` frame, and `.page-prose form` (further down this file, specificity 0-1-1) sets
+   `display: flex` + `flex-wrap: wrap` + `gap: var(--space-2) var(--space-3)` on ANY form in a
+   prose page. A single `.claim-form` (0-1-0) loses to it, and loses in the worst possible way:
+   `grid-template-columns` applies (nothing else declares it) while `display` does not, so the
+   rule reads as correct in the sheet, computes as correct in `grid-template-columns`, and lays
+   out as a flex wrap. `.claim-form.claim-form` is 0-2-0 and wins on both pages. Deleting the
+   generic `.page-prose form` rule instead would change every other prose form on the site. */
+.claim-form.claim-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+}
+/* Its own row, spanning every column — `justify-self` keeps it the size of its label rather than
+   stretching a submit button to 800px, which is what a full-bleed grid item would do. */
+.claim-form.claim-form button {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+@container canvas (max-width: 44rem) {
+  .claim-form.claim-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* One column means the button is already full width; left-aligned it would sit in a gap. */
+  .claim-form.claim-form button {
+    justify-self: stretch;
+  }
+}
+/* The floor stays 7rem — an amount box narrower than that cannot show "$1,234.56" and its own
+   caret. `flex: 1` is what makes the input FILL the track it was given: without it the input
+   keeps its intrinsic ~245px and the two 1fr fields end at different x, which is the raggedness
+   this rule set out to remove. */
+.claim-form input {
+  flex: 1 1 7rem;
+  min-width: 7rem;
+}
+/* A label and its control are ONE flex item. As two, a wrap could fall between them — the
+   widget's "Board" label ended row 1 while its select opened row 2, 570 px away and under a
+   different label. This pairs them; the inner flex keeps the look identical when they fit. */
+.field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+/* On a phone the sentence lost its object: "june-mueller-3 has paid for ra…" hid WHICH tag was
+   claimed, which is the only part of the row a reader cannot infer. Two lines instead — who,
+   how much and when on the first, what happened on the second. The height stays FIXED (a feed
+   grows by insertion at the top, the one move the boards are forbidden), just taller. */
+@media (max-width: 40em) {
+  .activity-scroll {
+    height: 14rem;
+  }
+  .activity-item {
+    height: 3.5rem;
+    flex-wrap: wrap;
+    align-content: center;
+  }
+  .activity-what {
+    order: 1;
+    flex: 1 1 100%;
+  }
+}
+
+/* ── Prose pages: /about, /docs/*, /tos, /privacy, /login, 404, 500 ─────────── */
+.page-prose h1 {
+  font-size: var(--text-3xl);
+  margin: var(--space-2) 0 var(--space-4);
+}
+.page-prose h2 {
+  margin: var(--space-6) 0 var(--space-3);
+}
+.page-prose p,
+.page-prose li {
+  line-height: var(--leading-loose);
+  max-width: var(--measure);
+}
+.page-prose p + p,
+.page-prose ul,
+.page-prose ol {
+  margin-top: var(--space-4);
+}
+/* Prose spacing, and ONLY prose. `.page-prose li + li` matched the tile grids too — `/stats` and
+   `/about` build their figures out of `<li>` inside the same `<main class="page-prose">` — so
+   every tile except the first in each row carried an 8 px top margin: the first tile sat 8 px
+   high and 8 px tall against its neighbours, in a grid whose whole job is to line figures up.
+   A list that is a LAYOUT opts out here rather than each undoing the margin downstream, where
+   `.stats-grid > li` would have lost the specificity fight to `.page-prose li + li` anyway. */
+.page-prose :is(ul, ol):not(.stats-grid, .counter-strip, .meta-ctas) > li + li {
+  margin-top: var(--space-2);
+}
+.page-prose dl {
+  margin: var(--space-3) 0 0;
+}
+.page-prose dt {
+  margin-top: var(--space-4);
+  font-weight: 600;
+}
+.page-prose dd {
+  margin: 0;
+}
+.page-prose dd p {
+  margin: var(--space-1) 0 0;
+}
+.page-prose form {
+  margin-top: var(--space-4);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.page-prose input[type="email"] {
+  flex: 1 1 14rem;
+  max-width: 22rem;
+}
+.page-prose .note-danger {
+  margin-top: var(--space-4);
+}
+.meta-ctas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-6) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.meta-ctas li {
+  margin: 0;
+}
+/* Kept, moved: this sat 200 lines ABOVE the `.meta-ctas` rule it qualifies, so a reader met the
+   specific case before the general one and biome flagged the descending specificity. It declares
+   the same value the general rule already gives — it is the market page saying so for itself, and
+   it is here rather than gone so that changing one does not silently change the other. */
+.market-page .meta-ctas {
+  margin-top: var(--space-6);
+}
+.version-line {
+  margin: 0 0 var(--space-5);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.draft-banner {
+  margin-bottom: var(--space-5);
+}
+/* The login card: one field, one button, on its own sheet. */
+.login-card {
+  margin-top: var(--space-5);
+  padding: var(--space-5);
+  max-width: 30rem;
+}
+.login-card form {
+  margin-top: var(--space-4);
+}
+.login-card p + p {
+  margin-top: var(--space-3);
+}
+/* The Ever ID door (spec 044): one full-width link above the e-mail form, on the hairline, so the
+   form's own primary stays the one ink fill on the card. */
+.ever-id-button {
+  display: flex;
+  width: 100%;
+}
+.ever-id-button + .fineprint {
+  margin-top: var(--space-3);
+}
+/* "or use an e-mail link" between the two doors: a rule either side of a muted line. */
+.login-or {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.login-or::before,
+.login-or::after {
+  content: "";
+  flex: 1;
+  border-top: 1px solid var(--line);
+}
+
+/* Fixed-price offers (spec 037): one row per offer, its start above its button (D36). */
+.offers {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-4) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.offer {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius);
+}
+
+.offer-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.offer-name {
+  font-weight: 600;
+}
+
+.offer-discount {
+  font-size: var(--text-sm);
+}
+
+.offer-unavailable {
+  opacity: 0.7;
+}
+
+.offer-why,
+.offer-charged {
+  margin: 0;
+}
+
+.billing-badge-label {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  font-weight: 600;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius);
+}

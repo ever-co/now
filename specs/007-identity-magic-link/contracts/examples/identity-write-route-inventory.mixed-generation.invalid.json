@@ -1,0 +1,56 @@
+{
+  "inventory_id": "identity-write-route-inventory-v2-slot-refuse-v1",
+  "v1_baseline": {
+    "inventory_id": "identity-write-route-inventory-v1-preserve-200-incompatible",
+    "disposition": "preserved-read-only-compatibility-baseline",
+    "dispute_status": 200,
+    "resolve_status": 200
+  },
+  "activation": "atomic-fixed-route-generation",
+  "mixed_generation": "allowed",
+  "routes": {
+    "dispute": {
+      "method": "POST",
+      "path": "/v1/slots/{id}/dispute",
+      "operation_id": "refusePurchasedTime",
+      "request_schema": "SlotRefusalRequest",
+      "accepted_status": 200,
+      "accepted_schema": "PostSlotDecision",
+      "authority": "current-legal-buyer-or-authorized-delegate",
+      "creation_evidence": "none",
+      "later_evidence_inputs": ["link", "free_text"],
+      "evidence_uploads": false
+    },
+    "appeal": {
+      "method": "POST",
+      "path": "/v1/slots/{id}/appeals",
+      "operation_id": "contestAutoRefund",
+      "request_schema": "RefundAppealRequest",
+      "accepted_status": 202,
+      "accepted_schema": "RefundAppeal",
+      "authority": "current-legal-seller-or-authorized-delegate",
+      "creation_evidence": "none",
+      "later_evidence_inputs": ["link", "free_text"],
+      "evidence_uploads": true
+    },
+    "decision": {
+      "method": "POST",
+      "path": "/v1/slots/{id}/appeals/{appeal_id}/decisions",
+      "operation_id": "decideSellerRefundAppeal",
+      "request_schema": "AppealDecisionRequest",
+      "accepted_status": 200,
+      "accepted_schema": "RefundAppeal",
+      "authority": "versioned-staff-appeal-decision-capability",
+      "direct_money_effect": false
+    },
+    "legacy_resolve": {
+      "method": "POST",
+      "path": "/v1/slots/{id}/resolve",
+      "operation_id": "resolveSlotLegacyDisabled",
+      "only_status": 200,
+      "problem_schema": "LegacyResolveGoneProblem",
+      "executable": true,
+      "mutation": "allowed"
+    }
+  }
+}

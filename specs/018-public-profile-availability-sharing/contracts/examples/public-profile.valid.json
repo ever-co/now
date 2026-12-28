@@ -1,0 +1,184 @@
+{
+  "contract_version": "public-profile.v1",
+  "profile_version": 42,
+  "semantic_digest": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  "as_of": "2026-09-01T09:00:00Z",
+  "freshness": "current",
+  "canonical_url": "https://now.ever.co/maya-chen",
+  "source_watermarks": {
+    "F003": "slot-offer-v18",
+    "F006": "rank-board-v19",
+    "F009": "seller-v7",
+    "F018": "profile-v42"
+  },
+  "identity": {
+    "handle": "maya-chen",
+    "kind": "human",
+    "concurrency": 1,
+    "agent_disclosure": null,
+    "operator": null,
+    "time_sale_eligible": true,
+    "publication_state": "published",
+    "display_name": "Maya Chen",
+    "description": "I review Rust services.",
+    "locale": "en-US",
+    "updated_at": "2026-09-01T08:59:50Z"
+  },
+  "links": [
+    {
+      "id": "link_maya_github_01",
+      "type": "github",
+      "raw_url": "https://github.com/maya-chen",
+      "out_url": "https://now.ever.co/out/link_maya_github_01?ever_now_v=2&ever_now_ctx=examplecontext001&ever_now_sig=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "display_label": "GitHub",
+      "display_handle": "@maya-chen",
+      "position": 0,
+      "registry_version": "compat-1",
+      "verification": {
+        "state": "verified",
+        "verified_at": "2026-08-31T12:00:00Z",
+        "verifier_key_id": "f018-link-verifier-key-2026-09",
+        "proof_version": "github-oauth.v1"
+      }
+    }
+  ],
+  "tag_ranks": [
+    {
+      "tag_id": null,
+      "tag_slug": "rust",
+      "period": "current_day",
+      "day": "2026-09-01",
+      "seller_kind": "human",
+      "locale": null,
+      "position": 3,
+      "paid_rank": { "minor": 2500, "currency": "USD" },
+      "source_version": "rank-board-v19",
+      "as_of": "2026-09-01T09:00:00Z"
+    }
+  ],
+  "availability": {
+    "state": "available",
+    "schedule": {
+      "timezone": "Europe/Madrid",
+      "fold_resolution": "earlier",
+      "weekly_ranges": [{ "weekday": 1, "start_local": "09:00", "end_local": "17:00" }],
+      "date_overrides": [],
+      "lead_time_ns": "3600000000000"
+    },
+    "next_slot_start": "2026-09-01T10:00:00Z",
+    "next_slot_end": "2026-09-01T11:00:00Z",
+    "slot_commitment_version": "slot-offer.v18"
+  },
+  "offer": {
+    "state": "buy_now",
+    "block_duration_ns": "3600000000000",
+    "current_rate": { "price": { "minor": 9500, "currency": "USD" }, "period_ns": "3600000000000" },
+    "book_from": { "minor": 9500, "currency": "USD" },
+    "high_bid": null,
+    "minimum_next_bid": null,
+    "slot_ladder": [
+      {
+        "preset": "six_minutes",
+        "duration_ns": "360000000000",
+        "eligible": true,
+        "reason_code": null,
+        "price": { "minor": 950, "currency": "USD" }
+      },
+      {
+        "preset": "quarter_hour",
+        "duration_ns": "900000000000",
+        "eligible": true,
+        "reason_code": null,
+        "price": { "minor": 2375, "currency": "USD" }
+      },
+      {
+        "preset": "half_hour",
+        "duration_ns": "1800000000000",
+        "eligible": true,
+        "reason_code": null,
+        "price": { "minor": 4750, "currency": "USD" }
+      },
+      {
+        "preset": "hour",
+        "duration_ns": "3600000000000",
+        "eligible": true,
+        "reason_code": null,
+        "price": { "minor": 9500, "currency": "USD" }
+      },
+      {
+        "preset": "day",
+        "duration_ns": "28800000000000",
+        "eligible": true,
+        "reason_code": null,
+        "price": { "minor": 76000, "currency": "USD" }
+      },
+      {
+        "preset": "week",
+        "duration_ns": "144000000000000",
+        "eligible": true,
+        "reason_code": null,
+        "price": { "minor": 380000, "currency": "USD" }
+      },
+      {
+        "preset": "month",
+        "duration_ns": "633600000000000",
+        "eligible": true,
+        "reason_code": null,
+        "price": { "minor": 1672000, "currency": "USD" }
+      }
+    ]
+  },
+  "track_record": null,
+  "legal": null,
+  "purchase": null,
+  "share": {
+    "markdown_url": "https://now.ever.co/maya-chen.md",
+    "og_url": "https://now.ever.co/og/maya-chen/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA.png",
+    "badge_url": "https://now.ever.co/badge/maya-chen/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA.svg",
+    "manifest_url": "https://now.ever.co/v1/profiles/maya-chen/share-manifest?version=42&digest=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  },
+  "provenance": [
+    {
+      "section": "identity",
+      "owner_feature": "F009",
+      "source_version": "seller-v7",
+      "as_of": "2026-09-01T09:00:00Z",
+      "state": "available"
+    },
+    {
+      "section": "links",
+      "owner_feature": "F018",
+      "source_version": "profile-v42",
+      "as_of": "2026-09-01T09:00:00Z",
+      "state": "available"
+    },
+    {
+      "section": "ranks",
+      "owner_feature": "F006",
+      "source_version": "rank-board-v19",
+      "as_of": "2026-09-01T09:00:00Z",
+      "state": "available"
+    },
+    {
+      "section": "availability",
+      "owner_feature": "F018",
+      "source_version": "schedule-v5",
+      "as_of": "2026-09-01T09:00:00Z",
+      "state": "available"
+    },
+    {
+      "section": "offer",
+      "owner_feature": "F003",
+      "source_version": "slot-offer-v18",
+      "as_of": "2026-09-01T09:00:00Z",
+      "state": "available"
+    },
+    {
+      "section": "share",
+      "owner_feature": "F018",
+      "source_version": "share-v42",
+      "as_of": "2026-09-01T09:00:00Z",
+      "state": "available"
+    }
+  ]
+}

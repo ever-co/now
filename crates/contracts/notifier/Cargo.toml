@@ -1,0 +1,20 @@
+[package]
+name = "ever-now-notifier-api"
+description = "Notification-delivery contract (D13): the seam between queued mail and whoever sends it."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "macros"] }

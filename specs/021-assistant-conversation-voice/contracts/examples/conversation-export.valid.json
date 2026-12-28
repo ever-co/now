@@ -1,0 +1,29 @@
+{
+  "export_id": "01K4D3H2F9Q7A6M5N4P3R2S1TV",
+  "conversation_id": "01K4D3H2F9Q7A6M5N4P3R2S1TW",
+  "status": "ready",
+  "requested_at": "2026-08-31T09:00:00Z",
+  "retention_policy_ref": {
+    "feature": "012",
+    "policy_version": "conversation-retention-v1",
+    "policy_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "redaction_policy_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "expires_at": "2026-08-31T10:00:00Z",
+  "download_url": "https://now.ever.co/v1/assistant/exports/01K4D3H2F9Q7A6M5N4P3R2S1TV/download",
+  "artifact_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "record_counts": { "messages": 8, "citations": 3, "tool_traces": 1, "action_run_refs": 1 },
+  "redaction_attestation": {
+    "scanned": true,
+    "seeded_canary_hits": 0,
+    "omitted_classes": [
+      "session_credential",
+      "capability_evidence",
+      "provider_secret",
+      "provider_prompt",
+      "private_source"
+    ]
+  },
+  "retry_after_seconds": null,
+  "problem_code": null
+}

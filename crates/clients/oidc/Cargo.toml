@@ -1,0 +1,32 @@
+[package]
+name = "ever-now-oidc-client"
+description = "The outbound half of an OIDC relying party: discovery, the authorization URL, the code exchange and the userinfo read. No Ever Now dependency."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# Nothing of Ever Now, for the reason the Gauzy client gives: an issuer client that imported
+# `ever-now-core` would carry this product's domain into every other relying party that reuses it.
+# `tools/check-crate-tiers.mjs` lists it at T1, so an `ever-now-*` edge here would also be upward.
+[dependencies]
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+url = { workspace = true }
+# PKCE S256: the challenge is BASE64URL(SHA-256(verifier)) (RFC 7636 §4.2). Both were already in
+# the lock through sqlx and the staff second factor.
+sha2 = { workspace = true }
+base64 = { workspace = true }
+
+[dev-dependencies]
+# An in-process issuer for the tests: discovery, the token endpoint and userinfo on loopback.
+axum = { workspace = true }
+tokio = { workspace = true, features = ["rt", "macros", "rt-multi-thread", "net"] }

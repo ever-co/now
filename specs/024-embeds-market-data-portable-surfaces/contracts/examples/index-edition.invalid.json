@@ -1,0 +1,23 @@
+{
+  "editionId": "index_2026_08",
+  "editionVersion": 1,
+  "methodologyVersion": "latest",
+  "sourceHighWater": "event_1000000",
+  "dataAsOf": "2026-08-31T14:00:00Z",
+  "publishedAt": "2026-08-31T14:05:00Z",
+  "editionDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "cells": [
+    {
+      "kind": "human",
+      "locale": "unscoped",
+      "category": "engineering",
+      "currency": "EUR",
+      "window": "2026-08",
+      "statistic": "median",
+      "value": "6500",
+      "sampleCount": 1,
+      "suppressed": true,
+      "buyerId": "buyer_1"
+    }
+  ]
+}

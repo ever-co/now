@@ -1,0 +1,16 @@
+{
+  "schema_version": "profile-publication-event.v1",
+  "event_id": "event_profile_0043",
+  "event_type": "profile.publication.changed",
+  "seller_id": "seller_maya_01",
+  "handle": "maya-chen",
+  "previous_profile_version": 42,
+  "profile_version": 43,
+  "semantic_digest": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE",
+  "changed_sections": ["links"],
+  "source_transaction_id": "tx_profile_0043",
+  "occurred_at": "2026-09-01T09:01:00Z",
+  "source_watermarks": { "F018": "profile-v43" },
+  "destination_url": "https://private.example/path",
+  "buyer_id": "private-buyer-01"
+}

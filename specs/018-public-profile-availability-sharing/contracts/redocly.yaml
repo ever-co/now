@@ -1,0 +1,7 @@
+extends:
+  - recommended
+
+# `/out/{id}` is intentionally redirect-only; a fabricated 2xx response would
+# weaken the contract. All other recommended rules remain enabled.
+rules:
+  operation-2xx-response: off

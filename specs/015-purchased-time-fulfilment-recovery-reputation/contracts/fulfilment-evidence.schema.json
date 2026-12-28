@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/015/fulfilment-evidence.schema.json",
+  "title": "Stored time-occurrence evidence",
+  "description": "Server-authored record after Feature 011 resolves the source and counsel-approved privacy/retention policy. Public submissions use FulfilmentEvidenceSubmission in the OpenAPI overlay and cannot provide these authority fields.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "kind",
+    "source",
+    "captured_at",
+    "integrity_sha256",
+    "privacy_class",
+    "retention_policy_id",
+    "retention_policy_version"
+  ],
+  "properties": {
+    "schema_version": { "type": "integer", "minimum": 1 },
+    "kind": {
+      "enum": [
+        "party_attendance_attestation",
+        "party_availability_attestation",
+        "access_instruction_delivered",
+        "access_instruction_acknowledged",
+        "authenticated_heartbeat_interval",
+        "approved_external_attestation",
+        "correction",
+        "disposition"
+      ]
+    },
+    "source": {
+      "readOnly": true,
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["party_id", "actor_id", "subject_id", "credential_version"],
+      "properties": {
+        "party_id": { "$ref": "#/$defs/id" },
+        "actor_id": { "$ref": "#/$defs/id" },
+        "subject_id": { "$ref": "#/$defs/id" },
+        "operator_id": { "$ref": "#/$defs/id" },
+        "credential_version": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "captured_at": { "$ref": "#/$defs/dateTime" },
+    "interval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start_at", "end_at"],
+      "properties": {
+        "start_at": { "$ref": "#/$defs/dateTime" },
+        "end_at": { "$ref": "#/$defs/dateTime" }
+      }
+    },
+    "sequence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["first", "last"],
+      "properties": {
+        "first": { "type": "integer", "minimum": 0 },
+        "last": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "signature_ref": { "$ref": "#/$defs/id" },
+    "corrects_evidence_id": { "$ref": "#/$defs/id" },
+    "safe_code": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,95}$" },
+    "integrity_sha256": { "$ref": "#/$defs/sha256" },
+    "privacy_class": {
+      "readOnly": true,
+      "enum": ["private_party", "restricted_staff", "legal_hold"]
+    },
+    "retention_policy_id": { "readOnly": true, "$ref": "#/$defs/id" },
+    "retention_policy_version": { "readOnly": true, "type": "integer", "minimum": 1 }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "kind": { "const": "authenticated_heartbeat_interval" } },
+        "required": ["kind"]
+      },
+      "then": {
+        "properties": { "interval": true, "sequence": true, "signature_ref": true },
+        "required": ["interval", "sequence", "signature_ref"]
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "correction" } }, "required": ["kind"] },
+      "then": {
+        "properties": { "corrects_evidence_id": true, "safe_code": true },
+        "required": ["corrects_evidence_id", "safe_code"]
+      }
+    }
+  ],
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "dateTime": { "type": "string", "format": "date-time" },
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+  }
+}

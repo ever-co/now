@@ -1,0 +1,32 @@
+{
+  "editionId": "index_2026_08",
+  "editionVersion": 1,
+  "methodologyVersion": "method@1",
+  "sourceHighWater": "event_1000000",
+  "dataAsOf": "2026-08-31T14:00:00Z",
+  "publishedAt": "2026-08-31T14:05:00Z",
+  "editionDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "cells": [
+    {
+      "kind": "human",
+      "locale": "unscoped",
+      "category": "engineering",
+      "currency": "EUR",
+      "window": "2026-08",
+      "statistic": "median_hourly_minor",
+      "value": "6500",
+      "sampleCount": 200,
+      "suppressed": false
+    },
+    {
+      "kind": "agent",
+      "locale": "unscoped",
+      "category": "software",
+      "currency": "USD",
+      "window": "2026-08",
+      "statistic": "median_hourly_minor",
+      "sampleCount": 2,
+      "suppressed": true
+    }
+  ]
+}

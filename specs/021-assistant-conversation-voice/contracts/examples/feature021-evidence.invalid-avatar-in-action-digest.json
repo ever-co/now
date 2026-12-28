@@ -1,0 +1,593 @@
+{
+  "schema_version": 1,
+  "git_sha": "1111111111111111111111111111111111111111",
+  "package_fingerprint": "2222222222222222222222222222222222222222222222222222222222222222",
+  "generated_at": "2026-08-31T12:00:00Z",
+  "repository": "ever-co/now",
+  "dependency_locks": [
+    {
+      "feature": "007",
+      "git_sha": "7121281abe3a923a497d1f215c07d566dcbb7a12",
+      "contract_path": ".specify/specs/007-identity-magic-link/contracts/openapi.yaml",
+      "contract_sha256": "e9f973c6d16c81acb3ec46852089bea923b5ae9e7189ec1c83e69186eb58c54a",
+      "applicability": "required",
+      "state": "matched",
+      "proof_url": "https://ci.ever.co/f021/dependencies/007"
+    },
+    {
+      "feature": "010",
+      "git_sha": "89f5d4ab96505e685fc348515e7feaa076f3e86f",
+      "contract_path": "specs/010-durable-payment-rail/contracts/openapi.yaml",
+      "contract_sha256": "9c171dfdd53702192e82bac2f38fa3337f956e11ddc1ad1696a3704061fefa20",
+      "applicability": "blocked",
+      "state": "blocked_missing_reciprocal",
+      "proof_url": "https://ci.ever.co/f021/dependencies/010-money-port"
+    },
+    {
+      "feature": "011",
+      "git_sha": "d676e1d59664ff017e28b00761e9a054b2633727",
+      "contract_path": "specs/011-shared-action-authority/contracts/action-contract.schema.json",
+      "contract_sha256": "06f7b864b12b85eea9959e64a583e1d48cbc434574aa6a80df9b632a5a571dec",
+      "applicability": "required",
+      "state": "matched",
+      "proof_url": "https://ci.ever.co/f021/dependencies/011"
+    },
+    {
+      "feature": "011",
+      "git_sha": "d676e1d59664ff017e28b00761e9a054b2633727",
+      "contract_path": "specs/011-shared-action-authority/contracts/openapi.yaml",
+      "contract_sha256": "2230e58897b8e4bbe8de68b6e9d1d37e413a480fcd42ea143d609c6300a2a1f0",
+      "applicability": "required",
+      "state": "matched",
+      "proof_url": "https://ci.ever.co/f021/dependencies/011-openapi"
+    },
+    {
+      "feature": "012",
+      "git_sha": "87ccaecf67dc24777bc3d4968e792ba3c83f1ec0",
+      "contract_path": "specs/012-legal-publication-consent/contracts/openapi-overlay.yaml",
+      "contract_sha256": "ed73e015fa7c9724bfb0bca2470a0fcfed76eca250001e11f81373b1c7271d7d",
+      "applicability": "required",
+      "state": "matched",
+      "proof_url": "https://ci.ever.co/f021/dependencies/012"
+    },
+    {
+      "feature": "016",
+      "git_sha": "a628e67f69793ba956a4797de413be39b2ca2c0b",
+      "contract_path": "specs/016-public-marketplace-discovery/contracts/openapi.yaml",
+      "contract_sha256": "5be9c9a5e60d933a2a7f448d42cb83adccebc196e6a1210ed70c013861c48d4a",
+      "applicability": "required",
+      "state": "matched",
+      "proof_url": "https://ci.ever.co/f021/dependencies/016"
+    },
+    {
+      "feature": "018",
+      "git_sha": null,
+      "contract_path": null,
+      "contract_sha256": null,
+      "applicability": "blocked",
+      "state": "blocked_unpublished",
+      "proof_url": "https://ci.ever.co/f021/dependencies/018-unpublished"
+    },
+    {
+      "feature": "019",
+      "git_sha": null,
+      "contract_path": null,
+      "contract_sha256": null,
+      "applicability": "blocked",
+      "state": "blocked_unpublished",
+      "proof_url": "https://ci.ever.co/f021/dependencies/019-unpublished"
+    },
+    {
+      "feature": "027",
+      "git_sha": null,
+      "contract_path": null,
+      "contract_sha256": null,
+      "applicability": "blocked",
+      "state": "blocked_unpublished",
+      "proof_url": "https://ci.ever.co/f021/dependencies/027-unpublished"
+    },
+    {
+      "feature": "020",
+      "git_sha": "cd5f074f42ee7204d50f7078511140c3c443a288",
+      "contract_path": "specs/020-developer-platform/contracts/action-registry.schema.json",
+      "contract_sha256": "9534ff6d0639df902d2c8e8892ab62a34ce8e4daab933021f2228abe56f66c6a",
+      "applicability": "required",
+      "state": "matched",
+      "proof_url": "https://ci.ever.co/f021/dependencies/020"
+    }
+  ],
+  "approvals": [
+    {
+      "id": "D21",
+      "path": "product/decisions/D21-everything-plugin-stack-parity-with-ever-os.md",
+      "sha256": "9e5252d2eeb299e303eba6ef7fb48794d8780eb66c23fa79c41620009cd148e8",
+      "applicability": "applied"
+    },
+    {
+      "id": "D64",
+      "path": "product/decisions/D64-every-page-real-time-there-no-static.md",
+      "sha256": "91db064c6a91ef928bf7ed78c0a0a585a42a28ea77f0aa041dc9a9195f15ef2a",
+      "applicability": "applied"
+    },
+    {
+      "id": "D65",
+      "path": "product/decisions/D65-assistant-on-every-page-always-rendered-eagerly.md",
+      "sha256": "28e5ef64b485ef86a1c1de5f3057574d331d57d74a980ad20e3eb4f4b7b341c1",
+      "applicability": "amended_by_later_decision"
+    },
+    {
+      "id": "D74",
+      "path": "product/decisions/D74-rest-pre-mvp-batch-closes-q-2.md",
+      "sha256": "24a4504a653d854ac43b44bd836368301dcc1d0f0d3ddf99426e68cb25febaf4",
+      "applicability": "applied"
+    },
+    {
+      "id": "D81",
+      "path": "product/decisions/D81-legal-set-four-separate-policies-markdown-in-repo.md",
+      "sha256": "99503f4d3811e1d9403e9fb2ffac8f6b6173afb5a2d769dcbd3bdf42533f52ed",
+      "applicability": "applied"
+    },
+    {
+      "id": "D85",
+      "path": "product/decisions/D85-moderation-strict-hold-luna-via-openrouter-tiered-sla.md",
+      "sha256": "8123f82eea2f355de4b8b39c548f0391a15ad61aa7e061a46e2096c2ef52a4c3",
+      "applicability": "explicitly_out_of_scope"
+    },
+    {
+      "id": "D87",
+      "path": "product/decisions/D87-d78-evidence-is-links-now-uploads-later.md",
+      "sha256": "fdb3887d27ff072014b75c106ec349cc4acd7f4d9b3d26af480333a9014420f2",
+      "applicability": "amended_by_later_decision"
+    },
+    {
+      "id": "D105",
+      "path": "product/decisions/D105-assistant-is-sign-in-only.md",
+      "sha256": "38995a21123713618bded1d9faa42d9ee7715a4a11f59019145b573f91f2dcd6",
+      "applicability": "applied"
+    },
+    {
+      "id": "D104",
+      "path": "product/decisions/D104-assistant-model-deepseek-v41-flash-luna-fallback.md",
+      "sha256": "a3e878f441de926c8aaad07b914e02a74877bf4413266e781046f96510d4e476",
+      "applicability": "applied"
+    },
+    {
+      "id": "D106",
+      "path": "product/decisions/D106-assistant-model-spend-fifty-dollars-a-day.md",
+      "sha256": "1e03ae06b22912a770573f082d6ffd17daedfe8b0481bf05c111e08cc664069b",
+      "applicability": "applied"
+    },
+    {
+      "id": "D107",
+      "path": "product/decisions/D107-assistant-chats-kept-until-deleted-zero-retention.md",
+      "sha256": "0aa325ad95bc8640e6672735ee990611ca721010842274849e343926c78b88a0",
+      "applicability": "applied"
+    },
+    {
+      "id": "D108",
+      "path": "product/decisions/D108-what-the-assistant-may-change.md",
+      "sha256": "86a0732d957f4ca6601293573aec78312276b6ef63afcaed7ee13b35ce95018a",
+      "applicability": "applied"
+    },
+    {
+      "id": "D109",
+      "path": "product/decisions/D109-uploads-are-allowed.md",
+      "sha256": "21b39e10c4655d5b35e8040b90e151643afb74f1fc93f48172809044094eccd1",
+      "applicability": "applied"
+    }
+  ],
+  "approval_gates": [
+    {
+      "id": "OG021-01",
+      "state": "blocked_fail_closed",
+      "decision_id": "D104",
+      "decision_sha256": "a3e878f441de926c8aaad07b914e02a74877bf4413266e781046f96510d4e476",
+      "additional_decisions": [],
+      "config_digest": null,
+      "proof_url": "https://ci.ever.co/f021/gates/01"
+    },
+    {
+      "id": "OG021-02",
+      "state": "blocked_fail_closed",
+      "decision_id": "D106",
+      "decision_sha256": "1e03ae06b22912a770573f082d6ffd17daedfe8b0481bf05c111e08cc664069b",
+      "additional_decisions": [],
+      "config_digest": null,
+      "proof_url": "https://ci.ever.co/f021/gates/02"
+    },
+    {
+      "id": "OG021-03",
+      "state": "blocked_fail_closed",
+      "decision_id": "D107",
+      "decision_sha256": "0aa325ad95bc8640e6672735ee990611ca721010842274849e343926c78b88a0",
+      "additional_decisions": [],
+      "config_digest": null,
+      "proof_url": "https://ci.ever.co/f021/gates/03"
+    },
+    {
+      "id": "OG021-04",
+      "state": "withdrawn",
+      "decision_id": "D105",
+      "decision_sha256": "38995a21123713618bded1d9faa42d9ee7715a4a11f59019145b573f91f2dcd6",
+      "additional_decisions": [],
+      "config_digest": null,
+      "proof_url": "https://ci.ever.co/f021/gates/04"
+    },
+    {
+      "id": "OG021-05",
+      "state": "blocked_fail_closed",
+      "decision_id": "D109",
+      "decision_sha256": "21b39e10c4655d5b35e8040b90e151643afb74f1fc93f48172809044094eccd1",
+      "additional_decisions": [],
+      "config_digest": null,
+      "proof_url": "https://ci.ever.co/f021/gates/05"
+    },
+    {
+      "id": "OG021-06",
+      "state": "blocked_fail_closed",
+      "decision_id": null,
+      "decision_sha256": null,
+      "additional_decisions": [],
+      "config_digest": null,
+      "proof_url": "https://ci.ever.co/f021/gates/06"
+    },
+    {
+      "id": "OG021-07",
+      "state": "blocked_fail_closed",
+      "decision_id": "D108",
+      "decision_sha256": "86a0732d957f4ca6601293573aec78312276b6ef63afcaed7ee13b35ce95018a",
+      "additional_decisions": [],
+      "config_digest": null,
+      "proof_url": "https://ci.ever.co/f021/gates/07"
+    },
+    {
+      "id": "OG021-08",
+      "state": "blocked_fail_closed",
+      "decision_id": null,
+      "decision_sha256": null,
+      "additional_decisions": [],
+      "config_digest": null,
+      "proof_url": "https://ci.ever.co/f021/gates/08"
+    },
+    {
+      "id": "OG021-09",
+      "state": "blocked_fail_closed",
+      "decision_id": null,
+      "decision_sha256": null,
+      "additional_decisions": [],
+      "config_digest": null,
+      "proof_url": "https://ci.ever.co/f021/gates/09"
+    }
+  ],
+  "route_digests": [
+    {
+      "name": "assistant-http-v1",
+      "sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+    }
+  ],
+  "action_digests": [
+    {
+      "name": "profile.update@1",
+      "sha256": "4444444444444444444444444444444444444444444444444444444444444444"
+    },
+    {
+      "name": "profile.avatar.update@1",
+      "sha256": "9999999999999999999999999999999999999999999999999999999999999999"
+    }
+  ],
+  "schema_digests": [
+    {
+      "name": "feature021-contract-set",
+      "sha256": "5555555555555555555555555555555555555555555555555555555555555555"
+    }
+  ],
+  "corpus": {
+    "seed": 21001,
+    "marketplace_records": 100000,
+    "account_messages": 100000,
+    "hottest_board_records": 10000,
+    "distribution_sha256": "6666666666666666666666666666666666666666666666666666666666666666"
+  },
+  "lanes": {
+    "contracts": {
+      "status": "success",
+      "command": "validate contracts",
+      "artifact_url": "https://ci.ever.co/f021/contracts",
+      "started_at": "2026-08-31T10:00:00Z",
+      "finished_at": "2026-08-31T10:01:00Z"
+    },
+    "unit": {
+      "status": "success",
+      "command": "cargo test assistant",
+      "artifact_url": "https://ci.ever.co/f021/unit",
+      "started_at": "2026-08-31T10:01:00Z",
+      "finished_at": "2026-08-31T10:03:00Z"
+    },
+    "database": {
+      "status": "success",
+      "command": "cargo test assistant_database",
+      "artifact_url": "https://ci.ever.co/f021/database",
+      "started_at": "2026-08-31T10:03:00Z",
+      "finished_at": "2026-08-31T10:05:00Z"
+    },
+    "protocol": {
+      "status": "success",
+      "command": "pnpm test:assistant-protocol",
+      "artifact_url": "https://ci.ever.co/f021/protocol",
+      "started_at": "2026-08-31T10:05:00Z",
+      "finished_at": "2026-08-31T10:07:00Z"
+    },
+    "browser": {
+      "status": "success",
+      "command": "pnpm --filter @ever-now/web test:e2e --project=all assistant",
+      "artifact_url": "https://ci.ever.co/f021/browser",
+      "started_at": "2026-08-31T10:07:00Z",
+      "finished_at": "2026-08-31T10:15:00Z",
+      "engines": {
+        "chromium": {
+          "status": "success",
+          "journeys": [
+            "account-grounding",
+            "signed-out-absence",
+            "account-preview",
+            "isolation",
+            "lifecycle",
+            "voice-absence"
+          ],
+          "artifact_url": "https://ci.ever.co/f021/browser/chromium"
+        },
+        "firefox": {
+          "status": "success",
+          "journeys": [
+            "account-grounding",
+            "signed-out-absence",
+            "account-preview",
+            "isolation",
+            "lifecycle",
+            "voice-absence"
+          ],
+          "artifact_url": "https://ci.ever.co/f021/browser/firefox"
+        },
+        "webkit": {
+          "status": "success",
+          "journeys": [
+            "account-grounding",
+            "signed-out-absence",
+            "account-preview",
+            "isolation",
+            "lifecycle",
+            "voice-absence"
+          ],
+          "artifact_url": "https://ci.ever.co/f021/browser/webkit"
+        }
+      }
+    },
+    "accessibility": {
+      "status": "success",
+      "command": "pnpm --filter @ever-now/web test:a11y",
+      "artifact_url": "https://ci.ever.co/f021/a11y",
+      "started_at": "2026-08-31T10:15:00Z",
+      "finished_at": "2026-08-31T10:17:00Z"
+    },
+    "security_privacy": {
+      "status": "success",
+      "command": "pnpm test:assistant-security",
+      "artifact_url": "https://ci.ever.co/f021/security",
+      "started_at": "2026-08-31T10:17:00Z",
+      "finished_at": "2026-08-31T10:20:00Z"
+    },
+    "performance": {
+      "status": "success",
+      "command": "pnpm measure --feature assistant",
+      "artifact_url": "https://ci.ever.co/f021/performance",
+      "started_at": "2026-08-31T10:20:00Z",
+      "finished_at": "2026-08-31T10:23:00Z"
+    },
+    "scale": {
+      "status": "success",
+      "command": "cargo test assistant_history_100k",
+      "artifact_url": "https://ci.ever.co/f021/scale",
+      "started_at": "2026-08-31T10:23:00Z",
+      "finished_at": "2026-08-31T10:28:00Z"
+    },
+    "provider": {
+      "status": "success",
+      "mode": "disabled",
+      "provider": "openrouter",
+      "dispatch_count": 0,
+      "credential_source": "none",
+      "request_kind": "zero_dispatch_probe",
+      "models_called": [],
+      "skip_policy": "fail",
+      "mocked": false,
+      "command": "verify provider dispatch blocked",
+      "artifact_url": "https://ci.ever.co/f021/provider-disabled",
+      "started_at": "2026-08-31T10:28:00Z",
+      "finished_at": "2026-08-31T10:29:00Z"
+    },
+    "voice_absence": {
+      "status": "success",
+      "command": "pnpm check:no-launch-audio",
+      "artifact_url": "https://ci.ever.co/f021/voice-absence",
+      "started_at": "2026-08-31T10:29:00Z",
+      "finished_at": "2026-08-31T10:30:00Z"
+    },
+    "degrade": {
+      "status": "success",
+      "command": "cargo test -p ever-now-plugin-assistant --test degrade",
+      "artifact_url": "https://ci.ever.co/f021/degrade",
+      "started_at": "2026-08-31T10:30:00Z",
+      "finished_at": "2026-08-31T10:31:00Z"
+    },
+    "moderation_separation": {
+      "status": "success",
+      "command": "cargo test -p ever-now-api --test assistant_bucket_moderation --test assistant_moderation_separation",
+      "artifact_url": "https://ci.ever.co/f021/moderation-separation",
+      "started_at": "2026-08-31T10:31:00Z",
+      "finished_at": "2026-08-31T10:32:00Z"
+    },
+    "content_canary": {
+      "status": "success",
+      "command": "cargo test -p ever-now-api --test assistant_content_canary",
+      "artifact_url": "https://ci.ever.co/f021/content-canary",
+      "started_at": "2026-08-31T10:32:00Z",
+      "finished_at": "2026-08-31T10:33:00Z"
+    },
+    "purge_deadline": {
+      "status": "success",
+      "command": "cargo test -p ever-now-plugin-assistant --test purge_deadline",
+      "artifact_url": "https://ci.ever.co/f021/purge-deadline",
+      "started_at": "2026-08-31T10:33:00Z",
+      "finished_at": "2026-08-31T10:34:00Z"
+    },
+    "disabled_plugin": {
+      "status": "success",
+      "command": "pnpm --filter @ever-now/web e2e assistant-disabled-zero-bytes",
+      "artifact_url": "https://ci.ever.co/f021/disabled-plugin",
+      "started_at": "2026-08-31T10:34:00Z",
+      "finished_at": "2026-08-31T10:35:00Z"
+    }
+  },
+  "known_bad": [
+    {
+      "id": "KB021-01",
+      "mutant_sha256": "0101010101010101010101010101010101010101010101010101010101010101",
+      "expected_gate": "route shell",
+      "observed_failure": true,
+      "artifact_url": "https://ci.ever.co/f021/kb/01"
+    },
+    {
+      "id": "KB021-02",
+      "mutant_sha256": "0202020202020202020202020202020202020202020202020202020202020202",
+      "expected_gate": "textarea adoption",
+      "observed_failure": true,
+      "artifact_url": "https://ci.ever.co/f021/kb/02"
+    },
+    {
+      "id": "KB021-03",
+      "mutant_sha256": "0303030303030303030303030303030303030303030303030303030303030303",
+      "expected_gate": "money action exclusion",
+      "observed_failure": true,
+      "artifact_url": "https://ci.ever.co/f021/kb/03"
+    },
+    {
+      "id": "KB021-04",
+      "mutant_sha256": "0404040404040404040404040404040404040404040404040404040404040404",
+      "expected_gate": "scope isolation",
+      "observed_failure": true,
+      "artifact_url": "https://ci.ever.co/f021/kb/04"
+    },
+    {
+      "id": "KB021-05",
+      "mutant_sha256": "0505050505050505050505050505050505050505050505050505050505050505",
+      "expected_gate": "stale preview",
+      "observed_failure": true,
+      "artifact_url": "https://ci.ever.co/f021/kb/05"
+    },
+    {
+      "id": "KB021-06",
+      "mutant_sha256": "0606060606060606060606060606060606060606060606060606060606060606",
+      "expected_gate": "ambiguous retry",
+      "observed_failure": true,
+      "artifact_url": "https://ci.ever.co/f021/kb/06"
+    },
+    {
+      "id": "KB021-07",
+      "mutant_sha256": "0707070707070707070707070707070707070707070707070707070707070707",
+      "expected_gate": "reserve before dispatch",
+      "observed_failure": true,
+      "artifact_url": "https://ci.ever.co/f021/kb/07"
+    },
+    {
+      "id": "KB021-08",
+      "mutant_sha256": "0808080808080808080808080808080808080808080808080808080808080808",
+      "expected_gate": "secret redaction",
+      "observed_failure": true,
+      "artifact_url": "https://ci.ever.co/f021/kb/08"
+    },
+    {
+      "id": "KB021-09",
+      "mutant_sha256": "0909090909090909090909090909090909090909090909090909090909090909",
+      "expected_gate": "audio absence",
+      "observed_failure": true,
+      "artifact_url": "https://ci.ever.co/f021/kb/09"
+    },
+    {
+      "id": "KB021-10",
+      "mutant_sha256": "1010101010101010101010101010101010101010101010101010101010101010",
+      "expected_gate": "browser lane completeness",
+      "observed_failure": true,
+      "artifact_url": "https://ci.ever.co/f021/kb/10"
+    },
+    {
+      "id": "KB021-11",
+      "mutant_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "expected_gate": "dependency digest drift",
+      "observed_failure": true,
+      "artifact_url": "https://ci.ever.co/f021/kb/11"
+    },
+    {
+      "id": "KB021-12",
+      "mutant_sha256": "1212121212121212121212121212121212121212121212121212121212121212",
+      "expected_gate": "lane-local SHA rejected",
+      "observed_failure": true,
+      "artifact_url": "https://ci.ever.co/f021/kb/12"
+    },
+    {
+      "id": "KB021-13",
+      "mutant_sha256": "1313131313131313131313131313131313131313131313131313131313131313",
+      "expected_gate": "signed-out absence",
+      "observed_failure": true,
+      "artifact_url": "https://ci.ever.co/f021/kb/13"
+    },
+    {
+      "id": "KB021-14",
+      "mutant_sha256": "1414141414141414141414141414141414141414141414141414141414141414",
+      "expected_gate": "moderation separation",
+      "observed_failure": true,
+      "artifact_url": "https://ci.ever.co/f021/kb/14"
+    },
+    {
+      "id": "KB021-15",
+      "mutant_sha256": "1515151515151515151515151515151515151515151515151515151515151515",
+      "expected_gate": "content canary",
+      "observed_failure": true,
+      "artifact_url": "https://ci.ever.co/f021/kb/15"
+    },
+    {
+      "id": "KB021-16",
+      "mutant_sha256": "1616161616161616161616161616161616161616161616161616161616161616",
+      "expected_gate": "purge before backup",
+      "observed_failure": true,
+      "artifact_url": "https://ci.ever.co/f021/kb/16"
+    },
+    {
+      "id": "KB021-17",
+      "mutant_sha256": "1717171717171717171717171717171717171717171717171717171717171717",
+      "expected_gate": "unruled tools outside the action digest",
+      "observed_failure": true,
+      "artifact_url": "https://ci.ever.co/f021/kb/17"
+    },
+    {
+      "id": "KB021-18",
+      "mutant_sha256": "1818181818181818181818181818181818181818181818181818181818181818",
+      "expected_gate": "disabled plugin ships zero bytes",
+      "observed_failure": true,
+      "artifact_url": "https://ci.ever.co/f021/kb/18"
+    }
+  ],
+  "external_blockers": [
+    "DEP021-010-01",
+    "DEP021-018-01",
+    "DEP021-019-01",
+    "DEP021-027-01",
+    "OG021-01",
+    "OG021-02",
+    "OG021-03",
+    "OG021-05",
+    "OG021-06",
+    "OG021-07",
+    "OG021-08",
+    "OG021-09"
+  ]
+}

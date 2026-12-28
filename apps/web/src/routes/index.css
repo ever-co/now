@@ -1,0 +1,311 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Moved out of app.css (Feature 025) to hold the 32 KB inline ceiling: these rules match nothing
+   another page renders, and serve.mjs inlines a route-level sheet just the same. */
+
+/* ══ THE COLUMN RULE ═════════════════════════════════════════════════════════════
+   THIS IS A RULE, not a preference, and it is written down here so the next agent does not
+   re-litigate it block by block. The home page has exactly TWO measures and no third:
+
+     PROSE            — anything a person reads as sentences: the masthead's tagline, the D48
+                        disclosure, the standfirst, "How Ever Now works".        → var(--measure), 42rem
+     BOARD FURNITURE  — anything that is a board or belongs to one: the claim card (it quotes a
+                        board), the ranking table, the activity feed.        → the full board column
+
+   The board column is not a number: it is the page frame's own content box (`.board` in app.css —
+   `--canvas-max` minus its padding), which is 848px in a 1440px window and the whole width of a
+   phone. Nothing here restates it, so nothing here can drift from it.
+
+   What it fixes: the page was mixing the two arbitrarily. `.board-sub` ran to the board width
+   while its neighbours stopped at the measure; the claim card and the feed stopped at the measure
+   while the table beside them ran to the board width. The right edge stepped 672 ↔ 848 four times
+   down one scroll — a page that looks unfinished for a reason nobody can name.
+
+   Reading text at 848px is genuinely worse (the measure exists because a 100-character line is
+   hard to track back from), and a ranked table cramped into 672px inside an 848px frame is a
+   table apologising for itself. So: sentences get the measure, furniture gets the column, and
+   there is no case where you have to decide. */
+
+/* ── The activity feed: a ticker in a pinned-height scroller ─────────────────── */
+/* Board furniture: it is the boards' own ticker, and its right-aligned amounts line up with the
+   table's right-aligned columns only when the two share an edge. */
+.activity {
+  margin-top: var(--space-6);
+  max-width: none;
+}
+
+/* ── The claim card ───────────────────────────────────────────────────────────
+   MOVED here from app.css, unchanged apart from the max-width the column rule above sets.
+   `/` is the only page that renders `.claim-widget` / `.claim-basis` / `.claim-quote` /
+   `.claim-context` / `.claim-noscript`, and app.css had grown past the 32 KB inline ceiling
+   (`tools/check-css-inline.mjs`) — past it the sheet stops being inlined and first paint waits
+   on a CSS request on EVERY page, not just this one. Splitting page-only rules into a route
+   sheet is the remedy that check names, and it is the reason this file exists.
+
+   `.claim-form`, `.claim-form input` and `.field` deliberately STAYED in app.css: `/sell`
+   renders the same form and the dashboard renders `.field`, so they are not page-only.
+
+   Board furniture, per the column rule: the card is a control that quotes a board, it renders
+   directly under one, and its form is three fields wide. */
+.claim-widget {
+  margin: var(--space-5) 0 var(--space-6);
+  padding: var(--space-4) var(--space-5);
+  max-width: none;
+}
+.claim-widget h2 {
+  margin: 0;
+}
+/* The fee clause: fine print (`.fineprint`, app.css) under the form it is about, at the card's
+   foot. Only its spacing is this sheet's. */
+.claim-basis {
+  margin: var(--space-3) 0 0;
+}
+/* The board's own fine print, directly under it: D48's "rank is bought" and D32's fees. A
+   sentence, so it takes the measure (the column rule above). */
+.home-fineprint {
+  margin: var(--space-3) 0 0;
+  max-width: var(--measure);
+}
+.claim-quote {
+  margin: var(--space-4) 0 0;
+  min-height: 1.5rem;
+}
+.claim-context,
+.claim-noscript {
+  margin: var(--space-1) 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  min-height: 1.25rem;
+}
+.activity h2 {
+  margin: 0 0 var(--space-2);
+}
+.activity-scroll {
+  height: 13rem;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: var(--space-1) var(--space-4);
+}
+.activity-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.activity-item {
+  height: 2.5rem;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.activity-item:last-child {
+  border-bottom: 0;
+}
+/* The handle never truncates — it is the fact; the sentence around it gives way first. */
+.activity-item .handle {
+  flex: none;
+  /* A 24px tap target (WCAG 2.5.8; Lighthouse target-size on a phone): the text line alone is 21px. */
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.5rem;
+}
+.activity-what {
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.activity-amount {
+  font-weight: 600;
+  margin-left: auto;
+}
+.activity-at {
+  font-family: var(--font-mono);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  min-width: 5rem;
+  text-align: right;
+}
+/* ── The feed row in a NARROW CANVAS: two lines, not one ──────────────────────
+   The handle alone on line one with the whole width; the sentence, the amount and the stamp on
+   line two. That is the shape `.board-row` already takes in this same band (`board/rows.css`,
+   "the narrow canvas"), and it is deliberate that they match: the block above this one is a
+   board, this is that board's ticker, and two pieces of board furniture that change shape at two
+   different widths read as a page that cannot make up its mind.
+
+   🛑 THIS RULE ANSWERS A CASCADE, not a new phone layout, and the difference matters to whoever
+   reads this next. `app.css` carries a phone block for this feed —
+   `@media (width <= 40em) { .activity-scroll { height: 14rem } .activity-item { flex-wrap: wrap;
+   align-content: center; height: 3.5rem } .activity-what { flex: 100%; order: 1 } }` — which is
+   why this file does not restate it. The base rules for `.activity-item` live in this route sheet, and a route sheet
+   loads AFTER `app.css`. `height: 2.5rem` here and `height: 3.5rem` there are both specificity
+   0-1-0, a media query adds none, so the later sheet wins. The phone block keeps the half of
+   itself nothing here competes with — `flex-wrap: wrap` and `.activity-what { flex: 100%;
+   order: 1 }`, which push the sentence onto a second line — and loses the half that makes room
+   for it.
+
+   Without the rule below, that is two lines of content in a one-line box, on EVERY row, at EVERY
+   phone width. Measured, dark and light, 5 of 5 rows: `clientHeight` 39-40 against
+   `scrollHeight` 47 with a six-character handle, and 59 once the handle reaches 25 characters,
+   because then line one (handle + amount + stamp) wraps to a THIRD line. Rows overflow their own
+   `overflow: hidden` box and collide with the rows below them.
+
+   Why a CONTAINER query rather than a `40em` viewport one: the canvas narrows
+   without the viewport narrowing. Measured on this page — a 1440px viewport gets 968px of canvas
+   and a 1025px one gets 753px, and the app's sidebar and Ever SI can take more still. 41rem
+   is the band `.board-row` switches in, so the board and its ticker switch together; at phone
+   widths it selects the same moment `40em` does.
+
+   Why a GRID rather than the `flex-wrap` the phone block uses: wrapping is decided by content,
+   so it cannot promise a number of lines — which is exactly how a 25-character handle turns a
+   two-line box into three lines. A grid places all four cells in two rows whatever the handle's
+   length, and that is what makes the fixed height below a fact rather than a hope.
+
+   The height is FIXED at 3.5rem, the number the phone block declares, and fixed for the
+   reason this feed is a pinned scroller at all: it grows by insertion at the top, and the
+   layout-shift budget depends on an insertion moving nothing. Content is 24px (the handle's tap
+   target) over 21px (the sentence's line box) = 45px inside 56px. `height: auto` would hand that
+   budget to whatever the longest handle of the day happened to be.
+
+   The handle is not the cell that gives way, and spanning all three columns it now has the row's
+   whole width to not give way in: 294px at a 360px viewport and 324px at 390px, against 222px for
+   `dr-priya-ramachandran-audio-hq` — a realistic name at the namespace's 30-character ceiling,
+   measured in this sheet's own 14px/600 Geist. Like the board's narrow layout that is a CAPACITY
+   rather than a guarantee — 30 `m`s measure 369px and would still ellipsise, which is what the
+   ellipsis is for — but the cell squeezed to nothing is the SENTENCE, never the name, which is the
+   rule the base `.activity-what` states a few declarations above.
+
+   `.activity-scroll` deliberately stays 13rem here rather than taking `app.css`'s 14rem. At
+   3.5rem a row, 13rem shows three rows and most of a fourth, and that half-row is the only thing
+   on screen saying the ticker scrolls; 14rem shows exactly four and hides it. It also keeps the
+   page exactly as tall as it is today, so nothing below the feed moves. */
+@container canvas (max-width: 41rem) {
+  .activity-item {
+    display: grid;
+    /* The first column is the word "Team" in front of a team's claim, and is nothing without it: a
+       bare text node with no cell of its own goes to a third line, which the fixed height has not
+       got. `pre` keeps the space after that word. Then the sentence takes what is left —
+       `minmax(0, …)` so it may shrink to its own ellipsis, the same 0-floor `.claim-form` needs
+       further down — and the amount and the stamp take what they need. */
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    white-space: pre;
+    grid-template-rows: auto auto;
+    align-content: center;
+    /* The base rule's `gap` is a GRID gap here: 8px between the two lines is 8px the fixed height has
+       not got to spend, and 8px after an empty first column would indent every row. */
+    gap: 0;
+    height: 3.5rem;
+  }
+  /* Every cell is placed explicitly, and that is what makes "two rows" a guarantee instead of an
+     outcome. It also makes the `order: 1` the phone block sets on `.activity-what` inert
+     here: `order` reorders auto-placement, and nothing below is auto-placed. */
+  .activity-item .handle {
+    grid-area: 1 / 2 / 2 / -1;
+  }
+  .activity-what {
+    grid-area: 2 / 1 / 3 / 3;
+  }
+  .activity-amount {
+    grid-area: 2 / 3 / 3 / 4;
+    /* `margin-left: auto` is what pushes the amount to the right of the desktop FLEX row; in a
+       grid it would shove the cell off the end of its own track. The stamp's column right-aligns
+       this line now. */
+    margin-left: var(--space-2);
+  }
+  .activity-at {
+    grid-area: 2 / 4 / 3 / 5;
+    margin-left: var(--space-2);
+  }
+}
+
+/* ── The opening ──────────────────────────────────────────────────────────────
+   On a board: its title and one sentence. On the home page: what this is and a place to say what you
+   want, on the whole first screen under the strip and the bar (36px + 64px), centred, as every Ever
+   product's website opens. The cue at its foot leads to the board. */
+.hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  margin: 0 0 var(--space-6);
+}
+.hero h1 {
+  font-size: var(--text-3xl);
+}
+.hero .home-tagline {
+  max-width: 36rem;
+  margin: 0 0 var(--space-3);
+  color: var(--muted);
+}
+.hero-home {
+  align-items: center;
+  justify-content: center;
+  min-height: min(46rem, calc(100svh - 6.25rem));
+  margin: calc(-1 * var(--space-7)) 0 0;
+  padding: var(--space-6) 0 5rem;
+  text-align: center;
+}
+.hero-home .kicker {
+  justify-content: center;
+}
+.hero-home h1 {
+  max-width: 16ch;
+  font-size: clamp(2.5rem, 1.6rem + 3.6vw, 4rem);
+  letter-spacing: -0.03em;
+  line-height: 1.04;
+}
+.hero .ask-chips {
+  justify-content: center;
+}
+/* All of them on one line, a little wider than the box over them, wherever that much room is. */
+@media (min-width: 52rem) {
+  .hero .ask-chips {
+    flex-wrap: nowrap;
+    margin-inline: -2.5rem;
+  }
+  .hero .ask-chip {
+    flex: none;
+  }
+}
+.hero-cue {
+  position: absolute;
+  bottom: var(--space-4);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2rem;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+.hero-cue:hover {
+  color: var(--fg);
+}
+#board {
+  scroll-margin-top: var(--space-5);
+}
+/* Inside the app Ever SI is beside the board and the person came for the board, so the home page
+   opens as a board does. */
+.shell:has(> .app-side) .hero-home {
+  align-items: flex-start;
+  min-height: 0;
+  margin: 0 0 var(--space-6);
+  padding: 0;
+  text-align: left;
+}
+.shell:has(> .app-side) .hero-home h1 {
+  max-width: none;
+  font-size: var(--text-3xl);
+}
+.shell:has(> .app-side) .hero-cue {
+  display: none;
+}
+@media (max-width: 40em) {
+  .hero-home {
+    margin-top: calc(-1 * var(--space-6));
+  }
+}

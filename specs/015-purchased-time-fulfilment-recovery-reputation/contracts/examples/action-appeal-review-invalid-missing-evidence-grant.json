@@ -1,0 +1,64 @@
+{
+  "action_run_id": "run:appeal-review:2",
+  "action": "appeal.review",
+  "contract_version": 1,
+  "purchased_time_id": "pt:1",
+  "generation": 1,
+  "authority": {
+    "action_manifest_id": "appeal.review",
+    "action_manifest_version": 1,
+    "authority_resolution_id": "auth:appeal-review:2",
+    "principal_id": "principal:reviewer:1",
+    "principal_kind": "staff",
+    "subject_id": "subject:reviewer:1",
+    "credential_id": "capability-credential:1",
+    "credential_kind": "staff_capability",
+    "credential_version": 1,
+    "invocation_surface": "admin",
+    "buyer_party_id": "buyer:1",
+    "seller_party_id": "seller:1",
+    "required_capability": "staff.escrow_appeal.rule",
+    "capability_grant_id": "grant:escrow-appeal:1",
+    "resolved_at": "2026-08-31T13:00:00Z",
+    "frozen_digest_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "server_derived": true
+  },
+  "legal": {
+    "legal_authority_resolution_id": "legal:1",
+    "purchase_snapshot_id": "snapshot:1",
+    "controlling_package_id": "package:1",
+    "manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "consent_receipt_id": "receipt:1",
+    "server_derived": true
+  },
+  "money": {
+    "execution_state": "terminal",
+    "provider_outcome_state": "not_started",
+    "application_state": "not_required",
+    "as_of": "2026-08-31T13:00:00Z",
+    "server_derived": true
+  },
+  "response_policy": {
+    "purchased_duration_seconds": 3600,
+    "response_window_seconds": 7200,
+    "response_policy_id": "policy:d79:1",
+    "response_policy_version": 1,
+    "response_deadline": "2026-08-31T14:00:00Z",
+    "checkout_window_disclosure_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "checkout_block_unit_disclosure_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "sale_unit": "block",
+    "unused_time_refund": false,
+    "server_derived": true
+  },
+  "appeal_decision_context": {
+    "feature015_decision_context_includes_seller_evidence": true,
+    "context_digest_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "conditional_evidence_capability_scope": null,
+    "conditional_evidence_capability_grant_id": null,
+    "server_derived": true
+  },
+  "idempotency_claim_id": "idempotency:appeal-review:2",
+  "request_fingerprint_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "correlation_id": "correlation:appeal-review:2",
+  "frozen_at": "2026-08-31T13:00:00Z"
+}

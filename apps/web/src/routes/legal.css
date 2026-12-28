@@ -1,0 +1,56 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * The legal drafts' one component the prose sheet lacks: a table that reads on a phone. Route-level
+ * so the public pages do not carry it. Wide tables scroll inside the article, never the page.
+ */
+/* The scroll region is a focusable, labelled wrapper — a table that scrolls by itself has no
+   keyboard way in (axe scrollable-region-focusable, WCAG 2.1.1) and is invisible to a desktop axe run. */
+.table-scroll {
+  margin: 0 0 var(--space-4);
+  overflow-x: auto;
+}
+.table-scroll:focus-visible {
+  outline: 2px solid var(--brand-hl);
+  outline-offset: 2px;
+}
+.legal-table {
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+  table-layout: fixed;
+}
+.legal-table th,
+.legal-table td {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.legal-table th {
+  background: var(--surface);
+  color: var(--fg);
+  font-weight: 600;
+}
+.legal-table code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+/* The Ever design's `.legaldoc-body a{color:var(--hl); text-decoration:underline; text-underline-offset:2px}`
+   and `:hover{color:var(--fg)}`. Scoped to `.page-prose.legal` (0-4-1) so
+   it beats the global `a` rule (0-0-1) without reaching the chips, buttons and `.meta-ctas` links
+   that every other page's prose carries at 0-1-1 — the Ever design has no /about, /docs or /login for those to
+   be parity WITH, and turning them indigo would be a change this rule cannot justify. */
+.page-prose.legal a:not(.chip):not(.btn) {
+  color: var(--link);
+  text-decoration-color: currentcolor;
+  text-underline-offset: 2px;
+}
+.page-prose.legal a:not(.chip):not(.btn):hover {
+  color: var(--fg);
+}
+@media (max-width: 40em) {
+  .legal-table {
+    min-width: 36rem;
+  }
+}

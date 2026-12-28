@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ever-now:events:escrow.released:v2",
+  "title": "escrow.released v2",
+  "description": "Escrowed money was released to the seller. Version 2 adds slot_id.",
+  "type": "object",
+  "required": ["schema_version", "slot_id", "slot", "seller", "amount_minor", "currency", "why"],
+  "properties": {
+    "slot": {
+      "type": "string",
+      "minLength": 1
+    },
+    "seller": {
+      "$ref": "#/$defs/handle"
+    },
+    "amount_minor": {
+      "$ref": "#/$defs/minor"
+    },
+    "currency": {
+      "$ref": "#/$defs/currency"
+    },
+    "why": {
+      "type": "string",
+      "description": "Why it was released: the buyer confirmed, silence through the window, or a dismissed dispute."
+    },
+    "schema_version": {
+      "type": "integer",
+      "minimum": 2,
+      "description": "The version of the shape this body was written at — at least 2, so a body written at a later version (a strict superset) still validates against this one. Always present from version 2 on."
+    },
+    "slot_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The sold slot's id (p_auction.slot.id). Private: it joins to the buyer."
+    }
+  },
+  "$defs": {
+    "currency": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 3,
+      "description": "ISO 4217 code of every amount beside it."
+    },
+    "minor": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "An amount in the currency's minor units (cents)."
+    },
+    "handle": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A seller's public handle."
+    }
+  }
+}

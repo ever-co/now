@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/007/identity-write-route-inventory.schema.json",
+  "title": "Feature 007 reciprocal identity write route inventory v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["inventory_id", "v1_baseline", "activation", "mixed_generation", "routes"],
+  "properties": {
+    "inventory_id": { "const": "identity-write-route-inventory-v2-slot-refuse-v1" },
+    "v1_baseline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["inventory_id", "disposition", "dispute_status", "resolve_status"],
+      "properties": {
+        "inventory_id": { "const": "identity-write-route-inventory-v1-preserve-200-incompatible" },
+        "disposition": { "const": "preserved-read-only-compatibility-baseline" },
+        "dispute_status": { "const": 200 },
+        "resolve_status": { "const": 200 }
+      }
+    },
+    "activation": { "const": "atomic-fixed-route-generation" },
+    "mixed_generation": { "const": "startup-and-ci-failure" },
+    "routes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dispute", "appeal", "decision", "legacy_resolve"],
+      "properties": {
+        "dispute": { "$ref": "#/$defs/dispute" },
+        "appeal": { "$ref": "#/$defs/appeal" },
+        "decision": { "$ref": "#/$defs/decision" },
+        "legacy_resolve": { "$ref": "#/$defs/legacyResolve" }
+      }
+    }
+  },
+  "$defs": {
+    "dispute": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "method",
+        "path",
+        "operation_id",
+        "request_schema",
+        "accepted_status",
+        "accepted_schema",
+        "authority",
+        "creation_evidence",
+        "later_evidence_inputs",
+        "evidence_uploads"
+      ],
+      "properties": {
+        "method": { "const": "POST" },
+        "path": { "const": "/v1/slots/{id}/dispute" },
+        "operation_id": { "const": "refusePurchasedTime" },
+        "request_schema": { "const": "SlotRefusalRequest" },
+        "accepted_status": { "const": 202 },
+        "accepted_schema": { "const": "PostSlotDecision" },
+        "authority": { "const": "current-legal-buyer-or-authorized-delegate" },
+        "creation_evidence": { "const": "none" },
+        "later_evidence_inputs": {
+          "type": "array",
+          "prefixItems": [{ "const": "link" }, { "const": "free_text" }],
+          "items": false,
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "evidence_uploads": { "const": false }
+      }
+    },
+    "appeal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "method",
+        "path",
+        "operation_id",
+        "request_schema",
+        "accepted_status",
+        "accepted_schema",
+        "authority",
+        "creation_evidence",
+        "later_evidence_inputs",
+        "evidence_uploads"
+      ],
+      "properties": {
+        "method": { "const": "POST" },
+        "path": { "const": "/v1/slots/{id}/appeals" },
+        "operation_id": { "const": "contestAutoRefund" },
+        "request_schema": { "const": "RefundAppealRequest" },
+        "accepted_status": { "const": 202 },
+        "accepted_schema": { "const": "RefundAppeal" },
+        "authority": { "const": "current-legal-seller-or-authorized-delegate" },
+        "creation_evidence": { "const": "none" },
+        "later_evidence_inputs": {
+          "type": "array",
+          "prefixItems": [{ "const": "link" }, { "const": "free_text" }],
+          "items": false,
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "evidence_uploads": { "const": false }
+      }
+    },
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "method",
+        "path",
+        "operation_id",
+        "request_schema",
+        "accepted_status",
+        "accepted_schema",
+        "authority",
+        "direct_money_effect"
+      ],
+      "properties": {
+        "method": { "const": "POST" },
+        "path": { "const": "/v1/slots/{id}/appeals/{appeal_id}/decisions" },
+        "operation_id": { "const": "decideSellerRefundAppeal" },
+        "request_schema": { "const": "AppealDecisionRequest" },
+        "accepted_status": { "const": 200 },
+        "accepted_schema": { "const": "RefundAppeal" },
+        "authority": { "const": "versioned-staff-appeal-decision-capability" },
+        "direct_money_effect": { "const": false }
+      }
+    },
+    "legacyResolve": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "method",
+        "path",
+        "operation_id",
+        "only_status",
+        "problem_schema",
+        "executable",
+        "mutation"
+      ],
+      "properties": {
+        "method": { "const": "POST" },
+        "path": { "const": "/v1/slots/{id}/resolve" },
+        "operation_id": { "const": "resolveSlotLegacyDisabled" },
+        "only_status": { "const": 410 },
+        "problem_schema": { "const": "LegacyResolveGoneProblem" },
+        "executable": { "const": false },
+        "mutation": { "const": "forbidden" }
+      }
+    }
+  }
+}

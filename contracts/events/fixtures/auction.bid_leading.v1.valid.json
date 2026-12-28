@@ -1,0 +1,14 @@
+{
+  "amount_minor": 6500,
+  "auction": "01M67GCP08D2SXN1P9NAQYPWGW",
+  "currency": "USD",
+  "displaced": null,
+  "minimum_next_bid_minor": 7000,
+  "scheduled_close": "2026-10-30T23:55:20.044476Z",
+  "schema_version": 1,
+  "seller": "cteam914245000x1",
+  "slot": {
+    "end": "2026-10-31T00:55:20.044476Z",
+    "start": "2026-10-30T23:55:20.044476Z"
+  }
+}

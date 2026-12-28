@@ -1,0 +1,43 @@
+{
+  "appeal_evidence_id": "appeal-evidence:12",
+  "appeal_id": "appeal:1",
+  "source": {
+    "legal_seller_party_id": "seller:1",
+    "actor_principal_id": "principal:seller:1",
+    "accountable_operator_id": "operator:seller:1",
+    "credential_kind": "human_session",
+    "credential_version": 1,
+    "authority_resolution_id": "authority:appeal-evidence:12",
+    "server_derived": true
+  },
+  "free_text": "This must fail: the upload id is the server-issued ULID, never a storage key smuggled into the id field (D109 via Feature 027 FR-004).",
+  "links": [],
+  "submission_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+  "verification_status": "unverified",
+  "linked_content_fetched": false,
+  "linked_content_stored": false,
+  "linked_content_scanned": false,
+  "privacy_class": "restricted_appeal_evidence",
+  "retention_state": "dispute_lifetime_pending_q4",
+  "legal_hold": false,
+  "submitted_at": "2026-08-31T13:06:00Z",
+  "created_at": "2026-08-31T13:06:00Z",
+  "files": [
+    {
+      "upload_id": "u/appeal_evidence/01K5A7N1Q9G8XH2M3P4R5S6T7V",
+      "kind": "image/png",
+      "byte_length": 248311,
+      "admission": "image_re_encoded",
+      "verification_status": "unverified",
+      "server_derived": true
+    },
+    {
+      "upload_id": "01K5A7N1Q9G8XH2M3P4R5S6T7W",
+      "kind": "image/jpeg",
+      "byte_length": 1830442,
+      "admission": "image_re_encoded",
+      "verification_status": "unverified",
+      "server_derived": true
+    }
+  ]
+}

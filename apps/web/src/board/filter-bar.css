@@ -1,0 +1,51 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* The board filter bar (`filter-bar.tsx`): one wrapping row of controls under the orderings. Each
+   label sits WITH its control, so a wrap can never leave a label on one line and its box on the
+   next. The controls themselves wear the shared `.label`, `.input`, `.select` and `.btn`. */
+.board-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-4);
+  margin-top: var(--space-4);
+}
+.board-filters .field {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+.filter-run {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 2.25rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.filter-run label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+.filter-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 2.25rem;
+}
+.filter-clear {
+  font-size: var(--text-sm);
+}
+.filter-note {
+  flex-basis: 100%;
+  margin: 0;
+}
+/* What a filtered board says above its rows: how many matched, and how far the filter looked. */
+.filter-population {
+  margin: var(--space-3) 0 0;
+  max-width: var(--measure);
+}

@@ -1,0 +1,10 @@
+{
+  "contract_id": "F010-IDENTITY-CONTINUATION-PORT-v1",
+  "caller": "public-feature010-t075",
+  "operations": ["getPaymentOperation", "resumePaymentOperationInspection"],
+  "request_fields": ["operation_id"],
+  "downstream_fields": ["payment_operation_id"],
+  "browser_statuses": ["pending", "completed"],
+  "current_t075_usable": true,
+  "failure_when_absent": "feature_dependency_unavailable"
+}

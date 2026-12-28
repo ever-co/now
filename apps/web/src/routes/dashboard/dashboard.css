@@ -1,0 +1,709 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * The dashboard's own stylesheet — the one route-level CSS file, and the reason is bytes.
+ *
+ * Every public page inlines the whole of `app.css` (see `serve.mjs`), so a rule that only the
+ * signed-in dashboard can ever match is a rule every crawler, agent and first-time visitor pays
+ * for on the board. This block is ~4 KB minified and matches nothing outside /dashboard, so it
+ * rides with the route: SolidStart emits it as the route's own asset, and `serve.mjs` inlines
+ * every stylesheet link it finds, so the dashboard still gets no render-blocking request.
+ *
+ * Same tokens, same discipline as app.css: bordered panels, tabular figures wherever a number
+ * sits, error lines that are labelled boxes (the .stale-note pattern), never dimmed text.
+ */
+
+.dash a {
+  text-decoration-color: var(--line-strong);
+}
+.dash-attention {
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface);
+}
+.dash-attention ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.dash-attention li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-2) 0;
+  font-size: var(--text-sm);
+  border-bottom: 1px solid var(--line);
+}
+.dash-attention li:first-child {
+  padding-top: 0;
+}
+.dash-attention li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.dash-attention span {
+  flex: 1 1 20rem;
+}
+.dash-attention a {
+  font-weight: 600;
+  white-space: nowrap;
+}
+/* No in-page rail of fragment links above the panels: the dashboard shows one panel at a time
+   and the SHELL's sidebar switches between them, so the navigation lives in `app.css`
+   (`.site-nav`).
+   Its 24 px minimum-height rule went with it; `.site-nav a` is already taller than that floor. */
+.dash-panel {
+  margin-top: var(--space-5);
+  padding: var(--space-4) var(--space-5);
+}
+.dash-panel h2 {
+  margin: 0 0 var(--space-2);
+}
+.dash-panel h3 {
+  margin: var(--space-5) 0 var(--space-1);
+}
+/* The explanations under a panel's heading and beside its controls are fine print:
+   a size under
+   the figures and the forms, in the muted ink, never bold. Every fact in them stays. */
+.dash-note {
+  margin: var(--space-1) 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  max-width: var(--measure);
+}
+.dash-quiet {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+p.dash-quiet {
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+/* The one note that is a number a seller decides on, not an explanation: the total the rank form
+   will charge. It keeps the reading size, like the market panel's own total does. */
+.dash-note[data-claim-charge] {
+  font-size: var(--text-sm);
+}
+.dash-facts {
+  margin: var(--space-3) 0;
+}
+.dash-facts .fact {
+  grid-template-columns: 8rem 1fr;
+  min-height: 2.25rem;
+}
+.dash-form,
+.dash-inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-3);
+}
+.dash-inline-form {
+  display: inline-flex;
+  margin-right: var(--space-3);
+}
+.dash-form input[type="text"],
+.dash-inline-form input[type="text"],
+.dash-form select {
+  min-width: 7rem;
+}
+/*
+ * A money field: a short box and the currency beside it, as one control.
+ *
+ * The floor input inherited the form's `min-width` and stretched to a width nothing it can hold
+ * would ever fill — a price is a handful of characters, and a box sized for a sentence reads as
+ * unfinished. `min-width: 0` is the override that lets it shrink at all; `ch` sizes it in the
+ * digits it actually accepts.
+ */
+.field-money {
+  display: inline-flex;
+  align-items: stretch;
+  gap: var(--space-1);
+}
+.dash-form .input-money {
+  min-width: 0;
+  width: 8ch;
+}
+.dash-form .input-currency {
+  min-width: 0;
+  width: auto;
+}
+.dash-check {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+/*
+ * A checkbox that now carries an explanation under its label.
+ *
+ * `align-items: flex-start` only in this case: centring a two-line block against a checkbox puts
+ * the box level with the gap between the lines rather than with the sentence it toggles.
+ */
+.dash-check:has(.dash-check-text) {
+  align-items: flex-start;
+}
+.dash-check-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+/*
+ * The hint goes UNDER the control, which is what the note below says it does and what it did not do.
+ *
+ * `.field` (app.css) is a `display: flex` ROW that does not wrap, so a `<small>` inside one is a
+ * flex item on the input's own line rather than a block beneath it. Measured on `?view=sell` at
+ * 1440: the input ended at x 936 and the hint started at x 936 on the same line — the
+ * `display: block` and `margin-top` below never applied to anything.
+ *
+ * At 390 that same row is 370 px wide inside a 308 px form, and the excess pushed the WHOLE
+ * DOCUMENT sideways: `documentElement.scrollWidth` 411 against a 390 px viewport, which takes the
+ * shell, every other panel and the header with it — the Menu control's right edge measured 395 px,
+ * off-screen, on the one page a seller manages their listing from.
+ *
+ * Wrapping the field and giving the hint a full row is the smallest fix that serves both: on a
+ * wide canvas the label and the input keep their line and the sentence drops beneath them, and on
+ * a phone nothing has to escape the form for the form to fit. `min-width: 0` because a flex item's
+ * `auto` minimum refuses to shrink below its content, which is the other half of how one long
+ * field pushes a whole page sideways instead of giving way.
+ */
+.dash-form .field,
+.dash-inline-form .field {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.dash-form .field > .field-hint,
+.dash-inline-form .field > .field-hint {
+  flex-basis: 100%;
+}
+/*
+ * The quiet line under a control that says what the control MEANS.
+ *
+ * A unit is not a meaning: "Start after (minutes)" never said start after what. These sit under
+ * the input rather than in a tooltip so they are readable on a phone and by a screen reader in
+ * document order — `aria-describedby` ties each one to its field.
+ */
+.field-hint {
+  display: block;
+  margin-top: 0.15rem;
+  max-width: 34rem;
+  color: var(--muted);
+  font-size: var(--text-xs, 0.75rem);
+  line-height: 1.4;
+  font-weight: 400;
+}
+/*
+ * Wide content scrolls inside its own container — it never scrolls the page.
+ *
+ * Five comparable columns, two of them `white-space: nowrap` because a money amount broken over
+ * two lines is not a money amount, add up to more than 390 px. Without this wrapper the SIGNED-IN
+ * DASHBOARD was 679 px wide on a 390 px phone: the whole page slid sideways, taking the shell,
+ * the headings and every other panel with it, and no amount of column tightening fixes that for
+ * the next long value. The table gives way instead of the page.
+ *
+ * `tabindex` and nothing else on the wrapper, exactly as the activity feed's scroller does it:
+ * axe's scrollable-region-focusable rule wants a scroller reachable from a keyboard, and a `role`
+ * here would be a second, weaker way of saying what the enclosing <section> heading already says.
+ */
+.dash-scroll {
+  overflow-x: auto;
+  /* `overflow-x: auto` clips the PAINT and does not stop the table widening the PAGE.
+
+     Found by the width sweep on the first merge that brought the tags panel in: `?view=tags` at
+     390 measured `documentElement.scrollWidth` 405 against a 390 px viewport, while this wrapper
+     was doing its job perfectly — 308 px wide, `scrollWidth` 412, clipping the table's right edge
+     at x349, inside the viewport. Nothing visibly escaped it. The elements actually sticking out
+     were `.site-bar` and a docked bar at x405, which are `width: 100%` of a
+     document something else had already widened, so they name the symptom and not the cause.
+
+     Isolated by removing one thing at a time on the live page: delete the `<table>` and the
+     document is 390; give it `table-layout: fixed` so it stops needing 412 px and the document is
+     390; set `overflow-y: hidden` here and it stays 405. So it is the table's width, and the
+     scroller's overflow settings do not contain it.
+
+     `contain: paint` does, and it is the only one of the four candidates that keeps the scroller
+     working: measured after it, the document is 390, this box is still 308/412, and it still
+     scrolls its full 104 px. `overflow-x: clip` fixes neither — the document stays 405 AND the
+     scroll goes to zero, which trades a 15 px page shift for a table nobody can read the end of. */
+  contain: paint;
+}
+.dash-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: var(--space-3);
+  font-size: var(--text-sm);
+}
+.dash-table th {
+  text-align: left;
+  padding: var(--space-2) var(--space-3) var(--space-2) 0;
+  border-bottom: 1px solid var(--line-strong);
+}
+.dash-table td {
+  padding: var(--space-2) var(--space-3) var(--space-2) 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.dash-amount {
+  white-space: nowrap;
+}
+/*
+ * A slot line may WRAP; a timestamp inside it may not.
+ *
+ * `nowrap` suits the common form — `2026-09-13 21:13–22:13 UTC`, twenty-six characters, which
+ * fits a 320 px viewport with room to spare. It is wrong for the other form `slotRange` emits: a
+ * block that crosses UTC midnight renders `2026-09-13 23:13 → 2026-09-14 00:13 UTC`, thirteen
+ * characters longer, and forced onto one line it takes the dashboard two pixels past 320 and drags
+ * the shell and the header controls off screen with it.
+ *
+ * That is a defect that exists FOR ONE HOUR A DAY — only a block starting between 23:00 and
+ * midnight UTC crosses the boundary — so a sweep at any other hour stays green on the same code.
+ * So the line wraps; `normal` lets the line break at one of its spaces, and
+ * `overflow-wrap: normal` forbids breaking INSIDE a word, so no timestamp is ever split down the
+ * middle.
+ */
+.dash-when {
+  white-space: normal;
+  overflow-wrap: normal;
+}
+.dash-when {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+/* "pending — silence releases at 2026-09-02 22:13 UTC" is a sentence a seller plans around, and
+   it was being folded into a 60 px column four words at a time. Give it a column it fits in;
+   the table scrolls now, so the width costs the page nothing. */
+.dash-release {
+  min-width: 13rem;
+}
+.dash-amount {
+  font-weight: 600;
+}
+.dash-purchases {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+}
+.dash-purchase {
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--line);
+}
+.dash-purchase-line {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  align-items: baseline;
+}
+.dash-gate {
+  margin-top: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-2);
+}
+.dash-question {
+  margin: 0 0 var(--space-1);
+  font-weight: 600;
+}
+.dash-form textarea {
+  flex-basis: 100%;
+  max-width: var(--measure);
+}
+.dash-links {
+  flex-basis: 100%;
+  margin: var(--space-2) 0 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.dash-links legend {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  padding: 0 var(--space-1);
+}
+.dash-link-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-1) 0;
+}
+.dash-link-row input[type="url"] {
+  flex: 1 1 16rem;
+}
+/*
+ * The webhook desk's two fields, sized for what they actually hold — beside the link row above,
+ * which solves the same problem for the same reason.
+ *
+ * The form's default box is 7rem, right for a name and wrong for a URL: `https://` and a host
+ * overflow it on their own, so an operator pasting an endpoint reads the tail of their own address
+ * and never the start of it — and the field they are least able to check by eye is the one that
+ * decides where this product sends their data. Both take what is left of the row and wrap onto a
+ * line of their own when there is none. The money inputs are pinned SHORT for the mirror-image
+ * reason: a box sized for a sentence, holding four digits, reads as unfinished.
+ */
+[data-dash-webhooks] .dash-form input[type="url"],
+[data-dash-webhooks] .dash-form input[name="event_types"] {
+  flex: 1 1 22ch;
+  min-width: 0;
+}
+/* The payout ladder: rungs with a rail; the current rung is marked in red AND in words. */
+.dash-ladder {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  max-width: var(--measure);
+}
+.dash-ladder li {
+  padding: var(--space-2) 0 var(--space-2) var(--space-4);
+  border-left: 3px solid var(--line);
+  font-size: var(--text-sm);
+}
+.dash-ladder li[aria-current] {
+  border-left-color: var(--signal);
+}
+.dash-tier-now {
+  margin-left: var(--space-2);
+}
+/* The withdraw control that does not exist yet: the shape of a control, dashed, unfilled. */
+.dash-withdraw {
+  margin-top: var(--space-3);
+  color: var(--muted);
+  background: transparent;
+  border-style: dashed;
+  cursor: not-allowed;
+}
+.dash-stat-note {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.dash-activity,
+.dash-checklist {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+}
+.dash-activity li,
+.dash-checklist li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+  padding: var(--space-2) 0;
+  font-size: var(--text-sm);
+  border-bottom: 1px solid var(--line);
+}
+.dash-activity li:last-child,
+.dash-checklist li:last-child {
+  border-bottom: 0;
+}
+.dash-activity-what,
+.dash-checklist-text {
+  flex: 1 1 18rem;
+}
+.dash-checklist {
+  max-width: var(--measure);
+}
+.dash-checklist-mark {
+  width: 1rem;
+  color: var(--muted);
+}
+.dash-checklist li[data-checklist-done="yes"] .dash-checklist-mark {
+  color: var(--ok);
+}
+.dash-checklist li[data-checklist-done="yes"] .dash-checklist-text {
+  color: var(--muted);
+}
+
+/* ── The settings matrix (spec 017 US3) ────────────────────────────────────────
+   Two rules carry the meaning here, and both are visual statements of a server verdict rather
+   than decisions this stylesheet makes:
+
+   - A greyed rung is `[data-available="no"]`, and its reason is always rendered. It is dimmed
+     but NOT hidden: an unexplained restriction is worse than a visible one, so the rung stays
+     legible (--muted, which clears 5.9:1 on the page
+     ground) and the reason sits under it in the same size as the rest of the copy.
+   - A locked fieldset carries `.note-warn` copy, the same pair the stale-note uses, because a
+     lock is a temporary state with a cause rather than an error the seller made.
+   ────────────────────────────────────────────────────────────────────────────── */
+
+.dash-fieldset {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  margin: 0 0 var(--space-5);
+  min-width: 0;
+}
+.dash-fieldset > legend {
+  padding: 0 var(--space-2);
+  font-weight: 600;
+}
+.dash-fieldset[disabled] .dash-rung-label,
+.dash-fieldset[disabled] input,
+.dash-fieldset[disabled] label {
+  cursor: not-allowed;
+}
+
+.dash-ladder {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+.dash-ladder > li {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.dash-ladder > li[data-available="no"] {
+  /* Dimmed, never removed — see the note above. `--muted` rather than `--faint` because this
+     text still has to be readable: it is the only place the seller learns the rung exists. */
+  color: var(--muted);
+  background: var(--surface-2);
+}
+.dash-rung-label {
+  font-weight: 600;
+}
+.dash-rung-explain {
+  font-size: var(--text-sm);
+}
+.dash-rung-reason {
+  font-size: var(--text-sm);
+  color: var(--warn-fg);
+  background: var(--warn-bg);
+  border-radius: var(--radius-sm);
+  padding: var(--space-1) var(--space-2);
+  justify-self: start;
+}
+
+/* ── The avatar control on the profile panel ─────────────────────────────────── */
+.dash-avatar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin: 0 0 var(--space-4);
+  flex-wrap: wrap;
+}
+.dash-avatar img,
+.dash-avatar .avatar {
+  width: 4rem;
+  height: 4rem;
+}
+
+/* The verify list: one row per provable link, its control beside it. */
+.dash-verify {
+  list-style: none;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.dash-verify > li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  word-break: break-all;
+}
+
+/*
+ * The "ID verified" mark, as the seller previews it on Settings (spec 026 US5, `verified`).
+ *
+ * A bordered pill on the page's own tokens, and deliberately NOT green: the verified-LINK tick
+ * (`.profile-verified`, D58) is green, and the two must never read as one claim (spec 026 FR-024).
+ * The profile card and the board row get their own copy of this rule in their own page sheets
+ * when they render the mark — never `app.css`, which is at its inline ceiling (FR-025).
+ */
+.dash-id-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: 700;
+  border: 1px solid var(--fg);
+  border-radius: var(--radius-pill);
+}
+
+/*
+ * The Developers panel: the operator's list of keys, and the one-time reveal of a new one.
+ *
+ * Both rules live HERE, in the dashboard's own sheet, rather than in `app.css` — the shell sheet
+ * is at its inline ceiling, and a rule two panels use is not one the whole market should carry.
+ */
+.dash-list {
+  margin: var(--space-3) 0;
+  padding: 0;
+  list-style: none;
+}
+.dash-list > li {
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+}
+.dash-list > li:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.dash-list > li > p {
+  margin: 0 0 var(--space-1);
+}
+
+/*
+ * A revoked key stays on the list — the no-removal rule applies to what a reader can see, not only
+ * to rows in a table. It is muted rather than struck through: struck-through text reads as deleted,
+ * and this credential's spend history is the most useful thing on the row.
+ */
+.dash-list > li[data-key-revoked="yes"] {
+  color: var(--muted);
+}
+
+/*
+ * The one-time credential reveal.
+ *
+ * Bordered rather than tinted, on the page's own tokens, because there is no colour on this
+ * surface that would mean "copy this now" to somebody who cannot see colour — the heading says it
+ * in words, and the border is what separates the value from the prose around it.
+ *
+ * `overflow-wrap` because the value is 74 unbroken characters: without it the box widens past the
+ * panel on a phone and the operator has to scroll sideways to read the credential they are being
+ * told to copy exactly once.
+ */
+.dash-callout {
+  margin: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--fg);
+}
+.dash-callout h4 {
+  margin: 0 0 var(--space-2);
+}
+.dash-callout code {
+  overflow-wrap: anywhere;
+}
+
+/**
+ * The payout desk's one form: pick a country, go to the rail.
+ *
+ * Stacked rather than inline because the sentence between the picker and the button is
+ * load-bearing — it is where a seller is told they are about to be handed to a third party for
+ * their bank details, and a row layout puts it beside the control instead of in the path of
+ * somebody reading down to the button.
+ *
+ * Scoped to this file rather than `app.css` deliberately: `app.css` is inlined on EVERY page and
+ * has almost no headroom under the ceiling `serve.mjs` checks, so a rule only the payout desk
+ * uses does not belong in it.
+ */
+.payouts-start {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+.payouts-start label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/**
+ * The buyer's free cancellation, on a purchase whose block has not started (D74 §2.10).
+ *
+ * Spaced away from the row above it because it is an ACTION on a booking, not another line of
+ * description — and given the same room the refusal gate gets, since the two occupy the same place
+ * in the row at different times and a control that jumped size between them would read as two
+ * different kinds of thing.
+ */
+.dash-cancel {
+  margin-top: var(--space-3);
+}
+.dash-cancel .dash-quiet {
+  margin-top: var(--space-2);
+}
+/*
+ * A team's member rows (spec 030): the link row's wrapping line, with the position box sized for
+ * two digits and the name given the room a name needs.
+ */
+.dash-member-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-1) 0;
+}
+.dash-member-row .dash-member-order {
+  width: 4rem;
+}
+.dash-member-lead-none {
+  display: block;
+  padding: var(--space-1) 0;
+}
+
+/* The live meter (Ever Pay spec 008 US3): tabular digits in a reserved width, so a tick changes
+   the digits and never the layout. Seller-side it leads the row; buyer-side it is a quiet line. */
+.dash-meter {
+  margin: 0.25rem 0 0;
+}
+
+.dash-meter-value {
+  display: inline-block;
+  min-width: 9ch;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.dash-meter-lead .dash-meter-value {
+  font-weight: 600;
+}
+
+/* The fixed-price editor's offer rows (spec 037): hours and discount side by side. */
+.dash-offer-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+
+.dash-offers {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.dash-offer-unavailable {
+  opacity: 0.7;
+}
+
+.dash-offer-unavailable .field-hint {
+  display: block;
+}
+
+/*
+ * ── Taking a workspace over (spec 047) ────────────────────────────────────────────────────
+ *
+ * The steps an owner has left, in the note's size: a numbered list because the order is the
+ * point, with a finished step muted rather than struck through — it is still a fact about the
+ * workspace. The recovery codes are a list of codes to copy, so they are set in two columns of
+ * the mono face and nothing else.
+ */
+.dash-steps {
+  margin: 0;
+  padding-left: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+.dash-steps [data-done="yes"] {
+  color: var(--muted);
+}
+.dash-codes {
+  list-style: none;
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  columns: 2;
+  max-width: 24rem;
+  font-size: var(--text-sm);
+}

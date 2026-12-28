@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ever-now:events:auction.bid_leading:v1",
+  "title": "auction.bid_leading v1",
+  "description": "A new bid leads the seller's open auction.",
+  "type": "object",
+  "required": [
+    "auction",
+    "seller",
+    "amount_minor",
+    "minimum_next_bid_minor",
+    "currency",
+    "scheduled_close",
+    "slot",
+    "displaced"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The version of the shape this body was written at — at least 1, so a body written at a later version (a strict superset) still validates against this one. Absent on rows written before versions existed; read a missing version as 1."
+    },
+    "auction": {
+      "type": "string",
+      "minLength": 1
+    },
+    "seller": {
+      "$ref": "#/$defs/handle"
+    },
+    "amount_minor": {
+      "$ref": "#/$defs/minor"
+    },
+    "minimum_next_bid_minor": {
+      "$ref": "#/$defs/minor"
+    },
+    "currency": {
+      "$ref": "#/$defs/currency"
+    },
+    "scheduled_close": {
+      "$ref": "#/$defs/datetime"
+    },
+    "slot": {
+      "$ref": "#/$defs/window"
+    },
+    "displaced": {
+      "type": ["object", "null"],
+      "description": "The leader this bid displaced, or null.",
+      "required": ["bidder", "amount_minor", "charged_minor", "movement_key"],
+      "properties": {
+        "bidder": {
+          "$ref": "#/$defs/account"
+        },
+        "amount_minor": {
+          "$ref": "#/$defs/minor"
+        },
+        "charged_minor": {
+          "$ref": "#/$defs/minor"
+        },
+        "movement_key": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  },
+  "$defs": {
+    "datetime": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "window": {
+      "type": "object",
+      "description": "A purchased block: when it starts and when it ends.",
+      "required": ["start", "end"],
+      "properties": {
+        "start": {
+          "$ref": "#/$defs/datetime"
+        },
+        "end": {
+          "$ref": "#/$defs/datetime"
+        }
+      }
+    },
+    "currency": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 3,
+      "description": "ISO 4217 code of every amount beside it."
+    },
+    "minor": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "An amount in the currency's minor units (cents)."
+    },
+    "account": {
+      "type": "string",
+      "minLength": 1,
+      "description": "An account id (a ULID). Private: never on the public stream."
+    },
+    "handle": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A seller's public handle."
+    }
+  }
+}

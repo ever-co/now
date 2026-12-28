@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ever.invalid/schemas/feature022/calendar-freebusy.schema.json",
+  "title": "Provider-neutral free busy projection",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "connectionId",
+    "selectionVersion",
+    "pollGeneration",
+    "windowStart",
+    "windowEnd",
+    "requestFingerprint",
+    "adapterVersion",
+    "timezone",
+    "freshness",
+    "state",
+    "busy",
+    "errorClass"
+  ],
+  "properties": {
+    "connectionId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,80}$" },
+    "selectionVersion": { "type": "integer", "minimum": 1 },
+    "pollGeneration": { "type": "integer", "minimum": 1 },
+    "windowStart": { "type": "string", "format": "date-time" },
+    "windowEnd": { "type": "string", "format": "date-time" },
+    "requestFingerprint": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
+    "adapterVersion": { "type": "string", "pattern": "^freebusy-adapter@[1-9][0-9]*$" },
+    "timezone": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "freshness": { "type": "string", "format": "date-time" },
+    "state": { "enum": ["active", "stale", "revoked", "lost"] },
+    "busy": {
+      "type": "array",
+      "maxItems": 1000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["start", "end"],
+        "properties": {
+          "start": { "type": "string", "format": "date-time" },
+          "end": { "type": "string", "format": "date-time" }
+        }
+      }
+    },
+    "errorClass": { "enum": ["none", "quota", "authorization", "provider", "lease-lost"] }
+  }
+}

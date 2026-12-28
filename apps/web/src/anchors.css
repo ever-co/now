@@ -1,0 +1,67 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * Heading permalinks (ruling 3, part 1 — anchors). A component sheet, imported by `anchors.tsx`
+ * and so carried only by the pages that render an addressable heading: `app.css` sits at its
+ * 32 KB inline ceiling, and these rules match nothing a board renders.
+ *
+ * Two rules from the shared Ever design's documents, on the market's tokens: a linked heading stops
+ * BELOW the sticky bar rather than under it (the Ever design: `:target { scroll-margin-top: 88px }`, here
+ * the bar's own height plus a breath), and the hover colour is the Ever design's `--hl` — `--brand-hl` on
+ * this side. The `#` itself is the one addition: hidden at rest so the heading reads as prose,
+ * shown on hover, on focus, and while the heading is the page's target, so a reader who arrived
+ * by fragment sees where the address points.
+ */
+.anchored {
+  scroll-margin-top: calc(var(--head-h, 4rem) + var(--space-4));
+}
+.anchor {
+  margin-left: 0.4em;
+  font-family: var(--font-mono);
+  font-size: 0.8em;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--muted);
+  text-decoration: none;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.anchored:hover .anchor,
+.anchored:target .anchor,
+.anchor:focus-visible {
+  opacity: 1;
+}
+.anchor:hover,
+.anchor:focus-visible {
+  color: var(--brand-hl);
+  text-decoration: underline;
+  text-decoration-color: currentColor;
+  text-underline-offset: 2px;
+}
+/*
+ * No hover on a touch screen: the handle is simply there, quietly — at FULL opacity, which is
+ * the quiet.
+ *
+ * It was `opacity: 0.6`, and that was a contrast bug of the kind a desktop axe run cannot see.
+ * Opacity composites the glyph onto the page, so `--muted` at 0.6 is not `--muted`: it is
+ * #9d9da4 on white, which is 2.70:1 — under AA's 4.5:1 for text and under even the 3:1 large-text
+ * floor (dark theme: 2.76:1). And it is only ever PAINTED where `hover: none` matches, so the
+ * `/about`, `/manifesto`, `/docs/*`, `/cookies`, `/dpa`, `/subprocessors` and `/security` axe
+ * runs in `e2e/a11y.spec.ts` — all desktop — scan the state where the handle is `opacity: 0`
+ * and skipped as invisible. The failing state ships to phones, which is most visitors.
+ *
+ * `--muted` at full opacity is 6.70:1 light and 5.87:1 dark: it is the token the design system
+ * already uses for quiet body text and already validated. Dimming text BELOW its own token
+ * invents a colour nobody checked, which is exactly what happened here.
+ * `anchors.contrast.test.ts` recomputes both numbers from the real tokens and fails if either
+ * this rule or `--muted` moves back under the line.
+ */
+@media (hover: none) {
+  .anchor {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .anchor {
+    transition: none;
+  }
+}

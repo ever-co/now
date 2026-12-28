@@ -1,0 +1,13 @@
+{
+  "amount_minor": 7350,
+  "buyer": null,
+  "currency": "USD",
+  "minutes_refunded": null,
+  "movement_key": "money.refund_committed|auction:bid:t-lead:capture:bid:t-win:outbid-refund",
+  "payer": "01M67GCNYG91CFC68S7X0JFTWC",
+  "reason": null,
+  "sale": null,
+  "schema_version": 2,
+  "seller": null,
+  "slot_id": null
+}

@@ -1,0 +1,7 @@
+{
+  "amount_minor": 6300,
+  "currency": "USD",
+  "movement_key": "money.refund_committed|auction:bid:k44484300x7:capture:01M67GCNZTJFHM4KGQ4H106ZWX:dispute-refund",
+  "payer": "01M67GCNYG91CFC68S7X0JFTWB",
+  "schema_version": 1
+}

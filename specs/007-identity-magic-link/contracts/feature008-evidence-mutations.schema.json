@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/007/feature008-evidence-mutations.schema.json",
+  "title": "Feature 007 exact-success known-bad mutation fixture matrix",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["matrix_version", "base_fixture", "cases"],
+  "properties": {
+    "matrix_version": { "const": "feature007-feature008-known-bad-v1" },
+    "base_fixture": { "const": "feature008-evidence-composition.valid.json" },
+    "cases": {
+      "type": "array",
+      "minItems": 14,
+      "maxItems": 14,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "operations", "expected"],
+        "properties": {
+          "name": {
+            "enum": [
+              "wrong_sha",
+              "wrong_schema",
+              "failed",
+              "skipped",
+              "cancelled",
+              "timed_out",
+              "absent",
+              "pending",
+              "retried",
+              "missing_report",
+              "zero_selected",
+              "zero_executed",
+              "selected_executed_mismatch",
+              "omitted_route"
+            ]
+          },
+          "operations": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["op", "path"],
+              "properties": {
+                "op": { "enum": ["replace", "remove"] },
+                "path": {
+                  "type": "string",
+                  "pattern": "^/(?:[^/~]|~[01])+(?:/(?:[^/~]|~[01])+)*$"
+                },
+                "value": {}
+              },
+              "allOf": [
+                {
+                  "if": { "properties": { "op": { "const": "replace" } }, "required": ["op"] },
+                  "then": { "properties": { "value": {} }, "required": ["value"] },
+                  "else": { "properties": { "value": false } }
+                }
+              ]
+            }
+          },
+          "expected": { "const": "rejected" }
+        }
+      }
+    }
+  }
+}

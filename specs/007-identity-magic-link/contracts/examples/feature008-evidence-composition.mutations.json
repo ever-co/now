@@ -1,0 +1,98 @@
+{
+  "matrix_version": "feature007-feature008-known-bad-v1",
+  "base_fixture": "feature008-evidence-composition.valid.json",
+  "cases": [
+    {
+      "name": "wrong_sha",
+      "operations": [
+        {
+          "op": "replace",
+          "path": "/source_sha",
+          "value": "1123456789abcdef0123456789abcdef01234567"
+        }
+      ],
+      "expected": "rejected"
+    },
+    {
+      "name": "wrong_schema",
+      "operations": [
+        {
+          "op": "replace",
+          "path": "/feature_evidence_schema",
+          "value": "https://now.ever.co/schemas/not-feature-evidence.schema.json"
+        }
+      ],
+      "expected": "rejected"
+    },
+    {
+      "name": "failed",
+      "operations": [
+        { "op": "replace", "path": "/aggregate/job_results/2/result", "value": "failed" }
+      ],
+      "expected": "rejected"
+    },
+    {
+      "name": "skipped",
+      "operations": [
+        { "op": "replace", "path": "/aggregate/job_results/2/result", "value": "skipped" }
+      ],
+      "expected": "rejected"
+    },
+    {
+      "name": "cancelled",
+      "operations": [
+        { "op": "replace", "path": "/aggregate/job_results/2/result", "value": "cancelled" }
+      ],
+      "expected": "rejected"
+    },
+    {
+      "name": "timed_out",
+      "operations": [
+        { "op": "replace", "path": "/aggregate/job_results/2/result", "value": "timed_out" }
+      ],
+      "expected": "rejected"
+    },
+    {
+      "name": "absent",
+      "operations": [{ "op": "remove", "path": "/aggregate/job_results/2" }],
+      "expected": "rejected"
+    },
+    {
+      "name": "pending",
+      "operations": [
+        { "op": "replace", "path": "/aggregate/job_results/2/result", "value": "pending" }
+      ],
+      "expected": "rejected"
+    },
+    {
+      "name": "retried",
+      "operations": [{ "op": "replace", "path": "/aggregate/job_results/2/attempts", "value": 2 }],
+      "expected": "rejected"
+    },
+    {
+      "name": "missing_report",
+      "operations": [{ "op": "remove", "path": "/bundle_members/7" }],
+      "expected": "rejected"
+    },
+    {
+      "name": "zero_selected",
+      "operations": [{ "op": "replace", "path": "/aggregate/job_results/2/selected", "value": 0 }],
+      "expected": "rejected"
+    },
+    {
+      "name": "zero_executed",
+      "operations": [{ "op": "replace", "path": "/aggregate/job_results/2/executed", "value": 0 }],
+      "expected": "rejected"
+    },
+    {
+      "name": "selected_executed_mismatch",
+      "operations": [{ "op": "replace", "path": "/aggregate/job_results/2/executed", "value": 5 }],
+      "expected": "rejected"
+    },
+    {
+      "name": "omitted_route",
+      "operations": [{ "op": "remove", "path": "/required_route_instances/2" }],
+      "expected": "rejected"
+    }
+  ]
+}

@@ -1,0 +1,353 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/legal-action-context.v1.json",
+  "title": "Trusted Legal Action Context",
+  "description": "Server-derived input to legal applicability. This is not a client-authority contract.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "action_id",
+    "action_class",
+    "side_effect_class",
+    "action_fingerprint_sha256",
+    "idempotency_scope",
+    "idempotency_digest_sha256",
+    "effective_at",
+    "platform_entity",
+    "market_facts",
+    "locale",
+    "principal",
+    "initiator",
+    "surface",
+    "target"
+  ],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "action_id": { "$ref": "#/$defs/ulid" },
+    "action_class": { "$ref": "#/$defs/actionClass" },
+    "side_effect_class": { "$ref": "#/$defs/sideEffectClass" },
+    "action_fingerprint_sha256": { "$ref": "#/$defs/sha256" },
+    "idempotency_scope": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96,
+      "pattern": "^[a-z0-9][a-z0-9._:-]*$"
+    },
+    "idempotency_digest_sha256": { "$ref": "#/$defs/sha256" },
+    "effective_at": { "type": "string", "format": "date-time" },
+    "platform_entity": { "$ref": "#/$defs/platformEntity" },
+    "market_facts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scope_id", "scope_sha256", "verified_sources"],
+      "properties": {
+        "scope_id": { "$ref": "#/$defs/ulid" },
+        "scope_sha256": { "$ref": "#/$defs/sha256" },
+        "buyer_country": { "$ref": "#/$defs/country" },
+        "seller_country": { "$ref": "#/$defs/country" },
+        "billing_country": { "$ref": "#/$defs/country" },
+        "consumer_status": { "enum": ["consumer", "trader", "operator", "unknown"] },
+        "verified_sources": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96,
+            "pattern": "^[a-z0-9][a-z0-9._:-]*$"
+          }
+        }
+      }
+    },
+    "locale": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["resolved", "source", "fallback_policy_id"],
+      "properties": {
+        "requested": { "$ref": "#/$defs/locale" },
+        "resolved": { "$ref": "#/$defs/locale" },
+        "source": {
+          "enum": ["account", "request_preference", "market_default", "approved_fallback"]
+        },
+        "fallback_policy_id": { "anyOf": [{ "$ref": "#/$defs/ulid" }, { "type": "null" }] }
+      }
+    },
+    "principal": { "$ref": "#/$defs/party" },
+    "initiator": { "$ref": "#/$defs/party" },
+    "surface": { "enum": ["browser", "rest", "assistant", "mcp", "worker", "admin", "cli"] },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "facts_sha256"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "facts_sha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "money": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["amount_minor", "currency", "fee_minor", "rail"],
+      "properties": {
+        "amount_minor": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+        "fee_minor": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "rail": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9][a-z0-9-]*$"
+        }
+      }
+    },
+    "signed_out_mailbox_fingerprint": { "$ref": "#/$defs/sha256" },
+    "age_evidence_ref": { "type": "string", "minLength": 1, "maxLength": 160 },
+    "agent_mandate_ref": { "type": "string", "minLength": 1, "maxLength": 160 },
+    "delegated_authority": { "$ref": "#/$defs/delegatedAuthority" },
+    "post_slot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "slot_id",
+        "purchase_receipt_id",
+        "purchase_package_id",
+        "end_at",
+        "response_window_policy_id",
+        "response_window_policy_version",
+        "response_deadline",
+        "silence_outcome",
+        "timely_refusal_outcome",
+        "seller_contest_outcome",
+        "refund_amount_minor",
+        "refund_fee_treatment",
+        "appeal_policy_id",
+        "appeal_policy_version",
+        "refund_terms_sha256"
+      ],
+      "properties": {
+        "slot_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "purchase_receipt_id": { "$ref": "#/$defs/ulid" },
+        "purchase_package_id": { "$ref": "#/$defs/ulid" },
+        "end_at": { "type": "string", "format": "date-time" },
+        "response_window_policy_id": { "$ref": "#/$defs/ulid" },
+        "response_window_policy_version": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "response_deadline": { "type": "string", "format": "date-time" },
+        "silence_outcome": { "const": "auto_release_to_seller" },
+        "timely_refusal_outcome": { "const": "immediate_auto_refund_no_staff" },
+        "seller_contest_outcome": { "const": "post_refund_staff_appeal" },
+        "refund_amount_minor": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "refund_fee_treatment": {
+          "enum": ["refund_buyer_total", "refund_principal_only", "counsel_approved_other"]
+        },
+        "appeal_policy_id": { "$ref": "#/$defs/ulid" },
+        "appeal_policy_version": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "refund_terms_sha256": { "$ref": "#/$defs/sha256" }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "principal": {
+            "type": "object",
+            "properties": { "kind": { "const": "pending_mailbox" } },
+            "required": ["kind"]
+          }
+        },
+        "required": ["principal"]
+      },
+      "then": {
+        "properties": { "signed_out_mailbox_fingerprint": { "$ref": "#/$defs/sha256" } },
+        "required": ["signed_out_mailbox_fingerprint"]
+      }
+    },
+    {
+      "if": {
+        "properties": { "side_effect_class": { "enum": ["money_prepare", "money_execute"] } },
+        "required": ["side_effect_class"]
+      },
+      "then": { "properties": { "money": { "type": "object" } }, "required": ["money"] }
+    },
+    {
+      "if": {
+        "properties": { "action_class": { "const": "purchased_time.purchase" } },
+        "required": ["action_class"]
+      },
+      "then": { "properties": { "post_slot": { "type": "object" } }, "required": ["post_slot"] }
+    },
+    {
+      "if": {
+        "properties": {
+          "initiator": {
+            "type": "object",
+            "properties": { "kind": { "const": "agent" } },
+            "required": ["kind"]
+          },
+          "side_effect_class": { "enum": ["money_prepare", "money_execute"] }
+        },
+        "required": ["initiator", "side_effect_class"]
+      },
+      "then": {
+        "properties": {
+          "delegated_authority": {
+            "allOf": [
+              { "$ref": "#/$defs/delegatedAuthority" },
+              {
+                "type": "object",
+                "properties": {
+                  "legal_buyer_id": {},
+                  "legal_seller_id": {},
+                  "funding_principal_id": {},
+                  "mandate_binding_id": {},
+                  "mandate_binding_version": {},
+                  "cap_policy_id": {},
+                  "cap_policy_version": {},
+                  "cap_reservation_id": {}
+                },
+                "required": [
+                  "legal_buyer_id",
+                  "legal_seller_id",
+                  "funding_principal_id",
+                  "mandate_binding_id",
+                  "mandate_binding_version",
+                  "cap_policy_id",
+                  "cap_policy_version",
+                  "cap_reservation_id"
+                ]
+              }
+            ]
+          }
+        },
+        "required": ["delegated_authority"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "initiator": {
+            "type": "object",
+            "properties": { "kind": { "const": "agent" } },
+            "required": ["kind"]
+          }
+        },
+        "required": ["initiator"]
+      },
+      "then": {
+        "properties": { "delegated_authority": { "$ref": "#/$defs/delegatedAuthority" } },
+        "required": ["delegated_authority"]
+      }
+    }
+  ],
+  "$defs": {
+    "ulid": { "type": "string", "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$" },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "actionClass": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96,
+      "pattern": "^[a-z][a-z0-9_.:-]*$"
+    },
+    "sideEffectClass": {
+      "enum": [
+        "read",
+        "non_money_write",
+        "money_prepare",
+        "money_execute",
+        "authority_write",
+        "staff_write"
+      ]
+    },
+    "platformEntity": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$"
+    },
+    "country": { "type": "string", "pattern": "^[A-Z]{2}$" },
+    "locale": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 35,
+      "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$"
+    },
+    "delegatedAuthority": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "actor_principal_id",
+        "accountable_operator_id",
+        "delegated_credential_id",
+        "delegated_credential_version",
+        "agent_key_id",
+        "agent_key_version",
+        "tool_call_id",
+        "approval_id",
+        "approval_version"
+      ],
+      "properties": {
+        "actor_principal_id": { "$ref": "#/$defs/boundedId" },
+        "accountable_operator_id": { "$ref": "#/$defs/boundedId" },
+        "legal_buyer_id": { "$ref": "#/$defs/boundedId" },
+        "legal_seller_id": { "$ref": "#/$defs/boundedId" },
+        "funding_principal_id": { "$ref": "#/$defs/boundedId" },
+        "delegated_credential_id": { "$ref": "#/$defs/boundedId" },
+        "delegated_credential_version": { "type": "integer", "minimum": 1 },
+        "agent_key_id": { "$ref": "#/$defs/boundedId" },
+        "agent_key_version": { "type": "integer", "minimum": 1 },
+        "tool_call_id": { "$ref": "#/$defs/boundedId" },
+        "mandate_binding_id": { "$ref": "#/$defs/boundedId" },
+        "mandate_binding_version": { "type": "integer", "minimum": 1 },
+        "cap_policy_id": { "$ref": "#/$defs/boundedId" },
+        "cap_policy_version": { "type": "integer", "minimum": 1 },
+        "cap_reservation_id": { "$ref": "#/$defs/boundedId" },
+        "approval_id": { "anyOf": [{ "$ref": "#/$defs/boundedId" }, { "type": "null" }] },
+        "approval_version": { "type": ["integer", "null"], "minimum": 1 }
+      },
+      "dependentRequired": {
+        "legal_buyer_id": ["legal_seller_id"],
+        "legal_seller_id": ["legal_buyer_id"],
+        "funding_principal_id": ["legal_buyer_id", "legal_seller_id"],
+        "mandate_binding_id": ["mandate_binding_version"],
+        "mandate_binding_version": ["mandate_binding_id"],
+        "cap_policy_id": ["cap_policy_version", "cap_reservation_id"],
+        "cap_policy_version": ["cap_policy_id", "cap_reservation_id"],
+        "cap_reservation_id": ["cap_policy_id", "cap_policy_version"]
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "approval_id": { "type": "null" },
+            "approval_version": { "type": "null" }
+          }
+        },
+        {
+          "properties": {
+            "approval_id": { "$ref": "#/$defs/boundedId" },
+            "approval_version": { "type": "integer", "minimum": 1 }
+          }
+        }
+      ]
+    },
+    "boundedId": { "type": "string", "minLength": 1, "maxLength": 160 },
+    "party": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id"],
+      "properties": {
+        "kind": {
+          "enum": ["account", "pending_mailbox", "agent", "operator", "admin", "worker", "system"]
+        },
+        "id": { "type": "string", "minLength": 1, "maxLength": 160 }
+      }
+    }
+  }
+}

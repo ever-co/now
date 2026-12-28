@@ -1,0 +1,11 @@
+{
+  "amount_minor": 5400,
+  "currency": "USD",
+  "lines": [],
+  "paid_at": "2026-10-31T09:12:44.512Z",
+  "payee_account": "01M67GCNYG91CFC68S7X0JFTWD",
+  "payout_id": "48213",
+  "platform_entity": "ever-now-us",
+  "schema_version": 1,
+  "workspace_id": null
+}

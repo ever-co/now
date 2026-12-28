@@ -1,0 +1,206 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/ever-now-provider-deletion-proof-v1.json",
+  "title": "ever-now-provider-deletion-proof-v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "proof_id",
+    "policy_id",
+    "policy_sha256",
+    "provider_environment_sha256",
+    "object_class",
+    "object_id_sha256",
+    "expiry_anchor",
+    "anchor_at",
+    "maximum_age_seconds",
+    "due_at",
+    "deletion_mode",
+    "evidence_method",
+    "outcome",
+    "effective_deletion_at",
+    "observed_at",
+    "redacted_provider_status",
+    "audit_controller_role_sha256",
+    "verifier_identity_sha256",
+    "source_binding",
+    "canonical_proof_sha256"
+  ],
+  "properties": {
+    "version": { "const": "ever-now-provider-deletion-proof-v1" },
+    "proof_id": { "type": "string", "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$" },
+    "policy_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "policy_sha256": { "$ref": "#/$defs/sha256" },
+    "provider_environment_sha256": { "$ref": "#/$defs/sha256" },
+    "object_class": {
+      "enum": [
+        "api_request",
+        "idempotency",
+        "subscriber",
+        "transaction",
+        "notification",
+        "message_content",
+        "activity_event"
+      ]
+    },
+    "object_id_sha256": { "$ref": "#/$defs/sha256" },
+    "expiry_anchor": {
+      "enum": ["provider_created_at", "provider_terminal_at", "last_required_reconciliation_at"]
+    },
+    "anchor_at": { "$ref": "#/$defs/instant" },
+    "maximum_age_seconds": { "type": "integer", "minimum": 1, "maximum": 31536000 },
+    "due_at": { "$ref": "#/$defs/instant" },
+    "deletion_mode": { "enum": ["api-delete", "ttl-auto-purge", "api-delete-plus-ttl"] },
+    "evidence_method": {
+      "enum": [
+        "signed-redacted-receipt",
+        "api-redacted-status-plus-timestamp",
+        "provider-expiry-attestation"
+      ]
+    },
+    "outcome": { "enum": ["deleted", "absent_after_authenticated_delete", "provider_expired"] },
+    "effective_deletion_at": { "$ref": "#/$defs/instant" },
+    "observed_at": { "$ref": "#/$defs/instant" },
+    "redacted_provider_status": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96,
+      "pattern": "^[A-Za-z0-9_.:-]+$"
+    },
+    "audit_controller_role_sha256": { "$ref": "#/$defs/sha256" },
+    "verifier_identity_sha256": { "$ref": "#/$defs/sha256" },
+    "source_binding": {
+      "oneOf": [
+        { "$ref": "#/$defs/signedReceipt" },
+        { "$ref": "#/$defs/authenticatedApi" },
+        { "$ref": "#/$defs/providerAttestation" }
+      ]
+    },
+    "canonical_proof_sha256": { "$ref": "#/$defs/sha256" }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "evidence_method": { "const": "signed-redacted-receipt" } },
+        "required": ["evidence_method"]
+      },
+      "then": {
+        "properties": {
+          "source_binding": { "$ref": "#/$defs/signedReceipt" },
+          "outcome": { "enum": ["deleted", "absent_after_authenticated_delete"] }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "evidence_method": { "const": "api-redacted-status-plus-timestamp" } },
+        "required": ["evidence_method"]
+      },
+      "then": {
+        "properties": {
+          "source_binding": { "$ref": "#/$defs/authenticatedApi" },
+          "outcome": { "enum": ["deleted", "absent_after_authenticated_delete"] }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "evidence_method": { "const": "provider-expiry-attestation" } },
+        "required": ["evidence_method"]
+      },
+      "then": {
+        "properties": {
+          "source_binding": { "$ref": "#/$defs/providerAttestation" },
+          "outcome": { "const": "provider_expired" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "deletion_mode": { "const": "api-delete" } },
+        "required": ["deletion_mode"]
+      },
+      "then": {
+        "properties": {
+          "evidence_method": {
+            "enum": ["signed-redacted-receipt", "api-redacted-status-plus-timestamp"]
+          },
+          "outcome": { "enum": ["deleted", "absent_after_authenticated_delete"] }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "deletion_mode": { "const": "ttl-auto-purge" } },
+        "required": ["deletion_mode"]
+      },
+      "then": {
+        "properties": {
+          "evidence_method": { "const": "provider-expiry-attestation" },
+          "outcome": { "const": "provider_expired" }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "instant": {
+      "type": "string",
+      "$comment": "EXACTLY six fractional digits, and a Rust writer will not produce them by accident. time's well_known::Rfc3339 TRIMS trailing zeros — it emits .08389Z for 83,890 microseconds — so a generator formatting with it satisfies this pattern about nine times in ten and is rejected the tenth. The failure is intermittent and reads as a schema problem rather than a formatter one. Format the fraction yourself, or assert against this pattern in the generator's own tests with a value whose last microsecond digit is zero.",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-([0-2][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\\.[0-9]{6}Z$"
+    },
+    "signedReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "key_id", "signature_b64u"],
+      "properties": {
+        "kind": { "const": "detached-ed25519" },
+        "key_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "signature_b64u": { "type": "string", "pattern": "^[A-Za-z0-9_-]{85}[AQgw]$" }
+      }
+    },
+    "authenticatedApi": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "authority_id", "response_sha256", "authenticated_at"],
+      "properties": {
+        "kind": { "const": "authenticated-api" },
+        "authority_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "response_sha256": { "$ref": "#/$defs/sha256" },
+        "authenticated_at": { "$ref": "#/$defs/instant" }
+      }
+    },
+    "providerAttestation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "authority_id", "attestation_sha256", "issued_at"],
+      "properties": {
+        "kind": { "const": "provider-attestation" },
+        "authority_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_.:-]+$"
+        },
+        "attestation_sha256": { "$ref": "#/$defs/sha256" },
+        "issued_at": { "$ref": "#/$defs/instant" }
+      }
+    }
+  }
+}

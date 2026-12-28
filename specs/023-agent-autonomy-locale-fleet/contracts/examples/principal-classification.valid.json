@@ -1,0 +1,10 @@
+{
+  "principalId": "principal_001",
+  "classificationVersion": 1,
+  "kind": "agent",
+  "mode": "operator_backed",
+  "operatorPrincipalId": "operator_001",
+  "activationReceipt": "receipt_0001",
+  "state": "active",
+  "effectiveAt": "2026-08-31T13:00:00Z"
+}

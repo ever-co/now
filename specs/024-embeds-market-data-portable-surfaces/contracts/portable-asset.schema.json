@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ever.invalid/schemas/feature024/portable-asset.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "assetId",
+    "kind",
+    "templateVersion",
+    "sourceReceipt",
+    "sourceDigest",
+    "contentDigest",
+    "mediaType",
+    "publicAsOf",
+    "canonicalUrl"
+  ],
+  "properties": {
+    "assetId": { "$ref": "#/$defs/id" },
+    "kind": {
+      "enum": [
+        "profile-og",
+        "tag-og",
+        "day-og",
+        "stats-og",
+        "sold-moment",
+        "rank-moment",
+        "rate-rise-moment",
+        "qr",
+        "shields"
+      ]
+    },
+    "templateVersion": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "sourceReceipt": { "$ref": "#/$defs/id" },
+    "sourceDigest": { "$ref": "#/$defs/digest" },
+    "contentDigest": { "$ref": "#/$defs/digest" },
+    "mediaType": { "enum": ["image/png", "image/svg+xml", "application/json"] },
+    "money": { "$ref": "#/$defs/money" },
+    "publicAsOf": { "type": "string", "format": "date-time" },
+    "canonicalUrl": { "type": "string", "format": "uri", "pattern": "^https://" },
+    "buyerNamed": { "const": false }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,120}$" },
+    "digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
+    "money": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["amountMinor", "currency"],
+      "properties": {
+        "amountMinor": { "type": "integer", "minimum": 0 },
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" }
+      }
+    }
+  }
+}

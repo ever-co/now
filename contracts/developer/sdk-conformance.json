@@ -1,0 +1,40 @@
+{
+  "$comment": "Language-neutral SDK conformance cases (spec 020). The Rust signer and the TypeScript verifier read this one file: crates/plugins/webhooks/src/sign.rs asserts it SIGNS every vector, packages/runtime/api-client/test/webhooks.test.ts asserts it VERIFIES every one. The first vector is the Standard Webhooks specification's own worked example. The fourth is a v2 body (spec 033): {id, type, timestamp, data} whose id is the event and differs from the webhook-id delivery id; the TypeScript verifier hands it back as eventId.",
+  "webhooks": {
+    "tolerance_seconds": 300,
+    "vectors": [
+      {
+        "name": "standard-webhooks-worked-example",
+        "secret": "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw",
+        "id": "msg_p5jXN8AQM9LWM0D4loKWxJek",
+        "timestamp": 1614265330,
+        "payload": "{\"test\": 2432232314}",
+        "signature": "v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE="
+      },
+      {
+        "name": "a-ever-now-delivery",
+        "secret": "whsec_Y2xvYy1zZGstY29uZm9ybWFuY2UtdmVjdG9yLWtleS0zMmIh",
+        "id": "01K5A7Q3M2Z8XJ4N6P0R9T1VWY",
+        "timestamp": 1757937600,
+        "payload": "{\"type\":\"bid.outbid\",\"timestamp\":1757937600,\"data\":{\"seller\":\"maya-chen\",\"amount_minor\":5250,\"currency\":\"USD\"}}",
+        "signature": "v1,0l/MD/DhrQcdq8gqq6hKoq7hR4MMsnmvOWnygSW2nG0="
+      },
+      {
+        "name": "a-non-ascii-body",
+        "secret": "whsec_Y2xvYy1zZGstY29uZm9ybWFuY2UtdmVjdG9yLWtleS0zMmIh",
+        "id": "01K5A7Q3M2Z8XJ4N6P0R9T1VWZ",
+        "timestamp": 1757937601,
+        "payload": "{\"type\":\"profile.updated\",\"timestamp\":1757937601,\"data\":{\"display_name\":\"Zoë Müller — café ☕\"}}",
+        "signature": "v1,027DcSQUatqqsWmhRXqwD/3kuYrOXx7r1yUD93u8C+o="
+      },
+      {
+        "name": "a-v2-delivery-names-its-event",
+        "secret": "whsec_Y2xvYy1zZGstY29uZm9ybWFuY2UtdmVjdG9yLWtleS0zMmIh",
+        "id": "01K8ZD4W2X7Q9M3N5P8R0T6V1Y",
+        "timestamp": 1761825600,
+        "payload": "{\"id\":\"01K8ZD4W0A1B2C3D4E5F6G7H8J\",\"type\":\"time.slot_won\",\"timestamp\":1761825600,\"data\":{\"amount_minor\":6000,\"billing_mode\":null,\"block_hours\":null,\"buyer\":\"01M67GCNYG91CFC68S7X0JFTWB\",\"buyer_handle\":null,\"ever_ops_link\":{\"instance_url\":\"https://ops.example.test\",\"kind\":\"team\",\"provider_ref\":\"provider-ref-1\",\"ref\":\"team-ref-1\"},\"currency\":\"USD\",\"engagement_ref\":null,\"escrow\":true,\"expires_at\":null,\"first_purchase\":true,\"kind\":\"team\",\"managed_by\":\"ever-ops\",\"members\":[{\"handle\":null,\"kind\":\"human\",\"operated\":null,\"role\":\"Lead\"}],\"pool_id\":null,\"pool_minutes\":null,\"price\":{\"amount_minor\":6000,\"buyer_fee_minor\":300,\"currency\":\"USD\",\"discount_bps\":null,\"list_price_minor\":null,\"net_minor\":null,\"seller_fee_minor\":null,\"total_charge_minor\":6300},\"provider_ref\":\"provider-ref-1\",\"risk\":null,\"sale\":\"bid:k44484300x7:capture\",\"sale_type\":\"buy_now\",\"scheduled_start\":\"2026-10-30T22:55:20.0444761Z\",\"schema_version\":2,\"seller\":\"cteam914245000x1\",\"seller_handle\":\"cteam914245000x1\",\"settlement\":\"block\",\"slot\":{\"end\":\"2026-10-30T23:55:20.0444761Z\",\"start\":\"2026-10-30T22:55:20.0444761Z\"},\"slot_id\":\"01M67GCNZTJFHM4KGQ4H106ZWX\",\"starts_kind\":\"queue\",\"team_id\":\"cteam914245000x1\",\"trial_application_id\":null,\"workspace_id\":\"01M67GCNTV5BVRXJH00Z5VXJEJ\"}}",
+        "signature": "v1,RNNgGMVVNHrA8WI0ofswOeS8HcFpbprEserywUnWsqQ="
+      }
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "schema_version": "ever-now-feature017-evidence-mutation-v1",
+  "base": "./lifecycle-evidence.valid.json",
+  "mutation": {
+    "op": "replace",
+    "path": "/dependency_readiness/implementation_ready",
+    "value": false
+  },
+  "expected": {
+    "validator": "json_schema",
+    "valid": false,
+    "rule": "dependency_pins_must_be_ready_and_unblocked"
+  }
+}

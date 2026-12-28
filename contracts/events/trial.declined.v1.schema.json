@@ -1,0 +1,227 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ever-now:events:trial.declined:v1",
+  "title": "trial.declined v1",
+  "description": "The seller declined a trial application, with the reason the seller gave, if any. Schema only: emitted once trials are built (spec 040).",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "application_id",
+    "status",
+    "seller_handle",
+    "workspace_id",
+    "provider_ref",
+    "ever_ops_link",
+    "kind",
+    "requested_members",
+    "buyer",
+    "work_email",
+    "company",
+    "company_key",
+    "website",
+    "repo_urls",
+    "tools",
+    "what_they_want_to_do",
+    "proposed_start",
+    "scheduled_start",
+    "hours",
+    "fee",
+    "pay_by",
+    "decided_by",
+    "reason",
+    "risk",
+    "created_at"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The version of the shape this body was written at — at least 1, so a body written at a later version (a strict superset) still validates against this one."
+    },
+    "application_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The application."
+    },
+    "status": {
+      "const": "declined",
+      "description": "The application's state this event announces."
+    },
+    "seller_handle": {
+      "$ref": "#/$defs/handle"
+    },
+    "workspace_id": {
+      "type": ["string", "null"],
+      "description": "The seller workspace that owns the seller account, or null."
+    },
+    "provider_ref": {
+      "type": ["string", "null"],
+      "description": "The provider's id on the operating Ever Ops instance, or null."
+    },
+    "ever_ops_link": {
+      "type": ["object", "null"],
+      "description": "The operating Ever Ops instance's link to the profile, or null.",
+      "required": ["instance_url", "kind", "ref", "provider_ref"],
+      "properties": {
+        "instance_url": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ref": {
+          "type": "string",
+          "minLength": 1
+        },
+        "provider_ref": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "kind": {
+      "enum": ["human", "agent", "team", null],
+      "description": "The seller's kind. A person may offer a trial as well as an agent or a team; null for a seller nobody has described."
+    },
+    "requested_members": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "The team members the applicant asked for, by handle, or null."
+    },
+    "buyer": {
+      "$ref": "#/$defs/account"
+    },
+    "work_email": {
+      "type": "string",
+      "minLength": 3,
+      "description": "The applicant's work e-mail, as they entered it on the application. Given to the seller by the act of applying; never the address of a buyer who did not apply."
+    },
+    "company": {
+      "type": ["string", "null"],
+      "maxLength": 120
+    },
+    "company_key": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The work e-mail's registrable domain: one trial per company per seller."
+    },
+    "website": {
+      "type": ["string", "null"],
+      "maxLength": 300
+    },
+    "repo_urls": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 300
+      },
+      "description": "At most five."
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40
+      },
+      "description": "At most ten."
+    },
+    "what_they_want_to_do": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "proposed_start": {
+      "type": ["string", "null"],
+      "format": "date-time",
+      "description": "The start the applicant was shown, or null."
+    },
+    "scheduled_start": {
+      "type": ["string", "null"],
+      "format": "date-time",
+      "description": "Null: only an approval schedules a start."
+    },
+    "hours": {
+      "type": ["integer", "null"],
+      "minimum": 1,
+      "description": "The trial's length in hours, as the listing offers it, or null."
+    },
+    "fee": {
+      "type": ["object", "null"],
+      "required": ["amount_minor", "currency"],
+      "properties": {
+        "amount_minor": {
+          "$ref": "#/$defs/minor"
+        },
+        "currency": {
+          "$ref": "#/$defs/currency"
+        }
+      },
+      "description": "The fee frozen at approval; null before it."
+    },
+    "pay_by": {
+      "type": ["string", "null"],
+      "format": "date-time",
+      "description": "When an unpaid approval expires; null without one."
+    },
+    "decided_by": {
+      "enum": ["console", "workspace_api"],
+      "description": "Where the seller decided."
+    },
+    "reason": {
+      "type": ["string", "null"],
+      "maxLength": 500,
+      "description": "The seller's reason for a decline, or why the application expired; null otherwise."
+    },
+    "risk": {
+      "type": ["object", "null"],
+      "required": ["radar_outcome", "card_country", "card_fingerprint_hash"],
+      "properties": {
+        "radar_outcome": {
+          "type": ["string", "null"]
+        },
+        "card_country": {
+          "type": ["string", "null"]
+        },
+        "card_fingerprint_hash": {
+          "type": ["string", "null"],
+          "description": "A peppered digest of the payment instrument; never a payment processor's fingerprint."
+        }
+      },
+      "description": "Null until the fee is paid."
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the application was made."
+    }
+  },
+  "$defs": {
+    "currency": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 3,
+      "description": "ISO 4217 code of every amount beside it."
+    },
+    "minor": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "An amount in the currency's minor units (cents)."
+    },
+    "account": {
+      "type": "string",
+      "minLength": 1,
+      "description": "An account id (a ULID). Private: never on the public stream."
+    },
+    "handle": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A seller's public handle."
+    }
+  }
+}

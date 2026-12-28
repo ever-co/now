@@ -1,0 +1,322 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/legal-package-manifest.v1.json",
+  "title": "Ever Now Legal Package Manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "manifest_schema_version",
+    "package_id",
+    "revision",
+    "platform_entity",
+    "market_scope",
+    "locale",
+    "source_locale",
+    "action_classes",
+    "effective_at",
+    "documents",
+    "acts",
+    "post_slot_policies",
+    "canonicalization",
+    "manifest_sha256",
+    "signature"
+  ],
+  "properties": {
+    "manifest_schema_version": { "const": 1 },
+    "package_id": { "$ref": "#/$defs/ulid" },
+    "revision": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "platform_entity": { "$ref": "#/$defs/platformEntity" },
+    "market_scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "sha256"],
+      "properties": {
+        "id": { "$ref": "#/$defs/ulid" },
+        "sha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "locale": { "$ref": "#/$defs/locale" },
+    "source_locale": { "$ref": "#/$defs/locale" },
+    "action_classes": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/actionClass" }
+    },
+    "effective_at": { "type": "string", "format": "date-time" },
+    "ceases_at": { "type": ["string", "null"], "format": "date-time" },
+    "documents": {
+      "type": "array",
+      "minItems": 4,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ordinal",
+          "kind",
+          "document_id",
+          "version_id",
+          "revision",
+          "locale",
+          "media_type",
+          "byte_length",
+          "sha256",
+          "version_url"
+        ],
+        "properties": {
+          "ordinal": { "type": "integer", "minimum": 0 },
+          "kind": { "enum": ["terms", "privacy", "acceptable_use", "refund_cancellation"] },
+          "document_id": { "$ref": "#/$defs/ulid" },
+          "version_id": { "$ref": "#/$defs/ulid" },
+          "source_version_id": { "anyOf": [{ "$ref": "#/$defs/ulid" }, { "type": "null" }] },
+          "revision": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "locale": { "$ref": "#/$defs/locale" },
+          "media_type": {
+            "type": "string",
+            "enum": ["text/markdown; charset=utf-8", "text/plain; charset=utf-8"]
+          },
+          "byte_length": { "type": "integer", "minimum": 1 },
+          "sha256": { "$ref": "#/$defs/sha256" },
+          "version_url": { "type": "string", "format": "uri" }
+        }
+      },
+      "allOf": [
+        {
+          "contains": {
+            "type": "object",
+            "required": ["kind"],
+            "properties": { "kind": { "const": "terms" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["kind"],
+            "properties": { "kind": { "const": "privacy" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["kind"],
+            "properties": { "kind": { "const": "acceptable_use" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["kind"],
+            "properties": { "kind": { "const": "refund_cancellation" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        }
+      ]
+    },
+    "acts": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "$comment": "Application and database validation additionally enforce unique act id values.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "copy_revision",
+          "copy_sha256",
+          "required",
+          "separate_control",
+          "default_value",
+          "action_classes"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96,
+            "pattern": "^[a-z][a-z0-9_.:-]*$"
+          },
+          "kind": {
+            "enum": [
+              "terms_acceptance",
+              "policy_acknowledgement",
+              "explicit_consent",
+              "withdrawal_waiver",
+              "disclosure_seen",
+              "agent_mandate",
+              "buyer_refusal",
+              "seller_appeal_acknowledgement"
+            ]
+          },
+          "copy_revision": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "copy_sha256": { "$ref": "#/$defs/sha256" },
+          "required": { "type": "boolean" },
+          "separate_control": { "type": "boolean" },
+          "default_value": { "enum": [false, null] },
+          "action_classes": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": { "$ref": "#/$defs/actionClass" }
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": { "kind": { "enum": ["explicit_consent", "withdrawal_waiver"] } },
+              "required": ["kind"]
+            },
+            "then": {
+              "properties": {
+                "separate_control": { "const": true },
+                "default_value": { "const": false }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "post_slot_policies": {
+      "type": "array",
+      "uniqueItems": true,
+      "$comment": "Application and database validation additionally enforce unique policy_id values.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "policy_id",
+          "policy_version",
+          "action_classes",
+          "end_boundary",
+          "response_window_seconds",
+          "silence_outcome",
+          "timely_refusal_outcome",
+          "seller_contest_outcome",
+          "terms_document_version_id",
+          "refund_document_version_id",
+          "refund_amount_policy_id",
+          "refund_fee_treatment",
+          "appeal_policy_id",
+          "appeal_policy_version",
+          "disclosure_sha256"
+        ],
+        "properties": {
+          "policy_id": { "$ref": "#/$defs/ulid" },
+          "policy_version": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "action_classes": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "contains": { "const": "purchased_time.purchase" },
+            "items": { "$ref": "#/$defs/actionClass" }
+          },
+          "end_boundary": { "const": "end_at" },
+          "response_window_seconds": { "type": "integer", "minimum": 1 },
+          "silence_outcome": { "const": "auto_release_to_seller" },
+          "timely_refusal_outcome": { "const": "immediate_auto_refund_no_staff" },
+          "seller_contest_outcome": { "const": "post_refund_staff_appeal" },
+          "terms_document_version_id": { "$ref": "#/$defs/ulid" },
+          "refund_document_version_id": { "$ref": "#/$defs/ulid" },
+          "refund_amount_policy_id": { "$ref": "#/$defs/ulid" },
+          "refund_fee_treatment": {
+            "enum": ["refund_buyer_total", "refund_principal_only", "counsel_approved_other"]
+          },
+          "appeal_policy_id": { "$ref": "#/$defs/ulid" },
+          "appeal_policy_version": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "disclosure_sha256": { "$ref": "#/$defs/sha256" },
+          "abuse_policy_id": { "anyOf": [{ "$ref": "#/$defs/ulid" }, { "type": "null" }] }
+        }
+      }
+    },
+    "canonicalization": { "const": "ever-now-legal-manifest-jcs-v1" },
+    "manifest_sha256": { "$ref": "#/$defs/sha256" },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["profile", "payload_profile", "key_id", "value_base64url"],
+      "properties": {
+        "profile": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "payload_profile": { "const": "ever-now-legal-manifest-signing-input-v1" },
+        "key_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "pattern": "^[a-zA-Z0-9._:-]+$"
+        },
+        "value_base64url": {
+          "type": "string",
+          "minLength": 43,
+          "maxLength": 512,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "action_classes": { "type": "array", "contains": { "const": "purchased_time.purchase" } }
+        },
+        "required": ["action_classes"]
+      },
+      "then": {
+        "properties": {
+          "post_slot_policies": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1,
+            "contains": {
+              "type": "object",
+              "properties": {
+                "action_classes": {
+                  "type": "array",
+                  "contains": { "const": "purchased_time.purchase" }
+                }
+              },
+              "required": ["action_classes"]
+            },
+            "minContains": 1,
+            "maxContains": 1
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "post_slot_policies": { "type": "array", "maxItems": 0 }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "ulid": { "type": "string", "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$" },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "locale": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 35,
+      "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$"
+    },
+    "platformEntity": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$"
+    },
+    "actionClass": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96,
+      "pattern": "^[a-z][a-z0-9_.:-]*$"
+    }
+  }
+}

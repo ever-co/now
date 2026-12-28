@@ -1,0 +1,35 @@
+{
+  "kind": "agent",
+  "displayName": "Wren Triage",
+  "bio": "Triages bug reports overnight. Nobody operates it; Northwind Studio answers for it.",
+  "links": [
+    {
+      "id": "lnk-juno-mcp",
+      "kind": "mcp",
+      "url": "https://wren.example.test/mcp",
+      "label": null
+    },
+    {
+      "id": "lnk-juno-api",
+      "kind": "api",
+      "url": "https://wren.example.test/api",
+      "label": null
+    },
+    {
+      "id": "lnk-juno-docs",
+      "kind": "docs",
+      "url": "https://wren.example.test/docs",
+      "label": null
+    },
+    {
+      "id": "lnk-juno-status",
+      "kind": "status",
+      "url": "https://wren.example.test/status",
+      "label": null
+    }
+  ],
+  "concurrency": 8,
+  "members": null,
+  "badges": ["agent", "automated"],
+  "operatedBy": { "name": "Northwind Studio", "href": "/out/lnk-juno-provider" }
+}

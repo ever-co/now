@@ -1,0 +1,123 @@
+# Self-host, the whole thing: `docker compose up`.
+#
+# The constitution's rule is that this is the app plus Postgres and nothing else required.
+# Everything additional — object storage, cache, observability — is opt-in through profiles, so
+# the default path stays one command with no decisions.
+#
+# Two ways in, and both are one command:
+#
+#   docker compose up                    Postgres only — for a laptop running the binaries natively
+#                                        (`just stack`), which is how development happens.
+#   docker compose --profile app up      The self-host: Postgres + api + worker + web, built from
+#                                        this tree (deploy/docker/*), reachable on :3000.
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ever_now}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ever_now}
+      POSTGRES_DB: ${POSTGRES_DB:-ever_now}
+    ports:
+      - "${POSTGRES_PORT:-55440}:5432"
+    volumes:
+      - ever-now-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # The app waits for this, so a first boot cannot race the database's own initialisation.
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ever_now} -d ${POSTGRES_DB:-ever_now}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # ── the app (profile `app`) ──────────────────────────────────────────────────
+  # Behind a profile so the default `docker compose up` stays exactly what it was. Images build
+  # from this tree; set EVER_NOW_*_IMAGE to run published ones instead (ghcr.io/ever-co/ever-now-*).
+  #
+  # The money posture here is the DEMO one: `EVER_NOW_RAIL=fake` + `EVER_NOW_DEMO_MODE=1` wires the
+  # in-memory payment rail, and the worker says so loudly at boot. Real money needs a provider
+  # compiled into the worker and named in EVER_NOW_RAIL — the worker refuses anything else, on
+  # purpose. EVER_NOW_PLATFORM_ENTITY (the merchant of record hashed into every ledger entry) is left
+  # to its launch default; a deployment that is a different legal entity sets it in `.env`.
+  api:
+    profiles: [app]
+    image: ${EVER_NOW_API_IMAGE:-ever-now-api:local}
+    build:
+      context: .
+      dockerfile: deploy/docker/rust/Dockerfile
+      target: api
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-ever_now}:${POSTGRES_PASSWORD:-ever_now}@postgres:5432/${POSTGRES_DB:-ever_now}
+      PORT: "8080"
+      # Where magic links land — the WEB origin as a browser sees it, not the container name.
+      # Change WEB_PORT and this must follow; nothing can infer a public origin from inside.
+      EVER_NOW_WEB_URL: ${EVER_NOW_WEB_URL:-http://localhost:3000}
+      EVER_NOW_HANDOFF_RETURN_ORIGINS: ${EVER_NOW_HANDOFF_RETURN_ORIGINS:-}
+      EVER_NOW_RAIL: ${EVER_NOW_RAIL:-fake}
+      # The API composes the same rail as the worker and refuses to boot on `EVER_NOW_RAIL=fake`
+      # without this flag, so the two services must always carry the pair together
+      # (tools/check-compose-demo-posture.mjs holds them to it).
+      EVER_NOW_DEMO_MODE: ${EVER_NOW_DEMO_MODE:-1}
+      EVER_NOW_REQUIRE_AUTH: "1"
+      RUST_LOG: ${RUST_LOG:-info,ever_now=debug}
+    ports:
+      - "${API_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # An API that booted while its database did not answer exits with status 75 once the database
+    # does, so that it boots again with it (EVER_NOW_DATABASE_RECOVERY). Without a restart policy that
+    # exit would leave the service down instead of degraded. Compose cannot restart on one exit
+    # status only, so a real boot refusal (exit 1: a failed migration, a refused binding, a mistyped
+    # EVER_NOW_DATABASE_RECOVERY) now restarts in a loop instead of stopping once: read the first
+    # failure with `docker compose logs api`, and `docker compose stop api` to end the loop.
+    restart: on-failure
+    healthcheck:
+      # The API binds its listener only AFTER migrations have applied, so a 200 here also says the
+      # schema is in place — which is what the worker below waits for. bash's /dev/tcp rather than
+      # curl, because the runtime image deliberately carries no HTTP client.
+      test: ['CMD', 'bash', '-c', 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf "GET /healthz HTTP/1.0\r\n\r\n" >&3 && head -n 1 <&3 | grep -q " 200 "']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  worker:
+    profiles: [app]
+    image: ${EVER_NOW_WORKER_IMAGE:-ever-now-worker:local}
+    build:
+      context: .
+      dockerfile: deploy/docker/rust/Dockerfile
+      target: worker
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-ever_now}:${POSTGRES_PASSWORD:-ever_now}@postgres:5432/${POSTGRES_DB:-ever_now}
+      EVER_NOW_RAIL: ${EVER_NOW_RAIL:-fake}
+      EVER_NOW_DEMO_MODE: ${EVER_NOW_DEMO_MODE:-1}
+      EVER_NOW_WEB_URL: ${EVER_NOW_WEB_URL:-http://localhost:3000}
+      RUST_LOG: ${RUST_LOG:-info,ever_now=debug}
+    depends_on:
+      # After the API is healthy, not merely started: the API owns the migrations, and a worker
+      # polling a job table that does not exist yet is a crash loop that looks like a bug.
+      api:
+        condition: service_healthy
+    # Exactly ONE, and this is not a tuning knob: the fake rail keeps its captures in process
+    # memory, so a second worker would hold half of them and a refund against the other half
+    # would park. See crates/worker/src/main.rs.
+    deploy:
+      replicas: 1
+
+  web:
+    profiles: [app]
+    image: ${EVER_NOW_WEB_IMAGE:-ever-now-web:local}
+    build:
+      context: .
+      dockerfile: deploy/docker/web/Dockerfile
+    environment:
+      # The container-network address; serve.mjs proxies /v1, /rt, /out, /og and /badge here.
+      EVER_NOW_API_URL: http://api:8080
+      PORT: "3000"
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  ever-now-pgdata:

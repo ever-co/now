@@ -1,0 +1,21 @@
+{
+  "contractId": "F019-NOTIFICATION-DELIVERY-RECEIPT-v1",
+  "semanticVersion": "1.0.0",
+  "packageDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+  "receiptId": "delivery_001",
+  "scopeId": "scope_000001",
+  "seedId": "seed_0000001",
+  "logicalNoticeId": "notice_00001",
+  "workflowKind": "article14_notice",
+  "legalBasisVersion": "article14@1",
+  "templateVersion": "article14-notice@1",
+  "policyVersion": "seed-notice@1",
+  "dedupeKeyDigest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+  "idempotencyKeyDigest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+  "providerOperationId": "mailop_00001",
+  "providerAttemptId": "attempt_0001",
+  "deliveryState": "ambiguous",
+  "providerReceiptId": "provider_0001",
+  "confirmedAt": "2026-08-31T12:00:00Z",
+  "observedAt": "2026-08-31T12:00:01Z"
+}

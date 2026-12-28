@@ -1,0 +1,19 @@
+{
+  "export_id": "01K4D3H2F9Q7A6M5N4P3R2S1TV",
+  "conversation_id": "01K4D3H2F9Q7A6M5N4P3R2S1TW",
+  "status": "ready",
+  "requested_at": "2026-08-31T09:00:00Z",
+  "retention_policy_ref": {
+    "feature": "012",
+    "policy_version": "conversation-retention-v1",
+    "policy_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "redaction_policy_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "expires_at": null,
+  "download_url": null,
+  "artifact_sha256": null,
+  "record_counts": null,
+  "redaction_attestation": null,
+  "retry_after_seconds": 30,
+  "problem_code": null
+}

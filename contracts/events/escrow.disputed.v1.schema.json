@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ever-now:events:escrow.disputed:v1",
+  "title": "escrow.disputed v1",
+  "description": "The buyer refused release — the shape published before spec 033.",
+  "type": "object",
+  "required": ["slot", "seller"],
+  "properties": {
+    "slot": {
+      "type": "string",
+      "minLength": 1
+    },
+    "seller": {
+      "$ref": "#/$defs/handle"
+    }
+  },
+  "$defs": {
+    "handle": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A seller's public handle."
+    }
+  }
+}

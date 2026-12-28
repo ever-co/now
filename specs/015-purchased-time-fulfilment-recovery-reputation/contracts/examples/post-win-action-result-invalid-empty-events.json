@@ -1,0 +1,9 @@
+{
+  "outcome_code": "refund_requested",
+  "post_win_decision_id": "decision:refund:empty-events",
+  "post_win_decision_version": 1,
+  "domain_event_ids": [],
+  "payment_command_id": "payment:refund:empty-events",
+  "provider_outcome": "not_started",
+  "application_state": "pending"
+}

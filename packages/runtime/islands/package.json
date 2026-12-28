@@ -1,0 +1,19 @@
+{
+  "name": "@ever-now/islands",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Island hydration: lazy, after paint, with reserved layout so nothing shifts.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "lint": "biome check .",
+    "typecheck": "tsc --noEmit"
+  },
+  "everNowTier": 2
+}

@@ -1,0 +1,274 @@
+# =============================================================================
+#  Ever Now — the open market for time.  Rust workspace.
+#
+#  Layout rule (D21.1 — EVERYTHING IS A PLUGIN): the core is the plugin host,
+#  identity, the money-ledger and event-bus primitives, and the action layer.
+#  Anything a product ruling could still change lives in `crates/plugins/`
+#  behind a versioned contract — including the auction engine itself.
+#
+#  Tier rule: no crate may depend UPWARD, and plugins (T4) never depend on each
+#  other — they meet through contracts (T1) and events. Same-tier edges between
+#  non-plugin crates are permitted while they stay acyclic (ever-now-ledger needs
+#  ever-now-db; ever-now-admin needs ever-now-api), and a cycle is a build failure.
+#  `tools/check-crate-tiers.mjs` turns all three into a CI failure.
+# =============================================================================
+
+[workspace]
+resolver = "3"
+members = [
+  # ── T0: foundation (third-party deps only) ─────────────────────────────────
+  "crates/core",                    # ever-now-core         domain types, money, event envelope, port traits
+  "crates/test-utils",              # ever-now-test-utils   fixtures, deterministic test clock, fake ports
+
+  # ── T1: contracts (T0 only — deliberately BELOW ledger/auth) ───────────────
+  "crates/plugin-api",              # ever-now-plugin-api   Plugin, PluginContext, capabilities, Effects
+  "crates/contracts/payments",      # ever-now-payments-api
+  "crates/contracts/notifier",      # ever-now-notifier-api
+  "crates/contracts/model-gateway", # ever-now-model-gateway-api
+  "crates/contracts/storage",       # ever-now-storage-api
+  "crates/contracts/moderation",    # ever-now-moderation-api
+  "crates/clients/gauzy",           # ever-now-gauzy-client    Gauzy's manual time API; no ever-now-* dep (041 FR-012)
+  "crates/clients/oidc",            # ever-now-oidc-client     an OpenID Connect relying party's outbound half (Ever ID)
+
+  # ── T2: primitives — the un-overridable core ───────────────────────────────
+  "crates/db",                      # ever-now-db           PgPool, migrations, jobs (FOR UPDATE SKIP LOCKED)
+  "crates/auth",                    # ever-now-auth         sessions, magic link, API keys, capability scopes (D12)
+  "crates/ledger",                  # ever-now-ledger       double-entry hash-chained ledger + settlement (D1/D15)
+  "crates/realtime",                # ever-now-realtime     hub, topics, bounded fan-out, outbox dispatcher, SSE
+
+  # ── T3: the plugin host ────────────────────────────────────────────────────
+  "crates/plugin-host",             # ever-now-plugin-host  registry, lifecycle, topological activation
+
+  # ── T4: plugins — EVERYTHING IS A PLUGIN (D21.1). No sibling edges, ever. ──
+  "crates/plugins/hello",           # the reference plugin, kept forever
+  "crates/plugins/auction",         # D21.1 names it explicitly
+  "crates/plugins/ranks",
+  "crates/plugins/profiles",
+  "crates/plugins/notify",          # D13 fan-out: committed events → mail_outbox
+  "crates/plugins/tags",
+  "crates/plugins/feedback",
+  "crates/plugins/assistant",
+  "crates/plugins/wallet",
+  "crates/plugins/share",           # OG-card render (resvg >= 0.45; 0.44 was MPL-2.0)
+  "crates/plugins/webhooks",        # spec 020 US3: signed outbound deliveries off the outbox
+  "crates/plugins/payments-stripe", # provider #1 for ever-now-payments-api
+  "crates/plugins/payments-fake",   # provider #2 — the seam is not a seam until it is tested
+  "crates/plugins/payments-ever-pay", # provider #3: Ever Pay's public API (spec 008, ruling Q-14)
+  "crates/plugins/notifications-novu",
+  "crates/plugins/mail-resend",     # D13 delivery half: drains mail_outbox through Resend
+  "crates/plugins/model-openrouter",
+  "crates/plugins/storage-s3",
+  "crates/plugins/storage-fs",      # the self-host default — makes the storage seam real
+  "crates/plugins/moderation-ai",   # D14 engine
+  "crates/plugins/moderation-policy",
+  "crates/plugins/risk",            # D10 wash-trade + D4 agent caps, as Gates
+  "crates/plugins/activation",      # D93: the Account Activation SKU — a platform charge, never a listing
+  "crates/plugins/gauzy",           # spec 041: one time feed per seller into the seller's own Gauzy
+
+  # ── T5: binaries — the composition root lives here and nowhere else ────────
+  "crates/checkout",                # ever-now-checkout the checkout action layer both binaries share (a library, same tier)
+  "crates/api",                     # ever-now-api      axum server binary + build_registry()
+  "crates/worker",                  # ever-now-worker   job/dispatcher binary (same image, second bin)
+  "crates/cli",                     # ever-now-admin    migrate | healthcheck | openapi | plugins dump | verify-ledger
+
+  # ── T6: cross-crate integration tests ──────────────────────────────────────
+  "crates/integration-tests",       # publish = false; nothing depends on it
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.98"
+license = "Apache-2.0"
+repository = "https://github.com/ever-co/now"
+authors = ["Ever Co. LTD and contributors"]
+publish = false
+
+# =============================================================================
+#  Lints — the workspace policy. `unwrap_used = deny` and the
+#  `unbounded_channel` ban in clippy.toml are load-bearing: the first keeps
+#  panics out of the money path, the second protects the bounded real-time
+#  fan-out from the OOM it exists to prevent.
+# =============================================================================
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+unwrap_used = "deny"
+expect_used = "warn"
+print_stdout = "deny"
+print_stderr = "deny"
+todo = "warn"
+dbg_macro = "deny"
+
+# =============================================================================
+#  Dependencies. Versions follow the Ever Rust stack where it has a
+#  precedent (D21.2 stack parity); the database / OpenAPI / money / payments
+#  rows carry their own justification.
+#  Licence policy (D21.3): MIT or Apache-2.0 only. `cargo deny` enforces it.
+# =============================================================================
+[workspace.dependencies]
+# ── async runtime + HTTP ──────────────────────────────────────────────────────
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "time", "sync"] }
+tokio-util = "0.7"
+tokio-stream = "0.1"
+axum = { version = "0.8", features = ["macros", "http2"] }
+tower = "0.5"
+tower-http = { version = "0.6", features = ["trace", "compression-gzip", "catch-panic", "timeout", "cors"] }
+hyper = "1"
+# The client side of the same stack: what the Stripe rail already compiles in, now shared with the
+# mail provider so one outbound HTTP path is the only one to audit. rustls with ring and the webpki
+# roots — the provider is named explicitly, so a second crypto backend arriving in the graph cannot
+# turn TLS setup into a runtime panic.
+hyper-util = { version = "0.1", features = ["client-legacy", "http1", "tokio"] }
+hyper-rustls = { version = "0.27", default-features = false, features = ["http1", "ring", "tls12", "logging", "webpki-tokio"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+http-body-util = "0.1"
+bytes = "1"
+tokio-tungstenite = "0.28"          # real-time parity is MANDATORY (D64)
+
+# ── the outbound HTTP client (D85's moderation screen) ───────────────────────
+# `default-features = false` is the load-bearing half: reqwest's default TLS is native-tls, which
+# is `openssl`, which `deny.toml` bans by name — one TLS stack in this workspace, and it is rustls.
+# `rustls-tls-webpki-roots` carries the same Mozilla root store that already reaches us through
+# async-stripe, so the self-host story does not vary by host OS. No `default-tls`, no `cookies`, no
+# `charset`: a classifier call posts JSON and reads JSON.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots", "json"] }
+
+# ── serialisation / errors / time / ids ──────────────────────────────────────
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+anyhow = "1"
+async-trait = "0.1"
+time = { version = "0.3", features = ["serde", "macros", "formatting", "parsing"] }
+ulid = { version = "1", features = ["serde"] }
+# Already in the tree via sqlx; declared here so the tags plugin can use NFKD to fold accented
+# letters onto their base forms without a transliteration table to maintain.
+unicode-normalization = "0.1"
+uuid = { version = "1", features = ["v4", "serde"] }
+
+# ── observability ────────────────────────────────────────────────────────────
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+
+# ── payments: ruling D67 — the async-stripe RELEASE CANDIDATE, pinned EXACT ──
+# "=" is the ruling, not a style choice: an rc that moves under us is the failure mode D67 accepts
+# a small amount of risk to avoid elsewhere (stable 0.41 drags hyper 0.14 — a second TLS stack —
+# into the money path). Upgrading this pin is a deliberate change with its own test pass, never a
+# lockfile refresh. Used ONLY by ever-now-plugin-payments-stripe; no stripe type crosses the trait.
+async-stripe = { version = "=1.0.0-rc.8", default-features = false, features = ["rustls-tls-webpki-roots", "rustls-ring"] }
+async-stripe-core = { version = "=1.0.0-rc.8", features = ["payment_intent", "refund", "payout", "customer", "charge"] }
+async-stripe-connect = { version = "=1.0.0-rc.8", features = ["transfer", "account", "account_link"] }
+# The hosted-page fallback (D83) is a Checkout Session, which lives in its own rc crate — the same
+# pinned rc.8, the same family, no second HTTP stack.
+async-stripe-checkout = { version = "=1.0.0-rc.8", features = ["checkout_session"] }
+async-stripe-shared = "=1.0.0-rc.8"
+async-stripe-types = "=1.0.0-rc.8"
+
+# ── greenfield: persistence, API docs, money ─────────────────────────────────
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "macros", "migrate", "time", "uuid"] }
+utoipa = { version = "5", features = ["axum_extras", "time"] }
+utoipa-axum = "0.2"
+rust_decimal = { version = "1", features = ["serde-with-str"] }
+sha2 = "0.10"
+# The webhook verifier is HMAC-SHA256 over raw bytes (~40 lines); `hmac` pairs with the sha2 0.10
+# line already here and its constant-time `verify_slice` is the compare. Deliberately NOT the
+# `async-stripe-webhook` rc crate: a second rc in the money path for a forty-line algorithm.
+hmac = "0.12"
+hex = "0.4"
+# WHATWG URL parsing for `ever-now-core::web_origin`. A parser, not a client: the foundation
+# stays free of I/O, and this is the crate whose semantics `new URL()` in Node also implements —
+# which is what lets one fixture pin both halves of FR-078.
+url = "2"
+rand = "0.9"
+
+# ── the staff second factor (D97 §1) ─────────────────────────────────────────
+# A TOTP seed is the one secret in this stack that cannot be hashed, so it is encrypted at rest
+# under a key held outside the database. XChaCha20-Poly1305 is chosen over AES-GCM for its
+# 24-byte nonce: a random nonce per write means there is no nonce-reuse discipline to get wrong,
+# and getting it wrong is the classic way an AEAD deployment fails silently.
+#
+# `hmac`, `sha1` and `subtle` were ALREADY in Cargo.lock (sqlx-postgres pulls them for SCRAM), so
+# RFC 6238 itself costs no new dependency — the alternative, a TOTP crate, was absent from the
+# lock and would have brought its own base32 and QR stacks for thirty lines of published-vector
+# arithmetic. `base64` was likewise already present (sqlx-core).
+#
+# `hmac` is the one line that could NOT live here: `crates/plugins/payments-stripe` needs 0.12
+# (digest 0.10, to pair with the `sha2 = "0.10"` above) and RFC 6238 here needs 0.13 (digest
+# 0.11, to pair with `sha1 = "0.11"`). Two majors of one crate cannot share a workspace key, so
+# the 0.13 pin sits in `crates/auth/Cargo.toml` beside the only code that uses it. Both majors
+# are in `Cargo.lock` either way — sqlx-postgres pulls 0.13 for SCRAM.
+chacha20poly1305 = "0.11"
+sha1 = "0.11"
+subtle = "2"
+base64 = "0.22"
+clap = { version = "4", features = ["derive", "env"] }
+
+# ── internal crates ──────────────────────────────────────────────────────────
+ever-now-core = { path = "crates/core" }
+ever-now-test-utils = { path = "crates/test-utils" }
+ever-now-plugin-api = { path = "crates/plugin-api" }
+ever-now-payments-api = { path = "crates/contracts/payments" }
+ever-now-notifier-api = { path = "crates/contracts/notifier" }
+ever-now-model-gateway-api = { path = "crates/contracts/model-gateway" }
+ever-now-storage-api = { path = "crates/contracts/storage" }
+ever-now-moderation-api = { path = "crates/contracts/moderation" }
+ever-now-gauzy-client = { path = "crates/clients/gauzy" }
+ever-now-oidc-client = { path = "crates/clients/oidc" }
+ever-now-db = { path = "crates/db" }
+ever-now-auth = { path = "crates/auth" }
+ever-now-ledger = { path = "crates/ledger" }
+ever-now-realtime = { path = "crates/realtime" }
+ever-now-plugin-host = { path = "crates/plugin-host" }
+ever-now-plugin-hello = { path = "crates/plugins/hello" }
+ever-now-plugin-auction = { path = "crates/plugins/auction" }
+ever-now-plugin-ranks = { path = "crates/plugins/ranks" }
+ever-now-plugin-risk = { path = "crates/plugins/risk" }
+ever-now-plugin-profiles = { path = "crates/plugins/profiles" }
+ever-now-plugin-wallet = { path = "crates/plugins/wallet" }
+ever-now-plugin-share = { path = "crates/plugins/share" }
+ever-now-plugin-webhooks = { path = "crates/plugins/webhooks" }
+ever-now-plugin-tags = { path = "crates/plugins/tags" }
+ever-now-plugin-feedback = { path = "crates/plugins/feedback" }
+ever-now-plugin-notify = { path = "crates/plugins/notify" }
+ever-now-plugin-assistant = { path = "crates/plugins/assistant" }
+ever-now-plugin-mail-resend = { path = "crates/plugins/mail-resend" }
+ever-now-plugin-payments-stripe = { path = "crates/plugins/payments-stripe" }
+ever-now-plugin-payments-fake = { path = "crates/plugins/payments-fake" }
+ever-now-plugin-payments-ever-pay = { path = "crates/plugins/payments-ever-pay" }
+ever-now-plugin-storage-fs = { path = "crates/plugins/storage-fs" }
+ever-now-plugin-storage-s3 = { path = "crates/plugins/storage-s3" }
+ever-now-plugin-model-openrouter = { path = "crates/plugins/model-openrouter" }
+ever-now-plugin-moderation-ai = { path = "crates/plugins/moderation-ai" }
+ever-now-plugin-moderation-policy = { path = "crates/plugins/moderation-policy" }
+ever-now-plugin-activation = { path = "crates/plugins/activation" }
+ever-now-plugin-gauzy = { path = "crates/plugins/gauzy" }
+ever-now-checkout = { path = "crates/checkout", default-features = false }
+ever-now-worker = { path = "crates/worker" }
+
+# =============================================================================
+#  Profiles.
+#  NOTE: `release` keeps `panic = "unwind"` DELIBERATELY — `abort` would
+#  mean one panicking request handler kills the
+#  process and drops every open SSE stream on the node (~11k per replica at
+#  10k visitors), plus aborts in-flight payment calls. Unwinding is also what
+#  makes `tower_http::catch_panic` and tokio per-task isolation work.
+# =============================================================================
+[profile.release]
+panic = "unwind"
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+[profile.dist]
+inherits = "release"
+panic = "abort"
+lto = "fat"
+
+[profile.dev]
+debug = 1

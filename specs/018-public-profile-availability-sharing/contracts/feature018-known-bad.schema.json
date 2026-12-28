@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/feature018-known-bad-evidence-v1.json",
+  "title": "Feature 018 release-evidence mutation controls",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["base_fixture", "cases"],
+  "properties": {
+    "base_fixture": { "const": "feature018-evidence.valid.json" },
+    "cases": {
+      "type": "array",
+      "minItems": 8,
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["case_id", "mutation"],
+        "properties": {
+          "case_id": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "mutation": {
+            "type": "string",
+            "enum": [
+              "top_level_sha_mismatch",
+              "lane_status_skipped",
+              "dependency_lock_digest_mismatch",
+              "blocked_gate_surface_enabled",
+              "remove_required_control",
+              "profile_count_below_100000",
+              "lane_run_id_mismatch",
+              "real_runtime_false"
+            ]
+          }
+        }
+      },
+      "allOf": [
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "mutation": { "const": "top_level_sha_mismatch" } },
+            "required": ["mutation"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "mutation": { "const": "lane_status_skipped" } },
+            "required": ["mutation"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "mutation": { "const": "dependency_lock_digest_mismatch" } },
+            "required": ["mutation"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "mutation": { "const": "blocked_gate_surface_enabled" } },
+            "required": ["mutation"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "mutation": { "const": "remove_required_control" } },
+            "required": ["mutation"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "mutation": { "const": "profile_count_below_100000" } },
+            "required": ["mutation"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "mutation": { "const": "lane_run_id_mismatch" } },
+            "required": ["mutation"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "mutation": { "const": "real_runtime_false" } },
+            "required": ["mutation"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        }
+      ]
+    }
+  }
+}

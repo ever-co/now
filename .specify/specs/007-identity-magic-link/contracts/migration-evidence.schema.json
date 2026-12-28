@@ -1,0 +1,305 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/ever-now-migration-evidence-v1.json",
+  "title": "ever-now-migration-evidence-v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "evidence_id",
+    "database",
+    "migration_chain_sha256",
+    "environment",
+    "issued_at",
+    "expires_at",
+    "backup",
+    "restore_rehearsal",
+    "inventory",
+    "controls",
+    "owner",
+    "recovery",
+    "retention_policy",
+    "retention"
+  ],
+  "properties": {
+    "version": { "const": "ever-now-migration-evidence-v1" },
+    "evidence_id": { "$ref": "#/$defs/id32" },
+    "database": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["system_identifier", "oid", "name"],
+      "properties": {
+        "system_identifier": { "type": "string", "pattern": "^[1-9][0-9]{0,19}$" },
+        "oid": { "type": "integer", "minimum": 1, "maximum": 4294967295 },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 63,
+          "$comment": "Semantic validation compares exact current_database() UTF-8 bytes and requires 1..63 bytes, including quoted names."
+        }
+      }
+    },
+    "migration_chain_sha256": { "$ref": "#/$defs/sha256" },
+    "environment": { "enum": ["develop", "stage", "production", "self-hosted-upgrade"] },
+    "issued_at": { "$ref": "#/$defs/instant" },
+    "expires_at": { "$ref": "#/$defs/instant" },
+    "backup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["destination_sha256", "backup_id", "finished_at"],
+      "properties": {
+        "destination_sha256": { "$ref": "#/$defs/sha256" },
+        "backup_id": { "$ref": "#/$defs/ref" },
+        "finished_at": { "$ref": "#/$defs/instant" }
+      }
+    },
+    "restore_rehearsal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rehearsal_id",
+        "source_backup_id",
+        "source_destination_sha256",
+        "finished_at",
+        "result",
+        "copy_destruction_receipt"
+      ],
+      "properties": {
+        "rehearsal_id": { "$ref": "#/$defs/ref" },
+        "source_backup_id": { "$ref": "#/$defs/ref" },
+        "source_destination_sha256": { "$ref": "#/$defs/sha256" },
+        "finished_at": { "$ref": "#/$defs/instant" },
+        "result": { "const": "passed" },
+        "copy_destruction_receipt": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "media_kind",
+            "media_id",
+            "media_ref_sha256",
+            "destination_sha256",
+            "policy_id",
+            "policy_sha256",
+            "destruction_method",
+            "evidence_method",
+            "destroyed_at",
+            "proof_id",
+            "proof_sha256"
+          ],
+          "properties": {
+            "media_kind": { "const": "rehearsal-copy" },
+            "media_id": { "$ref": "#/$defs/ref" },
+            "media_ref_sha256": { "$ref": "#/$defs/sha256" },
+            "destination_sha256": { "$ref": "#/$defs/sha256" },
+            "policy_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "policy_sha256": { "$ref": "#/$defs/sha256" },
+            "destruction_method": {
+              "enum": [
+                "cryptographic-erasure",
+                "verified-object-deletion",
+                "provider-expiration-with-proof"
+              ]
+            },
+            "evidence_method": {
+              "enum": [
+                "signed-redacted-receipt",
+                "api-redacted-status-plus-timestamp",
+                "provider-expiry-attestation"
+              ]
+            },
+            "destroyed_at": { "$ref": "#/$defs/instant" },
+            "proof_id": { "$ref": "#/$defs/id32" },
+            "proof_sha256": { "$ref": "#/$defs/sha256" }
+          }
+        }
+      }
+    },
+    "inventory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["digest_version", "sha256", "counts"],
+      "properties": {
+        "digest_version": { "const": "ever-now-migration-inventory-v1" },
+        "sha256": { "$ref": "#/$defs/sha256" },
+        "counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "account_total",
+            "session_total",
+            "login_token_total",
+            "login_token_credential_bearing",
+            "mail_outbox_total",
+            "mail_outbox_credential_bearing",
+            "legacy_role_backend_total",
+            "legacy_prepared_xact_total",
+            "invalid_legacy_email_total",
+            "canonical_collision_group_total",
+            "legacy_unruled_account_total",
+            "legacy_unruled_handle_total",
+            "plaintext_credential_eligible_total",
+            "plaintext_credential_suppress_total",
+            "guest_listing_exposure_total",
+            "guest_profile_exposure_total",
+            "guest_bid_exposure_total",
+            "guest_round_winner_exposure_total",
+            "guest_rank_claim_exposure_total",
+            "guest_slot_exposure_total",
+            "guest_ledger_exposure_total",
+            "guest_outbox_exposure_total"
+          ],
+          "properties": {
+            "account_total": { "$ref": "#/$defs/count" },
+            "session_total": { "$ref": "#/$defs/count" },
+            "login_token_total": { "$ref": "#/$defs/count" },
+            "login_token_credential_bearing": { "$ref": "#/$defs/count" },
+            "mail_outbox_total": { "$ref": "#/$defs/count" },
+            "mail_outbox_credential_bearing": { "$ref": "#/$defs/count" },
+            "legacy_role_backend_total": { "$ref": "#/$defs/count" },
+            "legacy_prepared_xact_total": { "$ref": "#/$defs/count" },
+            "invalid_legacy_email_total": { "$ref": "#/$defs/count" },
+            "canonical_collision_group_total": { "$ref": "#/$defs/count" },
+            "legacy_unruled_account_total": { "$ref": "#/$defs/count" },
+            "legacy_unruled_handle_total": { "$ref": "#/$defs/count" },
+            "plaintext_credential_eligible_total": { "$ref": "#/$defs/count" },
+            "plaintext_credential_suppress_total": { "$ref": "#/$defs/count" },
+            "guest_listing_exposure_total": { "$ref": "#/$defs/count" },
+            "guest_profile_exposure_total": { "$ref": "#/$defs/count" },
+            "guest_bid_exposure_total": { "$ref": "#/$defs/count" },
+            "guest_round_winner_exposure_total": { "$ref": "#/$defs/count" },
+            "guest_rank_claim_exposure_total": { "$ref": "#/$defs/count" },
+            "guest_slot_exposure_total": { "$ref": "#/$defs/count" },
+            "guest_ledger_exposure_total": { "$ref": "#/$defs/count" },
+            "guest_outbox_exposure_total": { "$ref": "#/$defs/count" }
+          }
+        }
+      }
+    },
+    "controls": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sender_disabled",
+        "network_egress_disabled",
+        "encrypted_at_rest",
+        "encrypted_in_transit",
+        "access_control_ref_sha256",
+        "scanner_version",
+        "scanner_config_sha256",
+        "scan_finished_at",
+        "secret_canary_detected",
+        "secret_canary_exported_value_count",
+        "scanner_result_sha256"
+      ],
+      "properties": {
+        "sender_disabled": { "const": true },
+        "network_egress_disabled": { "const": true },
+        "encrypted_at_rest": { "const": true },
+        "encrypted_in_transit": { "const": true },
+        "access_control_ref_sha256": { "$ref": "#/$defs/sha256" },
+        "scanner_version": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_.-]+$"
+        },
+        "scanner_config_sha256": { "$ref": "#/$defs/sha256" },
+        "scan_finished_at": { "$ref": "#/$defs/instant" },
+        "secret_canary_detected": { "const": true },
+        "secret_canary_exported_value_count": { "const": 0 },
+        "scanner_result_sha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "owner": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["owner_id", "approved_at"],
+      "properties": {
+        "owner_id": { "type": "string", "minLength": 1, "maxLength": 120, "pattern": "^[ -~]+$" },
+        "approved_at": { "$ref": "#/$defs/instant" }
+      }
+    },
+    "recovery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["rollback_ref_sha256", "forward_recovery_ref_sha256"],
+      "properties": {
+        "rollback_ref_sha256": { "$ref": "#/$defs/sha256" },
+        "forward_recovery_ref_sha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "retention_policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "policy_id",
+        "policy_sha256",
+        "backup_media_max_age_seconds",
+        "backup_media_destruction_method",
+        "backup_media_destruction_evidence_method"
+      ],
+      "properties": {
+        "policy_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "policy_sha256": { "$ref": "#/$defs/sha256" },
+        "backup_media_max_age_seconds": { "type": "integer", "minimum": 1, "maximum": 31536000 },
+        "backup_media_destruction_method": {
+          "enum": [
+            "cryptographic-erasure",
+            "verified-object-deletion",
+            "provider-expiration-with-proof"
+          ]
+        },
+        "backup_media_destruction_evidence_method": {
+          "enum": [
+            "signed-redacted-receipt",
+            "api-redacted-status-plus-timestamp",
+            "provider-expiry-attestation"
+          ]
+        }
+      }
+    },
+    "retention": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["purge_deadline", "destruction_method", "destruction_evidence_method"],
+      "properties": {
+        "purge_deadline": { "$ref": "#/$defs/instant" },
+        "destruction_method": {
+          "enum": [
+            "cryptographic-erasure",
+            "verified-object-deletion",
+            "provider-expiration-with-proof"
+          ]
+        },
+        "destruction_evidence_method": {
+          "enum": [
+            "signed-redacted-receipt",
+            "api-redacted-status-plus-timestamp",
+            "provider-expiry-attestation"
+          ]
+        }
+      }
+    }
+  },
+  "$defs": {
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "id32": { "type": "string", "pattern": "^[0-9a-f]{32}$" },
+    "instant": {
+      "type": "string",
+      "$comment": "EXACTLY six fractional digits, and a Rust writer will not produce them by accident. time's well_known::Rfc3339 TRIMS trailing zeros — it emits .08389Z for 83,890 microseconds — so a generator formatting with it satisfies this pattern about nine times in ten and is rejected the tenth. The failure is intermittent and reads as a schema problem rather than a formatter one. Format the fraction yourself, or assert against this pattern in the generator's own tests with a value whose last microsecond digit is zero.",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-([0-2][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\\.[0-9]{6}Z$"
+    },
+    "ref": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[ -~]+$" },
+    "count": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+  }
+}

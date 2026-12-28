@@ -1,0 +1,118 @@
+{
+  "$comment": [
+    "The public-origin normalisation vectors, owned by neither language.",
+    "",
+    "Spec 016 FR-078 requires that EVER_NOW_WEB_URL be the sole public-origin input in BOTH Rust and",
+    "Node, and that 'both runtimes MUST apply the same checked normalization vectors and bind the",
+    "same configuration digest'. Two implementations that each have their own test file satisfy",
+    "the sentence only by coincidence; this file is what makes the sameness checkable.",
+    "",
+    "Read by crates/core/tests/origin_vectors.rs (ever_now_core::web_origin) and by",
+    "apps/web/src/origin-vectors.test.ts (apps/web/site-origin.mjs). A vector added here has to",
+    "be satisfied twice or one of the two suites goes red. Neither suite may skip a vector: both",
+    "assert the counts they consumed, so a filtered run is a failing run.",
+    "",
+    "`digest` is the first 16 hex characters of the SHA-256 of the NORMALISED origin — FR-078's",
+    "'one configuration digest'. It is computed after normalisation on purpose: a trailing slash",
+    "is not a different deployment.",
+    "",
+    "`error` is the exact sentence both runtimes must produce. The message is pinned, not just the",
+    "rejection, because an operator reading a boot log needs to be told which rule they broke, and",
+    "two runtimes naming different rules for the same value is the drift this file exists to catch.",
+    "The ORDER of the checks is therefore part of the contract: a value that breaks two rules —",
+    "https://host/market?x=1 — must be reported against the first."
+  ],
+  "var": "EVER_NOW_WEB_URL",
+  "default_origin": "http://127.0.0.1:8991",
+  "accepted": [
+    {
+      "why": "the production origin, exactly as the ConfigMap sets it",
+      "raw": "https://now.ever.co",
+      "origin": "https://now.ever.co",
+      "digest": "a77119e7a9fbe9cc"
+    },
+    {
+      "why": "stage",
+      "raw": "https://now-stage.ever.co",
+      "origin": "https://now-stage.ever.co",
+      "digest": "1e7bb33e853026c8"
+    },
+    {
+      "why": "dev",
+      "raw": "https://now-dev.ever.co",
+      "origin": "https://now-dev.ever.co",
+      "digest": "4200c8b7f875763c"
+    },
+    {
+      "why": "a trailing slash is normalised away, and is the same deployment",
+      "raw": "https://now.ever.co/",
+      "origin": "https://now.ever.co",
+      "digest": "a77119e7a9fbe9cc"
+    },
+    {
+      "why": "surrounding whitespace is trimmed, as a hand-edited ConfigMap value arrives",
+      "raw": "  https://now.ever.co  ",
+      "origin": "https://now.ever.co",
+      "digest": "a77119e7a9fbe9cc"
+    },
+    {
+      "why": "a port survives: every local stack and both e2e stacks have one",
+      "raw": "http://127.0.0.1:8991",
+      "origin": "http://127.0.0.1:8991",
+      "digest": "86ecfff3c788302a"
+    },
+    {
+      "why": "the e2e web stack's own port, so the harness is a covered case rather than an exception",
+      "raw": "http://127.0.0.1:8891",
+      "origin": "http://127.0.0.1:8891",
+      "digest": "10fec4272832f69b"
+    }
+  ],
+  "refused": [
+    {
+      "why": "no scheme — the shape a hostname pasted into a ConfigMap actually takes",
+      "raw": "now.ever.co",
+      "error": "EVER_NOW_WEB_URL=now.ever.co is not an absolute URL"
+    },
+    {
+      "why": "a scheme that is not the web",
+      "raw": "ftp://now.ever.co",
+      "error": "EVER_NOW_WEB_URL=ftp://now.ever.co is not http(s)"
+    },
+    {
+      "why": "embedded credentials — the crawler-manifest fixture's invalid-origin-credentials case",
+      "raw": "https://user:pass@now.ever.co",
+      "error": "EVER_NOW_WEB_URL=https://user:pass@now.ever.co carries credentials"
+    },
+    {
+      "why": "a non-root path: every absolute URL built from it would carry the prefix twice",
+      "raw": "https://now.ever.co/market",
+      "error": "EVER_NOW_WEB_URL=https://now.ever.co/market carries a path"
+    },
+    {
+      "why": "a query",
+      "raw": "https://now.ever.co/?a=1",
+      "error": "EVER_NOW_WEB_URL=https://now.ever.co/?a=1 carries a query"
+    },
+    {
+      "why": "a fragment",
+      "raw": "https://now.ever.co/#x",
+      "error": "EVER_NOW_WEB_URL=https://now.ever.co/#x carries a fragment"
+    },
+    {
+      "why": "two rules broken at once: the FIRST is what both runtimes must report",
+      "raw": "https://now.ever.co/market?x=1",
+      "error": "EVER_NOW_WEB_URL=https://now.ever.co/market?x=1 carries a path"
+    },
+    {
+      "why": "a configured empty string is a mistake, not an absence — it must not fall back",
+      "raw": "",
+      "error": "EVER_NOW_WEB_URL is empty"
+    },
+    {
+      "why": "whitespace only, same reason",
+      "raw": "   ",
+      "error": "EVER_NOW_WEB_URL is empty"
+    }
+  ]
+}

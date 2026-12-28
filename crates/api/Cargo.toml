@@ -1,0 +1,116 @@
+[package]
+name = "ever-now-api"
+description = "The axum server binary and the composition root."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+default = ["stripe", "ever-pay", "assistant"]
+# Forwards to the checkout crate's feature of the same name. A build without it physically
+# cannot reach Stripe (the self-host demo, D21's delete-a-plugin test); the deployed image
+# has it on. Declared here so the composition root's cfg refusals are about THIS binary.
+stripe = ["ever-now-checkout/stripe"]
+# The embedded assistant (spec 021). Compiled in, it is still dark until EVER_NOW_ASSISTANT_ENABLED=1;
+# compiled out, this binary has no `p_assistant` schema and no path to the assistant at all — the
+# build that proves the plugin can be removed without breaking the boot (AGENTS §2).
+assistant = ["dep:ever-now-plugin-assistant"]
+# Forwards the same way: Ever Pay as the rail (EVER_NOW_RAIL=ever-pay), Ever Pay spec 008.
+ever-pay = ["ever-now-checkout/ever-pay"]
+
+[dependencies]
+# The body hash behind the ETag validator (`etag.rs`). A strong validator derived from the bytes
+# themselves cannot be stale, which is the property that makes a layer-wide ETag safe at all.
+sha2 = { workspace = true }
+# `http-body`'s `size_hint`, read BEFORE a body is touched so the SSE stream is never buffered.
+http-body = "1"
+ever-now-core = { workspace = true }
+ever-now-plugin-api = { workspace = true }
+ever-now-plugin-host = { workspace = true }
+ever-now-plugin-hello = { workspace = true }
+ever-now-plugin-auction = { workspace = true }
+ever-now-auth = { workspace = true }
+# Spec 044: the Ever ID door's discovery, code exchange and userinfo read.
+ever-now-oidc-client = { workspace = true }
+ever-now-ledger = { workspace = true }
+ever-now-plugin-ranks = { workspace = true }
+# D10`s counted board hours (FR-042). The arithmetic lives in the risk plugin; the per-buyer
+# seconds it needs live in the auction plugin. Neither may reach the other (T4: no sibling
+# edges), so the composition happens here, which is what a composition root is for.
+ever-now-plugin-risk = { workspace = true }
+ever-now-plugin-profiles = { workspace = true }
+ever-now-storage-api = { workspace = true }
+ever-now-plugin-storage-fs = { workspace = true }
+ever-now-plugin-storage-s3 = { workspace = true }
+ever-now-plugin-wallet = { workspace = true }
+ever-now-plugin-share = { workspace = true }
+ever-now-plugin-webhooks = { workspace = true }
+ever-now-plugin-tags = { workspace = true }
+ever-now-plugin-feedback = { workspace = true }
+ever-now-plugin-notify = { workspace = true }
+ever-now-plugin-assistant = { workspace = true, optional = true }
+ever-now-model-gateway-api = { workspace = true }
+ever-now-moderation-api = { workspace = true }
+ever-now-plugin-model-openrouter = { workspace = true }
+ever-now-plugin-moderation-ai = { workspace = true }
+ever-now-plugin-moderation-policy = { workspace = true }
+ever-now-payments-api = { workspace = true }
+ever-now-plugin-payments-fake = { workspace = true }
+ever-now-checkout = { workspace = true }
+ever-now-plugin-mail-resend = { workspace = true }
+ever-now-plugin-gauzy = { workspace = true }
+ever-now-gauzy-client = { workspace = true }
+time = { workspace = true }
+tokio-util = { workspace = true }
+ever-now-realtime = { workspace = true }
+ever-now-db = { workspace = true }
+sqlx = { workspace = true }
+axum = { workspace = true }
+tower-http = { workspace = true, features = ["set-header"] }
+tokio = { workspace = true }
+tokio-stream = { workspace = true, features = ["sync", "time"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+# The roster import (spec 045) judges where a picture may be fetched from: scheme, host, port.
+url = { workspace = true }
+# ULIDs identify `staff_audit` rows: sortable by time, so the audit reads in order without
+# depending on a clock column nobody can prove monotonic.
+ulid = { workspace = true }
+
+[dev-dependencies]
+# The event-schema validator the catalogue tests share (spec 033): the rows a route writes are
+# judged against the published `contracts/events/` schemas.
+ever-now-test-utils = { workspace = true }
+# `team_profiles.rs` implements a content-aware fake screen against the `ModerationScreen` trait.
+async-trait = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "io-util", "net", "sync"] }
+time = { workspace = true, features = ["macros"] }
+# `oneshot` drives the assembled router in-process, which is what lets one test binary assert
+# both postures of `EVER_NOW_REQUIRE_AUTH` without a port, a socket, or a process-env race.
+tower = { workspace = true, features = ["util"] }
+# The staff-gate suite builds the same `SeedKey` the server would, from a fixed base64 value, so a
+# failure is reproducible from the test name alone.
+base64 = { workspace = true }
+# The moderation suite drives the REAL OpenRouter gateway against an axum listener it controls: a
+# stub gateway would prove the plugin wiring and nothing about the HTTP path, and the HTTP path is
+# where the outage cases live.
+ever-now-plugin-model-openrouter = { workspace = true }
+ever-now-plugin-moderation-policy = { workspace = true }
+# `avatar_storage.rs` creates its own bucket through the S3 API, signing with the storage
+# provider's own `sigv4` module — so bucket lifecycle stays the operator's job rather than becoming
+# a method on `S3Store` whose only caller is a test.
+bytes = { workspace = true }
+http-body-util = { workspace = true }
+hyper = { workspace = true, features = ["client", "http1"] }
+hyper-util = { workspace = true }
+# Spec 041: the fake Gauzy the connector tests connect to (FR-013: never a real one).
+ever-now-gauzy-client = { workspace = true, features = ["fake"] }

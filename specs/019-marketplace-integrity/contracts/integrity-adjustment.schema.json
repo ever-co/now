@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/feature019/integrity-adjustment.schema.json",
+  "title": "Marketplace integrity credit adjustment",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "adjustment_id",
+    "source",
+    "definition_version",
+    "kind",
+    "deltas",
+    "reason_decision_id",
+    "action_run_id",
+    "effective_at",
+    "money_effects"
+  ],
+  "properties": {
+    "schema_version": { "const": "ever_now.integrity-adjustment.v1" },
+    "adjustment_id": { "$ref": "#/$defs/id" },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["feature", "type", "id", "version", "digest"],
+      "properties": {
+        "feature": { "type": "string", "pattern": "^[0-9]{3}$" },
+        "type": { "enum": ["sale", "feedback", "rank_claim", "archive_entry"] },
+        "id": { "$ref": "#/$defs/id" },
+        "version": { "type": "integer", "minimum": 1 },
+        "digest": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "definition_version": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "kind": {
+      "enum": [
+        "exclude_linked",
+        "exclude_wash",
+        "buyer_share_cap",
+        "restore_appeal",
+        "correct_error"
+      ]
+    },
+    "deltas": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["board_hours_nanos", "board_earned_minor", "distinct_buyers", "review_credit"],
+      "properties": {
+        "board_hours_nanos": { "type": "integer" },
+        "board_earned_minor": { "type": "integer" },
+        "distinct_buyers": { "type": "integer" },
+        "review_credit": { "type": "integer" }
+      }
+    },
+    "reason_decision_id": { "$ref": "#/$defs/id" },
+    "action_run_id": { "$ref": "#/$defs/id" },
+    "supersedes_adjustment_id": { "anyOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }] },
+    "effective_at": { "type": "string", "format": "date-time" },
+    "money_effects": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ledger_entries", "provider_operations", "fee_reversals", "refunds", "payouts"],
+      "properties": {
+        "ledger_entries": { "const": 0 },
+        "provider_operations": { "const": 0 },
+        "fee_reversals": { "const": 0 },
+        "refunds": { "const": 0 },
+        "payouts": { "const": 0 }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[0-9A-Za-z_-]{10,64}$" },
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+  }
+}

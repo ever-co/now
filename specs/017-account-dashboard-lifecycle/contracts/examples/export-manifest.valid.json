@@ -1,0 +1,43 @@
+{
+  "format_version": "ever-now-account-export-v1",
+  "policy": {
+    "id": "owner-017-02",
+    "generation": "v1",
+    "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "account_ref": "acct_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "generated_at": "2026-08-31T12:00:00Z",
+  "generator_sha": "cccccccccccccccccccccccccccccccccccccccc",
+  "snapshot_sources": [
+    {
+      "owner": "007",
+      "contract_version": "v1",
+      "watermark": "wm-1",
+      "observed_at": "2026-08-31T11:59:59Z"
+    }
+  ],
+  "files": [
+    {
+      "path": "account/profile.json",
+      "media_type": "application/json",
+      "rows": 1,
+      "bytes": 128,
+      "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    }
+  ],
+  "included_categories": ["profile"],
+  "omitted_categories": [
+    {
+      "category": "provider.credentials",
+      "reason": "secret_not_exportable",
+      "policy": "v1"
+    }
+  ],
+  "retained_not_exported": [
+    {
+      "category": "financial.audit",
+      "reason": "legal_retention",
+      "policy": "v1"
+    }
+  ]
+}

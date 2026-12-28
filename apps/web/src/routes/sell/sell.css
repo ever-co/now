@@ -1,0 +1,155 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * /sell's own pieces, on top of the blocks it shares with /pricing (`../pricing.css`, opted into
+ * with `class="blocks"` on `<main>`): the first screen, the two claim forms side by side, the
+ * room between the parts after them, and the profile points. Route-level, like start.css, and
+ * every colour is a token, so both themes follow with no rule of their own.
+ *
+ * Each item rule names its class under `.sell` (0-3-0) for the same reason the shared sheet does:
+ * `.page-prose :is(ul, ol):not(…) > li + li` (0-2-2) would otherwise space a layout like prose.
+ */
+/* The first screen, as the home page opens: centred, the prompt in the middle, nothing else on it. */
+.sell .sell-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: min(46rem, calc(100svh - 6.25rem));
+  margin-top: calc(-1 * var(--space-7));
+  padding: var(--space-6) 0;
+  text-align: center;
+}
+.sell .sell-hero h1 {
+  max-width: 24em;
+  margin: var(--space-3) 0 0;
+  font-size: clamp(2.25rem, 1.5rem + 2.9vw, 3.5rem);
+  letter-spacing: -0.03em;
+  line-height: 1.06;
+  text-wrap: balance;
+}
+/* Its two sentences take a line each where a line can hold one. */
+@media (max-width: 44rem) {
+  .sell .sell-hero h1 br {
+    display: none;
+  }
+}
+.sell .sell-hero .blocks-lede {
+  max-width: 36rem;
+  margin: var(--space-4) 0 var(--space-5);
+}
+.sell .sell-hero .ask {
+  margin-top: var(--space-5);
+}
+.sell .sell-hero .ask-chips {
+  justify-content: center;
+}
+.sell .sell-ctas {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+  max-width: none;
+  margin: var(--space-6) 0 0;
+}
+/* Inside the app Ever SI is beside the page and the prompt is gone, so the opening is a title. */
+.shell:has(> .app-side) .sell .sell-hero {
+  align-items: flex-start;
+  min-height: 0;
+  margin-top: 0;
+  padding: 0 0 var(--space-6);
+  text-align: left;
+}
+.shell:has(> .app-side) .sell .sell-hero h1 {
+  max-width: none;
+  font-size: var(--text-3xl);
+}
+.shell:has(> .app-side) .sell .sell-ctas {
+  margin-top: var(--space-5);
+}
+
+/* The two forms: a pair while each keeps 24rem, one over the other below that. */
+.sell .sell-doors {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: var(--space-5);
+}
+.sell .sell-doors > section {
+  margin: 0;
+  padding: var(--space-5);
+}
+.sell .sell-doors h2 {
+  margin-top: 0;
+}
+/* In half a page a label beside its box leaves the box no room, so it goes over it. */
+.sell .sell-doors .field {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-1);
+}
+.sell .sell-doors .field > input {
+  flex: none;
+  width: 100%;
+}
+.sell .sell-doors .tag-filter label {
+  flex: 1 0 100%;
+  margin-bottom: calc(-1 * var(--space-1));
+}
+
+/* The parts after the forms, with room between them; each one's title starts it. */
+.sell .sell-part {
+  margin-top: clamp(3.5rem, 2rem + 4vw, 6rem);
+}
+.sell .sell-part > :is(.callout, .fact-tiles) {
+  margin-top: var(--space-5);
+}
+.sell .sell-part > p:not(.callout) + .steps {
+  margin-top: var(--space-4);
+}
+/* Two facts take half the page each. */
+.sell .sell-part > .sell-money {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+}
+.sell .sell-part > h2:first-child {
+  margin-top: 0;
+}
+/* What a reader looks up rather than reads: shut until it is pressed. */
+.sell .sell-fold {
+  margin-top: var(--space-5);
+}
+.sell .sell-fold details > :last-child {
+  margin: var(--space-2) 0 var(--space-5);
+}
+
+/* The note under each door is `.fineprint` for its type; this only places it under the form. */
+.sell .sell-door-note {
+  margin: var(--space-3) 0 0;
+}
+
+/* What a profile gets you: three tiles, each led by its icon. */
+.sell .sell-points {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: var(--space-3);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.sell .sell-points > .sell-point {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  line-height: var(--leading);
+}
+.sell .sell-point > .line-icon {
+  margin-top: 0.15rem;
+}
+/* The handle is the one long token on the page: let it break rather than push the page sideways
+   at 320px. */
+.sell .sell-point strong {
+  overflow-wrap: anywhere;
+}

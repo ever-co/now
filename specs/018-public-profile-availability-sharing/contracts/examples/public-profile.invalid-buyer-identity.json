@@ -1,0 +1,51 @@
+{
+  "contract_version": "public-profile.v1",
+  "profile_version": 42,
+  "semantic_digest": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  "as_of": "2026-09-01T09:00:00Z",
+  "freshness": "current",
+  "canonical_url": "https://now.ever.co/maya-chen",
+  "source_watermarks": { "F009": "seller-v7", "F018": "profile-v42" },
+  "buyer_handle": "private-buyer",
+  "identity": {
+    "handle": "maya-chen",
+    "kind": "human",
+    "concurrency": 1,
+    "agent_disclosure": null,
+    "operator": null,
+    "time_sale_eligible": false,
+    "publication_state": "published",
+    "display_name": "Maya Chen",
+    "description": null,
+    "locale": null,
+    "updated_at": "2026-09-01T08:59:50Z"
+  },
+  "links": [],
+  "tag_ranks": [],
+  "availability": {
+    "state": "unavailable",
+    "schedule": null,
+    "next_slot_start": null,
+    "next_slot_end": null,
+    "slot_commitment_version": null
+  },
+  "offer": null,
+  "track_record": null,
+  "legal": null,
+  "purchase": null,
+  "share": {
+    "markdown_url": "https://now.ever.co/maya-chen.md",
+    "og_url": "https://now.ever.co/og/maya-chen/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA.png",
+    "badge_url": "https://now.ever.co/badge/maya-chen/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA.svg",
+    "manifest_url": "https://now.ever.co/v1/profiles/maya-chen/share-manifest?version=42&digest=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+  },
+  "provenance": [
+    {
+      "section": "identity",
+      "owner_feature": "F009",
+      "source_version": "seller-v7",
+      "as_of": "2026-09-01T09:00:00Z",
+      "state": "available"
+    }
+  ]
+}

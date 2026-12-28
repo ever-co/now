@@ -1,0 +1,171 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/feature021/conversation-export.schema.json",
+  "title": "Assistant conversation export lifecycle",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "export_id",
+    "conversation_id",
+    "status",
+    "requested_at",
+    "retention_policy_ref",
+    "redaction_policy_sha256",
+    "expires_at",
+    "download_url",
+    "artifact_sha256",
+    "record_counts",
+    "redaction_attestation",
+    "retry_after_seconds",
+    "problem_code"
+  ],
+  "properties": {
+    "export_id": { "$ref": "#/$defs/opaqueId" },
+    "conversation_id": { "$ref": "#/$defs/opaqueId" },
+    "status": { "enum": ["pending", "ready", "failed", "expired"] },
+    "requested_at": { "type": "string", "format": "date-time" },
+    "retention_policy_ref": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["feature", "policy_version", "policy_digest"],
+      "properties": {
+        "feature": { "const": "012" },
+        "policy_version": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "policy_digest": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "redaction_policy_sha256": { "$ref": "#/$defs/sha256" },
+    "expires_at": { "type": ["string", "null"], "format": "date-time" },
+    "download_url": {
+      "type": ["string", "null"],
+      "format": "uri",
+      "pattern": "^https://now\\.ever\\.co/"
+    },
+    "artifact_sha256": { "oneOf": [{ "$ref": "#/$defs/sha256" }, { "type": "null" }] },
+    "record_counts": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["messages", "citations", "tool_traces", "action_run_refs"],
+          "properties": {
+            "messages": { "type": "integer", "minimum": 0 },
+            "citations": { "type": "integer", "minimum": 0 },
+            "tool_traces": { "type": "integer", "minimum": 0 },
+            "action_run_refs": { "type": "integer", "minimum": 0 }
+          }
+        },
+        { "type": "null" }
+      ]
+    },
+    "redaction_attestation": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["scanned", "seeded_canary_hits", "omitted_classes"],
+          "properties": {
+            "scanned": { "const": true },
+            "seeded_canary_hits": { "const": 0 },
+            "omitted_classes": {
+              "type": "array",
+              "$comment": "Withdrawn (D105): the guest-envelope class; no such carrier exists to omit.",
+              "uniqueItems": true,
+              "minItems": 5,
+              "maxItems": 5,
+              "items": {
+                "enum": [
+                  "session_credential",
+                  "capability_evidence",
+                  "provider_secret",
+                  "provider_prompt",
+                  "private_source"
+                ]
+              },
+              "allOf": [
+                {
+                  "contains": { "const": "session_credential" },
+                  "minContains": 1,
+                  "maxContains": 1
+                },
+                {
+                  "contains": { "const": "capability_evidence" },
+                  "minContains": 1,
+                  "maxContains": 1
+                },
+                { "contains": { "const": "provider_secret" }, "minContains": 1, "maxContains": 1 },
+                { "contains": { "const": "provider_prompt" }, "minContains": 1, "maxContains": 1 },
+                { "contains": { "const": "private_source" }, "minContains": 1, "maxContains": 1 }
+              ]
+            }
+          }
+        },
+        { "type": "null" }
+      ]
+    },
+    "retry_after_seconds": { "type": ["integer", "null"], "minimum": 1 },
+    "problem_code": { "type": ["string", "null"], "pattern": "^[a-z][a-z0-9_.-]{1,127}$" }
+  },
+  "$defs": {
+    "opaqueId": { "type": "string", "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$" },
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "status": { "const": "pending" },
+        "expires_at": { "type": "null" },
+        "download_url": { "type": "null" },
+        "artifact_sha256": { "type": "null" },
+        "record_counts": { "type": "null" },
+        "redaction_attestation": { "type": "null" },
+        "retry_after_seconds": { "type": "integer", "minimum": 1 },
+        "problem_code": { "type": "null" }
+      },
+      "required": ["status"]
+    },
+    {
+      "properties": {
+        "status": { "const": "ready" },
+        "expires_at": { "type": "string", "format": "date-time" },
+        "download_url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://now\\.ever\\.co/"
+        },
+        "artifact_sha256": { "$ref": "#/$defs/sha256" },
+        "record_counts": { "type": "object" },
+        "redaction_attestation": { "type": "object" },
+        "retry_after_seconds": { "type": "null" },
+        "problem_code": { "type": "null" }
+      },
+      "required": ["status"]
+    },
+    {
+      "properties": {
+        "status": { "const": "failed" },
+        "expires_at": { "type": "null" },
+        "download_url": { "type": "null" },
+        "artifact_sha256": { "type": "null" },
+        "record_counts": { "type": "null" },
+        "redaction_attestation": { "type": "null" },
+        "retry_after_seconds": { "type": "null" },
+        "problem_code": { "type": "string" }
+      },
+      "required": ["status"]
+    },
+    {
+      "properties": {
+        "status": { "const": "expired" },
+        "expires_at": { "type": "string", "format": "date-time" },
+        "download_url": { "type": "null" },
+        "artifact_sha256": { "type": "null" },
+        "record_counts": { "type": "null" },
+        "redaction_attestation": { "type": "null" },
+        "retry_after_seconds": { "type": "null" },
+        "problem_code": { "type": "null" }
+      },
+      "required": ["status"]
+    }
+  ]
+}

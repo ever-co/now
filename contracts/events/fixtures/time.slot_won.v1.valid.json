@@ -1,0 +1,14 @@
+{
+  "amount_minor": 6000,
+  "buyer": "01M67GCNYG91CFC68S7X0JFTWB",
+  "currency": "USD",
+  "escrow": true,
+  "sale": "bid:k44484300x7:capture",
+  "scheduled_start": "2026-10-30T22:55:20.0444761Z",
+  "seller": "cteam914245000x1",
+  "slot": {
+    "end": "2026-10-30T23:55:20.0444761Z",
+    "start": "2026-10-30T22:55:20.0444761Z"
+  },
+  "starts_kind": "queue"
+}

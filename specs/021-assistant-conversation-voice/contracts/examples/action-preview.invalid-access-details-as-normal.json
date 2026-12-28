@@ -1,0 +1,30 @@
+{
+  "id": "01K4D3H2F9Q7A6M5N4P3R2S1TV",
+  "conversation_id": "01K4D3H2F9Q7A6M5N4P3R2S1TW",
+  "message_id": "01K4D3H2F9Q7A6M5N4P3R2S1TX",
+  "action_id": "profile.update",
+  "contract_version": 1,
+  "manifest_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "side_effect_class": "non_money_write",
+  "input_schema_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "input_fingerprint_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "target_binding_digest": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "expected_target_generation": 17,
+  "policy_version_id": "01K4D3H2F9Q7A6M5N4P3R2S1TY",
+  "required_capabilities": ["profile.edit"],
+  "risk_class": "normal",
+  "reversibility": "reversible",
+  "buyer_pay_quote": null,
+  "changes": [
+    {
+      "path": "/access_notes",
+      "before": "[redacted]",
+      "after": "[redacted]"
+    }
+  ],
+  "impacts": ["Buyers see new access notes after their next purchase."],
+  "confirmation_surface": "web",
+  "status": "prepared",
+  "expires_at": "2026-08-31T09:15:00Z",
+  "confirmed_action_run_id": null
+}

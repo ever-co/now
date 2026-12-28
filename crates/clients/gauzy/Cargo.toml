@@ -1,0 +1,40 @@
+[package]
+name = "ever-now-gauzy-client"
+description = "A client for Gauzy's manual time API, with no Ever Now dependency (spec 041 FR-012)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+default = []
+# An in-process fake Gauzy (`fake`): the time-log routes behind their permissions, the conflict
+# listing, the refresh rotation with expiring access tokens, the soft delete, a request log,
+# Gauzy's destructive overlap rule, and injected redirects, raw bodies and oversized replies. Tests
+# write to it and nothing else (spec 041 FR-013); no production build enables it.
+fake = ["dep:axum", "dep:time", "dep:base64", "dep:tokio-stream", "tokio/rt", "tokio/sync"]
+
+# Deliberately nothing of Ever Now: Ever Ops is meant to reuse this crate (off by default there),
+# and a client that imported `ever-now-core` would carry this product's domain into a second one.
+# `tools/check-crate-tiers.mjs` lists it at T1, so a `ever-now-*` edge here would also be upward.
+[dependencies]
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+# The parsed URL the reach rules judge (`reach.rs`), and the resolver they run on every connection.
+url = { workspace = true }
+tokio = { workspace = true, features = ["net"] }
+axum = { workspace = true, optional = true }
+base64 = { workspace = true, optional = true }
+time = { workspace = true, optional = true }
+tokio-stream = { workspace = true, optional = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "macros", "rt-multi-thread"] }

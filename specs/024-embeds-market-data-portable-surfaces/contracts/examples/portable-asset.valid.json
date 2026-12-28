@@ -1,0 +1,13 @@
+{
+  "assetId": "asset_000001",
+  "kind": "sold-moment",
+  "templateVersion": "moment@1",
+  "sourceReceipt": "settlement_001",
+  "sourceDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "contentDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "mediaType": "image/png",
+  "money": { "amountMinor": 7000, "currency": "EUR" },
+  "publicAsOf": "2026-08-31T14:00:00Z",
+  "canonicalUrl": "https://ever.invalid/assets/sha256-a.png",
+  "buyerNamed": false
+}

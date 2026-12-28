@@ -1,0 +1,19 @@
+{
+  "name": "@ever-now/utils",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Dependency-free helpers: money formatting, time, ids, invariants.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "lint": "biome check .",
+    "typecheck": "tsc --noEmit"
+  },
+  "everNowTier": 0
+}

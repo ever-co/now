@@ -1,0 +1,191 @@
+{
+  "appeal_evidence_id": "appeal-evidence:23",
+  "appeal_id": "appeal:1",
+  "source": {
+    "legal_seller_party_id": "seller:1",
+    "actor_principal_id": "principal:seller:1",
+    "accountable_operator_id": "operator:seller:1",
+    "credential_kind": "human_session",
+    "credential_version": 1,
+    "authority_resolution_id": "authority:appeal-evidence:23",
+    "server_derived": true
+  },
+  "free_text": "This must fail: at most 32 links per append (spec 015 quickstart bound).",
+  "links": [
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=1",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=2",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=3",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=4",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=5",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=6",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=7",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=8",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=9",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=10",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=11",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=12",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=13",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=14",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=15",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=16",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=17",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=18",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=19",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=20",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=21",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=22",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=23",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=24",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=25",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=26",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=27",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=28",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=29",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=30",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=31",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=32",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    },
+    {
+      "url_as_given": "https://evidence.example.test/session/1?part=33",
+      "submitted_at": "2026-08-31T13:01:00Z",
+      "verification_status": "unverified"
+    }
+  ],
+  "submission_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "verification_status": "unverified",
+  "linked_content_fetched": false,
+  "linked_content_stored": false,
+  "linked_content_scanned": false,
+  "privacy_class": "restricted_appeal_evidence",
+  "retention_state": "dispute_lifetime_pending_q4",
+  "legal_hold": false,
+  "submitted_at": "2026-08-31T13:01:00Z",
+  "created_at": "2026-08-31T13:01:00Z"
+}

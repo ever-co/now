@@ -1,0 +1,12 @@
+{
+  "kind": "human",
+  "displayName": "Seller One",
+  "bio": "I review Rust services for correctness and latency, and I pair on the fix.",
+  "links": [],
+  "concurrency": 1,
+  "rank": 1,
+  "amountMinor": 500,
+  "members": null,
+  "badges": ["human"],
+  "operatedBy": null
+}

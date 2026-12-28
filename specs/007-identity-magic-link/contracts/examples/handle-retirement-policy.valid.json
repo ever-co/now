@@ -1,0 +1,9 @@
+{
+  "policy_id": "feature007-handle-retirement-d88-v1",
+  "retired_public_status": 410,
+  "retired_public_body": "reason-free",
+  "retired_release_dependency": "Feature011-distinct-audited-staff-capability",
+  "retired_release_default": "blocked",
+  "reserved_release": "unauthorized",
+  "reissue_inherits": []
+}

@@ -1,0 +1,2153 @@
+openapi: 3.1.0
+info:
+  title: Ever Now Shared Action Authority API
+  version: 0.1.0-draft
+  summary: Resource API contract for Feature 011 authority and continuation surfaces
+  description: |
+    Draft OpenAPI 3.1 contract for action discovery, delegated credential and policy
+    management, approvals, durable action status/continuation, audit evidence, and the
+    post-slot authority endpoints governed by Feature 011.
+
+    This contract does not create a generic remote action executor. Every resource
+    operation binds to one immutable action ID/version through x-ever-now-* extensions and
+    reaches the same in-process dispatcher used by browser web, REST, assistant, MCP,
+    authenticated workers, and capability-scoped admin adapters. Identity,
+    operator, legal-party, scope, capability, cap, and surface fields are resolved by the
+    server and cannot be supplied as trusted request data.
+
+    Numeric cap defaults, policy periods, approval expiry, rotation grace, staff remedies,
+    abuse thresholds, and legal wording remain product/counsel gates.
+  contact:
+    name: Ever Now
+    url: https://now.ever.co
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: https://now.ever.co
+    description: Production (pre-launch access gate still applies)
+  - url: https://now-stage.ever.co
+    description: Stage (pre-launch access gate applies)
+  - url: https://now-dev.ever.co
+    description: Development (pre-launch access gate applies)
+tags:
+  - name: Action contracts
+    description: Read-only discovery of public immutable registry entries.
+  - name: Operator authority
+    description: Human-console management of delegated credentials and policies.
+  - name: Approvals
+    description: Fingerprint-bound accountable-operator decisions.
+  - name: Action status
+    description: Safe action-run status, outbox-backed realtime projections, and durable continuation resources.
+  - name: Audit
+    description: Redacted append-only evidence visible to authorized operators.
+  - name: Post-slot
+    description: Legal-party actions at purchased-time eligibility boundaries.
+  - name: Staff appeals
+    description: Capability-gated, non-financial staff appeal review.
+x-ever-now-feature007-continuation-authority:
+  version: ever-now-continuation-authority-v1
+  public_web:
+    status: 'GET /login/continue'
+    resume: 'POST /login/continue with an exact empty application/x-www-form-urlencoded body'
+  private_operations:
+    status: getIdentityContinuationStatus
+    resume: resumeIdentityContinuation
+  boundary: >-
+    Signed-out mailbox authority is owned and verified entirely by Feature 007. Its web server opens
+    the purpose/path-separated HttpOnly continuation envelope and calls Feature 007's private-listener
+    status/resume operations. Only after Feature 007 resolves the immutable continuation/action-intent
+    mapping may the future private F010-IDENTITY-CONTINUATION-PORT-v1 call Feature 011/012 typed internal
+    ports. Current Feature 010 T075 is a public actor/payment-operation status-resume API and is explicitly
+    forbidden for this mailbox authority. No public Feature 011 request
+    accepts a raw login token, request-binding grant, continuation/action-intent/provider identifier,
+    caller idempotency key, or legal-challenge response for this mailbox flow. Mailbox continuation
+    authority mints no account/session, grants no post-purchase dispute authority, and creates no second
+    payment state machine.
+  neutral_oracle: >-
+    The Feature 007 surface is private/no-store and collapses missing, dead, unlinked, binding-mismatched,
+    cancelled, expired, and hidden states to unavailable. Feature 011 exposes no signed-out identifier
+    GET, SSE, or anonymous continuation-resume operation and cannot substitute an agent, operator,
+    private caller, or staff principal for mailbox authority.
+x-ever-now-feature010-reciprocal-dependency:
+  required: F010-IDENTITY-CONTINUATION-PORT-v1
+  operations: [getIdentityBoundActionStatus, resumeIdentityBoundAction]
+  caller: Feature007-private-capability-v1
+  input: [feature007_authority_resolution_id, authority_binding_sha256, authority_expires_at]
+  revalidation: >-
+    Feature 010 re-reads the immutable identity-continuation/action-intent link and current payment truth;
+    caller-supplied action, operation, account, provider, legal, or idempotency identifiers are forbidden.
+  downstream_output: [identity_continuation_id, action_intent_id, action_id, contract_version, internally_derived_key]
+  browser_output: [unavailable, pending, completed, action_required]
+  current_t075_usable: false
+  failure: feature_dependency_unavailable
+  invariant: >-
+    Accept only Feature 007-private verified mailbox authority plus the internally resolved immutable
+    identity-continuation/action-intent mapping and downstream idempotency identity. No actor, operation-id,
+    token, browser selector, or caller Idempotency-Key substitutes for the private port.
+x-ever-now-post-win-handler:
+  owner: Feature 015
+  port: PostWinActionHandlerPort
+  operation: handlePurchasedTimeAction
+  dependency: DEP-015-01
+  input_schema: https://now.ever.co/schemas/015/purchased-time-action.schema.json
+  input_contract_version: 1
+  action_enum_owner: https://now.ever.co/schemas/015/purchased-time-action.schema.json#/properties/action
+  feature011_bound_actions: [slot.refuse@1, slot.release_due@1, slot.appeal_refund@1, appeal.staff_read@1, appeal.review@1]
+  referenced_feature015_action: appeal.evidence_submit@1
+  invariant: >-
+    Feature 011 dispatches and freezes authority but owns no post-win domain or money state machine.
+    The port is in-process, uses the caller transaction and declared lock token, performs no network I/O,
+    and returns only versioned Feature 015 decision/event references plus an optional Feature 010 command
+    reference. Activation fails until Feature 015 publishes the reciprocal port/result contract.
+x-ever-now-rulings:
+  D77: Connect Express is the only live outward-money rail; facilitated permanently refuses before provider I/O.
+  D78: Refusal is a free full-charge refund including buyer fee, counted once; evidence is Feature 015-owned and appeal never moves money.
+  D79: Two-hour response window below eight-hour duration and 24-hour window at or above eight hours, including 12-hour blocks.
+  D82: Staff authority is exact named capability grants, never a boolean; seller-evidence review, escrow-appeal ruling, refund issue, account suspension, scope management, and retired-handle release are distinct.
+  D87: Seller appeal evidence is bounded free text plus links only; preserve URL as given plus database submission time and unverified classification, with no upload, blob, fetch, scanning, binary limit, or upload subprocessor.
+  D109: Amends D87. Dispute evidence files from buyers and sellers are allowed; storage, virus scanning, size and type limits and a purge 180 days after resolution may be built for them (Feature 027, awaiting approval). Content scanning does not come back and no sub-processor is chosen. Link rules are unchanged. Buyer evidence files wait for a ruled buyer evidence step or no-show claim flow.
+  D88: Retired public handles are reason-free 410 and sitemap-omitted; only identity.handle.release_retired@1 plus staff.handle_retired.release may release one, with no reserved release or inherited identity/history/rank/sales/feedback.
+x-ever-now-identity-handle-authority:
+  public_retired_lookup:
+    status: 410
+    reason_fields: forbidden
+    sitemap: omitted
+    executable_action: false
+  release_retired:
+    action: identity.handle.release_retired@1
+    capability: staff.handle_retired.release
+    surface: admin
+    owner: Feature 007
+    port: IdentityHandleAdminPort
+    operation: releaseRetiredHandle
+    input_schema: https://now.ever.co/schemas/007/retired-handle-release-v1
+    result_schema: https://now.ever.co/schemas/007/retired-handle-release-result-v1
+    schema_version: 1
+    input_fields: [retired_handle_id, expected_retirement_generation]
+    result_fields: [retired_handle_id, prior_retirement_generation, result_generation, decided_at]
+    recipient_or_inherited_state_fields: forbidden
+    target: exact-retired-handle-id-and-generation
+    idempotency: required
+    audit: acting-account-capability-grant-scope-target-prior-and-result-generation-db-time
+    automatic: forbidden
+    inherited_state: forbidden
+    activation_dependencies: [DEP-007-03, OWN-08]
+  release_reserved:
+    action_registration: forbidden
+    authority_from_D88: false
+x-ever-now-d87-appeal-evidence:
+  owning_feature: Feature 015
+  amended_by: D109
+  appeal_creation_evidence: forbidden
+  submit_action: appeal.evidence_submit@1
+  accepted_values: [bounded-free-text, link-string, feature027-upload-id]
+  persisted_link: url-as-given
+  persisted_time: database-submitted-at
+  classification: unverified
+  # Revised by D109, not removed. virus-scan, ever-now-storage and binary-limit left this list because D109
+  # allows them for evidence files, built once in Feature 027. upload-blob-reference became
+  # client-storage-locator: a server-issued Feature 027 upload id is the one file reference accepted.
+  # upload-subprocessor left this list too. D109 lifts D87's ban on "the sub-processor that would have
+  # held the blobs" and chooses none, and its constraint 6 expects one to be named if a third party runs
+  # the store or the scanner. So it is blocked, not banned: a hosted scanner is option (b) of the open
+  # scanner question GATE-027-02 (a third-party store is offered by no open question and would need its
+  # own ruling); any third party also needs an approved exception to the licence rule (constitution II) and
+  # its name on the sub-processor list before it receives a file (Feature 027 FR-040). Until then no file
+  # reaches one: fail-closed, not law. content-scan stays prohibited because D109 says it does not come back.
+  prohibited: [multipart-file, binary-body, data-url, file-url, embedded-base64, client-storage-locator, ever-now-fetch, content-scan]
+  prohibited_before_d109: [multipart-file, binary-body, data-url, file-url, embedded-base64, upload-blob-reference, ever-now-fetch, ever-now-storage, virus-scan, content-scan, binary-limit, upload-subprocessor]
+  blocked_pending:
+    upload-subprocessor: [GATE-027-02, licence-rule-exception, named-in-subprocessor-list]
+  feature027_file_admission: [storage, virus-scan-when-ruled, binary-limit, purge-180-days-after-resolution]
+  file_credential: human_session
+  buyer_evidence_files: blocked_no_ruled_flow
+  activation_dependency: [DEP-015-01-D87-compatible-contract, feature027-approval]
+x-ever-now-feature012-appeal-vocabulary:
+  current_incompatible: remedy_review_required
+  required: risk_review_required
+  aliasing: forbidden
+  activation_dependency: DEP-012-01
+x-ever-now-feature007-dispute-transition:
+  previous: identity-write-route-inventory-v1-preserve-200-incompatible
+  current_candidate: identity-write-route-inventory-v2-slot-refuse-v1
+  current_candidate_incompatibility: legacyResolve.operationId-is-resolveSlotLegacyDisabled
+  required: identity-write-route-inventory-v2-slot-refuse-v1-with-legacyResolvePurchasedTimeDisabled
+  dispute:
+    method: POST
+    path: /v1/slots/{id}/dispute
+    operation_id: refusePurchasedTime
+    request_schema: '#/components/schemas/SlotRefusalRequest'
+    accepted_status: 202
+    accepted_schema: '#/components/schemas/PostSlotDecision'
+    authority: current-legal-buyer-or-authorized-delegate
+  legacy_resolve:
+    method: POST
+    path: /v1/slots/{id}/resolve
+    operation_id: legacyResolvePurchasedTimeDisabled
+    executable: false
+    only_status: 410
+    problem_schema: '#/components/schemas/LegacyResolveGoneProblem'
+    mutation: forbidden
+  activation: atomic-fixed-route-generation
+  mismatch: startup-and-ci-failure
+paths:
+  /v1/action-contracts:
+    get:
+      tags: [Action contracts]
+      operationId: listActionContracts
+      summary: List public action contracts supported on a surface
+      description: Read-only discovery. It is not an execution endpoint and excludes concealed staff/private entries.
+      x-ever-now-action-id: action.contract.list
+      x-ever-now-action-version: 1
+      x-ever-now-surface-mode: execute
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/SurfaceQuery'
+        - $ref: '#/components/parameters/CursorQuery'
+        - $ref: '#/components/parameters/LimitQuery'
+      responses:
+        '200':
+          description: Public contract page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionContractPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /v1/action-contracts/{actionId}/versions/{contractVersion}:
+    get:
+      tags: [Action contracts]
+      operationId: getActionContract
+      summary: Get one public immutable action contract
+      x-ever-now-action-id: action.contract.get
+      x-ever-now-action-version: 1
+      x-ever-now-surface-mode: execute
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/ActionIdPath'
+        - $ref: '#/components/parameters/ContractVersionPath'
+      responses:
+        '200':
+          description: Public action contract
+          headers:
+            ETag:
+              schema: { type: string }
+              description: Digest of the immutable canonical manifest
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionContractSummary'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/operator/delegated-credentials:
+    get:
+      tags: [Operator authority]
+      operationId: listDelegatedCredentials
+      summary: List the current operator's delegated credential metadata
+      x-ever-now-action-id: delegated.credential.list
+      x-ever-now-action-version: 1
+      x-ever-now-surface-mode: execute
+      security:
+        - humanSession: []
+        - forwardedWebSession: []
+      parameters:
+        - $ref: '#/components/parameters/CursorQuery'
+        - $ref: '#/components/parameters/LimitQuery'
+      responses:
+        '200':
+          description: Credential metadata page; never contains a raw secret or secret hash
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DelegatedCredentialPage'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Operator authority]
+      operationId: issueDelegatedCredential
+      summary: Issue a delegated credential after the approved Feature 007 reauthentication interface
+      description: Console-only and blocked by OWN-08 until Feature 007 defines the typed reauthentication contract. No header or request-body proof is invented here. The secret is returned exactly once and must never be logged.
+      x-ever-now-action-id: delegated.credential.issue
+      x-ever-now-action-version: 1
+      x-ever-now-surface-mode: execute
+      x-ever-now-forbidden-surfaces: [assistant, mcp]
+      x-ever-now-feature007-reauthentication: blocked_pending_OWN_08
+      security:
+        - humanSession: []
+        - forwardedWebSession: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IssueDelegatedCredentialRequest'
+      responses:
+        '201':
+          description: Credential issued; raw secret appears only in this response
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+            Location:
+              schema: { type: string, format: uri-reference }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssuedDelegatedCredential'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/FeatureDependencyUnavailable'
+  /v1/operator/delegated-credentials/{credentialId}/rotate:
+    post:
+      tags: [Operator authority]
+      operationId: rotateDelegatedCredential
+      summary: Rotate a delegated credential to a new immutable version
+      description: Console-only. Until OWN-04 closes, the new version is the only version allowed to start new actions.
+      x-ever-now-action-id: delegated.credential.rotate
+      x-ever-now-action-version: 1
+      x-ever-now-surface-mode: execute
+      x-ever-now-forbidden-surfaces: [assistant, mcp]
+      x-ever-now-feature007-reauthentication: blocked_pending_OWN_08
+      security:
+        - humanSession: []
+        - forwardedWebSession: []
+      parameters:
+        - $ref: '#/components/parameters/CredentialIdPath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RotateCredentialRequest'
+      responses:
+        '201':
+          description: New version issued; secret shown exactly once
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IssuedDelegatedCredential'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/FeatureDependencyUnavailable'
+  /v1/operator/delegated-credentials/{credentialId}/revoke:
+    post:
+      tags: [Operator authority]
+      operationId: revokeDelegatedCredential
+      summary: Revoke a delegated credential version for new actions
+      x-ever-now-action-id: delegated.credential.revoke
+      x-ever-now-action-version: 1
+      x-ever-now-surface-mode: execute
+      x-ever-now-forbidden-surfaces: [assistant, mcp]
+      x-ever-now-feature007-reauthentication: blocked_pending_OWN_08
+      security:
+        - humanSession: []
+        - forwardedWebSession: []
+      parameters:
+        - $ref: '#/components/parameters/CredentialIdPath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RevokeCredentialRequest'
+      responses:
+        '200':
+          description: Revocation recorded or exact replay returned
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DelegatedCredential'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/FeatureDependencyUnavailable'
+  /v1/operator/delegation-policy:
+    get:
+      tags: [Operator authority]
+      operationId: getDelegationPolicy
+      summary: Read the current immutable delegation policy version
+      x-ever-now-action-id: delegation.policy.get
+      x-ever-now-action-version: 1
+      x-ever-now-surface-mode: execute
+      security:
+        - humanSession: []
+        - forwardedWebSession: []
+      responses:
+        '200':
+          description: Current policy and safe aggregate-use view
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DelegationPolicy'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Operator authority]
+      operationId: replaceDelegationPolicy
+      summary: Create and activate a new immutable delegation policy version
+      description: Console-only. Gated dimensions cannot be supplied until their approval gate is closed.
+      x-ever-now-action-id: delegation.policy.replace
+      x-ever-now-action-version: 1
+      x-ever-now-surface-mode: execute
+      x-ever-now-forbidden-surfaces: [assistant, mcp]
+      x-ever-now-feature007-reauthentication: blocked_pending_OWN_08
+      security:
+        - humanSession: []
+        - forwardedWebSession: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplaceDelegationPolicyRequest'
+      responses:
+        '200':
+          description: New policy version active
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DelegationPolicy'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/FeatureDependencyUnavailable'
+  /v1/operator/approvals/{approvalRequestId}/decision:
+    post:
+      tags: [Approvals]
+      operationId: decideApprovalRequest
+      summary: Approve or deny one fingerprint-bound delegated action
+      description: Human-session only. Assistant text, voice, API keys, delegated keys, and staff review cannot decide.
+      x-ever-now-action-id: delegated.approval.decide
+      x-ever-now-action-version: 1
+      x-ever-now-surface-mode: execute
+      x-ever-now-forbidden-surfaces: [assistant, mcp]
+      x-ever-now-feature007-reauthentication: blocked_pending_OWN_08
+      security:
+        - humanSession: []
+        - forwardedWebSession: []
+      parameters:
+        - $ref: '#/components/parameters/ApprovalRequestIdPath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovalDecisionRequest'
+      responses:
+        '200':
+          description: Decision recorded or exact replay returned
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovalRequest'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          $ref: '#/components/responses/Gone'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/FeatureDependencyUnavailable'
+  /v1/action-runs/{actionRunId}:
+    get:
+      tags: [Action status]
+      operationId: getActionRun
+      summary: Read safe status for an action visible to the current authenticated authority
+      description: >-
+        Authenticated-current-principal status only. Signed-out mailbox callers never receive or submit
+        an action-run identifier here; they use Feature 007's clean GET /login/continue, whose web server
+        calls getIdentityContinuationStatus on the private listener and returns only its coarse no-store view.
+      x-ever-now-action-id: action.run.get
+      x-ever-now-action-version: 1
+      x-ever-now-surface-mode: execute
+      security:
+        - humanSession: []
+        - forwardedWebSession: []
+        - apiCredential: []
+        - staffCapability: []
+      parameters:
+        - $ref: '#/components/parameters/ActionRunIdPath'
+      responses:
+        '200':
+          description: Safe action status; no raw secrets, hidden cap details, or full provider payload
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionRun'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/action-runs/{actionRunId}/events:
+    get:
+      tags: [Action status]
+      operationId: streamActionRunProjection
+      summary: Resume the authorized outbox-backed action projection stream
+      description: |
+        D64 read projection only. Each event is derived from a committed transactional outbox
+        fact, is deduplicated by action run and source sequence, and carries explicit as-of
+        metadata. Last-Event-ID resumes after the named event. Authorization is rechecked at
+        connection and resume; clients fall back to GET /v1/action-runs/{actionRunId}. The stream
+        never accepts a mutation, approval, consent, or authority decision. This identifier SSE is
+        authenticated-current-principal only. Signed-out mailbox callers use Feature 007's clean
+        GET /login/continue and never receive an action-run id, SSE cursor, or stream URL.
+      x-ever-now-action-id: action.run.events
+      x-ever-now-action-version: 1
+      x-ever-now-surface-mode: execute
+      x-ever-now-mutation: forbidden
+      security:
+        - humanSession: []
+        - forwardedWebSession: []
+        - apiCredential: []
+        - staffCapability: []
+      parameters:
+        - $ref: '#/components/parameters/ActionRunIdPath'
+        - $ref: '#/components/parameters/LastEventId'
+      responses:
+        '200':
+          description: Authorized sequence of committed safe projection events
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            text/event-stream:
+              schema:
+                $ref: '#/components/schemas/ActionProjectionEvent'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '410':
+          $ref: '#/components/responses/Gone'
+  /v1/action-continuations/{continuationId}/resume:
+    post:
+      tags: [Action status]
+      operationId: resumeActionContinuation
+      summary: Reauthorize and resume one durable continuation as the current principal
+      description: |
+        Authenticated-current-principal operation only. The accepted human session or API credential
+        must independently reauthorize the named continuation against its frozen action; rotation never
+        resurrects an old key. Exact retries under the caller-supplied Idempotency-Key return the same
+        safe ActionRun status after that current-principal check. Signed-out mailbox authority cannot use
+        this path, continuation selector, idempotency key, or body. It is admitted exclusively by Feature
+        007's clean empty-form POST /login/continue and private resumeIdentityContinuation operation; only
+        future private F010-IDENTITY-CONTINUATION-PORT-v1 may then reach Feature 011/012 typed ports. Current
+        Feature 010 T075 is rejected. No raw login token, request-binding grant, or mailbox legal-challenge
+        response is accepted.
+      x-ever-now-action-id: action.continuation.resume
+      x-ever-now-action-version: 1
+      x-ever-now-surface-mode: execute
+      x-ever-now-authority: authenticated-current-principal-only
+      security:
+        - humanSession: []
+        - forwardedWebSession: []
+        - apiCredential: []
+      parameters:
+        - $ref: '#/components/parameters/ContinuationIdPath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthenticatedContinuationResumeRequest'
+      responses:
+        '200':
+          description: Completed or still-pending safe action status
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionRun'
+        '202':
+          description: Resume accepted; durable work is pending
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionRun'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/ConflictOrLegalConsentRequired'
+        '410':
+          $ref: '#/components/responses/Gone'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /v1/operator/action-audit:
+    get:
+      tags: [Audit]
+      operationId: listOperatorActionAudit
+      summary: List redacted action evidence visible to the accountable operator
+      x-ever-now-action-id: action.audit.list
+      x-ever-now-action-version: 1
+      x-ever-now-surface-mode: execute
+      security:
+        - humanSession: []
+        - forwardedWebSession: []
+      parameters:
+        - $ref: '#/components/parameters/CursorQuery'
+        - $ref: '#/components/parameters/LimitQuery'
+        - name: action_id
+          in: query
+          schema: { $ref: '#/components/schemas/ActionId' }
+        - name: outcome
+          in: query
+          schema: { $ref: '#/components/schemas/ActionOutcome' }
+        - name: from
+          in: query
+          schema: { type: string, format: date-time }
+        - name: until
+          in: query
+          schema: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Redacted append-only audit page
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionAuditPage'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/slots/{id}/dispute:
+    post:
+      tags: [Post-slot]
+      operationId: refusePurchasedTime
+      summary: Refuse delivery inside the approved post-slot window and immediately auto-refund
+      description: |
+        Eligible on database time [end_at, response_deadline). Feature 012 freezes D79's two-hour
+        deadline for duration below eight hours or 24-hour deadline at/above eight hours, including
+        12-hour blocks; Feature 015 applies it. A successful refusal goes through Feature 015's
+        PostWinActionHandlerPort, selects D78's full-charge refund including buyer fee, emits the
+        rolling refusal-count event exactly once, and invokes Feature 010 automatically. It does not
+        require staff or seller approval. D77 permits outward success only through Connect Express;
+        facilitated mode permanently refuses before provider I/O. The accepted current session/API credential must resolve to the slot's
+        legal buyer or currently authorized delegate; a request-body buyer id, Feature 007 login or
+        continuation token/grant, private-web-caller credential, agent/operator assertion, or possession
+        of a payment/action continuation cannot authorize post-purchase dispute. Exact legal/financial
+        schemas are imported from Features 010/012.
+      x-ever-now-action-id: slot.refuse
+      x-ever-now-action-version: 1
+      x-ever-now-handler-owner: Feature 015
+      x-ever-now-handler-port: PostWinActionHandlerPort
+      x-ever-now-handler-operation: handlePurchasedTimeAction
+      x-ever-now-handler-dependency: DEP-015-01
+      x-ever-now-feature007-route-contract-required: identity-write-route-inventory-v2-slot-refuse-v1
+      x-ever-now-surface-mode: execute
+      x-ever-now-invocation-surface: rest
+      x-ever-now-assistant-mode: prepare_only
+      x-ever-now-legal-guard: required
+      x-ever-now-authority: current-legal-buyer-or-authorized-delegate
+      x-ever-now-post-slot-boundary: end_at
+      x-ever-now-terminal-effect: immediate_auto_refund_no_staff
+      security:
+        - humanSession: []
+        - forwardedWebSession: []
+        - apiCredential: []
+      parameters:
+        - $ref: '#/components/parameters/SlotIdPath'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SlotRefusalRequest'
+      responses:
+        '202':
+          description: Refusal durably selected refund; financial continuation may still be settling
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PostSlotDecision'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/ConflictOrLegalConsentRequired'
+        '410':
+          $ref: '#/components/responses/Gone'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /v1/slots/{id}/appeals:
+    post:
+      tags: [Post-slot]
+      operationId: contestAutoRefund
+      summary: Open a seller staff appeal after an immediate buyer-refusal refund
+      description: >-
+        Appeal records a contest but cannot pause, reverse, or mutate the refund. Appeal creation accepts
+        no evidence payload/reference; after creation, Feature 015 exclusively owns typed append-only
+        `appeal.evidence_submit@1` using its RefundAppealEvidenceSubmission contract.
+      x-ever-now-action-id: slot.appeal_refund
+      x-ever-now-action-version: 1
+      x-ever-now-handler-owner: Feature 015
+      x-ever-now-handler-port: PostWinActionHandlerPort
+      x-ever-now-handler-operation: handlePurchasedTimeAction
+      x-ever-now-handler-dependency: DEP-015-01
+      x-ever-now-appeal-window: 72h_from_refund_decision
+      x-ever-now-surface-mode: execute
+      x-ever-now-invocation-surface: rest
+      x-ever-now-legal-guard: required
+      security:
+        - humanSession: []
+        - forwardedWebSession: []
+        - apiCredential: []
+      parameters:
+        - $ref: '#/components/parameters/SlotIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefundAppealRequest'
+      responses:
+        '202':
+          description: Staff-review-only appeal created; refund remains final/current
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefundAppeal'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/ConflictOrLegalConsentRequired'
+        '410':
+          $ref: '#/components/responses/Gone'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /v1/slots/{id}/appeals/{appeal_id}/decisions:
+    post:
+      tags: [Staff appeals]
+      operationId: decideSellerRefundAppeal
+      summary: Record a capability-authorized decision on a durable seller refund appeal
+      description: Decision is staff-appeal-only and directly non-financial. It may reject, record a non-money correction, or escalate to separately authorized remedy review; it cannot move or reverse money.
+      servers:
+        - url: https://now-admin.ever.co
+          description: Production staff origin after owner-authorized launch
+        - url: https://now-admin-stage.ever.co
+          description: Stage staff origin (pre-launch access gate applies)
+        - url: https://now-admin-dev.ever.co
+          description: Development staff origin (pre-launch access gate applies)
+      x-ever-now-action-id: appeal.review
+      x-ever-now-action-version: 1
+      x-ever-now-handler-owner: Feature 015
+      x-ever-now-handler-port: PostWinActionHandlerPort
+      x-ever-now-handler-operation: handlePurchasedTimeAction
+      x-ever-now-handler-dependency: DEP-015-01
+      x-ever-now-surface-mode: execute
+      x-ever-now-invocation-surface: admin
+      x-ever-now-forbidden-surfaces: [web, rest, assistant, mcp, worker]
+      x-ever-now-required-staff-capabilities: [staff.escrow_appeal.rule]
+      x-ever-now-evidence-consumption-additional-capability: staff.seller_evidence.review
+      x-ever-now-refund-authority: forbidden
+      x-ever-now-legal-guard: required
+      security:
+        - staffCapability: []
+      parameters:
+        - $ref: '#/components/parameters/SlotIdPath'
+        - $ref: '#/components/parameters/AppealIdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppealDecisionRequest'
+      responses:
+        '200':
+          description: Review recorded; refund/payment state unchanged
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefundAppeal'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/ConflictOrLegalConsentRequired'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /v1/slots/{id}/resolve:
+    post:
+      tags: [Post-slot]
+      operationId: legacyResolvePurchasedTimeDisabled
+      summary: Deprecated legacy slot-resolution tombstone
+      description: >-
+        For every syntactically routable slot id this operation returns 410 before body/authentication
+        parsing and performs zero domain, money, ledger, outbox, reputation, audit, notification,
+        idempotency, or handler mutation. It is retained for compatibility and can never be enabled by
+        staff capability, configuration, legal package, or action registry data.
+      deprecated: true
+      x-ever-now-executable: false
+      x-ever-now-mutation: forbidden
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/SlotIdPath'
+      responses:
+        '410':
+          description: Legacy manual resolution is permanently disabled
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/LegacyResolveGoneProblem'
+components:
+  securitySchemes:
+    humanSession:
+      type: http
+      scheme: bearer
+      bearerFormat: Ever Now human session
+      description: Feature 007 session. Multiple simultaneous credential carriers are rejected before lookup.
+    forwardedWebSession:
+      type: apiKey
+      in: header
+      name: x-ever-now-session
+      description: >-
+        Exact Feature 007 web-server forwarding of one posture-specific HttpOnly session cookie. Only the
+        trusted web server emits it; duplicate/folded values or simultaneous bearer/API/staff/forwarded
+        carriers are credential_ambiguous before lookup.
+    apiCredential:
+      type: http
+      scheme: bearer
+      bearerFormat: Ever Now operator API or delegated credential
+      description: Hashed/versioned server-side authority. Possession alone is not a financial mandate.
+    staffCapability:
+      type: http
+      scheme: bearer
+      bearerFormat: Ever Now staff capability credential
+      description: Separate staff-origin credential with explicit current capability; staff status alone grants nothing.
+  headers:
+    PrivateNoStore:
+      description: Authority-, continuation-, or account-private response must not be stored by browsers or intermediaries.
+      schema:
+        type: string
+        enum: ['private, no-store']
+  parameters:
+    ActionIdPath:
+      name: actionId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/ActionId' }
+    ContractVersionPath:
+      name: contractVersion
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+    CredentialIdPath:
+      name: credentialId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/OpaqueId' }
+    ApprovalRequestIdPath:
+      name: approvalRequestId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/OpaqueId' }
+    ActionRunIdPath:
+      name: actionRunId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/OpaqueId' }
+    ContinuationIdPath:
+      name: continuationId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/OpaqueId' }
+    SlotIdPath:
+      name: id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/OpaqueId' }
+    AppealIdPath:
+      name: appeal_id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/OpaqueId' }
+    SurfaceQuery:
+      name: surface
+      in: query
+      required: false
+      schema:
+        $ref: '#/components/schemas/InvocationSurface'
+    CursorQuery:
+      name: cursor
+      in: query
+      required: false
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 512
+    LimitQuery:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Opaque caller key. Bound to accountable authority, action ID/version, canonical input, and frozen fingerprint.
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 255
+        pattern: '^[\x21-\x7E]+$'
+    LastEventId:
+      name: Last-Event-ID
+      in: header
+      required: false
+      description: Opaque previously authorized event id. Resume is exclusive and rechecks current authority; an expired cursor returns 410 without disclosing hidden events.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 160
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: Digest/version of the policy being replaced.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 256
+  responses:
+    BadRequest:
+      description: Malformed/ambiguous transport or invalid request syntax
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/PrivateNoStore'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ActionProblem' }
+    Unauthenticated:
+      description: Missing, invalid, expired, revoked, or superseded credential
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/PrivateNoStore'
+        WWW-Authenticate:
+          schema: { type: string }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ActionProblem' }
+    Forbidden:
+      description: Authenticated but the surface/principal/capability/scope/operator/subject/target authority is insufficient
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/PrivateNoStore'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ActionProblem' }
+    NotFound:
+      description: Not found or intentionally concealed private/cross-tenant resource
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/PrivateNoStore'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ActionProblem' }
+    Conflict:
+      description: Idempotency mismatch, stale compare-and-set, mutually exclusive decision, or state conflict
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/PrivateNoStore'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ActionProblem' }
+    ConflictOrLegalConsentRequired:
+      description: Action conflict or an exact Feature 012 legal package/act challenge; neither outcome executes the mutation
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/PrivateNoStore'
+      content:
+        application/problem+json:
+          schema:
+            oneOf:
+              - $ref: '#/components/schemas/ActionProblem'
+              - $ref: '#/components/schemas/LegalProblem'
+    FeatureDependencyUnavailable:
+      description: The action remains blocked because an approved dependency interface, including Feature 007 reauthentication, does not exist yet
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/PrivateNoStore'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ActionProblem' }
+    Gone:
+      description: Expired/closed continuation, approval, credential, or action eligibility window
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/PrivateNoStore'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ActionProblem' }
+    Unprocessable:
+      description: Authorized typed request failed legal/approval/cap/business precondition
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/PrivateNoStore'
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ActionProblem' }
+    RateLimited:
+      description: Safe rate limit; never reveals mailbox/tenant/private target existence
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/PrivateNoStore'
+        Retry-After:
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ActionProblem' }
+  schemas:
+    OpaqueId:
+      type: string
+      minLength: 16
+      maxLength: 64
+      pattern: '^[A-Za-z0-9_-]+$'
+    ActionId:
+      type: string
+      minLength: 3
+      maxLength: 128
+      pattern: '^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9_]*)+$'
+    InvocationSurface:
+      type: string
+      description: web is the browser/server-action spelling and maps deterministically to Feature 012 browser; worker and admin are authenticated non-public surfaces.
+      enum: [web, rest, assistant, mcp, worker, admin]
+    SurfaceMode:
+      type: string
+      enum: [execute, prepare_only, forbidden]
+    SideEffectClass:
+      type: string
+      enum: [read, non_money_write, money_prepare, money_execute, authority_write, staff_write]
+    ActionContractSummary:
+      type: object
+      additionalProperties: false
+      required: [action_id, contract_version, manifest_digest, title, side_effect_class, internal_only, surfaces, idempotency]
+      properties:
+        action_id: { $ref: '#/components/schemas/ActionId' }
+        contract_version: { type: integer, minimum: 1 }
+        manifest_digest:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        title: { type: string, minLength: 1, maxLength: 120 }
+        description: { type: string, maxLength: 1000 }
+        side_effect_class: { $ref: '#/components/schemas/SideEffectClass' }
+        internal_only: { type: boolean }
+        surfaces:
+          type: object
+          additionalProperties: false
+          required: [web, rest, assistant, mcp, worker, admin]
+          properties:
+            web: { $ref: '#/components/schemas/SurfaceMode' }
+            rest: { $ref: '#/components/schemas/SurfaceMode' }
+            assistant: { $ref: '#/components/schemas/SurfaceMode' }
+            mcp: { $ref: '#/components/schemas/SurfaceMode' }
+            worker: { $ref: '#/components/schemas/SurfaceMode' }
+            admin: { $ref: '#/components/schemas/SurfaceMode' }
+        required_scopes:
+          type: array
+          uniqueItems: true
+          items: { type: string, maxLength: 128 }
+        idempotency:
+          type: string
+          enum: [none, optional, required]
+        deprecated: { type: boolean }
+    ActionContractPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ActionContractSummary' }
+        next_cursor:
+          type: [string, 'null']
+          maxLength: 512
+    CredentialKind:
+      type: string
+      enum: [operator_api_key, delegated_agent]
+    CredentialStatus:
+      type: string
+      enum: [pending, active, revoked, expired, superseded, closed]
+    TargetBinding:
+      oneOf:
+        - $ref: '#/components/schemas/EntityTargetBinding'
+        - $ref: '#/components/schemas/ActionTargetBinding'
+      discriminator:
+        propertyName: target_kind
+        mapping:
+          subject: '#/components/schemas/EntityTargetBinding'
+          seller: '#/components/schemas/EntityTargetBinding'
+          resource: '#/components/schemas/EntityTargetBinding'
+          action: '#/components/schemas/ActionTargetBinding'
+    EntityTargetBinding:
+      type: object
+      additionalProperties: false
+      required: [target_kind, target_id, effect]
+      properties:
+        target_kind:
+          type: string
+          enum: [subject, seller, resource]
+        target_id: { $ref: '#/components/schemas/OpaqueId' }
+        effect:
+          type: string
+          enum: [allow, deny]
+    ActionTargetBinding:
+      type: object
+      additionalProperties: false
+      required: [target_kind, action_id, contract_version, effect]
+      properties:
+        target_kind:
+          type: string
+          const: action
+        action_id: { $ref: '#/components/schemas/ActionId' }
+        contract_version: { type: integer, minimum: 1 }
+        effect:
+          type: string
+          enum: [allow, deny]
+    DelegatedCredential:
+      type: object
+      additionalProperties: false
+      required:
+        - credential_id
+        - credential_family_id
+        - version
+        - kind
+        - display_name
+        - safe_prefix
+        - last_four
+        - scopes
+        - target_bindings
+        - policy_version_id
+        - issued_at
+        - not_before
+        - expires_at
+        - status
+      properties:
+        credential_id: { $ref: '#/components/schemas/OpaqueId' }
+        credential_family_id: { $ref: '#/components/schemas/OpaqueId' }
+        version: { type: integer, minimum: 1 }
+        kind: { $ref: '#/components/schemas/CredentialKind' }
+        agent_subject_id:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        display_name: { type: string, minLength: 1, maxLength: 100 }
+        safe_prefix: { type: string, minLength: 1, maxLength: 16 }
+        last_four: { type: string, minLength: 4, maxLength: 4 }
+        scopes:
+          type: array
+          uniqueItems: true
+          items: { type: string, maxLength: 128 }
+        target_bindings:
+          type: array
+          items: { $ref: '#/components/schemas/TargetBinding' }
+        policy_version_id: { $ref: '#/components/schemas/OpaqueId' }
+        issued_at: { type: string, format: date-time }
+        not_before: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        status: { $ref: '#/components/schemas/CredentialStatus' }
+        revoked_at: { type: [string, 'null'], format: date-time }
+        superseded_at: { type: [string, 'null'], format: date-time }
+      allOf:
+        - if:
+            properties:
+              kind: { const: delegated_agent }
+            required: [kind]
+          then:
+            required: [agent_subject_id]
+            properties:
+              agent_subject_id: { $ref: '#/components/schemas/OpaqueId' }
+          else:
+            properties:
+              agent_subject_id: { type: 'null' }
+    DelegatedCredentialPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/DelegatedCredential' }
+        next_cursor: { type: [string, 'null'], maxLength: 512 }
+    IssueDelegatedCredentialRequest:
+      type: object
+      additionalProperties: false
+      required: [kind, display_name, scopes, target_bindings, policy_version_id, expires_at]
+      properties:
+        kind: { $ref: '#/components/schemas/CredentialKind' }
+        agent_subject_id:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        display_name: { type: string, minLength: 1, maxLength: 100 }
+        scopes:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { type: string, maxLength: 128 }
+        target_bindings:
+          type: array
+          items: { $ref: '#/components/schemas/TargetBinding' }
+        policy_version_id: { $ref: '#/components/schemas/OpaqueId' }
+        not_before: { type: [string, 'null'], format: date-time }
+        expires_at: { type: string, format: date-time }
+      allOf:
+        - if:
+            properties:
+              kind: { const: delegated_agent }
+            required: [kind]
+          then:
+            required: [agent_subject_id]
+            properties:
+              agent_subject_id: { $ref: '#/components/schemas/OpaqueId' }
+          else:
+            properties:
+              agent_subject_id: { type: 'null' }
+    IssuedDelegatedCredential:
+      type: object
+      additionalProperties: false
+      required: [credential, secret]
+      properties:
+        credential: { $ref: '#/components/schemas/DelegatedCredential' }
+        secret:
+          type: string
+          minLength: 32
+          maxLength: 512
+          writeOnly: true
+          description: Returned once; never returned by subsequent reads.
+    RotateCredentialRequest:
+      type: object
+      additionalProperties: false
+      required: [reason_code, expires_at]
+      properties:
+        reason_code:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{0,63}$'
+        expires_at: { type: string, format: date-time }
+    RevokeCredentialRequest:
+      type: object
+      additionalProperties: false
+      required: [reason_code]
+      properties:
+        reason_code:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{0,63}$'
+    MoneyAmount:
+      type: object
+      additionalProperties: false
+      required: [minor, currency, amount_basis_id]
+      properties:
+        minor:
+          type: integer
+          format: int64
+          minimum: 0
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+        amount_basis_id: { $ref: '#/components/schemas/OpaqueId' }
+    AuthorityBound:
+      type: object
+      additionalProperties: false
+      required: [bound_id, target, amount, period_policy_id]
+      properties:
+        bound_id: { $ref: '#/components/schemas/OpaqueId' }
+        action_id:
+          oneOf:
+            - $ref: '#/components/schemas/ActionId'
+            - type: 'null'
+        target:
+          oneOf:
+            - $ref: '#/components/schemas/TargetBinding'
+            - type: 'null'
+        amount:
+          oneOf:
+            - $ref: '#/components/schemas/MoneyAmount'
+            - type: 'null'
+        period_policy_id:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        max_actions: { type: [integer, 'null'], minimum: 0 }
+        approval_above:
+          oneOf:
+            - $ref: '#/components/schemas/MoneyAmount'
+            - type: 'null'
+    DelegationPolicy:
+      type: object
+      additionalProperties: false
+      required: [policy_version_id, version, scopes, bounds, effective_at]
+      properties:
+        policy_version_id: { $ref: '#/components/schemas/OpaqueId' }
+        version: { type: integer, minimum: 1 }
+        scopes:
+          type: array
+          uniqueItems: true
+          items: { type: string, maxLength: 128 }
+        bounds:
+          type: array
+          items: { $ref: '#/components/schemas/AuthorityBound' }
+        effective_at: { type: string, format: date-time }
+        expires_at: { type: [string, 'null'], format: date-time }
+        digest: { type: string, pattern: '^[a-f0-9]{64}$' }
+    ReplaceDelegationPolicyRequest:
+      type: object
+      additionalProperties: false
+      required: [scopes, bounds, effective_at, reason_code]
+      properties:
+        scopes:
+          type: array
+          uniqueItems: true
+          items: { type: string, maxLength: 128 }
+        bounds:
+          type: array
+          items: { $ref: '#/components/schemas/AuthorityBound' }
+        effective_at: { type: string, format: date-time }
+        expires_at: { type: [string, 'null'], format: date-time }
+        reason_code:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{0,63}$'
+    ApprovalStatus:
+      type: string
+      enum: [pending, approved, denied, expired, consumed, cancelled]
+    ApprovalRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - approval_request_id
+        - action_run_id
+        - action_id
+        - contract_version
+        - fingerprint_digest
+        - policy_version_id
+        - status
+      properties:
+        approval_request_id: { $ref: '#/components/schemas/OpaqueId' }
+        action_run_id: { $ref: '#/components/schemas/OpaqueId' }
+        action_id: { $ref: '#/components/schemas/ActionId' }
+        contract_version: { type: integer, minimum: 1 }
+        fingerprint_digest: { type: string, pattern: '^[a-f0-9]{64}$' }
+        policy_version_id: { $ref: '#/components/schemas/OpaqueId' }
+        amount:
+          oneOf:
+            - $ref: '#/components/schemas/MoneyAmount'
+            - type: 'null'
+        legal_package_version_id:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        expires_at: { type: [string, 'null'], format: date-time }
+        status: { $ref: '#/components/schemas/ApprovalStatus' }
+    ApprovalDecisionRequest:
+      type: object
+      additionalProperties: false
+      required: [decision]
+      properties:
+        decision:
+          type: string
+          enum: [approve, deny]
+        reason_code:
+          type: [string, 'null']
+          pattern: '^[a-z][a-z0-9_]{0,63}$'
+        expected_fingerprint_digest:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+    ActionRunStatus:
+      type: string
+      enum: [received, awaiting_legal, awaiting_approval, awaiting_external, resuming, committed, rejected, ambiguous, failed]
+    ActionOutcome:
+      type: string
+      enum: [accepted, rejected, replay, conflict, pending, ambiguous, completed, failed]
+    ProviderOutcomeState:
+      type: string
+      description: Exact Feature 010 provider outcome dimension; never collapsed into ActionRun status.
+      enum: [not_started, action_required, pending, succeeded, declined, failed, reversed, unknown]
+    PaymentApplicationState:
+      type: string
+      description: Exact Feature 010 domain/application dimension; provider success does not imply applied.
+      enum: [pending, not_required, applied, inadmissible, break_required, compensation_pending, compensated]
+    ContinuationSummary:
+      type: object
+      additionalProperties: false
+      required: [continuation_id, kind, status]
+      properties:
+        continuation_id: { $ref: '#/components/schemas/OpaqueId' }
+        kind:
+          type: string
+          enum: [legal, human_approval, payment, provider_truth, delivery, internal_due, reconciliation]
+        status:
+          type: string
+          enum: [pending, leased, ready, resuming, reconciling_unknown, completed, expired, cancelled, exhausted, failed]
+        not_before: { type: [string, 'null'], format: date-time }
+        expires_at: { type: [string, 'null'], format: date-time }
+    ActionRun:
+      type: object
+      additionalProperties: false
+      required: [action_run_id, action_id, contract_version, status, outcome, provider_outcome, application_state, correlation_id, started_at, as_of_sequence, as_of_time]
+      properties:
+        action_run_id: { $ref: '#/components/schemas/OpaqueId' }
+        action_id: { $ref: '#/components/schemas/ActionId' }
+        contract_version: { type: integer, minimum: 1 }
+        status: { $ref: '#/components/schemas/ActionRunStatus' }
+        outcome: { $ref: '#/components/schemas/ActionOutcome' }
+        provider_outcome:
+          oneOf:
+            - $ref: '#/components/schemas/ProviderOutcomeState'
+            - type: 'null'
+          description: Null only when the action has no Feature 010 operation.
+        application_state:
+          oneOf:
+            - $ref: '#/components/schemas/PaymentApplicationState'
+            - type: 'null'
+          description: Null only when the action has no Feature 010 operation.
+        correlation_id: { $ref: '#/components/schemas/OpaqueId' }
+        safe_result:
+          type: [object, 'null']
+        problem:
+          oneOf:
+            - $ref: '#/components/schemas/ActionProblem'
+            - $ref: '#/components/schemas/LegalProblem'
+            - type: 'null'
+        continuation:
+          oneOf:
+            - $ref: '#/components/schemas/ContinuationSummary'
+            - type: 'null'
+        started_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        completed_at: { type: [string, 'null'], format: date-time }
+        as_of_sequence: { type: integer, minimum: 0 }
+        as_of_time: { type: string, format: date-time }
+    ActionProjectionEvent:
+      type: object
+      additionalProperties: false
+      required: [event_id, action_run_id, source_sequence, projection_version, event_kind, as_of_time, projection]
+      properties:
+        event_id: { $ref: '#/components/schemas/OpaqueId' }
+        action_run_id: { $ref: '#/components/schemas/OpaqueId' }
+        source_sequence: { type: integer, minimum: 1 }
+        projection_version: { type: integer, minimum: 1 }
+        event_kind:
+          type: string
+          enum: [snapshot, state_changed, continuation_changed, provider_state_changed, application_state_changed, notification_changed]
+        as_of_time: { type: string, format: date-time }
+        projection: { $ref: '#/components/schemas/ActionRun' }
+    AuthenticatedContinuationResumeRequest:
+      type: object
+      additionalProperties: false
+      required: [authority_kind]
+      properties:
+        authority_kind:
+          type: string
+          const: current_principal
+          description: Selector only. The server derives and verifies the authenticated principal from the accepted security scheme; this field is never trusted as authority evidence.
+        legal_challenge_response:
+          oneOf:
+            - $ref: '#/components/schemas/LegalAcceptanceSubmission'
+            - type: 'null'
+    ActionAuditEvent:
+      type: object
+      additionalProperties: false
+      required:
+        - audit_event_id
+        - action_attempt_id
+        - action_run_id
+        - action_id
+        - contract_version
+        - manifest_digest
+        - side_effect_class
+        - surface
+        - actor_kind
+        - actor_id
+        - subject_id
+        - accountable_operator_id
+        - legal_buyer_id
+        - legal_seller_id
+        - funding_principal_id
+        - credential_id
+        - credential_version
+        - staff_capability_ids
+        - staff_capability_scopes
+        - target_binding_digests
+        - target_generation_before
+        - target_generation_after
+        - policy_version_id
+        - bound_ids
+        - approval_request_id
+        - reservation_ids
+        - legal_package_version_id
+        - legal_receipt_id
+        - purchased_time_snapshot_id
+        - financial_mandate_id
+        - payment_operation_id
+        - idempotency_namespace_kind
+        - idempotency_id
+        - continuation_id
+        - outcome
+        - problem_code
+        - correlation_id
+        - request_id
+        - occurred_at
+      properties:
+        audit_event_id: { $ref: '#/components/schemas/OpaqueId' }
+        action_attempt_id: { $ref: '#/components/schemas/OpaqueId' }
+        action_run_id:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        action_id: { $ref: '#/components/schemas/ActionId' }
+        contract_version: { type: integer, minimum: 1 }
+        manifest_digest: { $ref: '#/components/schemas/Sha256' }
+        side_effect_class: { $ref: '#/components/schemas/SideEffectClass' }
+        surface: { $ref: '#/components/schemas/InvocationSurface' }
+        actor_kind:
+          type: string
+          enum: [anonymous, human, agent, staff, internal_worker]
+        actor_id:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        subject_id:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        accountable_operator_id:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        legal_buyer_id:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        legal_seller_id:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        funding_principal_id:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        credential_id:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        credential_version: { type: [integer, 'null'], minimum: 1 }
+        staff_capability_ids:
+          type: array
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/OpaqueId' }
+        staff_capability_scopes:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            enum:
+              - staff.moderation.review
+              - staff.refund.issue
+              - staff.ledger.read
+              - staff.account.suspend
+              - staff.escrow_appeal.rule
+              - staff.seller_evidence.review
+              - staff.payout_tier.promote
+              - staff.scope.manage
+              - staff.handle_retired.release
+        target_binding_digests:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/Sha256' }
+        target_generation_before: { type: [integer, 'null'], minimum: 1 }
+        target_generation_after: { type: [integer, 'null'], minimum: 1 }
+        policy_version_id:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        bound_ids:
+          type: array
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/OpaqueId' }
+        approval_request_id:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        reservation_ids:
+          type: array
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/OpaqueId' }
+        legal_package_version_id:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        legal_receipt_id:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        purchased_time_snapshot_id:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        financial_mandate_id:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        payment_operation_id:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        idempotency_namespace_kind:
+          type: [string, 'null']
+          enum: [accountable_authority_action_version, identity_continuation_action_intent_version, null]
+        idempotency_id:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        continuation_id:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        outcome: { $ref: '#/components/schemas/ActionOutcome' }
+        problem_code: { type: [string, 'null'], maxLength: 64 }
+        correlation_id:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        request_id: { $ref: '#/components/schemas/OpaqueId' }
+        occurred_at: { type: string, format: date-time }
+    ActionAuditPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/ActionAuditEvent' }
+        next_cursor: { type: [string, 'null'], maxLength: 512 }
+    Ulid:
+      type: string
+      pattern: '^[0-9A-HJKMNP-TV-Z]{26}$'
+    Sha256:
+      type: string
+      pattern: '^[0-9a-f]{64}$'
+    LegalActionClass:
+      type: string
+      minLength: 1
+      maxLength: 96
+      pattern: '^[a-z][a-z0-9_.:-]*$'
+    LegalPackageManifest:
+      type: object
+      additionalProperties: false
+      description: Exact Feature 012 legal-package-manifest.v1 shape; a contract test compares this composed copy against the owning schema and fails on drift.
+      required: [manifest_schema_version, package_id, revision, platform_entity, market_scope, locale, source_locale, action_classes, effective_at, documents, acts, post_slot_policies, canonicalization, manifest_sha256, signature]
+      properties:
+        manifest_schema_version: { type: integer, const: 1 }
+        package_id: { $ref: '#/components/schemas/Ulid' }
+        revision: { type: string, minLength: 1, maxLength: 64 }
+        platform_entity:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: '^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$'
+        market_scope:
+          type: object
+          additionalProperties: false
+          required: [id, sha256]
+          properties:
+            id: { $ref: '#/components/schemas/Ulid' }
+            sha256: { $ref: '#/components/schemas/Sha256' }
+        locale: { type: string, minLength: 2, maxLength: 35, pattern: '^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$' }
+        source_locale: { type: string, minLength: 2, maxLength: 35, pattern: '^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$' }
+        action_classes:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/LegalActionClass' }
+        effective_at: { type: string, format: date-time }
+        ceases_at: { type: [string, 'null'], format: date-time }
+        documents:
+          type: array
+          minItems: 4
+          uniqueItems: true
+          items:
+            type: object
+            additionalProperties: false
+            required: [ordinal, kind, document_id, version_id, revision, locale, media_type, byte_length, sha256, version_url]
+            properties:
+              ordinal: { type: integer, minimum: 0 }
+              kind: { type: string, enum: [terms, privacy, acceptable_use, refund_cancellation] }
+              document_id: { $ref: '#/components/schemas/Ulid' }
+              version_id: { $ref: '#/components/schemas/Ulid' }
+              source_version_id:
+                oneOf:
+                  - $ref: '#/components/schemas/Ulid'
+                  - type: 'null'
+              revision: { type: string, minLength: 1, maxLength: 64 }
+              locale: { type: string, minLength: 2, maxLength: 35, pattern: '^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$' }
+              media_type: { type: string, enum: ['text/markdown; charset=utf-8', 'text/plain; charset=utf-8'] }
+              byte_length: { type: integer, minimum: 1 }
+              sha256: { $ref: '#/components/schemas/Sha256' }
+              version_url: { type: string, format: uri }
+          allOf:
+            - contains: { type: object, required: [kind], properties: { kind: { const: terms } } }
+              minContains: 1
+              maxContains: 1
+            - contains: { type: object, required: [kind], properties: { kind: { const: privacy } } }
+              minContains: 1
+              maxContains: 1
+            - contains: { type: object, required: [kind], properties: { kind: { const: acceptable_use } } }
+              minContains: 1
+              maxContains: 1
+            - contains: { type: object, required: [kind], properties: { kind: { const: refund_cancellation } } }
+              minContains: 1
+              maxContains: 1
+        acts:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, kind, copy_revision, copy_sha256, required, separate_control, default_value, action_classes]
+            properties:
+              id: { $ref: '#/components/schemas/LegalActionClass' }
+              kind: { type: string, enum: [terms_acceptance, policy_acknowledgement, explicit_consent, withdrawal_waiver, disclosure_seen, agent_mandate, buyer_refusal, seller_appeal_acknowledgement] }
+              copy_revision: { type: string, minLength: 1, maxLength: 64 }
+              copy_sha256: { $ref: '#/components/schemas/Sha256' }
+              required: { type: boolean }
+              separate_control: { type: boolean }
+              default_value: { enum: [false, null] }
+              action_classes:
+                type: array
+                minItems: 1
+                uniqueItems: true
+                items: { $ref: '#/components/schemas/LegalActionClass' }
+            allOf:
+              - if:
+                  properties:
+                    kind: { enum: [explicit_consent, withdrawal_waiver] }
+                  required: [kind]
+                then:
+                  properties:
+                    separate_control: { const: true }
+                    default_value: { const: false }
+        post_slot_policies:
+          type: array
+          uniqueItems: true
+          items:
+            type: object
+            additionalProperties: false
+            required: [policy_id, policy_version, action_classes, end_boundary, response_window_seconds, silence_outcome, timely_refusal_outcome, seller_contest_outcome, terms_document_version_id, refund_document_version_id, refund_amount_policy_id, refund_fee_treatment, appeal_policy_id, appeal_policy_version, disclosure_sha256]
+            properties:
+              policy_id: { $ref: '#/components/schemas/Ulid' }
+              policy_version: { type: string, minLength: 1, maxLength: 64 }
+              action_classes:
+                type: array
+                minItems: 1
+                uniqueItems: true
+                contains: { const: purchased_time.purchase }
+                items: { $ref: '#/components/schemas/LegalActionClass' }
+              end_boundary: { type: string, const: end_at }
+              response_window_seconds: { type: integer, minimum: 1 }
+              silence_outcome: { type: string, const: auto_release_to_seller }
+              timely_refusal_outcome: { type: string, const: immediate_auto_refund_no_staff }
+              seller_contest_outcome: { type: string, const: post_refund_staff_appeal }
+              terms_document_version_id: { $ref: '#/components/schemas/Ulid' }
+              refund_document_version_id: { $ref: '#/components/schemas/Ulid' }
+              refund_amount_policy_id: { $ref: '#/components/schemas/Ulid' }
+              refund_fee_treatment:
+                type: string
+                enum: [refund_buyer_total, refund_principal_only, counsel_approved_other]
+              appeal_policy_id: { $ref: '#/components/schemas/Ulid' }
+              appeal_policy_version: { type: string, minLength: 1, maxLength: 64 }
+              disclosure_sha256: { $ref: '#/components/schemas/Sha256' }
+              abuse_policy_id:
+                oneOf:
+                  - $ref: '#/components/schemas/Ulid'
+                  - type: 'null'
+        canonicalization: { type: string, const: ever-now-legal-manifest-jcs-v1 }
+        manifest_sha256: { $ref: '#/components/schemas/Sha256' }
+        signature:
+          type: object
+          additionalProperties: false
+          required: [profile, payload_profile, key_id, value_base64url]
+          properties:
+            profile: { type: string, minLength: 1, maxLength: 64 }
+            payload_profile: { type: string, const: ever-now-legal-manifest-signing-input-v1 }
+            key_id: { type: string, minLength: 1, maxLength: 96, pattern: '^[a-zA-Z0-9._:-]+$' }
+            value_base64url: { type: string, minLength: 43, maxLength: 512, pattern: '^[A-Za-z0-9_-]+$' }
+      allOf:
+        - if:
+            properties:
+              action_classes:
+                type: array
+                contains: { const: purchased_time.purchase }
+            required: [action_classes]
+          then:
+            properties:
+              post_slot_policies:
+                type: array
+                minItems: 1
+                maxItems: 1
+                contains:
+                  type: object
+                  properties:
+                    action_classes:
+                      type: array
+                      contains: { const: purchased_time.purchase }
+                  required: [action_classes]
+                minContains: 1
+                maxContains: 1
+          else:
+            properties:
+              post_slot_policies:
+                type: array
+                maxItems: 0
+    LegalAcceptanceSubmission:
+      type: object
+      additionalProperties: false
+      required: [challenge_id, action_fingerprint_sha256, acts]
+      properties:
+        challenge_id: { $ref: '#/components/schemas/Ulid' }
+        action_fingerprint_sha256: { $ref: '#/components/schemas/Sha256' }
+        acts:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, response]
+            properties:
+              id: { $ref: '#/components/schemas/LegalActionClass' }
+              response:
+                oneOf:
+                  - type: boolean
+                  - type: string
+                    minLength: 1
+                    maxLength: 160
+              evidence_ref: { type: [string, 'null'], minLength: 1, maxLength: 160 }
+    LegalChallenge:
+      type: object
+      additionalProperties: false
+      required: [schema_version, challenge_id, package, action_class, side_effect_class, action_fingerprint_sha256, issued_at, expires_at, acts]
+      properties:
+        schema_version: { type: integer, const: 1 }
+        challenge_id: { $ref: '#/components/schemas/Ulid' }
+        package: { $ref: '#/components/schemas/LegalPackageManifest' }
+        action_class: { $ref: '#/components/schemas/LegalActionClass' }
+        side_effect_class: { $ref: '#/components/schemas/SideEffectClass' }
+        action_fingerprint_sha256: { $ref: '#/components/schemas/Sha256' }
+        issued_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        acts:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, kind, copy_revision, copy_sha256, required, separate_control, default_value]
+            properties:
+              id: { type: string }
+              kind: { type: string }
+              copy_revision: { type: string }
+              copy_sha256: { $ref: '#/components/schemas/Sha256' }
+              required: { type: boolean }
+              separate_control: { type: boolean }
+              default_value: { enum: [false, null] }
+    LegalProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        code:
+          type: string
+          enum: [legal_package_missing, legal_package_ambiguous, legal_package_withdrawn, legal_challenge_required, legal_challenge_stale, legal_action_changed, legal_act_missing, legal_act_invalid, legal_reconsent_required, legal_age_ineligible, legal_approval_required, legal_policy_unapproved]
+        challenge: { $ref: '#/components/schemas/LegalChallenge' }
+    SlotRefusalRequest:
+      type: object
+      additionalProperties: false
+      required: [reason_code]
+      properties:
+        reason_code:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{0,63}$'
+        note:
+          type: [string, 'null']
+          maxLength: 2000
+        legal_acceptance:
+          oneOf:
+            - $ref: '#/components/schemas/LegalAcceptanceSubmission'
+            - type: 'null'
+          description: Optional response to a server-issued Feature 012 challenge. The purchased-time legal snapshot itself is always resolved by the server.
+    PostSlotDecision:
+      type: object
+      additionalProperties: false
+      required: [purchased_slot_id, decision, decision_at, action_run_id, payment_operation_id, provider_outcome, application_state]
+      properties:
+        purchased_slot_id: { $ref: '#/components/schemas/OpaqueId' }
+        decision:
+          type: string
+          enum: [refund, release]
+        decision_at: { type: string, format: date-time }
+        action_run_id: { $ref: '#/components/schemas/OpaqueId' }
+        payment_operation_id: { $ref: '#/components/schemas/OpaqueId' }
+        provider_outcome: { $ref: '#/components/schemas/ProviderOutcomeState' }
+        application_state: { $ref: '#/components/schemas/PaymentApplicationState' }
+        financial_status:
+          type: string
+          enum: [pending, settled, ambiguous, failed]
+    RefundAppealRequest:
+      type: object
+      additionalProperties: false
+      required: [idempotency_key, reason_code, legal_acceptance]
+      properties:
+        idempotency_key:
+          type: string
+          minLength: 1
+          maxLength: 128
+        reason_code:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{0,63}$'
+        evidence_refs:
+          type: array
+          deprecated: true
+          description: Compatibility placeholder; must be empty. Evidence is submitted only through Feature 015 `appeal.evidence_submit@1` after appeal creation.
+          uniqueItems: true
+          maxItems: 0
+          items:
+            type: string
+            minLength: 1
+            maxLength: 160
+        legal_acceptance: { $ref: '#/components/schemas/LegalAcceptanceSubmission' }
+    AppealDecisionRequest:
+      type: object
+      additionalProperties: false
+      required: [idempotency_key, decision, expected_appeal_status, reason_code, legal_acceptance]
+      properties:
+        idempotency_key:
+          type: string
+          minLength: 1
+          maxLength: 128
+        decision:
+          type: string
+          enum: [appeal_rejected, appeal_upheld_non_money, risk_review_required]
+        expected_appeal_status:
+          type: string
+          enum: [open, awaiting_staff_authority, under_review]
+        reason_code:
+          type: string
+          pattern: '^[a-z][a-z0-9_]*$'
+          maxLength: 64
+        legal_acceptance: { $ref: '#/components/schemas/LegalAcceptanceSubmission' }
+    RefundAppeal:
+      type: object
+      additionalProperties: false
+      required: [appeal_id, purchased_slot_id, refund_operation_id, status, appeal_until, evidence_receipt_count, created_at, as_of, refund_unchanged]
+      properties:
+        appeal_id: { $ref: '#/components/schemas/OpaqueId' }
+        purchased_slot_id: { $ref: '#/components/schemas/OpaqueId' }
+        refund_operation_id: { $ref: '#/components/schemas/OpaqueId' }
+        status:
+          type: string
+          enum: [open, awaiting_staff_authority, under_review, appeal_rejected, appeal_upheld_non_money, risk_review_required, expired]
+        appeal_until: { type: string, format: date-time }
+        evidence_receipt_count: { type: integer, minimum: 0 }
+        created_at: { type: string, format: date-time }
+        as_of: { type: string, format: date-time }
+        reviewed_at: { type: [string, 'null'], format: date-time }
+        review_outcome_code:
+          type: [string, 'null']
+          enum: [appeal_rejected, appeal_upheld_non_money, risk_review_required, null]
+        refund_unchanged:
+          type: boolean
+          const: true
+    LegacyResolveGoneProblem:
+      allOf:
+        - $ref: '#/components/schemas/ActionProblem'
+        - type: object
+          properties:
+            status: { const: 410 }
+            code: { const: legacy_slot_resolve_disabled }
+            retry_class: { const: never }
+    ActionProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code, retry_class, correlation_id]
+      properties:
+        type:
+          type: string
+          format: uri
+          example: https://now.ever.co/problems/action/insufficient-authority
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          type: string
+          maxLength: 1000
+          description: Safe localized human detail; never use for machine branching.
+        instance:
+          type: [string, 'null']
+          format: uri-reference
+        code:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{0,63}$'
+        retry_class:
+          type: string
+          enum: [never, same_request, resume_continuation, after_authentication, after_human_action]
+        correlation_id: { $ref: '#/components/schemas/OpaqueId' }
+        action_id:
+          oneOf:
+            - $ref: '#/components/schemas/ActionId'
+            - type: 'null'
+        contract_version: { type: [integer, 'null'], minimum: 1 }
+        continuation:
+          oneOf:
+            - $ref: '#/components/schemas/ContinuationSummary'
+            - type: 'null'
+        errors:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [pointer, code]
+            properties:
+              pointer: { type: string, maxLength: 256 }
+              code: { type: string, maxLength: 64 }

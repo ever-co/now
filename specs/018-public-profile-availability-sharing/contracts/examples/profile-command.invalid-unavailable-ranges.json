@@ -1,0 +1,25 @@
+{
+  "operation": "replace_profile",
+  "seller_id": "seller_maya_01",
+  "expected_profile_version": 42,
+  "idempotency_key": "profile-edit-20260901-0002",
+  "profile": {
+    "display_name": "Maya Chen",
+    "description": null,
+    "locale": "en-US",
+    "links": [],
+    "schedule": {
+      "timezone": "Europe/Madrid",
+      "fold_resolution": "earlier",
+      "weekly_ranges": [],
+      "date_overrides": [
+        {
+          "date": "2026-10-25",
+          "unavailable": true,
+          "ranges": [{ "start_local": "09:00", "end_local": "10:00" }]
+        }
+      ],
+      "lead_time_ns": "0"
+    }
+  }
+}

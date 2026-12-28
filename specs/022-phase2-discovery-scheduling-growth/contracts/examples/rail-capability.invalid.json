@@ -1,0 +1,8 @@
+{
+  "optionId": "railopt_0001",
+  "capabilityVersion": "payment-option@2",
+  "currency": "EUR",
+  "actions": ["authorize", "capture", "release", "refund", "transfer", "payout"],
+  "state": "testing",
+  "copyVersion": "rail-copy@1"
+}

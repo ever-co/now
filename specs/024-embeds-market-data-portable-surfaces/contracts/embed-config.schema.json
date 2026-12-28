@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ever.invalid/schemas/feature024/embed-config.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "component", "publicSubjectId", "canonicalHref"],
+  "properties": {
+    "version": { "type": "string", "pattern": "^v[0-9]+$" },
+    "component": { "enum": ["buy-button", "ticker", "profile-card"] },
+    "publicSubjectId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,80}$" },
+    "canonicalHref": { "type": "string", "format": "uri", "pattern": "^https://" },
+    "theme": { "enum": ["auto", "light", "dark"] },
+    "locale": { "type": "string", "pattern": "^[a-z]{2,3}(?:-[A-Z]{2})?$" },
+    "partnerRef": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,80}$" }
+  }
+}

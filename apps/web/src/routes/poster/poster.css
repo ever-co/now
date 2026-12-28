@@ -1,0 +1,152 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* The printable mini-poster (spec 024 US4).
+   Two rules govern every line here: it must read from across a table, and it must PRINT — so the
+   screen styling is the draft and the `@media print` block at the bottom is the artefact. */
+
+.poster-page {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-4);
+  text-align: center;
+}
+
+.poster {
+  border: 2px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  padding: var(--space-6) var(--space-5);
+  background: var(--surface);
+}
+
+.poster-kicker {
+  margin: 0;
+  font-size: var(--text-sm);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.poster-handle {
+  margin: var(--space-2) 0 var(--space-5);
+  font-family: var(--font-mono);
+  /* Deliberately larger than any heading on the site: on paper this is read from a metre away,
+     and the handle is the one thing somebody might type instead of scanning. */
+  font-size: clamp(2rem, 9vw, 3.5rem);
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+/* `currentColor` inside the SVG takes this — the reason the code is inlined rather than fetched.
+   White behind it always, on screen and on paper: a scanner needs the contrast and a dark card on
+   a dark page is a code nothing reads. */
+.poster-qr {
+  display: inline-block;
+  padding: var(--space-3);
+  background: #fff;
+  color: #000;
+  border-radius: var(--radius);
+  line-height: 0;
+}
+
+.poster-qr svg {
+  width: min(18rem, 60vw);
+  height: auto;
+}
+
+.poster-address {
+  margin: var(--space-4) 0 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-lg);
+  overflow-wrap: anywhere;
+}
+
+.poster-line {
+  margin: var(--space-3) auto 0;
+  max-width: 28ch;
+  line-height: var(--leading-loose);
+}
+
+.poster-mark {
+  margin: var(--space-5) 0 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+/* The still Ever lockup above the line: the figure, 8px, "ever® now", centred on one line and in
+   the poster's ink (the wordmark is `currentColor`, so print gets it black with the page). */
+.poster-logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: var(--space-2);
+  color: var(--fg);
+}
+
+.poster-noqr {
+  margin: var(--space-4) 0;
+  color: var(--muted);
+}
+
+.poster-hint {
+  margin: var(--space-5) 0 0;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.poster-missing {
+  padding: var(--space-6) 0;
+}
+
+.poster-missing p {
+  max-width: var(--measure);
+  margin: var(--space-3) auto 0;
+  line-height: var(--leading-loose);
+}
+
+@media print {
+  /* The shell is chrome. On paper it is a header and a footer nobody asked to print, and it is the
+     difference between one sheet and three. The app's frame is chrome too, but its print rule lives
+     in `app-shell.css` (D105, D128): this route sheet reaches signed-out readers, and a signed-out
+     page carries none of the app's weight. */
+  .site-strip,
+  .site-head,
+  .site-foot,
+  .site-drawer,
+  .poster-hint {
+    display: none !important;
+  }
+
+  .poster-page {
+    padding: 0;
+    max-width: none;
+  }
+
+  /* Black on white regardless of the reader's theme: a poster printed in the dark palette is a
+     page of toner and an unscannable code. */
+  .poster {
+    border: none;
+    background: #fff;
+    color: #000;
+    padding: 0;
+  }
+
+  .poster-kicker,
+  .poster-mark {
+    color: #333;
+  }
+
+  .poster-logo {
+    color: #000;
+  }
+
+  .poster-qr {
+    padding: 0;
+  }
+
+  .poster-qr svg {
+    width: 11cm;
+  }
+
+  .poster-handle {
+    font-size: 2.5cm;
+  }
+}

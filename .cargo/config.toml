@@ -1,0 +1,5 @@
+[alias]
+xtask = "run --package ever-now-admin --"
+
+[build]
+rustflags = []

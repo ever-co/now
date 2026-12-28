@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ever-now:events:time.slot_won:v1",
+  "title": "time.slot_won v1",
+  "description": "A block was sold — the shape published before spec 033. Replay returns rows written then in this shape, with no schema_version.",
+  "type": "object",
+  "required": ["sale", "seller", "buyer", "amount_minor", "currency", "escrow", "slot"],
+  "properties": {
+    "sale": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The sale's identity — the capture reference. Stable across re-deliveries."
+    },
+    "auction": {
+      "type": "string",
+      "description": "The round, on a sale made by an auction close."
+    },
+    "seller": {
+      "$ref": "#/$defs/handle"
+    },
+    "buyer": {
+      "$ref": "#/$defs/account"
+    },
+    "amount_minor": {
+      "$ref": "#/$defs/minor",
+      "description": "The winning bid, before the buyer fee."
+    },
+    "currency": {
+      "$ref": "#/$defs/currency"
+    },
+    "escrow": {
+      "type": "boolean",
+      "description": "Whether the settle waits for the release gate (paid after work)."
+    },
+    "slot": {
+      "$ref": "#/$defs/window"
+    },
+    "scheduled_start": {
+      "$ref": "#/$defs/datetime",
+      "description": "The committed start (spec 034 FR-043)."
+    },
+    "starts_kind": {
+      "enum": ["auction_slot", "operator_slot", "queue"],
+      "description": "What decided the start (spec 034 FR-043)."
+    }
+  },
+  "$defs": {
+    "datetime": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "window": {
+      "type": "object",
+      "description": "A purchased block: when it starts and when it ends.",
+      "required": ["start", "end"],
+      "properties": {
+        "start": {
+          "$ref": "#/$defs/datetime"
+        },
+        "end": {
+          "$ref": "#/$defs/datetime"
+        }
+      }
+    },
+    "currency": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 3,
+      "description": "ISO 4217 code of every amount beside it."
+    },
+    "minor": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "An amount in the currency's minor units (cents)."
+    },
+    "account": {
+      "type": "string",
+      "minLength": 1,
+      "description": "An account id (a ULID). Private: never on the public stream."
+    },
+    "handle": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A seller's public handle."
+    }
+  }
+}

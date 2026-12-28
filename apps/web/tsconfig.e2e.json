@@ -1,0 +1,27 @@
+// The e2e suite's type checker.
+//
+// `tsconfig.json` includes only `src` and `vite.config.ts`, so without this file the spec
+// files and tests under `e2e/` would be checked by NOTHING. `playwright test` transpiles each spec
+// without type-checking it, which means a genuinely wrong property name — `slot.end_at` becoming
+// `slot.endAt`, a renamed API field, a matcher handed the wrong shape — reached `undefined` at
+// runtime and the suite carried on. That is the failure mode this repo has been bitten by often
+// enough to name: a test that passes by absence.
+//
+// It is a SEPARATE config rather than a wider `include` in `tsconfig.json` because the app and the
+// suite need different `types`: the app is `["vite/client", "node"]` and compiles with Solid's JSX
+// transform, while the specs are plain Node with no JSX at all. Widening the app config to cover
+// `e2e/` drags the browser/Vite ambient types into the specs and the specs' Node globals into the
+// app bundle's type space.
+//
+// Wired into `apps/web`'s `typecheck` script, so `pnpm turbo run typecheck` — and therefore
+// `tools/preflight.sh` — runs it. Turbo declares no explicit `inputs` for that task, so it hashes
+// the whole package and an edit under `e2e/` correctly busts the cache.
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    // No `vite/client`: a spec talks to a browser through Playwright, it is not running in one.
+    "types": ["node"]
+  },
+  "include": ["e2e/**/*.ts", "playwright.config.ts", "playwright.checkout.config.ts"]
+}

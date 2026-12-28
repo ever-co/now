@@ -1,0 +1,20 @@
+{
+  "id": "01J6MTBQF8K1QJYVVC5AH1R9Q9",
+  "seq": 42,
+  "topic": "stats/global",
+  "type": "discovery.snapshot.invalidated",
+  "ts": "2026-08-31T09:30:00Z",
+  "data": {
+    "contract_version": "016.v1",
+    "resource_kind": "stats",
+    "resource_key": "stats/global",
+    "coordinate": {
+      "span": "daily",
+      "day": "2026-08-31",
+      "market": "human"
+    },
+    "from_watermark": "outbox:41",
+    "to_watermark": "outbox:42",
+    "refetch": true
+  }
+}

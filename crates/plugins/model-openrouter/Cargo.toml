@@ -1,0 +1,30 @@
+[package]
+name = "ever-now-plugin-model-openrouter"
+description = "OpenRouter provider for the model-gateway contract."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ever-now-model-gateway-api = { workspace = true }
+ever-now-plugin-api = { workspace = true }
+async-trait = { workspace = true }
+# `usage.cost` arrives as dollars in a JSON number and leaves as integer micros. The arithmetic in
+# between is decimal, never float (AGENTS §3, money).
+rust_decimal = { workspace = true }
+serde_json = { workspace = true }
+tracing = { workspace = true }
+# The only outbound HTTP client in the workspace. rustls-only: `openssl` is banned by name in
+# deny.toml, and `default-features = false` is what keeps native-tls out of the tree.
+reqwest = { workspace = true }
+
+[dev-dependencies]
+# `io-util` for the fake OpenRouter the deadline and log-target tests talk to over a real socket.
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "net", "io-util"] }

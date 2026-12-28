@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/feature017/dependency-pins-v1.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "captured_at",
+    "origin_main",
+    "implementation_ready",
+    "dependencies",
+    "blocking_interfaces"
+  ],
+  "properties": {
+    "schema_version": { "const": "ever-now-feature017-dependency-pins-v1" },
+    "captured_at": { "type": "string", "format": "date-time" },
+    "origin_main": { "$ref": "#/$defs/gitSha" },
+    "implementation_ready": { "type": "boolean" },
+    "dependencies": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["007", "009", "010", "011", "012", "015", "018", "019"],
+      "properties": {
+        "007": { "$ref": "#/$defs/dependency" },
+        "009": { "$ref": "#/$defs/dependency" },
+        "010": { "$ref": "#/$defs/dependency" },
+        "011": { "$ref": "#/$defs/dependency" },
+        "012": { "$ref": "#/$defs/dependency" },
+        "015": { "$ref": "#/$defs/dependency" },
+        "018": { "$ref": "#/$defs/dependency" },
+        "019": { "$ref": "#/$defs/dependency" }
+      }
+    },
+    "blocking_interfaces": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "feature007_reauthentication",
+          "feature010_withdrawal_admission",
+          "feature007_retired_handle_release_port",
+          "feature012_retention_policy",
+          "feature015_d87_evidence_contract",
+          "feature018_committed_contract"
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "gitSha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["head", "contract_path", "contract_sha256", "publication_state"],
+      "properties": {
+        "head": { "$ref": "#/$defs/gitSha" },
+        "contract_path": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "contract_sha256": { "$ref": "#/$defs/sha256" },
+        "publication_state": {
+          "enum": ["committed_clean", "working_tree_dirty", "untracked_draft"]
+        },
+        "supporting_contracts": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/contractPin" }
+        }
+      }
+    },
+    "contractPin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract_path", "contract_sha256"],
+      "properties": {
+        "contract_path": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "contract_sha256": { "$ref": "#/$defs/sha256" }
+      }
+    }
+  }
+}

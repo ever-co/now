@@ -1,0 +1,1062 @@
+openapi: 3.1.0
+info:
+  title: Ever Now Feature 019 marketplace integrity contract
+  version: 0.1.0
+  license:
+    name: Proprietary during current private development
+    identifier: LicenseRef-Proprietary
+  description: >-
+    Versioned public, account, provider-observation and isolated admin contracts. Source domain facts,
+    Feature 011 authority and provider evidence remain distinct.
+servers:
+  - url: https://now.ever.co
+    description: Public and authenticated account origin
+tags:
+  - name: Reports
+    description: Public-object report admission and reporter-safe status.
+  - name: My notifications
+    description: Private account delivery history and governed preferences.
+  - name: Provider observations
+    description: Private authenticated provider delivery observations.
+  - name: Admin cases
+    description: Capability-filtered moderation, evidence and appeal cases.
+  - name: Admin delivery
+    description: Capability-filtered delivery recovery operations.
+  - name: Admin integrity
+    description: Capability-filtered risk and integrity projections.
+x-owner-boundaries:
+  notificationDelivery: Feature 019
+  moderationCases: Feature 019
+  riskObservationsAndIntegrityCredit: Feature 019
+  actionAdmissionAndScopes: Feature 011
+  moneyTruth: Feature 010
+  fulfilmentAndAppealTruth: Feature 015
+  publicSerialization: Features 016 and 018
+x-admin-origin:
+  origin: https://now-admin.ever.co
+  separateRouter: true
+  separateCookie: true
+  publicBundleImports: forbidden
+  staffBooleanOrRole: forbidden
+  authority: current Feature 007 session plus current Feature 011 semantic capability grant
+paths:
+  /v1/reports:
+    post:
+      tags: [Reports]
+      operationId: createMarketplaceReport
+      summary: Report one exact public object version
+      description: >-
+        Freezes the canonical subject version and creates or aggregates a report. It does not remove,
+        suspend, refund or publish anything. Anonymous reporting remains unavailable until approved policy
+        enables it.
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReportRequest'
+      responses:
+        '202':
+          description: Report accepted or deduplicated
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportReceipt'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          $ref: '#/components/responses/Gone'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /v1/reports/{report_id}/status:
+    get:
+      tags: [Reports]
+      operationId: getOwnReportStatus
+      summary: Read the reporter-safe coarse status
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/ReportId'
+      responses:
+        '200':
+          description: Coarse report status without case/reviewer/rationale/evidence details
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/my/notifications:
+    get:
+      tags: [My notifications]
+      operationId: listOwnNotifications
+      summary: List bounded logical notification and delivery truth
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Stable-cursor page
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /v1/my/notification-preferences/{entry_id}:
+    put:
+      tags: [My notifications]
+      operationId: setOwnNotificationPreference
+      summary: Compare-and-set one catalogue-authorized preference
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/EntryId'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreferenceRequest'
+      responses:
+        '200':
+          description: Current preference and policy version
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Preference'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /v1/internal/provider/novu/observations:
+    post:
+      tags: [Provider observations]
+      operationId: ingestNovuDeliveryObservation
+      summary: Authenticate and ingest one provider observation
+      description: Private listener. Provider event acceptance never changes source money/domain state.
+      x-private-listener: true
+      security:
+        - novuWebhookId: []
+          novuWebhookTimestamp: []
+          novuWebhookSignature: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              description: Bounded raw provider envelope authenticated before semantic parsing.
+      responses:
+        '202':
+          description: Observation accepted or deduplicated
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /v1/internal/provider/resend/observations:
+    post:
+      tags: [Provider observations]
+      operationId: ingestResendDeliveryObservation
+      summary: Verify and ingest one Resend e-mail observation
+      description: >-
+        The raw request bytes are verified against Svix id/timestamp/signature headers before JSON parsing.
+        Events are at-least-once and may be reordered; svix-id dedupes receipt. Source money/domain state is
+        never changed.
+      x-private-listener: true
+      security:
+        - resendWebhookId: []
+          resendWebhookTimestamp: []
+          resendWebhookSignature: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              description: Bounded raw Resend envelope authenticated before semantic parsing.
+      responses:
+        '202':
+          description: Observation accepted or deduplicated
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          $ref: '#/components/responses/TooLarge'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /v1/admin/cases:
+    get:
+      tags: [Admin cases]
+      operationId: listAuthorizedAdminCases
+      summary: List only cases and fields allowed by current semantic grants
+      servers:
+        - url: https://now-admin.ever.co
+      security:
+        - adminSessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: queue
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [moderation, seller_evidence, appeal, integrity, delivery]
+      responses:
+        '200':
+          description: Capability-filtered stable page
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminCasePage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/admin/cases/{case_id}:
+    get:
+      tags: [Admin cases]
+      operationId: getAuthorizedAdminCase
+      summary: Read one capability-filtered admin case
+      servers:
+        - url: https://now-admin.ever.co
+      security:
+        - adminSessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CaseId'
+      responses:
+        '200':
+          description: Capability-filtered case projection
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+            ETag:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminCase'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/admin/cases/{case_id}/claim:
+    post:
+      tags: [Admin cases]
+      operationId: claimAdminCaseLease
+      summary: Claim or renew one compare-and-set case lease
+      servers:
+        - url: https://now-admin.ever.co
+      security:
+        - adminSessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CaseId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              maxProperties: 0
+      responses:
+        '200':
+          description: Current DB-time assignment lease
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaseLease'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/admin/cases/{case_id}/decisions:
+    post:
+      tags: [Admin cases]
+      operationId: decideAdminCase
+      summary: Record one typed capability-admitted case decision
+      description: >-
+        The server selects action id and semantic capability from case/remedy registry. Request input can
+        never select or substitute authority. Appeal decisions are structurally forbidden from money effects.
+      servers:
+        - url: https://now-admin.ever.co
+      security:
+        - adminSessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CaseId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CaseDecisionRequest'
+      responses:
+        '202':
+          description: Decision recorded and typed owner command accepted or deterministically pending
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionReceipt'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /v1/admin/evidence/{evidence_id}/content:
+    get:
+      tags: [Admin cases]
+      operationId: streamAuthorizedEvidence
+      summary: Stream one clean capability-authorized evidence object
+      description: Clean evidence only; access is audited and no reusable object URL is returned.
+      servers:
+        - url: https://now-admin.ever.co
+      security:
+        - adminSessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/EvidenceId'
+      responses:
+        '200':
+          description: Capability-authorized no-store evidence stream
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+            Content-Security-Policy:
+              schema: { type: string }
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /v1/admin/delivery/intents:
+    get:
+      tags: [Admin delivery]
+      operationId: listAuthorizedDeliveryIntents
+      summary: List redacted authorized delivery operations
+      servers:
+        - url: https://now-admin.ever.co
+      security:
+        - adminSessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - name: state
+          in: query
+          schema:
+            $ref: '#/components/schemas/DeliveryState'
+      responses:
+        '200':
+          description: Redacted delivery operations page
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminDeliveryPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /v1/admin/delivery/intents/{intent_id}/replay:
+    post:
+      tags: [Admin delivery]
+      operationId: replayAuthorizedDeliveryIntent
+      summary: Retry one logical delivery intent under current policy
+      description: Reuses the same logical intent and appends an attempt only when policy permits.
+      servers:
+        - url: https://now-admin.ever.co
+      security:
+        - adminSessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/IntentId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+      responses:
+        '202':
+          description: Same-intent replay accepted
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionReceipt'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /v1/admin/integrity/accounts/{account_id}:
+    get:
+      tags: [Admin integrity]
+      operationId: getAuthorizedAccountIntegrityProjection
+      summary: Read one capability-redacted account integrity projection
+      description: Includes D78 refusal rate as observe-only while the threshold is unset.
+      servers:
+        - url: https://now-admin.ever.co
+      security:
+        - adminSessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+      responses:
+        '200':
+          description: Capability-redacted integrity projection
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IntegrityProjection'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /v1/admin/accounts/{account_id}/scope-grants:
+    post:
+      tags: [Admin cases]
+      operationId: grantAdminAccountScope
+      summary: Grant one generated semantic capability to another account
+      description: >-
+        Requires the non-implied grant/revoke capability. The target scope is request data, not caller
+        authority. Self-grant and unknown/stale registry semantics are refused.
+      servers:
+        - url: https://now-admin.ever.co
+      security:
+        - adminSessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScopeGrantRequest'
+      responses:
+        '202':
+          description: Scope grant action accepted
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionReceipt'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /v1/admin/scope-grants/{grant_id}/revoke:
+    post:
+      tags: [Admin cases]
+      operationId: revokeAdminAccountScope
+      summary: Revoke one exact current capability grant
+      servers:
+        - url: https://now-admin.ever.co
+      security:
+        - adminSessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/GrantId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+      responses:
+        '202':
+          description: Scope revocation action accepted
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionReceipt'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+  /v1/admin/integrity/adjustments:
+    post:
+      tags: [Admin integrity]
+      operationId: applyAuthorizedIntegrityAdjustment
+      summary: Apply one server-derived compensating credit adjustment
+      description: >-
+        Computes deltas from the current integrity decision and definition. Request data cannot provide a
+        delta or money effect. Source money, fulfilment and fees remain unchanged.
+      servers:
+        - url: https://now-admin.ever.co
+      security:
+        - adminSessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IntegrityAdjustmentRequest'
+      responses:
+        '202':
+          description: Compensating adjustment action accepted
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActionReceipt'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-ever_now_session
+    adminSessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-ever_now_admin_session
+    novuWebhookId:
+      type: apiKey
+      in: header
+      name: webhook-id
+    novuWebhookTimestamp:
+      type: apiKey
+      in: header
+      name: webhook-timestamp
+    novuWebhookSignature:
+      type: apiKey
+      in: header
+      name: webhook-signature
+    resendWebhookId:
+      type: apiKey
+      in: header
+      name: svix-id
+    resendWebhookTimestamp:
+      type: apiKey
+      in: header
+      name: svix-timestamp
+    resendWebhookSignature:
+      type: apiKey
+      in: header
+      name: svix-signature
+  headers:
+    PrivateNoStore:
+      schema:
+        type: string
+        const: private, no-store
+  parameters:
+    ReportId:
+      name: report_id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/OpaqueId' }
+    CaseId:
+      name: case_id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/OpaqueId' }
+    EvidenceId:
+      name: evidence_id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/OpaqueId' }
+    IntentId:
+      name: intent_id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/OpaqueId' }
+    AccountId:
+      name: account_id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/OpaqueId' }
+    GrantId:
+      name: grant_id
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/OpaqueId' }
+    EntryId:
+      name: entry_id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^N(?:[1-9]|1[0-9]|2[0-5])$'
+    Cursor:
+      name: cursor
+      in: query
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 512
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 3
+        maxLength: 160
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 128
+        pattern: '^[A-Za-z0-9._:-]+$'
+  responses:
+    BadRequest:
+      description: Malformed transport
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unauthorized:
+      description: Missing, dead or malformed credential
+      headers:
+        Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Forbidden:
+      description: Current principal lacks the exact semantic capability
+      headers:
+        Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    NotFound:
+      description: Resource unavailable under current authority
+      headers:
+        Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Gone:
+      description: Exact public object version is no longer reportable
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Conflict:
+      description: Stale version, replay payload conflict, lease or state conflict
+      headers:
+        Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    TooLarge:
+      description: Body exceeds the route limit
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unprocessable:
+      description: Schema-valid request violates current catalogue/policy/state
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    RateLimited:
+      description: DB-derived admission limit
+      headers:
+        Retry-After:
+          required: true
+          schema: { type: integer, minimum: 1 }
+        Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+  schemas:
+    OpaqueId:
+      type: string
+      minLength: 10
+      maxLength: 64
+      pattern: '^[0-9A-Za-z_-]+$'
+    IsoTimestamp:
+      type: string
+      format: date-time
+    Problem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string, minLength: 1, maxLength: 160 }
+        status: { type: integer, minimum: 400, maximum: 599 }
+        code: { type: string, pattern: '^[a-z0-9_]+$' }
+        detail: { type: string, maxLength: 500 }
+    SubjectRef:
+      type: object
+      additionalProperties: false
+      required: [type, id, version]
+      properties:
+        type:
+          type: string
+          enum: [profile, link, tag, buyer_note, feedback, slot, account]
+        id: { $ref: '#/components/schemas/OpaqueId' }
+        version: { type: integer, minimum: 1 }
+    CreateReportRequest:
+      type: object
+      additionalProperties: false
+      required: [subject, category]
+      properties:
+        subject: { $ref: '#/components/schemas/SubjectRef' }
+        category:
+          type: string
+          enum: [impersonation, prohibited_content, harassment, fraud, unsafe_link, other]
+        narrative:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        evidence_upload_ids:
+          type: array
+          maxItems: 8
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/OpaqueId' }
+    ReportReceipt:
+      type: object
+      additionalProperties: false
+      required: [report_id, status, submitted_at]
+      properties:
+        report_id: { $ref: '#/components/schemas/OpaqueId' }
+        status: { type: string, const: received }
+        submitted_at: { $ref: '#/components/schemas/IsoTimestamp' }
+    ReportStatus:
+      type: object
+      additionalProperties: false
+      required: [report_id, status, as_of]
+      properties:
+        report_id: { $ref: '#/components/schemas/OpaqueId' }
+        status:
+          type: string
+          enum: [received, reviewing, action_taken, closed]
+        as_of: { $ref: '#/components/schemas/IsoTimestamp' }
+    DeliveryState:
+      type: string
+      enum: [pending, rendering, dispatch_ready, dispatching, provider_accepted, delivery_ambiguous, reconciling, retry_wait, delivered, bounced, complained, policy_blocked, dlq, cancelled]
+    NotificationItem:
+      type: object
+      additionalProperties: false
+      required: [intent_id, entry_id, source_version, state, occurred_at, as_of]
+      properties:
+        intent_id: { $ref: '#/components/schemas/OpaqueId' }
+        entry_id: { type: string, pattern: '^N(?:[1-9]|1[0-9]|2[0-5])$' }
+        source_version: { type: integer, minimum: 1 }
+        state: { $ref: '#/components/schemas/DeliveryState' }
+        title: { type: string, maxLength: 200 }
+        safe_action_path: { type: string, pattern: '^/' }
+        occurred_at: { $ref: '#/components/schemas/IsoTimestamp' }
+        as_of: { $ref: '#/components/schemas/IsoTimestamp' }
+    NotificationPage:
+      type: object
+      additionalProperties: false
+      required: [items, as_of, source_watermark]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/NotificationItem' }
+        next_cursor: { type: [string, 'null'], maxLength: 512 }
+        as_of: { $ref: '#/components/schemas/IsoTimestamp' }
+        source_watermark: { type: string, minLength: 1, maxLength: 160 }
+    PreferenceRequest:
+      type: object
+      additionalProperties: false
+      required: [channel, enabled]
+      properties:
+        channel: { type: string, enum: [email, in_app, push] }
+        enabled: { type: boolean }
+    Preference:
+      type: object
+      additionalProperties: false
+      required: [entry_id, channel, enabled, mutable, policy_version, version]
+      properties:
+        entry_id: { type: string, pattern: '^N(?:[1-9]|1[0-9]|2[0-5])$' }
+        channel: { type: string, enum: [email, in_app, push] }
+        enabled: { type: boolean }
+        mutable: { type: boolean }
+        policy_version: { type: string, minLength: 1, maxLength: 80 }
+        version: { type: integer, minimum: 1 }
+    AdminCaseSummary:
+      type: object
+      additionalProperties: false
+      required: [case_id, case_version, queue, state, severity, due_at, subject_type]
+      properties:
+        case_id: { $ref: '#/components/schemas/OpaqueId' }
+        case_version: { type: integer, minimum: 1 }
+        queue: { type: string, enum: [moderation, seller_evidence, appeal, integrity, delivery] }
+        state: { type: string, enum: [open, triage, assigned, awaiting_evidence, decision_ready, decided, appealed, closed] }
+        severity: { type: string, enum: [low, normal, high, critical] }
+        due_at: { $ref: '#/components/schemas/IsoTimestamp' }
+        subject_type: { type: string, maxLength: 64 }
+        overdue: { type: boolean }
+    AdminCasePage:
+      type: object
+      additionalProperties: false
+      required: [items, as_of, source_watermark]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/AdminCaseSummary' }
+        next_cursor: { type: [string, 'null'], maxLength: 512 }
+        as_of: { $ref: '#/components/schemas/IsoTimestamp' }
+        source_watermark: { type: string, minLength: 1, maxLength: 160 }
+    AdminCase:
+      type: object
+      additionalProperties: false
+      required: [case_id, case_version, queue, state, severity, due_at, subject_type, allowed_actions, evidence]
+      properties:
+        case_id: { $ref: '#/components/schemas/OpaqueId' }
+        case_version: { type: integer, minimum: 1 }
+        queue: { type: string, enum: [moderation, seller_evidence, appeal, integrity, delivery] }
+        state: { type: string, enum: [open, triage, assigned, awaiting_evidence, decision_ready, decided, appealed, closed] }
+        severity: { type: string, enum: [low, normal, high, critical] }
+        due_at: { $ref: '#/components/schemas/IsoTimestamp' }
+        subject_type: { type: string, maxLength: 64 }
+        overdue: { type: boolean }
+        allowed_actions:
+          type: array
+          uniqueItems: true
+          maxItems: 16
+          items: { type: string, pattern: '^[a-z0-9_.:-]+$' }
+        evidence:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [evidence_id, scan_state, byte_length]
+            properties:
+              evidence_id: { $ref: '#/components/schemas/OpaqueId' }
+              scan_state: { type: string, enum: [quarantined, scanning, clean, malicious, scan_failed] }
+              byte_length: { type: integer, minimum: 0 }
+    CaseLease:
+      type: object
+      additionalProperties: false
+      required: [case_id, case_version, lease_generation, expires_at]
+      properties:
+        case_id: { $ref: '#/components/schemas/OpaqueId' }
+        case_version: { type: integer, minimum: 1 }
+        lease_generation: { type: integer, minimum: 1 }
+        expires_at: { $ref: '#/components/schemas/IsoTimestamp' }
+    CaseDecisionRequest:
+      type: object
+      additionalProperties: false
+      required: [decision, reason_code]
+      properties:
+        decision:
+          type: string
+          enum: [approve_version, reject_version, remove_link, geo_block_version, request_evidence, uphold_appeal, deny_appeal]
+        reason_code: { type: string, pattern: '^[a-z0-9_]{2,64}$' }
+        note: { type: string, maxLength: 2000 }
+    ReasonRequest:
+      type: object
+      additionalProperties: false
+      required: [reason_code]
+      properties:
+        reason_code: { type: string, pattern: '^[a-z0-9_]{2,64}$' }
+        note: { type: string, maxLength: 1000 }
+    ScopeGrantRequest:
+      type: object
+      additionalProperties: false
+      required: [scope_semantic, reason_code, scope_registry_digest]
+      properties:
+        scope_semantic:
+          type: string
+          pattern: '^[a-z][a-z0-9_.:-]{2,79}$'
+          description: Must resolve in the exact generated Feature 011 registry.
+        reason_code: { type: string, pattern: '^[a-z0-9_]{2,64}$' }
+        scope_registry_digest: { type: string, pattern: '^[a-f0-9]{64}$' }
+        expires_at: { type: ['string', 'null'], format: date-time }
+    IntegrityAdjustmentRequest:
+      type: object
+      additionalProperties: false
+      required: [decision_id, source, definition_version]
+      properties:
+        decision_id: { $ref: '#/components/schemas/OpaqueId' }
+        source: { $ref: '#/components/schemas/SubjectRef' }
+        definition_version: { type: string, minLength: 1, maxLength: 80 }
+    ActionReceipt:
+      type: object
+      additionalProperties: false
+      required: [action_run_id, status, action_fingerprint]
+      properties:
+        action_run_id: { $ref: '#/components/schemas/OpaqueId' }
+        status: { type: string, enum: [accepted, processing, applied, refused, unavailable] }
+        action_fingerprint: { type: string, pattern: '^[a-f0-9]{64}$' }
+    AdminDeliveryItem:
+      type: object
+      additionalProperties: false
+      required: [intent_id, entry_id, state, attempt_count, version, updated_at]
+      properties:
+        intent_id: { $ref: '#/components/schemas/OpaqueId' }
+        entry_id: { type: string, pattern: '^N(?:[1-9]|1[0-9]|2[0-5])$' }
+        state: { $ref: '#/components/schemas/DeliveryState' }
+        attempt_count: { type: integer, minimum: 0 }
+        version: { type: integer, minimum: 1 }
+        updated_at: { $ref: '#/components/schemas/IsoTimestamp' }
+        last_error_class: { type: [string, 'null'], maxLength: 80 }
+    AdminDeliveryPage:
+      type: object
+      additionalProperties: false
+      required: [items, as_of, source_watermark]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/AdminDeliveryItem' }
+        next_cursor: { type: [string, 'null'], maxLength: 512 }
+        as_of: { $ref: '#/components/schemas/IsoTimestamp' }
+        source_watermark: { type: string, minLength: 1, maxLength: 160 }
+    IntegrityProjection:
+      type: object
+      additionalProperties: false
+      required: [account_id, refusal_rate, observations, decisions, as_of, source_watermark]
+      properties:
+        account_id: { $ref: '#/components/schemas/OpaqueId' }
+        refusal_rate:
+          type: object
+          additionalProperties: false
+          required: [numerator, denominator, window_start, window_end, policy_version, remedy_mode]
+          properties:
+            numerator: { type: integer, minimum: 0 }
+            denominator: { type: integer, minimum: 0 }
+            window_start: { $ref: '#/components/schemas/IsoTimestamp' }
+            window_end: { $ref: '#/components/schemas/IsoTimestamp' }
+            policy_version: { type: string, minLength: 1, maxLength: 80 }
+            remedy_mode: { type: string, const: observe_only }
+        observations:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [type, version, occurred_at]
+            properties:
+              type: { type: string, maxLength: 80 }
+              version: { type: integer, minimum: 1 }
+              occurred_at: { $ref: '#/components/schemas/IsoTimestamp' }
+        decisions:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [decision_id, result, policy_version, decided_at]
+            properties:
+              decision_id: { $ref: '#/components/schemas/OpaqueId' }
+              result: { type: string, enum: [observe, allow, review, block] }
+              policy_version: { type: string, minLength: 1, maxLength: 80 }
+              decided_at: { $ref: '#/components/schemas/IsoTimestamp' }
+        as_of: { $ref: '#/components/schemas/IsoTimestamp' }
+        source_watermark: { type: string, minLength: 1, maxLength: 160 }

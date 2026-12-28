@@ -1,0 +1,272 @@
+{
+  "contract_version": "feature018-release-evidence.v1",
+  "repository": "ever-co/now",
+  "implementation_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "package_fingerprint": "1818181818181818181818181818181818181818181818181818181818181818",
+  "dependency_lock_sha256": "efd45965b10491cb98a0af295658208afa47b06b4bd473ad35b95e336a5e668a",
+  "decision_digest": "8989898989898989898989898989898989898989898989898989898989898989",
+  "run_id": "feature018-release-run-0001",
+  "corpus": {
+    "seed": 18018,
+    "profile_count": 100000,
+    "link_count": 800000,
+    "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "isolated": true,
+    "seed_publication_refused": true
+  },
+  "tool_versions": {
+    "node": "24.14.0",
+    "ajv": "8.17.1",
+    "ajv_formats": "3.0.1",
+    "redocly": "2.12.2",
+    "rust": "1.98.0",
+    "postgres": "18.0",
+    "browser": "Chromium 140"
+  },
+  "approval_gates": [
+    {
+      "gate_id": "GATE-018-001",
+      "state": "blocked_feature_disabled",
+      "dependent_surface_enabled": false,
+      "decision_digest": null
+    },
+    {
+      "gate_id": "GATE-018-002",
+      "state": "blocked_feature_disabled",
+      "dependent_surface_enabled": false,
+      "decision_digest": null
+    },
+    {
+      "gate_id": "GATE-018-003",
+      "state": "blocked_feature_disabled",
+      "dependent_surface_enabled": false,
+      "decision_digest": null
+    },
+    {
+      "gate_id": "GATE-018-005",
+      "state": "blocked_feature_disabled",
+      "dependent_surface_enabled": false,
+      "decision_digest": null
+    },
+    {
+      "gate_id": "GATE-018-006",
+      "state": "blocked_feature_disabled",
+      "dependent_surface_enabled": false,
+      "decision_digest": null
+    },
+    {
+      "gate_id": "GATE-018-007",
+      "state": "blocked_feature_disabled",
+      "dependent_surface_enabled": false,
+      "decision_digest": null
+    }
+  ],
+  "negative_controls": [
+    {
+      "control_id": "wrong_sha",
+      "injected": true,
+      "rejected": true,
+      "artifact_sha256": "0101010101010101010101010101010101010101010101010101010101010101"
+    },
+    {
+      "control_id": "skipped_lane",
+      "injected": true,
+      "rejected": true,
+      "artifact_sha256": "0202020202020202020202020202020202020202020202020202020202020202"
+    },
+    {
+      "control_id": "stale_dependency",
+      "injected": true,
+      "rejected": true,
+      "artifact_sha256": "0303030303030303030303030303030303030303030303030303030303030303"
+    },
+    {
+      "control_id": "enabled_unresolved_gate",
+      "injected": true,
+      "rejected": true,
+      "artifact_sha256": "0404040404040404040404040404040404040404040404040404040404040404"
+    },
+    {
+      "control_id": "undersized_corpus",
+      "injected": true,
+      "rejected": true,
+      "artifact_sha256": "0505050505050505050505050505050505050505050505050505050505050505"
+    },
+    {
+      "control_id": "f024_divergent_projection",
+      "injected": true,
+      "rejected": true,
+      "artifact_sha256": "0606060606060606060606060606060606060606060606060606060606060606"
+    },
+    {
+      "control_id": "forbidden_product_field",
+      "injected": true,
+      "rejected": true,
+      "artifact_sha256": "0707070707070707070707070707070707070707070707070707070707070707"
+    },
+    {
+      "control_id": "out_existence_oracle",
+      "injected": true,
+      "rejected": true,
+      "artifact_sha256": "0808080808080808080808080808080808080808080808080808080808080808"
+    }
+  ],
+  "lanes": [
+    {
+      "lane_id": "contracts",
+      "repository": "ever-co/now",
+      "implementation_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "run_id": "feature018-release-run-0001",
+      "status": "passed",
+      "command": "verify strict schemas and OpenAPI",
+      "started_at": "2026-09-01T12:00:00Z",
+      "finished_at": "2026-09-01T12:01:00Z",
+      "artifact_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+      "real_runtime": true
+    },
+    {
+      "lane_id": "dependencies",
+      "repository": "ever-co/now",
+      "implementation_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "run_id": "feature018-release-run-0001",
+      "status": "passed",
+      "command": "verify reciprocal dependency lock",
+      "started_at": "2026-09-01T12:01:00Z",
+      "finished_at": "2026-09-01T12:02:00Z",
+      "artifact_sha256": "1212121212121212121212121212121212121212121212121212121212121212",
+      "real_runtime": true
+    },
+    {
+      "lane_id": "postgres",
+      "repository": "ever-co/now",
+      "implementation_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "run_id": "feature018-release-run-0001",
+      "status": "passed",
+      "command": "run real Postgres migration and concurrency tests",
+      "started_at": "2026-09-01T12:02:00Z",
+      "finished_at": "2026-09-01T12:10:00Z",
+      "artifact_sha256": "1313131313131313131313131313131313131313131313131313131313131313",
+      "real_runtime": true
+    },
+    {
+      "lane_id": "browser_no_js",
+      "repository": "ever-co/now",
+      "implementation_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "run_id": "feature018-release-run-0001",
+      "status": "passed",
+      "command": "run real browser no-JavaScript route matrix",
+      "started_at": "2026-09-01T12:10:00Z",
+      "finished_at": "2026-09-01T12:15:00Z",
+      "artifact_sha256": "1414141414141414141414141414141414141414141414141414141414141414",
+      "real_runtime": true
+    },
+    {
+      "lane_id": "serializer_parity",
+      "repository": "ever-co/now",
+      "implementation_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "run_id": "feature018-release-run-0001",
+      "status": "passed",
+      "command": "compare all serializer projections",
+      "started_at": "2026-09-01T12:15:00Z",
+      "finished_at": "2026-09-01T12:18:00Z",
+      "artifact_sha256": "1515151515151515151515151515151515151515151515151515151515151515",
+      "real_runtime": true
+    },
+    {
+      "lane_id": "security_privacy",
+      "repository": "ever-co/now",
+      "implementation_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "run_id": "feature018-release-run-0001",
+      "status": "passed",
+      "command": "run privacy and forbidden-field mutation scans",
+      "started_at": "2026-09-01T12:18:00Z",
+      "finished_at": "2026-09-01T12:23:00Z",
+      "artifact_sha256": "1616161616161616161616161616161616161616161616161616161616161616",
+      "real_runtime": true
+    },
+    {
+      "lane_id": "oauth_providers",
+      "repository": "ever-co/now",
+      "implementation_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "run_id": "feature018-release-run-0001",
+      "status": "passed",
+      "command": "run OAuth state PKCE and deterministic provider contracts",
+      "started_at": "2026-09-01T12:23:00Z",
+      "finished_at": "2026-09-01T12:28:00Z",
+      "artifact_sha256": "1717171717171717171717171717171717171717171717171717171717171717",
+      "real_runtime": true
+    },
+    {
+      "lane_id": "out_redirect",
+      "repository": "ever-co/now",
+      "implementation_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "run_id": "feature018-release-run-0001",
+      "status": "passed",
+      "command": "run raw-socket redirect privacy and latency tests",
+      "started_at": "2026-09-01T12:28:00Z",
+      "finished_at": "2026-09-01T12:33:00Z",
+      "artifact_sha256": "1818181818181818181818181818181818181818181818181818181818181818",
+      "real_runtime": true
+    },
+    {
+      "lane_id": "accessibility",
+      "repository": "ever-co/now",
+      "implementation_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "run_id": "feature018-release-run-0001",
+      "status": "passed",
+      "command": "run axe and manual accessibility matrix",
+      "started_at": "2026-09-01T12:33:00Z",
+      "finished_at": "2026-09-01T12:40:00Z",
+      "artifact_sha256": "1919191919191919191919191919191919191919191919191919191919191919",
+      "real_runtime": true
+    },
+    {
+      "lane_id": "scale_100k",
+      "repository": "ever-co/now",
+      "implementation_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "run_id": "feature018-release-run-0001",
+      "status": "passed",
+      "command": "run 100k profile 800k link scale and query plans",
+      "started_at": "2026-09-01T12:40:00Z",
+      "finished_at": "2026-09-01T13:00:00Z",
+      "artifact_sha256": "2020202020202020202020202020202020202020202020202020202020202020",
+      "real_runtime": true
+    },
+    {
+      "lane_id": "fault_restart_soak",
+      "repository": "ever-co/now",
+      "implementation_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "run_id": "feature018-release-run-0001",
+      "status": "passed",
+      "command": "run crash restart rolling restart and soak",
+      "started_at": "2026-09-01T13:00:00Z",
+      "finished_at": "2026-09-01T15:00:00Z",
+      "artifact_sha256": "2121212121212121212121212121212121212121212121212121212121212121",
+      "real_runtime": true
+    },
+    {
+      "lane_id": "rollout_rollback",
+      "repository": "ever-co/now",
+      "implementation_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "run_id": "feature018-release-run-0001",
+      "status": "passed",
+      "command": "rehearse producer consumer rollout and rollback",
+      "started_at": "2026-09-01T15:00:00Z",
+      "finished_at": "2026-09-01T15:10:00Z",
+      "artifact_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+      "real_runtime": true
+    },
+    {
+      "lane_id": "self_host",
+      "repository": "ever-co/now",
+      "implementation_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "run_id": "feature018-release-run-0001",
+      "status": "passed",
+      "command": "run app plus Postgres self-host profile journey",
+      "started_at": "2026-09-01T15:10:00Z",
+      "finished_at": "2026-09-01T15:20:00Z",
+      "artifact_sha256": "2323232323232323232323232323232323232323232323232323232323232323",
+      "real_runtime": true
+    }
+  ]
+}

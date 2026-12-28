@@ -1,0 +1,403 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/consent-receipt.v1.json",
+  "title": "Transaction-Bound Legal Evidence Receipt",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "receipt_id",
+    "challenge_id",
+    "package_id",
+    "manifest_sha256",
+    "documents",
+    "acts",
+    "action_class",
+    "side_effect_class",
+    "action_fingerprint_sha256",
+    "idempotency_scope",
+    "idempotency_digest_sha256",
+    "principal",
+    "initiator",
+    "surface",
+    "platform_entity",
+    "market_scope_id",
+    "locale",
+    "committed_at",
+    "evidence_policy_id",
+    "receipt_sha256"
+  ],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "receipt_id": { "$ref": "#/$defs/ulid" },
+    "challenge_id": { "$ref": "#/$defs/ulid" },
+    "package_id": { "$ref": "#/$defs/ulid" },
+    "manifest_sha256": { "$ref": "#/$defs/sha256" },
+    "documents": {
+      "type": "array",
+      "minItems": 4,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "document_id", "version_id", "revision", "locale", "sha256"],
+        "properties": {
+          "kind": { "enum": ["terms", "privacy", "acceptable_use", "refund_cancellation"] },
+          "document_id": { "$ref": "#/$defs/ulid" },
+          "version_id": { "$ref": "#/$defs/ulid" },
+          "revision": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "locale": { "$ref": "#/$defs/locale" },
+          "sha256": { "$ref": "#/$defs/sha256" }
+        }
+      },
+      "allOf": [
+        {
+          "contains": {
+            "type": "object",
+            "required": ["kind"],
+            "properties": { "kind": { "const": "terms" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["kind"],
+            "properties": { "kind": { "const": "privacy" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["kind"],
+            "properties": { "kind": { "const": "acceptable_use" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["kind"],
+            "properties": { "kind": { "const": "refund_cancellation" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        }
+      ]
+    },
+    "acts": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "$comment": "Application and database validation additionally enforce unique act id values.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind", "copy_revision", "copy_sha256", "response", "recorded_at"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 96,
+            "pattern": "^[a-z][a-z0-9_.:-]*$"
+          },
+          "kind": {
+            "enum": [
+              "terms_acceptance",
+              "policy_acknowledgement",
+              "explicit_consent",
+              "withdrawal_waiver",
+              "disclosure_seen",
+              "agent_mandate",
+              "buyer_refusal",
+              "seller_appeal_acknowledgement"
+            ]
+          },
+          "copy_revision": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "copy_sha256": { "$ref": "#/$defs/sha256" },
+          "response": {
+            "oneOf": [{ "type": "boolean" }, { "type": "string", "minLength": 1, "maxLength": 160 }]
+          },
+          "evidence_ref": { "type": ["string", "null"], "minLength": 1, "maxLength": 160 },
+          "recorded_at": { "type": "string", "format": "date-time" }
+        }
+      }
+    },
+    "action_class": { "$ref": "#/$defs/actionClass" },
+    "side_effect_class": { "$ref": "#/$defs/sideEffectClass" },
+    "action_fingerprint_sha256": { "$ref": "#/$defs/sha256" },
+    "idempotency_scope": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96,
+      "pattern": "^[a-z0-9][a-z0-9._:-]*$"
+    },
+    "idempotency_digest_sha256": { "$ref": "#/$defs/sha256" },
+    "principal": { "$ref": "#/$defs/party" },
+    "principal_mailbox_fingerprint": { "$ref": "#/$defs/sha256" },
+    "initiator": { "$ref": "#/$defs/party" },
+    "delegated_authority": { "$ref": "#/$defs/delegatedAuthority" },
+    "surface": { "enum": ["browser", "rest", "assistant", "mcp", "worker", "admin", "cli"] },
+    "platform_entity": { "$ref": "#/$defs/platformEntity" },
+    "market_scope_id": { "$ref": "#/$defs/ulid" },
+    "locale": { "$ref": "#/$defs/locale" },
+    "money": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["amount_minor", "currency", "fee_minor", "rail"],
+      "properties": {
+        "amount_minor": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+        "fee_minor": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "rail": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9][a-z0-9-]*$"
+        }
+      }
+    },
+    "post_slot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "slot_id",
+        "end_at",
+        "response_window_policy_id",
+        "response_window_policy_version",
+        "response_deadline",
+        "silence_outcome",
+        "timely_refusal_outcome",
+        "seller_contest_outcome",
+        "refund_amount_minor",
+        "refund_fee_treatment",
+        "appeal_policy_id",
+        "appeal_policy_version",
+        "refund_terms_sha256"
+      ],
+      "properties": {
+        "slot_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "end_at": { "type": "string", "format": "date-time" },
+        "response_window_policy_id": { "$ref": "#/$defs/ulid" },
+        "response_window_policy_version": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "response_deadline": { "type": "string", "format": "date-time" },
+        "silence_outcome": { "const": "auto_release_to_seller" },
+        "timely_refusal_outcome": { "const": "immediate_auto_refund_no_staff" },
+        "seller_contest_outcome": { "const": "post_refund_staff_appeal" },
+        "refund_amount_minor": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "refund_fee_treatment": {
+          "enum": ["refund_buyer_total", "refund_principal_only", "counsel_approved_other"]
+        },
+        "appeal_policy_id": { "$ref": "#/$defs/ulid" },
+        "appeal_policy_version": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "refund_terms_sha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "committed_at": { "type": "string", "format": "date-time" },
+    "evidence_policy_id": { "$ref": "#/$defs/ulid" },
+    "receipt_sha256": { "$ref": "#/$defs/sha256" }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "principal": {
+            "type": "object",
+            "properties": { "kind": { "const": "pending_mailbox" } },
+            "required": ["kind"]
+          }
+        },
+        "required": ["principal"]
+      },
+      "then": {
+        "properties": { "principal_mailbox_fingerprint": { "$ref": "#/$defs/sha256" } },
+        "required": ["principal_mailbox_fingerprint"]
+      }
+    },
+    {
+      "if": {
+        "properties": { "side_effect_class": { "enum": ["money_prepare", "money_execute"] } },
+        "required": ["side_effect_class"]
+      },
+      "then": { "properties": { "money": { "type": "object" } }, "required": ["money"] }
+    },
+    {
+      "if": {
+        "properties": { "action_class": { "const": "purchased_time.purchase" } },
+        "required": ["action_class"]
+      },
+      "then": {
+        "properties": { "post_slot": { "type": "object" }, "money": { "type": "object" } },
+        "required": ["post_slot", "money"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "initiator": {
+            "type": "object",
+            "properties": { "kind": { "const": "agent" } },
+            "required": ["kind"]
+          },
+          "side_effect_class": { "enum": ["money_prepare", "money_execute"] }
+        },
+        "required": ["initiator", "side_effect_class"]
+      },
+      "then": {
+        "properties": {
+          "delegated_authority": {
+            "allOf": [
+              { "$ref": "#/$defs/delegatedAuthority" },
+              {
+                "type": "object",
+                "properties": {
+                  "legal_buyer_id": {},
+                  "legal_seller_id": {},
+                  "funding_principal_id": {},
+                  "mandate_binding_id": {},
+                  "mandate_binding_version": {},
+                  "cap_policy_id": {},
+                  "cap_policy_version": {},
+                  "cap_reservation_id": {}
+                },
+                "required": [
+                  "legal_buyer_id",
+                  "legal_seller_id",
+                  "funding_principal_id",
+                  "mandate_binding_id",
+                  "mandate_binding_version",
+                  "cap_policy_id",
+                  "cap_policy_version",
+                  "cap_reservation_id"
+                ]
+              }
+            ]
+          }
+        },
+        "required": ["delegated_authority"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "initiator": {
+            "type": "object",
+            "properties": { "kind": { "const": "agent" } },
+            "required": ["kind"]
+          }
+        },
+        "required": ["initiator"]
+      },
+      "then": {
+        "properties": { "delegated_authority": { "$ref": "#/$defs/delegatedAuthority" } },
+        "required": ["delegated_authority"]
+      }
+    }
+  ],
+  "$defs": {
+    "ulid": { "type": "string", "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$" },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "locale": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 35,
+      "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$"
+    },
+    "platformEntity": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$"
+    },
+    "actionClass": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 96,
+      "pattern": "^[a-z][a-z0-9_.:-]*$"
+    },
+    "sideEffectClass": {
+      "enum": [
+        "read",
+        "non_money_write",
+        "money_prepare",
+        "money_execute",
+        "authority_write",
+        "staff_write"
+      ]
+    },
+    "delegatedAuthority": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "actor_principal_id",
+        "accountable_operator_id",
+        "delegated_credential_id",
+        "delegated_credential_version",
+        "agent_key_id",
+        "agent_key_version",
+        "tool_call_id",
+        "approval_id",
+        "approval_version"
+      ],
+      "properties": {
+        "actor_principal_id": { "$ref": "#/$defs/boundedId" },
+        "accountable_operator_id": { "$ref": "#/$defs/boundedId" },
+        "legal_buyer_id": { "$ref": "#/$defs/boundedId" },
+        "legal_seller_id": { "$ref": "#/$defs/boundedId" },
+        "funding_principal_id": { "$ref": "#/$defs/boundedId" },
+        "delegated_credential_id": { "$ref": "#/$defs/boundedId" },
+        "delegated_credential_version": { "type": "integer", "minimum": 1 },
+        "agent_key_id": { "$ref": "#/$defs/boundedId" },
+        "agent_key_version": { "type": "integer", "minimum": 1 },
+        "tool_call_id": { "$ref": "#/$defs/boundedId" },
+        "mandate_binding_id": { "$ref": "#/$defs/boundedId" },
+        "mandate_binding_version": { "type": "integer", "minimum": 1 },
+        "cap_policy_id": { "$ref": "#/$defs/boundedId" },
+        "cap_policy_version": { "type": "integer", "minimum": 1 },
+        "cap_reservation_id": { "$ref": "#/$defs/boundedId" },
+        "approval_id": { "anyOf": [{ "$ref": "#/$defs/boundedId" }, { "type": "null" }] },
+        "approval_version": { "type": ["integer", "null"], "minimum": 1 }
+      },
+      "dependentRequired": {
+        "legal_buyer_id": ["legal_seller_id"],
+        "legal_seller_id": ["legal_buyer_id"],
+        "funding_principal_id": ["legal_buyer_id", "legal_seller_id"],
+        "mandate_binding_id": ["mandate_binding_version"],
+        "mandate_binding_version": ["mandate_binding_id"],
+        "cap_policy_id": ["cap_policy_version", "cap_reservation_id"],
+        "cap_policy_version": ["cap_policy_id", "cap_reservation_id"],
+        "cap_reservation_id": ["cap_policy_id", "cap_policy_version"]
+      },
+      "oneOf": [
+        {
+          "properties": {
+            "approval_id": { "type": "null" },
+            "approval_version": { "type": "null" }
+          }
+        },
+        {
+          "properties": {
+            "approval_id": { "$ref": "#/$defs/boundedId" },
+            "approval_version": { "type": "integer", "minimum": 1 }
+          }
+        }
+      ]
+    },
+    "boundedId": { "type": "string", "minLength": 1, "maxLength": 160 },
+    "party": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id"],
+      "properties": {
+        "kind": {
+          "enum": ["account", "pending_mailbox", "agent", "operator", "admin", "worker", "system"]
+        },
+        "id": { "type": "string", "minLength": 1, "maxLength": 160 }
+      }
+    }
+  }
+}

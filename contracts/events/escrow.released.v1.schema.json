@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ever-now:events:escrow.released:v1",
+  "title": "escrow.released v1",
+  "description": "Escrowed money was released to the seller — the shape published before spec 033.",
+  "type": "object",
+  "required": ["slot", "seller", "amount_minor", "currency", "why"],
+  "properties": {
+    "slot": {
+      "type": "string",
+      "minLength": 1
+    },
+    "seller": {
+      "$ref": "#/$defs/handle"
+    },
+    "amount_minor": {
+      "$ref": "#/$defs/minor"
+    },
+    "currency": {
+      "$ref": "#/$defs/currency"
+    },
+    "why": {
+      "type": "string",
+      "description": "Why it was released: the buyer confirmed, silence through the window, or a dismissed dispute."
+    }
+  },
+  "$defs": {
+    "currency": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 3,
+      "description": "ISO 4217 code of every amount beside it."
+    },
+    "minor": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "An amount in the currency's minor units (cents)."
+    },
+    "handle": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A seller's public handle."
+    }
+  }
+}

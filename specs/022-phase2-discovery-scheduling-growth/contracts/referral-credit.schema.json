@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ever.invalid/schemas/feature022/referral-credit.schema.json",
+  "title": "Referral credit state",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "creditId",
+    "programVersion",
+    "ledgerReceiptId",
+    "amountMinor",
+    "currency",
+    "accountingClass",
+    "state",
+    "asOf",
+    "resourceVersion"
+  ],
+  "properties": {
+    "creditId": { "$ref": "#/$defs/id" },
+    "programVersion": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "ledgerReceiptId": { "$ref": "#/$defs/id" },
+    "amountMinor": { "type": "integer", "minimum": 1 },
+    "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+    "accountingClass": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "state": { "enum": ["pending", "earned", "reversed", "expired"] },
+    "asOf": { "type": "string", "format": "date-time" },
+    "resourceVersion": { "type": "integer", "minimum": 1 },
+    "reasonCode": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,79}$" }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,80}$" }
+  }
+}

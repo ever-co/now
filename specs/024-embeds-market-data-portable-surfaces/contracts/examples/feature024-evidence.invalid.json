@@ -1,0 +1,24 @@
+{
+  "feature": "024",
+  "gitSha": "bad",
+  "packageFingerprint": "bad",
+  "dependencyDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "runtimeDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "templateDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "methodologyDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "configDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "decisionDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "generatedAt": "2026-08-31T14:00:00Z",
+  "lanes": [],
+  "knownBad": [],
+  "roadmapStates": {
+    "P1-FEAT-037": "specified",
+    "P2-FEAT-009": "specified",
+    "P2-FEAT-012": "specified",
+    "P2-FEAT-013": "specified",
+    "P2-SURF-001": "blocked",
+    "P2-SURF-002": "verified",
+    "P2-SURF-003": "specified",
+    "P3-SURF-002": "blocked"
+  }
+}

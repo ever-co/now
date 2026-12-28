@@ -1,0 +1,29 @@
+[package]
+name = "ever-now-plugin-moderation-ai"
+description = "The AI moderation screen (D14)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ever-now-core = { workspace = true }
+ever-now-model-gateway-api = { workspace = true }
+ever-now-moderation-api = { workspace = true }
+ever-now-plugin-api = { workspace = true }
+async-trait = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+sqlx = { workspace = true }
+time = { workspace = true }
+tracing = { workspace = true }
+ulid = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time"] }

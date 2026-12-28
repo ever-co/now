@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/007/identity-continuation-port.schema.json",
+  "title": "Feature 010 identity continuation reciprocal port descriptor",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract_id",
+    "caller",
+    "operations",
+    "request_fields",
+    "downstream_fields",
+    "browser_statuses",
+    "current_t075_usable",
+    "failure_when_absent"
+  ],
+  "properties": {
+    "contract_id": { "const": "F010-IDENTITY-CONTINUATION-PORT-v1" },
+    "caller": { "const": "Feature007-private-capability-v1" },
+    "operations": {
+      "type": "array",
+      "prefixItems": [
+        { "const": "getIdentityBoundActionStatus" },
+        { "const": "resumeIdentityBoundAction" }
+      ],
+      "items": false,
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "request_fields": {
+      "type": "array",
+      "prefixItems": [
+        { "const": "feature007_authority_resolution_id" },
+        { "const": "authority_binding_sha256" },
+        { "const": "authority_expires_at" }
+      ],
+      "items": false,
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "downstream_fields": {
+      "type": "array",
+      "prefixItems": [
+        { "const": "identity_continuation_id" },
+        { "const": "action_intent_id" },
+        { "const": "action_id" },
+        { "const": "contract_version" },
+        { "const": "internally_derived_key" }
+      ],
+      "items": false,
+      "minItems": 5,
+      "maxItems": 5
+    },
+    "browser_statuses": {
+      "type": "array",
+      "prefixItems": [
+        { "const": "unavailable" },
+        { "const": "pending" },
+        { "const": "completed" },
+        { "const": "action_required" }
+      ],
+      "items": false,
+      "minItems": 4,
+      "maxItems": 4
+    },
+    "current_t075_usable": { "const": false },
+    "failure_when_absent": { "const": "feature_dependency_unavailable" }
+  }
+}

@@ -1,0 +1,1605 @@
+{
+  "measuredAt": "2026-09-03T17:39:16.086Z",
+  "mode": "attach",
+  "corpus": "100000 sellers, 150000 delivered slots, 32286 claims today across 2000 tags",
+  "runs": 3,
+  "runner": {
+    "before": {
+      "platform": "win32",
+      "cpus": 16,
+      "loadavg": null,
+      "freeMemMb": 13123,
+      "totalMemMb": 65457
+    },
+    "after": {
+      "platform": "win32",
+      "cpus": 16,
+      "loadavg": null,
+      "freeMemMb": 13367,
+      "totalMemMb": 65457
+    }
+  },
+  "retriedAudits": 0,
+  "matrix": [
+    {
+      "page": "home",
+      "path": "/",
+      "factor": "mobile",
+      "runs": 3,
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
+      "lcpMs": 1254,
+      "tbtMs": 0,
+      "cls": 0,
+      "lcpElement": "div#main > main.board > header.board-head > p.board-basis",
+      "failing": [
+        {
+          "id": "max-potential-fid",
+          "score": 0.34
+        },
+        {
+          "id": "document-latency-insight",
+          "score": 0.5
+        },
+        {
+          "id": "first-contentful-paint",
+          "score": 0.99
+        },
+        {
+          "id": "speed-index",
+          "score": 0.99
+        }
+      ],
+      "samples": [
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 1278,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div#main > main.board > header.board-head > p.board-basis",
+          "failing": [
+            {
+              "id": "max-potential-fid",
+              "score": 0.34
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            },
+            {
+              "id": "first-contentful-paint",
+              "score": 0.99
+            },
+            {
+              "id": "speed-index",
+              "score": 0.99
+            }
+          ]
+        },
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 1254,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div#main > main.board > header.board-head > p.board-basis",
+          "failing": [
+            {
+              "id": "max-potential-fid",
+              "score": 0.45
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            },
+            {
+              "id": "first-contentful-paint",
+              "score": 0.99
+            },
+            {
+              "id": "speed-index",
+              "score": 0.99
+            }
+          ]
+        },
+        {
+          "scores": {
+            "performance": 99,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 1206,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div#main > main.board > header.board-head > p.board-basis",
+          "failing": [
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            },
+            {
+              "id": "speed-index",
+              "score": 0.91
+            },
+            {
+              "id": "first-contentful-paint",
+              "score": 0.99
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "page": "home",
+      "path": "/",
+      "factor": "desktop",
+      "runs": 3,
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
+      "lcpMs": 342,
+      "tbtMs": 0,
+      "cls": 0,
+      "lcpElement": "div#main > main.board > header.board-head > h1",
+      "failing": [
+        {
+          "id": "unused-css-rules",
+          "score": 0.5
+        },
+        {
+          "id": "document-latency-insight",
+          "score": 0.5
+        }
+      ],
+      "samples": [
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 334,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div#main > main.board > header.board-head > h1",
+          "failing": [
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            }
+          ]
+        },
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 358,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div#main > main.board > header.board-head > h1",
+          "failing": [
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            }
+          ]
+        },
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 342,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div#main > main.board > header.board-head > h1",
+          "failing": [
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "page": "tag-board",
+      "path": "/tag/logo-design",
+      "factor": "mobile",
+      "runs": 3,
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
+      "lcpMs": 1204,
+      "tbtMs": 0,
+      "cls": 0,
+      "lcpElement": "div#main > main.board > header.board-head > p.board-basis",
+      "failing": [
+        {
+          "id": "unused-css-rules",
+          "score": 0.5
+        },
+        {
+          "id": "document-latency-insight",
+          "score": 0.5
+        },
+        {
+          "id": "first-contentful-paint",
+          "score": 0.99
+        }
+      ],
+      "samples": [
+        {
+          "scores": {
+            "performance": 99,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 1261,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div#main > main.board > header.board-head > p.board-basis",
+          "failing": [
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            },
+            {
+              "id": "max-potential-fid",
+              "score": 0.58
+            },
+            {
+              "id": "speed-index",
+              "score": 0.94
+            },
+            {
+              "id": "first-contentful-paint",
+              "score": 0.99
+            }
+          ]
+        },
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 1204,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div#main > main.board > header.board-head > p.board-basis",
+          "failing": [
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            },
+            {
+              "id": "first-contentful-paint",
+              "score": 0.99
+            }
+          ]
+        },
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 1204,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div#main > main.board > header.board-head > p.board-basis",
+          "failing": [
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            },
+            {
+              "id": "first-contentful-paint",
+              "score": 0.99
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "page": "tag-board",
+      "path": "/tag/logo-design",
+      "factor": "desktop",
+      "runs": 3,
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
+      "lcpMs": 325,
+      "tbtMs": 0,
+      "cls": 0,
+      "lcpElement": "div#main > main.board > header.board-head > p.board-basis",
+      "failing": [
+        {
+          "id": "unused-css-rules",
+          "score": 0.5
+        },
+        {
+          "id": "document-latency-insight",
+          "score": 0.5
+        }
+      ],
+      "samples": [
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 327,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div#main > main.board > header.board-head > p.board-basis",
+          "failing": [
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            }
+          ]
+        },
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 325,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div#main > main.board > header.board-head > p.board-basis",
+          "failing": [
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            }
+          ]
+        },
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 325,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div#main > main.board > header.board-head > p.board-basis",
+          "failing": [
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "page": "profile",
+      "path": "/kwame-sokolov-1",
+      "factor": "mobile",
+      "runs": 3,
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
+      "lcpMs": 1056,
+      "tbtMs": 0,
+      "cls": 0,
+      "lcpElement": "div.market-panel > div.market > div.market-live > p.fee-note",
+      "failing": [
+        {
+          "id": "forced-reflow-insight",
+          "score": 0
+        },
+        {
+          "id": "unused-css-rules",
+          "score": 0.5
+        },
+        {
+          "id": "document-latency-insight",
+          "score": 0.5
+        }
+      ],
+      "samples": [
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 1056,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div.market-panel > div.market > div.market-live > p.fee-note",
+          "failing": [
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            }
+          ]
+        },
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 1056,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div.market-panel > div.market > div.market-live > p.fee-note",
+          "failing": [
+            {
+              "id": "forced-reflow-insight",
+              "score": 0
+            },
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            }
+          ]
+        },
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 1097,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div.market-panel > div.market > div.market-live > p.fee-note",
+          "failing": [
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            },
+            {
+              "id": "max-potential-fid",
+              "score": 0.93
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "page": "profile",
+      "path": "/kwame-sokolov-1",
+      "factor": "desktop",
+      "runs": 3,
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
+      "lcpMs": 284,
+      "tbtMs": 0,
+      "cls": 0,
+      "lcpElement": "div.market-panel > div.market > div.market-live > p.fee-note",
+      "failing": [
+        {
+          "id": "unused-css-rules",
+          "score": 0.5
+        },
+        {
+          "id": "document-latency-insight",
+          "score": 0.5
+        }
+      ],
+      "samples": [
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 284,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div.market-panel > div.market > div.market-live > p.fee-note",
+          "failing": [
+            {
+              "id": "forced-reflow-insight",
+              "score": 0
+            },
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            }
+          ]
+        },
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 297,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div.market-panel > div.market > div.market-live > p.fee-note",
+          "failing": [
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            }
+          ]
+        },
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 284,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div.market-panel > div.market > div.market-live > p.fee-note",
+          "failing": [
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "page": "tags-index",
+      "path": "/tags",
+      "factor": "mobile",
+      "runs": 3,
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
+      "lcpMs": 1323,
+      "tbtMs": 0,
+      "cls": 0,
+      "lcpElement": "div#main > main.tags-page > header.tags-head > p.board-basis",
+      "failing": [
+        {
+          "id": "unused-css-rules",
+          "score": 0.5
+        },
+        {
+          "id": "document-latency-insight",
+          "score": 0.5
+        },
+        {
+          "id": "first-contentful-paint",
+          "score": 0.98
+        }
+      ],
+      "samples": [
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 1353,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div#main > main.tags-page > header.tags-head > p.board-basis",
+          "failing": [
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            },
+            {
+              "id": "first-contentful-paint",
+              "score": 0.99
+            }
+          ]
+        },
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 1258,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div#main > main.tags-page > header.tags-head > p.board-basis",
+          "failing": [
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            },
+            {
+              "id": "first-contentful-paint",
+              "score": 0.98
+            }
+          ]
+        },
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 1323,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div#main > main.tags-page > header.tags-head > p.board-basis",
+          "failing": [
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            },
+            {
+              "id": "max-potential-fid",
+              "score": 0.7
+            },
+            {
+              "id": "first-contentful-paint",
+              "score": 0.98
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "page": "tags-index",
+      "path": "/tags",
+      "factor": "desktop",
+      "runs": 3,
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
+      "lcpMs": 344,
+      "tbtMs": 0,
+      "cls": 0,
+      "lcpElement": "div#main > main.tags-page > header.tags-head > p.board-basis",
+      "failing": [
+        {
+          "id": "unused-css-rules",
+          "score": 0.5
+        },
+        {
+          "id": "document-latency-insight",
+          "score": 0.5
+        }
+      ],
+      "samples": [
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 323,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div#main > main.tags-page > header.tags-head > p.board-basis",
+          "failing": [
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            }
+          ]
+        },
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 344,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div#main > main.tags-page > header.tags-head > p.board-basis",
+          "failing": [
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            }
+          ]
+        },
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 373,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div#main > main.tags-page > header.tags-head > p.board-basis",
+          "failing": [
+            {
+              "id": "forced-reflow-insight",
+              "score": 0
+            },
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "page": "daily-archive",
+      "path": "/daily/2026-09-02",
+      "factor": "mobile",
+      "runs": 3,
+      "scores": {
+        "performance": 99,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
+      "lcpMs": 1329,
+      "tbtMs": 100,
+      "cls": 0,
+      "lcpElement": "div#main > main.board > header.board-head > p.board-basis",
+      "failing": [
+        {
+          "id": "max-potential-fid",
+          "score": 0.46
+        },
+        {
+          "id": "unused-css-rules",
+          "score": 0.5
+        },
+        {
+          "id": "document-latency-insight",
+          "score": 0.5
+        },
+        {
+          "id": "total-blocking-time",
+          "score": 0.98
+        },
+        {
+          "id": "first-contentful-paint",
+          "score": 0.99
+        },
+        {
+          "id": "speed-index",
+          "score": 0.99
+        }
+      ],
+      "samples": [
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 1141,
+          "tbtMs": 7,
+          "cls": 0,
+          "lcpElement": "div#main > main.board > header.board-head > p.board-basis",
+          "failing": [
+            {
+              "id": "max-potential-fid",
+              "score": 0.46
+            },
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            }
+          ]
+        },
+        {
+          "scores": {
+            "performance": 99,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 1329,
+          "tbtMs": 100,
+          "cls": 0,
+          "lcpElement": "div#main > main.board > header.board-head > p.board-basis",
+          "failing": [
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            },
+            {
+              "id": "max-potential-fid",
+              "score": 0.58
+            },
+            {
+              "id": "total-blocking-time",
+              "score": 0.98
+            },
+            {
+              "id": "first-contentful-paint",
+              "score": 0.99
+            },
+            {
+              "id": "speed-index",
+              "score": 0.99
+            }
+          ]
+        },
+        {
+          "scores": {
+            "performance": 99,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 1376,
+          "tbtMs": 100,
+          "cls": 0,
+          "lcpElement": "div#main > main.board > header.board-head > p.board-basis",
+          "failing": [
+            {
+              "id": "max-potential-fid",
+              "score": 0.46
+            },
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            },
+            {
+              "id": "total-blocking-time",
+              "score": 0.98
+            },
+            {
+              "id": "first-contentful-paint",
+              "score": 0.99
+            },
+            {
+              "id": "speed-index",
+              "score": 0.99
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "page": "daily-archive",
+      "path": "/daily/2026-09-02",
+      "factor": "desktop",
+      "runs": 3,
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
+      "lcpMs": 284,
+      "tbtMs": 0,
+      "cls": 0,
+      "lcpElement": "div#main > main.board > header.board-head > p.board-basis",
+      "failing": [
+        {
+          "id": "forced-reflow-insight",
+          "score": 0
+        },
+        {
+          "id": "unused-css-rules",
+          "score": 0.5
+        },
+        {
+          "id": "document-latency-insight",
+          "score": 0.5
+        }
+      ],
+      "samples": [
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 284,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div#main > main.board > header.board-head > p.board-basis",
+          "failing": [
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            }
+          ]
+        },
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 318,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div#main > main.board > header.board-head > p.board-basis",
+          "failing": [
+            {
+              "id": "forced-reflow-insight",
+              "score": 0
+            },
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            }
+          ]
+        },
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 283,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div#main > main.board > header.board-head > p.board-basis",
+          "failing": [
+            {
+              "id": "forced-reflow-insight",
+              "score": 0
+            },
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "page": "stats",
+      "path": "/stats",
+      "factor": "mobile",
+      "runs": 3,
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
+      "lcpMs": 951,
+      "tbtMs": 0,
+      "cls": 0,
+      "lcpElement": "div.canvas > div#main > main.page-prose > p.stat-methodology",
+      "failing": [
+        {
+          "id": "unused-css-rules",
+          "score": 0.5
+        },
+        {
+          "id": "document-latency-insight",
+          "score": 0.5
+        }
+      ],
+      "samples": [
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 951,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div.canvas > div#main > main.page-prose > p.stat-methodology",
+          "failing": [
+            {
+              "id": "forced-reflow-insight",
+              "score": 0
+            },
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            },
+            {
+              "id": "max-potential-fid",
+              "score": 0.98
+            }
+          ]
+        },
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 1054,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div.canvas > div#main > main.page-prose > p.stat-methodology",
+          "failing": [
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            }
+          ]
+        },
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 903,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div.canvas > div#main > main.page-prose > p.stat-methodology",
+          "failing": [
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "page": "stats",
+      "path": "/stats",
+      "factor": "desktop",
+      "runs": 3,
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
+      "lcpMs": 305,
+      "tbtMs": 0,
+      "cls": 0,
+      "lcpElement": "div.canvas > div#main > main.page-prose > h1",
+      "failing": [
+        {
+          "id": "server-response-time",
+          "score": 0
+        },
+        {
+          "id": "document-latency-insight",
+          "score": 0
+        },
+        {
+          "id": "forced-reflow-insight",
+          "score": 0
+        },
+        {
+          "id": "unused-css-rules",
+          "score": 0.5
+        }
+      ],
+      "samples": [
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 306,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div.canvas > div#main > main.page-prose > h1",
+          "failing": [
+            {
+              "id": "forced-reflow-insight",
+              "score": 0
+            },
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            }
+          ]
+        },
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 285,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div.canvas > div#main > main.page-prose > h1",
+          "failing": [
+            {
+              "id": "server-response-time",
+              "score": 0
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0
+            },
+            {
+              "id": "forced-reflow-insight",
+              "score": 0
+            },
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            }
+          ]
+        },
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 305,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div.canvas > div#main > main.page-prose > h1",
+          "failing": [
+            {
+              "id": "forced-reflow-insight",
+              "score": 0
+            },
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "page": "about",
+      "path": "/about",
+      "factor": "mobile",
+      "runs": 3,
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
+      "lcpMs": 1055,
+      "tbtMs": 0,
+      "cls": 0,
+      "lcpElement": "div.canvas > div#main > main.page-prose > p",
+      "failing": [
+        {
+          "id": "unused-css-rules",
+          "score": 0.5
+        },
+        {
+          "id": "document-latency-insight",
+          "score": 0.5
+        }
+      ],
+      "samples": [
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 1056,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div.canvas > div#main > main.page-prose > p",
+          "failing": [
+            {
+              "id": "forced-reflow-insight",
+              "score": 0
+            },
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            }
+          ]
+        },
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 1054,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div.canvas > div#main > main.page-prose > p",
+          "failing": [
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            }
+          ]
+        },
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 1055,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div.canvas > div#main > main.page-prose > p",
+          "failing": [
+            {
+              "id": "forced-reflow-insight",
+              "score": 0
+            },
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "page": "about",
+      "path": "/about",
+      "factor": "desktop",
+      "runs": 3,
+      "scores": {
+        "performance": 100,
+        "accessibility": 100,
+        "best-practices": 100,
+        "seo": 100,
+        "agentic-browsing": 100
+      },
+      "lcpMs": 285,
+      "tbtMs": 0,
+      "cls": 0,
+      "lcpElement": "div.canvas > div#main > main.page-prose > p",
+      "failing": [
+        {
+          "id": "forced-reflow-insight",
+          "score": 0
+        },
+        {
+          "id": "unused-css-rules",
+          "score": 0.5
+        },
+        {
+          "id": "document-latency-insight",
+          "score": 0.5
+        }
+      ],
+      "samples": [
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 285,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div.canvas > div#main > main.page-prose > p",
+          "failing": [
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            }
+          ]
+        },
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 284,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div.canvas > div#main > main.page-prose > p",
+          "failing": [
+            {
+              "id": "forced-reflow-insight",
+              "score": 0
+            },
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            }
+          ]
+        },
+        {
+          "scores": {
+            "performance": 100,
+            "accessibility": 100,
+            "best-practices": 100,
+            "seo": 100,
+            "agentic-browsing": 100
+          },
+          "lcpMs": 285,
+          "tbtMs": 0,
+          "cls": 0,
+          "lcpElement": "div.canvas > div#main > main.page-prose > p",
+          "failing": [
+            {
+              "id": "forced-reflow-insight",
+              "score": 0
+            },
+            {
+              "id": "unused-css-rules",
+              "score": 0.5
+            },
+            {
+              "id": "document-latency-insight",
+              "score": 0.5
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

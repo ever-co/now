@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/015/review-submission.schema.json",
+  "title": "Stored double-blind review submission",
+  "description": "Server-authored record after Feature 011 resolves author, subject, and legal parties and Feature 015 resolves the approved review policy. Public submissions use ReviewSubmissionInput in the OpenAPI overlay.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "direction",
+    "subject_party_id",
+    "policy_id",
+    "policy_version",
+    "content_sha256",
+    "fields"
+  ],
+  "properties": {
+    "schema_version": { "type": "integer", "minimum": 1 },
+    "direction": { "enum": ["buyer_reviews_seller", "seller_reviews_buyer"] },
+    "subject_party_id": { "readOnly": true, "$ref": "#/$defs/id" },
+    "policy_id": { "readOnly": true, "$ref": "#/$defs/id" },
+    "policy_version": { "readOnly": true, "type": "integer", "minimum": 1 },
+    "content_sha256": { "$ref": "#/$defs/sha256" },
+    "fields": {
+      "type": "object",
+      "description": "Closed policy-defined review fields. This base contract intentionally enables none until OWN015-005 supplies a versioned schema.",
+      "additionalProperties": false,
+      "maxProperties": 0
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+  }
+}

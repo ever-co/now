@@ -1,0 +1,30 @@
+{
+  "schema_version": "ever_now.integrity-adjustment.v1",
+  "adjustment_id": "01K5ADJUSTMENT000000000001",
+  "source": {
+    "feature": "015",
+    "type": "sale",
+    "id": "01K5SOURCE000000000000001",
+    "version": 7,
+    "digest": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+  },
+  "definition_version": "board-credit-v1",
+  "kind": "exclude_linked",
+  "deltas": {
+    "board_hours_nanos": -3600000000000,
+    "board_earned_minor": -6000,
+    "distinct_buyers": -1,
+    "review_credit": -1
+  },
+  "reason_decision_id": "01K5DECISION0000000000001",
+  "action_run_id": "01K5ACTIONRUN000000000001",
+  "supersedes_adjustment_id": null,
+  "effective_at": "2026-08-31T12:00:00Z",
+  "money_effects": {
+    "ledger_entries": 0,
+    "provider_operations": 0,
+    "fee_reversals": 0,
+    "refunds": 0,
+    "payouts": 0
+  }
+}

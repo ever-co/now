@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ever.invalid/schemas/feature022/seed-rights-continuation.schema.json",
+  "title": "Resolved exact-purpose F007 seed rights continuation",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contractId",
+    "semanticVersion",
+    "packageDigest",
+    "receiptId",
+    "operation",
+    "purpose",
+    "scopeId",
+    "seedId",
+    "recipientDigest",
+    "capabilityTokenDigest",
+    "capabilityGeneration",
+    "continuationId",
+    "principalId",
+    "principalKind",
+    "proofReceiptId",
+    "proofKind",
+    "idempotencyKeyDigest",
+    "issuedAt",
+    "expiresAt"
+  ],
+  "properties": {
+    "contractId": { "const": "F007-SEED-RIGHTS-CONTINUATION-v1" },
+    "semanticVersion": { "type": "string", "pattern": "^[1-9][0-9]*\\.[0-9]+\\.[0-9]+$" },
+    "packageDigest": { "$ref": "#/$defs/digest" },
+    "receiptId": { "$ref": "#/$defs/id" },
+    "operation": {
+      "enum": [
+        "resolveSeedClaimContinuation",
+        "resolveSeedDeleteContinuation",
+        "resolveSeedObjectContinuation"
+      ]
+    },
+    "purpose": { "enum": ["claim", "delete", "object"] },
+    "scopeId": { "$ref": "#/$defs/id" },
+    "seedId": { "$ref": "#/$defs/id" },
+    "recipientDigest": { "$ref": "#/$defs/digest" },
+    "capabilityTokenDigest": { "$ref": "#/$defs/digest" },
+    "capabilityGeneration": { "type": "integer", "minimum": 1 },
+    "continuationId": { "$ref": "#/$defs/id" },
+    "principalId": { "$ref": "#/$defs/id" },
+    "principalKind": { "enum": ["account", "verified-mailbox-continuation"] },
+    "proofReceiptId": { "$ref": "#/$defs/id" },
+    "proofKind": {
+      "enum": ["mailbox", "oauth-identity", "dns", "well-known", "domain", "repository"]
+    },
+    "idempotencyKeyDigest": { "$ref": "#/$defs/digest" },
+    "issuedAt": { "type": "string", "format": "date-time" },
+    "expiresAt": { "type": "string", "format": "date-time" }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "operation": { "const": "resolveSeedClaimContinuation" } },
+        "required": ["operation"]
+      },
+      "then": { "properties": { "purpose": { "const": "claim" } } }
+    },
+    {
+      "if": {
+        "properties": { "operation": { "const": "resolveSeedDeleteContinuation" } },
+        "required": ["operation"]
+      },
+      "then": { "properties": { "purpose": { "const": "delete" } } }
+    },
+    {
+      "if": {
+        "properties": { "operation": { "const": "resolveSeedObjectContinuation" } },
+        "required": ["operation"]
+      },
+      "then": { "properties": { "purpose": { "const": "object" } } }
+    }
+  ],
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,80}$" },
+    "digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" }
+  }
+}

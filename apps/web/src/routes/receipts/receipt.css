@@ -1,0 +1,76 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/**
+ * The receipt page.
+ *
+ * Scoped to this route rather than `app.css`, which is inlined on EVERY page and has almost no
+ * headroom under the ceiling `serve.mjs` checks — a rule only this document uses does not belong
+ * in it.
+ *
+ * The layout is a definition list because that is what the document is: labelled facts, in a fixed
+ * order, that a person reads down. Two columns on a wide screen, stacked on a phone, and the whole
+ * thing narrow enough to print on one page without the browser shrinking it.
+ */
+
+.receipt-page {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: var(--space-5) var(--space-4) var(--space-6);
+}
+
+.receipt-page h1 {
+  margin-bottom: var(--space-4);
+}
+
+/* Said before the facts, and it must not be missable. */
+.receipt-test {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--fg);
+}
+
+.receipt-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-2) var(--space-4);
+  margin: 0 0 var(--space-5);
+}
+
+.receipt-facts dt {
+  color: var(--muted);
+}
+
+.receipt-facts dd {
+  margin: 0;
+  /* A payment reference is ~27 unbroken characters and the receipt id is 26. Without this the
+     value widens the grid past the page on a phone and the reader scrolls sideways to read the
+     one string they are most likely to need to copy. */
+  overflow-wrap: anywhere;
+}
+
+.receipt-terms,
+.receipt-links {
+  color: var(--muted);
+}
+
+/* One column on a phone: `max-content` for the labels stops being reasonable when the labels and
+   the values are competing for 320 pixels. */
+@media (max-width: 30rem) {
+  .receipt-facts {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .receipt-facts dd {
+    margin-bottom: var(--space-3);
+  }
+}
+
+/* Printed, this is the document. Drop the links' chrome and the surrounding furniture. */
+@media print {
+  .receipt-links {
+    display: none;
+  }
+  .receipt-page {
+    max-width: none;
+    padding: 0;
+  }
+}

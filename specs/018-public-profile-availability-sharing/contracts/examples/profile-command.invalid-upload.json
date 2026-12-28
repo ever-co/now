@@ -1,0 +1,17 @@
+{
+  "operation": "replace_profile",
+  "seller_id": "seller_maya_01",
+  "expected_profile_version": 42,
+  "idempotency_key": "profile-edit-20260901-upload",
+  "profile": {
+    "display_name": "Maya Chen",
+    "description": "I review Rust services.",
+    "locale": "en-US",
+    "links": [],
+    "schedule": null,
+    "upload": {
+      "filename": "profile-proof.pdf",
+      "content_type": "application/pdf"
+    }
+  }
+}

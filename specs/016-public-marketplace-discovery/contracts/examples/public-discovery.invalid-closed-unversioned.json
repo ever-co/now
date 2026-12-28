@@ -1,0 +1,30 @@
+{
+  "kind": "board",
+  "coordinate": {
+    "span": "daily",
+    "day": "2026-08-30",
+    "market": "human"
+  },
+  "projection": {
+    "contract_version": "016.v1",
+    "snapshot_version": "board:2026-08-30:human:place=-:language=-:2",
+    "as_of": "2026-08-31T10:00:00Z",
+    "source_watermark": "archive:2026-08-30:2",
+    "state": "closed",
+    "degraded_reasons": []
+  },
+  "links": {
+    "self": "/daily/2026-08-30",
+    "canonical": "https://market.example.test/daily/2026-08-30"
+  },
+  "basis": "paid_rank",
+  "entries": [],
+  "total_entries": 0,
+  "next_cursor": null,
+  "closed_snapshot": {
+    "closed_at": "2026-08-31T00:05:00Z",
+    "fact_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "schema_version": "016.v1",
+    "source_watermark": "archive:2026-08-30:2"
+  }
+}

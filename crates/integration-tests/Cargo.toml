@@ -1,0 +1,57 @@
+[package]
+name = "ever-now-integration-tests"
+description = "Cross-crate integration tests. Nothing depends on this crate."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+ever-now-api = { path = "../api" }
+ever-now-admin = { path = "../cli" }
+ever-now-core = { workspace = true }
+ever-now-db = { workspace = true }
+ever-now-ledger = { workspace = true }
+ever-now-notifier-api = { workspace = true }
+ever-now-plugin-api = { workspace = true }
+ever-now-plugin-activation = { workspace = true }
+ever-now-plugin-auction = { workspace = true }
+ever-now-plugin-feedback = { workspace = true }
+ever-now-plugin-host = { workspace = true }
+ever-now-plugin-mail-resend = { workspace = true }
+ever-now-plugin-notify = { workspace = true }
+ever-now-plugin-profiles = { workspace = true }
+ever-now-plugin-ranks = { workspace = true }
+ever-now-plugin-webhooks = { workspace = true }
+ever-now-test-utils = { workspace = true }
+ever-now-plugin-wallet = { workspace = true }
+ever-now-realtime = { workspace = true }
+ever-now-payments-api = { workspace = true }
+ever-now-moderation-api = { workspace = true }
+ever-now-plugin-payments-fake = { workspace = true }
+ever-now-worker = { workspace = true }
+# Spec 041: the connector, and the fake Gauzy it writes to in tests (FR-013: never a real one).
+ever-now-plugin-gauzy = { workspace = true }
+ever-now-gauzy-client = { workspace = true, features = ["fake"] }
+ever-now-checkout = { workspace = true, features = ["stripe", "ever-pay"] }
+# The Ever Pay rail against a scripted Ever Pay (`tests/ever_pay_rail.rs`).
+ever-now-plugin-payments-ever-pay = { workspace = true }
+ever-now-auth = { workspace = true }
+async-trait = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "sync", "net", "io-util"] }
+# `webhook_wire.rs` reads `/v1/events` through the assembled router, in-process.
+axum = { workspace = true }
+tower = { workspace = true, features = ["util"] }
+tokio-util = { workspace = true }
+sqlx = { workspace = true }
+serde_json = { workspace = true }
+time = { workspace = true }
+ulid = { workspace = true }

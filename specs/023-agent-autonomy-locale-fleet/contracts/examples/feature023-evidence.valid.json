@@ -1,0 +1,117 @@
+{
+  "feature": "023",
+  "gitSha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "packageFingerprint": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "dependencyDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "protocolDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "configDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "decisionDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "generatedAt": "2026-08-31T13:00:00Z",
+  "lanes": [
+    {
+      "name": "contracts",
+      "command": "verify contracts",
+      "status": "passed",
+      "artifactDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "simulated": true,
+      "corpusCount": 0
+    },
+    {
+      "name": "db",
+      "command": "verify db",
+      "status": "passed",
+      "artifactDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "simulated": true,
+      "corpusCount": 0
+    },
+    {
+      "name": "identity-authority",
+      "command": "verify identity-authority",
+      "status": "passed",
+      "artifactDigest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      "simulated": true,
+      "corpusCount": 0
+    },
+    {
+      "name": "fleet-100k",
+      "command": "verify fleet-100k",
+      "status": "passed",
+      "artifactDigest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+      "simulated": true,
+      "corpusCount": 100000
+    },
+    {
+      "name": "fleet-actions-10m",
+      "command": "verify fleet-actions-10m",
+      "status": "passed",
+      "artifactDigest": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+      "simulated": true,
+      "corpusCount": 10000000
+    },
+    {
+      "name": "autonomy-100k",
+      "command": "verify autonomy-100k",
+      "status": "passed",
+      "artifactDigest": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+      "simulated": true,
+      "corpusCount": 100000
+    },
+    {
+      "name": "web-bot-auth",
+      "command": "verify web-bot-auth",
+      "status": "passed",
+      "artifactDigest": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+      "simulated": false,
+      "corpusCount": 0
+    },
+    {
+      "name": "locale-100k",
+      "command": "verify locale-100k",
+      "status": "passed",
+      "artifactDigest": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+      "simulated": true,
+      "corpusCount": 100000
+    },
+    {
+      "name": "locale-1m",
+      "command": "verify locale-1m",
+      "status": "passed",
+      "artifactDigest": "sha256:8888888888888888888888888888888888888888888888888888888888888888",
+      "simulated": true,
+      "corpusCount": 1000000
+    },
+    {
+      "name": "time-only",
+      "command": "verify time-only",
+      "status": "passed",
+      "artifactDigest": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+      "simulated": true,
+      "corpusCount": 0
+    },
+    {
+      "name": "browser-accessibility",
+      "command": "verify browser-accessibility",
+      "status": "passed",
+      "artifactDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "simulated": true,
+      "corpusCount": 0
+    }
+  ],
+  "knownBad": [
+    { "control": "caller-kind", "gateTurnedRed": true },
+    { "control": "cross-kind-credit", "gateTurnedRed": true },
+    { "control": "sibling-access", "gateTurnedRed": true },
+    { "control": "cap-race", "gateTurnedRed": true },
+    { "control": "approval-reuse", "gateTurnedRed": true },
+    { "control": "self-enable", "gateTurnedRed": true },
+    { "control": "attestation-replay", "gateTurnedRed": true },
+    { "control": "forged-edge", "gateTurnedRed": true },
+    { "control": "duplicate-signature", "gateTurnedRed": true },
+    { "control": "directory-ssrf", "gateTurnedRed": true },
+    { "control": "draft-drift", "gateTurnedRed": true },
+    { "control": "cross-locale", "gateTurnedRed": true },
+    { "control": "trades-gate", "gateTurnedRed": true },
+    { "control": "token-route", "gateTurnedRed": true },
+    { "control": "stale-sha", "gateTurnedRed": true }
+  ]
+}

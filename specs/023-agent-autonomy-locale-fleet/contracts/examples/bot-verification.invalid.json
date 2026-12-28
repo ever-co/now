@@ -1,0 +1,12 @@
+{
+  "receiptId": "botreceipt_01",
+  "requestDigest": "bad",
+  "principalId": "principal_001",
+  "keyThumbprint": "short",
+  "directoryDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "protocolProfile": "latest",
+  "configDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "verifier": "client_header",
+  "result": "authenticated",
+  "verifiedAt": "2026-08-31T13:00:00Z"
+}

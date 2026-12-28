@@ -1,0 +1,115 @@
+{
+  "appeal_evidence_id": "appeal-evidence:8",
+  "appeal_id": "appeal:1",
+  "source": {
+    "legal_seller_party_id": "seller:1",
+    "actor_principal_id": "principal:seller:1",
+    "accountable_operator_id": "operator:seller:1",
+    "credential_kind": "human_session",
+    "credential_version": 1,
+    "authority_resolution_id": "authority:appeal-evidence:8",
+    "server_derived": true
+  },
+  "free_text": "This must fail: at most ten evidence files (Feature 027 proposal).",
+  "links": [],
+  "submission_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+  "verification_status": "unverified",
+  "linked_content_fetched": false,
+  "linked_content_stored": false,
+  "linked_content_scanned": false,
+  "privacy_class": "restricted_appeal_evidence",
+  "retention_state": "dispute_lifetime_pending_q4",
+  "legal_hold": false,
+  "submitted_at": "2026-08-31T13:06:00Z",
+  "created_at": "2026-08-31T13:06:00Z",
+  "files": [
+    {
+      "upload_id": "01K5A7N1Q9G8XH2M3P4R5S6T00",
+      "kind": "image/webp",
+      "byte_length": 1000,
+      "admission": "image_re_encoded",
+      "verification_status": "unverified",
+      "server_derived": true
+    },
+    {
+      "upload_id": "01K5A7N1Q9G8XH2M3P4R5S6T10",
+      "kind": "image/webp",
+      "byte_length": 1001,
+      "admission": "image_re_encoded",
+      "verification_status": "unverified",
+      "server_derived": true
+    },
+    {
+      "upload_id": "01K5A7N1Q9G8XH2M3P4R5S6T20",
+      "kind": "image/webp",
+      "byte_length": 1002,
+      "admission": "image_re_encoded",
+      "verification_status": "unverified",
+      "server_derived": true
+    },
+    {
+      "upload_id": "01K5A7N1Q9G8XH2M3P4R5S6T30",
+      "kind": "image/webp",
+      "byte_length": 1003,
+      "admission": "image_re_encoded",
+      "verification_status": "unverified",
+      "server_derived": true
+    },
+    {
+      "upload_id": "01K5A7N1Q9G8XH2M3P4R5S6T40",
+      "kind": "image/webp",
+      "byte_length": 1004,
+      "admission": "image_re_encoded",
+      "verification_status": "unverified",
+      "server_derived": true
+    },
+    {
+      "upload_id": "01K5A7N1Q9G8XH2M3P4R5S6T50",
+      "kind": "image/webp",
+      "byte_length": 1005,
+      "admission": "image_re_encoded",
+      "verification_status": "unverified",
+      "server_derived": true
+    },
+    {
+      "upload_id": "01K5A7N1Q9G8XH2M3P4R5S6T60",
+      "kind": "image/webp",
+      "byte_length": 1006,
+      "admission": "image_re_encoded",
+      "verification_status": "unverified",
+      "server_derived": true
+    },
+    {
+      "upload_id": "01K5A7N1Q9G8XH2M3P4R5S6T70",
+      "kind": "image/webp",
+      "byte_length": 1007,
+      "admission": "image_re_encoded",
+      "verification_status": "unverified",
+      "server_derived": true
+    },
+    {
+      "upload_id": "01K5A7N1Q9G8XH2M3P4R5S6T80",
+      "kind": "image/webp",
+      "byte_length": 1008,
+      "admission": "image_re_encoded",
+      "verification_status": "unverified",
+      "server_derived": true
+    },
+    {
+      "upload_id": "01K5A7N1Q9G8XH2M3P4R5S6T90",
+      "kind": "image/webp",
+      "byte_length": 1009,
+      "admission": "image_re_encoded",
+      "verification_status": "unverified",
+      "server_derived": true
+    },
+    {
+      "upload_id": "01K5A7N1Q9G8XH2M3P4R5S6TA0",
+      "kind": "image/webp",
+      "byte_length": 1010,
+      "admission": "image_re_encoded",
+      "verification_status": "unverified",
+      "server_derived": true
+    }
+  ]
+}

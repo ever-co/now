@@ -1,0 +1,7 @@
+{
+  "version": "latest",
+  "component": "checkout-iframe",
+  "publicSubjectId": "1",
+  "canonicalHref": "javascript:alert(1)",
+  "session": "secret"
+}

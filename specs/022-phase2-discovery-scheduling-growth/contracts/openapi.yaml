@@ -1,0 +1,949 @@
+openapi: 3.1.1
+info:
+  title: Ever Now Feature 022 Phase-2 API
+  version: 0.3.0
+  description: |
+    Provider-neutral search, scanner-safe private seed rights, bounded Google FreeBusy polling,
+    D74 best-tag-rank Overall, referrals and opaque enabled payment-option reads. Identity,
+    authority, legal, purchased-time, public-discovery and money mutations remain in their owning
+    features. Every write is absent until its exact reciprocal contract version and digest match.
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: https://api.ever.invalid
+security:
+  - sessionCookie: []
+  - bearerAuth: []
+paths:
+  /v1/search:
+    get:
+      operationId: searchPublicSubjects
+      summary: Search one versioned public projection
+      security: []
+      x-required-contracts: [F016-PUBLIC-DISCOVERY-D88-v1, F018-NORMALIZED-BUSY-CONSUMER-v1, F020-ACTION-SURFACE-REGISTRY-v1]
+      parameters:
+        - $ref: '#/components/parameters/Query'
+        - $ref: '#/components/parameters/Place'
+        - $ref: '#/components/parameters/Language'
+        - $ref: '#/components/parameters/Market'
+        - $ref: '#/components/parameters/Kind'
+        - $ref: '#/components/parameters/Tags'
+        - $ref: '#/components/parameters/Availability'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Stable public search page
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PublicRevalidate' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SearchPage' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Restart' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /v1/search/suggestions:
+    get:
+      operationId: suggestPublicSubjects
+      summary: Return tombstone-safe public suggestions under the same filters
+      security: []
+      x-required-contracts: [F016-PUBLIC-DISCOVERY-D88-v1, F018-NORMALIZED-BUSY-CONSUMER-v1, F020-ACTION-SURFACE-REGISTRY-v1]
+      parameters:
+        - $ref: '#/components/parameters/Query'
+        - $ref: '#/components/parameters/Place'
+        - $ref: '#/components/parameters/Language'
+        - $ref: '#/components/parameters/Market'
+        - $ref: '#/components/parameters/Kind'
+        - $ref: '#/components/parameters/Tags'
+        - $ref: '#/components/parameters/Availability'
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 20, default: 10 }
+      responses:
+        '200':
+          description: Bounded public suggestions
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PublicRevalidate' }
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 20
+                items: { $ref: '#/components/schemas/SearchResult' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /v1/seed-claim-intents/{capability}:
+    get:
+      operationId: previewSeedClaimIntent
+      summary: Return a uniform non-consuming scanner-safe claim preview
+      security: []
+      x-required-contracts: [F007-SEED-RIGHTS-CONTINUATION-v1, F012-SEED-LEGAL-RIGHTS-v1, F020-ACTION-SURFACE-REGISTRY-v1]
+      x-approval-gates: [OG022-02, OG022-07, OG022-08]
+      x-capability-purpose: claim
+      x-ever-now-log-redaction: raw-path-segment
+      parameters:
+        - $ref: '#/components/parameters/Capability'
+      responses:
+        '200':
+          description: Uniform preview; invalid/expired/known capabilities are indistinguishable here
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+            Referrer-Policy: { $ref: '#/components/headers/NoReferrer' }
+            X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RightsPreview' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /v1/seed-claim-intents/{capability}/confirmations:
+    post:
+      operationId: confirmSeedClaimIntent
+      summary: Consume one claim capability through exact current-principal authority
+      x-ever-now-action-id: growth.seed.claim.confirm
+      x-ever-now-contract-version: 1
+      x-required-contracts: [F007-SEED-RIGHTS-CONTINUATION-v1, F011-F022-ACTIONS-v1, F012-SEED-LEGAL-RIGHTS-v1, F020-ACTION-SURFACE-REGISTRY-v1]
+      x-approval-gates: [OG022-02, OG022-07, OG022-08]
+      x-f007-operation: resolveSeedClaimContinuation
+      x-capability-purpose: claim
+      x-ever-now-log-redaction: raw-path-segment
+      x-cookie-posture: exact-origin-and-csrf
+      parameters:
+        - $ref: '#/components/parameters/Capability'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: '#/components/schemas/EmptyForm' }
+      responses:
+        '202':
+          description: Private claim staged; no public activation
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+            Referrer-Policy: { $ref: '#/components/headers/NoReferrer' }
+            X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SeedRightsAccepted' }
+        '401': { $ref: '#/components/responses/SeedRightsAuthenticationRequired' }
+        '409': { $ref: '#/components/responses/SeedRightsUnavailable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+  /v1/seed-delete-intents/{capability}:
+    get:
+      operationId: previewSeedDeleteIntent
+      summary: Return a uniform non-consuming delete preview
+      security: []
+      x-required-contracts: [F007-SEED-RIGHTS-CONTINUATION-v1, F012-SEED-LEGAL-RIGHTS-v1, F020-ACTION-SURFACE-REGISTRY-v1]
+      x-approval-gates: [OG022-02, OG022-07, OG022-08]
+      x-capability-purpose: delete
+      x-ever-now-log-redaction: raw-path-segment
+      parameters:
+        - $ref: '#/components/parameters/Capability'
+      responses:
+        '200':
+          description: Uniform rights preview
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+            Referrer-Policy: { $ref: '#/components/headers/NoReferrer' }
+            X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RightsPreview' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /v1/seed-delete-intents/{capability}/confirmations:
+    post:
+      operationId: confirmSeedDeleteIntent
+      summary: Consume one purpose-bound delete capability
+      x-ever-now-action-id: growth.seed.delete.confirm
+      x-ever-now-contract-version: 1
+      x-required-contracts: [F007-SEED-RIGHTS-CONTINUATION-v1, F011-F022-ACTIONS-v1, F012-SEED-LEGAL-RIGHTS-v1, F020-ACTION-SURFACE-REGISTRY-v1]
+      x-approval-gates: [OG022-02, OG022-07, OG022-08]
+      x-f007-operation: resolveSeedDeleteContinuation
+      x-capability-purpose: delete
+      x-ever-now-log-redaction: raw-path-segment
+      x-cookie-posture: exact-origin-and-csrf
+      parameters:
+        - $ref: '#/components/parameters/Capability'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: '#/components/schemas/EmptyForm' }
+      responses:
+        '202':
+          description: Uniform private deletion request accepted; no seed existence is disclosed
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+            Referrer-Policy: { $ref: '#/components/headers/NoReferrer' }
+            X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SeedRightsAccepted' }
+        '401': { $ref: '#/components/responses/SeedRightsAuthenticationRequired' }
+        '409': { $ref: '#/components/responses/SeedRightsUnavailable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+  /v1/seed-object-intents/{capability}:
+    get:
+      operationId: previewSeedObjectIntent
+      summary: Return a uniform non-consuming objection preview
+      security: []
+      x-required-contracts: [F007-SEED-RIGHTS-CONTINUATION-v1, F012-SEED-LEGAL-RIGHTS-v1, F020-ACTION-SURFACE-REGISTRY-v1]
+      x-approval-gates: [OG022-02, OG022-07, OG022-08]
+      x-capability-purpose: object
+      x-ever-now-log-redaction: raw-path-segment
+      parameters:
+        - $ref: '#/components/parameters/Capability'
+      responses:
+        '200':
+          description: Uniform preview; invalid/expired/known capabilities are indistinguishable here
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+            Referrer-Policy: { $ref: '#/components/headers/NoReferrer' }
+            X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RightsPreview' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+  /v1/seed-object-intents/{capability}/confirmations:
+    post:
+      operationId: confirmSeedObjectIntent
+      summary: Consume one purpose-bound objection capability
+      x-ever-now-action-id: growth.seed.object.confirm
+      x-ever-now-contract-version: 1
+      x-required-contracts: [F007-SEED-RIGHTS-CONTINUATION-v1, F011-F022-ACTIONS-v1, F012-SEED-LEGAL-RIGHTS-v1, F020-ACTION-SURFACE-REGISTRY-v1]
+      x-approval-gates: [OG022-02, OG022-07, OG022-08]
+      x-f007-operation: resolveSeedObjectContinuation
+      x-capability-purpose: object
+      x-ever-now-log-redaction: raw-path-segment
+      x-cookie-posture: exact-origin-and-csrf
+      parameters:
+        - $ref: '#/components/parameters/Capability'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: '#/components/schemas/EmptyForm' }
+      responses:
+        '202':
+          description: Uniform private objection request accepted; no seed existence is disclosed
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+            Referrer-Policy: { $ref: '#/components/headers/NoReferrer' }
+            X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SeedRightsAccepted' }
+        '401': { $ref: '#/components/responses/SeedRightsAuthenticationRequired' }
+        '409': { $ref: '#/components/responses/SeedRightsUnavailable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+  /v1/calendar/connections/google:
+    post:
+      operationId: createGoogleCalendarConnection
+      summary: Start a session-bound least-privilege OAuth flow
+      x-ever-now-action-id: growth.calendar.connect.start
+      x-ever-now-contract-version: 1
+      x-required-contracts: [F011-F022-ACTIONS-v1, F015-PURCHASED-TIME-v1, F018-NORMALIZED-BUSY-CONSUMER-v1, F020-ACTION-SURFACE-REGISTRY-v1]
+      x-cookie-posture: exact-origin-and-csrf
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: '#/components/schemas/EmptyForm' }
+      responses:
+        '201':
+          description: Authorization redirect descriptor
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OAuthStart' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+  /v1/calendar/connections/google/callback:
+    get:
+      operationId: finishGoogleCalendarConnection
+      summary: Validate a one-time OAuth state without requiring an Authorization header
+      security: []
+      x-required-contracts: [F011-F022-ACTIONS-v1, F015-PURCHASED-TIME-v1, F018-NORMALIZED-BUSY-CONSUMER-v1, F020-ACTION-SURFACE-REGISTRY-v1]
+      x-validation: Exactly one of code or error is required; state is always required.
+      parameters:
+        - name: state
+          in: query
+          required: true
+          schema: { type: string, minLength: 32, maxLength: 512 }
+        - name: code
+          in: query
+          schema: { type: string, minLength: 1, maxLength: 2048 }
+        - name: error
+          in: query
+          schema: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '200':
+          description: Private callback result for non-browser clients
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PrivateOperation' }
+        '303':
+          description: Redirect to a local no-store result page
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+            Location:
+              required: true
+              schema: { type: string, const: '/dashboard/calendar' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+  /v1/calendar/connections/{connectionId}:
+    get:
+      operationId: getCalendarConnection
+      summary: Read caller-owned connection freshness
+      x-required-contracts: [F011-F022-ACTIONS-v1, F015-PURCHASED-TIME-v1, F018-NORMALIZED-BUSY-CONSUMER-v1, F020-ACTION-SURFACE-REGISTRY-v1]
+      parameters:
+        - $ref: '#/components/parameters/ConnectionId'
+      responses:
+        '200':
+          description: Caller-owned reason-safe connection
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CalendarConnection' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+    delete:
+      operationId: deleteCalendarConnection
+      summary: Revoke credentials and stop future FreeBusy polling
+      x-ever-now-action-id: growth.calendar.disconnect
+      x-ever-now-contract-version: 1
+      x-required-contracts: [F011-F022-ACTIONS-v1, F015-PURCHASED-TIME-v1, F018-NORMALIZED-BUSY-CONSUMER-v1, F020-ACTION-SURFACE-REGISTRY-v1]
+      x-cookie-posture: exact-origin-and-csrf
+      parameters:
+        - $ref: '#/components/parameters/ConnectionId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '202':
+          description: Revocation accepted
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PrivateOperation' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+  /v1/calendar/connections/{connectionId}/available-calendars:
+    get:
+      operationId: listAvailableCalendars
+      summary: Transiently list caller-owned calendars for selection
+      description: Labels are returned only in this private no-store response and are never persisted.
+      x-required-contracts: [F011-F022-ACTIONS-v1, F015-PURCHASED-TIME-v1, F018-NORMALIZED-BUSY-CONSUMER-v1, F020-ACTION-SURFACE-REGISTRY-v1]
+      parameters:
+        - $ref: '#/components/parameters/ConnectionId'
+      responses:
+        '200':
+          description: Bounded transient calendar choices
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 100
+                items: { $ref: '#/components/schemas/CalendarChoice' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+  /v1/calendar/connections/{connectionId}/selection:
+    put:
+      operationId: replaceCalendarSelection
+      summary: Replace and version selected opaque calendars
+      x-ever-now-action-id: growth.calendar.selection.replace
+      x-ever-now-contract-version: 1
+      x-required-contracts: [F011-F022-ACTIONS-v1, F015-PURCHASED-TIME-v1, F018-NORMALIZED-BUSY-CONSUMER-v1, F020-ACTION-SURFACE-REGISTRY-v1]
+      x-cookie-posture: exact-origin-and-csrf
+      parameters:
+        - $ref: '#/components/parameters/ConnectionId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CalendarSelection' }
+      responses:
+        '202':
+          description: Selection reconciliation accepted
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PrivateOperation' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+  /v1/overall:
+    get:
+      operationId: listOverallBestTagRanks
+      summary: List a frozen D74 best-tag-rank projection
+      security: []
+      x-required-contracts: [F006-BEST-TAG-RANK-v1, F016-PUBLIC-DISCOVERY-D88-v1, F020-ACTION-SURFACE-REGISTRY-v1]
+      parameters:
+        - $ref: '#/components/parameters/Place'
+        - $ref: '#/components/parameters/Language'
+        - $ref: '#/components/parameters/Kind'
+        - $ref: '#/components/parameters/Market'
+        - $ref: '#/components/parameters/BoardDay'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Stable D74 Overall page
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PublicRevalidate' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OverallPage' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/FeatureAbsent' }
+        '409': { $ref: '#/components/responses/Restart' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /v1/referral-codes/current:
+    get:
+      operationId: getCurrentReferralCode
+      summary: Read the caller's current reason-safe referral code
+      x-required-contracts: [F010-REFERRAL-LEDGER-v1, F011-F022-ACTIONS-v1, F020-ACTION-SURFACE-REGISTRY-v1]
+      responses:
+        '200':
+          description: Current code
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReferralCode' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/FeatureAbsent' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+  /v1/referral-codes:
+    post:
+      operationId: createReferralCode
+      summary: Issue or rotate one caller-owned referral code
+      x-ever-now-action-id: growth.referral.code.issue
+      x-ever-now-contract-version: 1
+      x-required-contracts: [F010-REFERRAL-LEDGER-v1, F011-F022-ACTIONS-v1, F020-ACTION-SURFACE-REGISTRY-v1]
+      x-cookie-posture: exact-origin-and-csrf
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: '#/components/schemas/EmptyForm' }
+      responses:
+        '201':
+          description: Code issued or stable replay returned
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReferralCode' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+  /v1/referral-attribution-intents/{code}:
+    get:
+      operationId: previewReferralAttributionIntent
+      summary: Resolve a code to a neutral scanner-safe first-party intent
+      security: []
+      x-required-contracts: [F010-REFERRAL-LEDGER-v1, F011-F022-ACTIONS-v1, F020-ACTION-SURFACE-REGISTRY-v1]
+      parameters:
+        - $ref: '#/components/parameters/ReferralCode'
+      responses:
+        '200':
+          description: Uniform non-consuming intent preview
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+            Set-Cookie:
+              description: Opaque signed first-party intent nonce; Secure, HttpOnly, SameSite=Lax, Path=/v1/referral-attribution-intents.
+              schema: { type: string, maxLength: 2048 }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RightsPreview' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /v1/referral-attribution-intents/{code}/confirmations:
+    post:
+      operationId: confirmReferralAttributionIntent
+      summary: Persist one cookieless first-party attribution
+      security:
+        - referralIntentCookie: []
+      x-ever-now-action-id: growth.referral.attribution.confirm
+      x-ever-now-contract-version: 1
+      x-required-contracts: [F010-REFERRAL-LEDGER-v1, F011-F022-ACTIONS-v1, F020-ACTION-SURFACE-REGISTRY-v1]
+      x-cookie-posture: exact-origin-and-csrf
+      parameters:
+        - $ref: '#/components/parameters/ReferralCode'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: '#/components/schemas/EmptyForm' }
+      responses:
+        '202':
+          description: Attribution accepted without granting identity or authority
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PrivateOperation' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+  /v1/referral-credits:
+    get:
+      operationId: listOwnReferralCredits
+      summary: List caller-scoped reason-safe referral states
+      x-required-contracts: [F010-REFERRAL-LEDGER-v1, F020-ACTION-SURFACE-REGISTRY-v1]
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Stable caller-scoped referral page
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReferralCreditPage' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/FeatureAbsent' }
+        '409': { $ref: '#/components/responses/Restart' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+  /v1/payment-rails/eligible:
+    get:
+      operationId: listEligiblePaymentOptions
+      summary: Read opaque enabled Feature-010 payment options
+      x-required-contracts: [F010-PAYMENT-RAIL-CAPABILITY-v2, F020-ACTION-SURFACE-REGISTRY-v1]
+      parameters:
+        - name: currency
+          in: query
+          required: true
+          schema: { type: string, pattern: '^[A-Z]{3}$' }
+        - name: action
+          in: query
+          required: true
+          schema: { enum: [authorize, capture, release, refund, transfer, payout] }
+      responses:
+        '200':
+          description: Opaque enabled options only; no provider/config/corridor state
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 20
+                items: { $ref: './rail-capability.schema.json' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/FeatureAbsent' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: ever_now_session
+      description: Current Feature-007 HttpOnly session. Cookie mutations also require exact Origin and CSRF.
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+      description: Feature-020-normalized caller bearer.
+    referralIntentCookie:
+      type: apiKey
+      in: cookie
+      name: ever_now_referral_intent
+      description: Opaque signed first-party attribution intent; grants no identity or account authority.
+  headers:
+    PrivateNoStore:
+      required: true
+      schema: { type: string, const: 'private, no-store' }
+    PublicRevalidate:
+      required: true
+      schema: { type: string, const: 'public, max-age=0, must-revalidate' }
+    NoReferrer:
+      required: true
+      schema: { type: string, const: no-referrer }
+    NoIndex:
+      required: true
+      schema: { type: string, const: 'noindex, nofollow' }
+  parameters:
+    Query:
+      name: q
+      in: query
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 160 }
+    Place:
+      name: place
+      in: query
+      description: D96/D98 closed ISO 3166 country or subdivision coordinate; independent from language and omitted only for the canonical unscoped coordinate.
+      schema: { type: string, pattern: '^[a-z]{2}(?:-[a-z0-9]{1,3})?$' }
+    Language:
+      name: lang
+      in: query
+      description: D96/D98 CLDR BCP-47 language coordinate; independent from place and omitted only for the canonical unscoped coordinate.
+      schema: { type: string, pattern: '^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$' }
+    Kind:
+      name: kind
+      in: query
+      required: true
+      schema: { enum: [human, agent] }
+    Tags:
+      name: tags
+      in: query
+      description: Comma-separated canonical tag slugs; cursor binds normalized order.
+      schema: { type: string, minLength: 1, maxLength: 400, pattern: '^[a-z0-9,-]+$' }
+    Availability:
+      name: availability
+      in: query
+      schema: { enum: [available, limited, unavailable, unknown] }
+    Market:
+      name: market
+      in: query
+      required: true
+      schema: { type: string, pattern: '^[A-Z]{2}$' }
+    BoardDay:
+      name: boardDay
+      in: query
+      required: true
+      schema: { type: string, format: date }
+    Cursor:
+      name: cursor
+      in: query
+      schema: { type: string, minLength: 16, maxLength: 2048 }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Capability:
+      name: capability
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[A-Za-z0-9_-]{43,256}$' }
+    ConnectionId:
+      name: connectionId
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[A-Za-z0-9_-]{8,80}$' }
+    ReferralCode:
+      name: code
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[A-Za-z0-9_-]{16,128}$' }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, minLength: 16, maxLength: 255 }
+    Origin:
+      name: Origin
+      in: header
+      description: Required and exact for session or referral-intent cookie mutations; bearer-only callers follow Feature-020 posture. F007 continuation cookies are consumed only by F007 routes and arrive here solely as a private resolved grant.
+      schema: { type: string, format: uri, maxLength: 2048 }
+      x-required-when: sessionCookie-or-referralIntentCookie
+    CsrfToken:
+      name: X-CSRF-Token
+      in: header
+      description: Required and session/intent-bound for cookie-authenticated mutations.
+      schema: { type: string, minLength: 32, maxLength: 256 }
+      x-required-when: sessionCookie-or-referralIntentCookie
+  schemas:
+    EmptyForm:
+      type: object
+      additionalProperties: false
+      maxProperties: 0
+    SearchPage:
+      type: object
+      additionalProperties: false
+      required: [items, generationId, queryDigest, publicAsOf]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/SearchResult' }
+        nextCursor: { type: [string, 'null'], minLength: 16, maxLength: 2048 }
+        generationId: { type: string, minLength: 1, maxLength: 80 }
+        queryDigest: { type: string, pattern: '^sha256:[a-f0-9]{64}$' }
+        publicAsOf: { type: string, format: date-time }
+    SearchResult:
+      type: object
+      additionalProperties: false
+      required: [publicSubjectId, identityGeneration, handle, displayName, kind, place, language, market, tags, availability, projectionVersion, sourceVersion, publicAsOf]
+      properties:
+        publicSubjectId: { type: string, pattern: '^[A-Za-z0-9_-]{8,80}$' }
+        identityGeneration: { type: integer, minimum: 1 }
+        handle: { type: string, pattern: '^[a-z][a-z0-9-]{2,29}$' }
+        displayName: { type: string, minLength: 1, maxLength: 120 }
+        publicSummary: { type: string, maxLength: 500 }
+        highlights:
+          type: array
+          maxItems: 16
+          items:
+            type: object
+            additionalProperties: false
+            required: [field, start, end]
+            properties:
+              field: { enum: [displayName, publicSummary] }
+              start: { type: integer, minimum: 0, maximum: 500 }
+              end: { type: integer, minimum: 1, maximum: 500 }
+        kind: { enum: [human, agent] }
+        place: { type: [string, 'null'], pattern: '^[a-z]{2}(?:-[a-z0-9]{1,3})?$' }
+        language: { type: [string, 'null'], pattern: '^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$' }
+        market: { type: string, pattern: '^[A-Z]{2}$' }
+        tags:
+          type: array
+          maxItems: 32
+          uniqueItems: true
+          items: { type: string, pattern: '^[a-z0-9][a-z0-9-]{0,39}$' }
+        availability: { enum: [available, limited, unavailable, unknown] }
+        projectionVersion: { type: string, pattern: '^search@[1-9][0-9]*$' }
+        sourceVersion: { type: integer, minimum: 1 }
+        publicAsOf: { type: string, format: date-time }
+    RightsPreview:
+      type: object
+      additionalProperties: false
+      required: [requiresExplicitConfirmation, mayRequireAuthentication, csrfToken]
+      properties:
+        requiresExplicitConfirmation: { const: true }
+        mayRequireAuthentication: { const: true }
+        csrfToken:
+          type: string
+          minLength: 32
+          maxLength: 256
+          description: Stateless non-authorizing nonce minted uniformly for valid and invalid previews; binds the explicit POST.
+    SeedRightsAccepted:
+      type: object
+      additionalProperties: false
+      required: [operationId, actionId, actionVersion, state]
+      properties:
+        operationId: { type: string, pattern: '^[A-Za-z0-9_-]{8,80}$' }
+        actionId: { enum: [growth.seed.claim.confirm, growth.seed.delete.confirm, growth.seed.object.confirm] }
+        actionVersion: { const: 1 }
+        state: { const: accepted }
+      description: Uniform acknowledgement; omits seed identity, existence, continuation disposition and resulting legal state.
+    PrivateOperation:
+      type: object
+      additionalProperties: false
+      required: [operationId, actionId, actionVersion, state, idempotencyDisposition, resourceVersion]
+      properties:
+        operationId: { type: string, pattern: '^[A-Za-z0-9_-]{8,80}$' }
+        actionId: { type: string, pattern: '^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9_]*)+$', minLength: 3, maxLength: 128 }
+        actionVersion: { type: integer, minimum: 1, maximum: 2147483647 }
+        state: { enum: [pending, reconciled, rejected] }
+        idempotencyDisposition: { enum: [created, replayed] }
+        resourceVersion: { type: integer, minimum: 1 }
+    OAuthStart:
+      type: object
+      additionalProperties: false
+      required: [authorizationUrl, expiresAt, stateBindingVersion]
+      properties:
+        authorizationUrl: { type: string, format: uri, maxLength: 4096 }
+        expiresAt: { type: string, format: date-time }
+        stateBindingVersion: { type: string, pattern: '^calendar-oauth-state@[1-9][0-9]*$' }
+    CalendarConnection:
+      type: object
+      additionalProperties: false
+      required: [connectionId, state, selectionVersion, freshness, pollGeneration, resourceVersion, errorClass]
+      properties:
+        connectionId: { type: string, pattern: '^[A-Za-z0-9_-]{8,80}$' }
+        state: { enum: [connecting, active, stale, revoked, lost] }
+        selectionVersion: { type: integer, minimum: 0 }
+        freshness: { type: [string, 'null'], format: date-time }
+        pollGeneration: { type: integer, minimum: 0 }
+        resourceVersion: { type: integer, minimum: 1 }
+        errorClass: { enum: [none, quota, authorization, provider, lease-lost] }
+    CalendarChoice:
+      type: object
+      additionalProperties: false
+      required: [opaqueRef, displayLabel]
+      properties:
+        opaqueRef: { type: string, minLength: 8, maxLength: 200 }
+        displayLabel:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Transient display-only provider label; never retained or logged.
+    CalendarSelection:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, opaqueCalendarRefs]
+      properties:
+        expectedVersion: { type: integer, minimum: 0 }
+        opaqueCalendarRefs:
+          type: array
+          minItems: 1
+          maxItems: 50
+          uniqueItems: true
+          items: { type: string, minLength: 8, maxLength: 200 }
+    OverallPage:
+      type: object
+      additionalProperties: false
+      required: [items, projectionVersion, sourceGeneration, publicAsOf, explanation]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: { $ref: './overall-snapshot.schema.json' }
+        nextCursor: { type: [string, 'null'], minLength: 16, maxLength: 2048 }
+        projectionVersion: { type: string, pattern: '^overall-best-tag@[1-9][0-9]*$' }
+        sourceGeneration: { type: string, minLength: 8, maxLength: 80 }
+        publicAsOf: { type: string, format: date-time }
+        explanation: { const: "Overall is each seller's best tag rank" }
+    ReferralCode:
+      type: object
+      additionalProperties: false
+      required: [code, programVersion, expiresAt, resourceVersion]
+      properties:
+        code: { type: string, pattern: '^[A-Za-z0-9_-]{16,128}$' }
+        programVersion: { type: string, minLength: 1, maxLength: 80 }
+        expiresAt: { type: string, format: date-time }
+        resourceVersion: { type: integer, minimum: 1 }
+    ReferralCreditPage:
+      type: object
+      additionalProperties: false
+      required: [items, publicAsOf]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: { $ref: './referral-credit.schema.json' }
+        nextCursor: { type: [string, 'null'], minLength: 16, maxLength: 2048 }
+        publicAsOf: { type: string, format: date-time }
+    Problem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, detail, instance, code, requestId, remediation]
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string, minLength: 1, maxLength: 120 }
+        status: { type: integer, minimum: 400, maximum: 599 }
+        detail: { type: string, minLength: 1, maxLength: 500 }
+        instance: { type: string, format: uri-reference, maxLength: 2048 }
+        code: { type: string, pattern: '^[a-z][a-z0-9_.-]{2,99}$' }
+        requestId: { type: string, pattern: '^[A-Za-z0-9_-]{8,80}$' }
+        remediation: { enum: [none, retry, restart, authenticate, contact-support] }
+  responses:
+    Problem:
+      description: Typed private no-store failure
+      headers:
+        Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+        X-Request-ID:
+          required: true
+          schema: { type: string, pattern: '^[A-Za-z0-9_-]{8,80}$' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    RateLimited:
+      description: Bounded neutral rate limit
+      headers:
+        Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+        Referrer-Policy: { $ref: '#/components/headers/NoReferrer' }
+        X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+        Retry-After:
+          required: true
+          schema: { type: integer, minimum: 1 }
+        X-Request-ID:
+          required: true
+          schema: { type: string, pattern: '^[A-Za-z0-9_-]{8,80}$' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Restart:
+      description: Cursor/query/filter/projection mismatch; restart traversal
+      headers:
+        Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    DependencyUnavailable:
+      description: Exact reciprocal contract or approval gate is unavailable; zero mutation
+      headers:
+        Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+        Referrer-Policy: { $ref: '#/components/headers/NoReferrer' }
+        X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    FeatureAbsent:
+      description: Capability is not enabled or exact reciprocal contract is absent
+      headers:
+        Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+        Referrer-Policy: { $ref: '#/components/headers/NoReferrer' }
+        X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    SeedRightsAuthenticationRequired:
+      description: Neutral authentication boundary resolved before capability lookup; no seed or capability existence is disclosed.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+        Referrer-Policy: { $ref: '#/components/headers/NoReferrer' }
+        X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    SeedRightsUnavailable:
+      description: Stable neutral conflict class for invalid, expired, replayed, wrong-purpose, suppressed, missing-authority and concurrently resolved continuations.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+        Referrer-Policy: { $ref: '#/components/headers/NoReferrer' }
+        X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }

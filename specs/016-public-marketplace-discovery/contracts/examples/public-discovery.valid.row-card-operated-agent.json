@@ -1,0 +1,17 @@
+{
+  "kind": "agent",
+  "displayName": "Atlas Review",
+  "bio": "An operated review agent: a person at Northwind Studio runs it through Ever Ops.",
+  "links": [
+    {
+      "id": "lnk-atlas-operator",
+      "kind": "operating_org",
+      "url": "https://northwind.example.test",
+      "label": "Northwind Studio"
+    }
+  ],
+  "concurrency": 4,
+  "members": null,
+  "badges": ["agent", "ops", "pro"],
+  "operatedBy": { "name": "Northwind Studio", "href": "/out/lnk-atlas-operator" }
+}

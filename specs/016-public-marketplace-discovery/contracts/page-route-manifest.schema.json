@@ -1,0 +1,189 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/page-route-manifest.schema.json",
+  "title": "Ever Now public page route manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract_version",
+    "source_sha",
+    "public_origin",
+    "configuration_digest",
+    "generated_at",
+    "routes"
+  ],
+  "properties": {
+    "contract_version": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "source_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "public_origin": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https?://(?:\\[[0-9A-Fa-f:.]+\\]|[^/?#@:]+)(?::[0-9]{1,5})?$",
+      "maxLength": 2048
+    },
+    "configuration_digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "routes": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/Route" }
+    }
+  },
+  "$defs": {
+    "Gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "state"],
+      "properties": {
+        "id": {
+          "type": "string",
+          "enum": ["G-001", "G-002", "G-003", "G-004", "G-006", "G-007", "G-008", "G-009"]
+        },
+        "state": { "const": "open" }
+      }
+    },
+    "CoordinateQuery": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "place_parameter",
+        "language_parameter",
+        "canonical_order",
+        "rejected_parameters",
+        "coordinate_states",
+        "place_vocabulary",
+        "language_vocabulary",
+        "fallback",
+        "rollup",
+        "empty_view",
+        "sitemap"
+      ],
+      "properties": {
+        "place_parameter": { "const": "place" },
+        "language_parameter": { "const": "lang" },
+        "canonical_order": { "const": ["place", "lang"] },
+        "rejected_parameters": { "const": ["locale"] },
+        "coordinate_states": {
+          "const": ["unscoped", "place_only", "language_only", "place_and_language"]
+        },
+        "place_vocabulary": { "const": "iso-3166-1-or-2" },
+        "language_vocabulary": { "const": "bcp-47-cldr" },
+        "fallback": { "const": "none" },
+        "rollup": { "const": "none" },
+        "empty_view": { "const": "404_noindex_no_canonical" },
+        "sitemap": { "const": "populated_coordinates_with_query" }
+      }
+    },
+    "Route": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "path_pattern",
+        "methods",
+        "success_status",
+        "redirect_statuses",
+        "error_statuses",
+        "indexing",
+        "canonical_policy",
+        "cache_class",
+        "runtime",
+        "representations",
+        "live_policy",
+        "coordinate_query",
+        "approval_gate"
+      ],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{2,63}$" },
+        "path_pattern": { "type": "string", "pattern": "^/", "maxLength": 256 },
+        "methods": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "enum": ["GET", "HEAD"] }
+        },
+        "success_status": { "type": ["integer", "null"], "enum": [200, null] },
+        "conditional_statuses": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "integer", "enum": [304] }
+        },
+        "redirect_statuses": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "integer", "enum": [301, 302, 303, 307, 308] }
+        },
+        "error_statuses": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "integer", "enum": [404, 410, 422, 429, 500, 503] }
+        },
+        "indexing": { "type": "string", "enum": ["index", "noindex", "gated"] },
+        "canonical_policy": {
+          "type": "string",
+          "enum": ["exactly_one", "none", "redirect", "gated"]
+        },
+        "cache_class": {
+          "type": "string",
+          "enum": ["public_swr", "public_immutable", "no_store", "revalidate", "gated"]
+        },
+        "runtime": {
+          "type": "string",
+          "enum": ["runtime_free", "hydrated", "text_or_xml", "data"]
+        },
+        "representations": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "enum": ["html", "markdown", "json", "xml", "text"] }
+        },
+        "live_policy": {
+          "type": "string",
+          "enum": ["snapshot_and_events", "immutable_facts_gated_metadata", "none", "gated"]
+        },
+        "coordinate_query": {
+          "oneOf": [{ "$ref": "#/$defs/CoordinateQuery" }, { "type": "null" }]
+        },
+        "approval_gate": {
+          "oneOf": [{ "$ref": "#/$defs/Gate" }, { "type": "null" }]
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "indexing": { "const": "index" } }, "required": ["indexing"] },
+          "then": { "properties": { "canonical_policy": { "const": "exactly_one" } } }
+        },
+        {
+          "if": {
+            "properties": { "success_status": { "type": "null" } },
+            "required": ["success_status"]
+          },
+          "then": {
+            "properties": {
+              "indexing": { "enum": ["noindex", "gated"] },
+              "canonical_policy": { "enum": ["none", "gated"] }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "cache_class": { "const": "revalidate" } },
+            "required": ["cache_class"]
+          },
+          "then": {
+            "required": ["conditional_statuses"],
+            "properties": {
+              "success_status": { "const": 200 },
+              "conditional_statuses": { "type": "array", "minItems": 1 }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "indexing": { "const": "gated" } }, "required": ["indexing"] },
+          "then": { "properties": { "approval_gate": { "$ref": "#/$defs/Gate" } } }
+        }
+      ]
+    }
+  }
+}

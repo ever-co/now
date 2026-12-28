@@ -1,0 +1,1648 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/action-contract/v1",
+  "title": "Ever Now Action Contract",
+  "description": "Registry contract for one immutable Ever Now action ID and contract version. This schema describes authority and adapter behavior; it is not a generic execution request.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "action_id",
+    "contract_version",
+    "title",
+    "side_effect_class",
+    "internal_only",
+    "surfaces",
+    "authority",
+    "input_schema",
+    "result_schema",
+    "problems",
+    "handler",
+    "idempotency",
+    "continuation",
+    "legal",
+    "audit",
+    "notification",
+    "projection",
+    "canonicalization"
+  ],
+  "properties": {
+    "action_id": {
+      "$ref": "#/$defs/actionId"
+    },
+    "contract_version": {
+      "$ref": "#/$defs/positiveVersion"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 1000
+    },
+    "registered_plugin": {
+      "type": ["string", "null"],
+      "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$",
+      "maxLength": 128
+    },
+    "side_effect_class": {
+      "enum": [
+        "read",
+        "non_money_write",
+        "money_prepare",
+        "money_execute",
+        "authority_write",
+        "staff_write"
+      ]
+    },
+    "internal_only": {
+      "type": "boolean",
+      "description": "True only for registry entries executable solely by authenticated internal workers. The schema then forbids every external/admin surface."
+    },
+    "surfaces": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["web", "rest", "assistant", "mcp", "worker", "admin"],
+      "properties": {
+        "web": {
+          "allOf": [{ "$ref": "#/$defs/surfaceDeclaration" }],
+          "description": "Browser/server-action surface; deterministically maps to Feature 012's browser surface name."
+        },
+        "rest": { "$ref": "#/$defs/surfaceDeclaration" },
+        "assistant": { "$ref": "#/$defs/surfaceDeclaration" },
+        "mcp": { "$ref": "#/$defs/surfaceDeclaration" },
+        "worker": { "$ref": "#/$defs/surfaceDeclaration" },
+        "admin": { "$ref": "#/$defs/surfaceDeclaration" }
+      }
+    },
+    "authority": {
+      "$ref": "#/$defs/authorityDeclaration"
+    },
+    "input_schema": {
+      "$ref": "#/$defs/schemaReference"
+    },
+    "result_schema": {
+      "$ref": "#/$defs/schemaReference"
+    },
+    "problems": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/problemDeclaration"
+      }
+    },
+    "handler": {
+      "$ref": "#/$defs/handlerDeclaration"
+    },
+    "idempotency": {
+      "$ref": "#/$defs/idempotencyDeclaration"
+    },
+    "continuation": {
+      "$ref": "#/$defs/continuationDeclaration"
+    },
+    "legal": {
+      "$ref": "#/$defs/legalDeclaration"
+    },
+    "audit": {
+      "$ref": "#/$defs/auditDeclaration"
+    },
+    "notification": {
+      "$ref": "#/$defs/notificationDeclaration"
+    },
+    "projection": {
+      "$ref": "#/$defs/projectionDeclaration"
+    },
+    "canonicalization": {
+      "$ref": "#/$defs/canonicalizationDeclaration"
+    },
+    "handler_capabilities": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9]*(?:[.:_-][a-z0-9]+)*$",
+        "maxLength": 128
+      },
+      "default": []
+    },
+    "deprecated": {
+      "type": "boolean",
+      "default": false
+    },
+    "replacement": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["action_id", "contract_version"],
+          "properties": {
+            "action_id": { "$ref": "#/$defs/actionId" },
+            "contract_version": { "$ref": "#/$defs/positiveVersion" }
+          }
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "side_effect_class": { "const": "read" }
+        },
+        "required": ["side_effect_class"]
+      },
+      "then": {
+        "properties": {
+          "idempotency": {
+            "type": "object",
+            "properties": {
+              "mode": { "enum": ["none", "optional"] }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "notification": {
+            "type": "object",
+            "properties": { "required_outcomes": { "type": "array", "minItems": 1 } },
+            "required": ["required_outcomes"]
+          }
+        },
+        "required": ["notification"]
+      },
+      "then": {
+        "properties": {
+          "idempotency": {
+            "type": "object",
+            "properties": { "mode": { "const": "required" } }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "continuation": {
+            "type": "object",
+            "properties": { "supported": { "const": true } },
+            "required": ["supported"]
+          }
+        },
+        "required": ["continuation"]
+      },
+      "then": {
+        "properties": {
+          "idempotency": {
+            "type": "object",
+            "properties": { "mode": { "const": "required" } }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "idempotency": {
+            "type": "object",
+            "properties": { "mode": { "const": "required" } },
+            "required": ["mode"]
+          }
+        },
+        "required": ["idempotency"]
+      },
+      "then": {
+        "properties": {
+          "idempotency": {
+            "type": "object",
+            "properties": { "stores_safe_result": { "const": true } }
+          },
+          "audit": {
+            "type": "object",
+            "properties": { "replays": { "const": true } }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "side_effect_class": {
+            "enum": [
+              "non_money_write",
+              "money_prepare",
+              "money_execute",
+              "authority_write",
+              "staff_write"
+            ]
+          }
+        },
+        "required": ["side_effect_class"]
+      },
+      "then": {
+        "properties": {
+          "idempotency": {
+            "type": "object",
+            "properties": {
+              "mode": { "const": "required" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "legal": {
+            "type": "object",
+            "properties": { "action_class": { "type": "string" } },
+            "required": ["action_class"]
+          }
+        },
+        "required": ["legal"]
+      },
+      "then": {
+        "properties": {
+          "idempotency": {
+            "type": "object",
+            "properties": { "mode": { "const": "required" } }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "side_effect_class": {
+            "const": "money_execute"
+          }
+        },
+        "required": ["side_effect_class"]
+      },
+      "then": {
+        "properties": {
+          "surfaces": {
+            "type": "object",
+            "properties": {
+              "assistant": {
+                "type": "object",
+                "properties": {
+                  "mode": { "enum": ["prepare_only", "forbidden"] }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "side_effect_class": {
+            "enum": ["authority_write", "staff_write"]
+          }
+        },
+        "required": ["side_effect_class"]
+      },
+      "then": {
+        "properties": {
+          "surfaces": {
+            "type": "object",
+            "properties": {
+              "assistant": {
+                "type": "object",
+                "properties": {
+                  "mode": { "const": "forbidden" }
+                }
+              },
+              "mcp": {
+                "type": "object",
+                "properties": {
+                  "mode": { "const": "forbidden" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "internal_only": { "const": true } },
+        "required": ["internal_only"]
+      },
+      "then": {
+        "type": "object",
+        "properties": {
+          "surfaces": {
+            "type": "object",
+            "properties": {
+              "web": { "type": "object", "properties": { "mode": { "const": "forbidden" } } },
+              "rest": { "type": "object", "properties": { "mode": { "const": "forbidden" } } },
+              "assistant": { "type": "object", "properties": { "mode": { "const": "forbidden" } } },
+              "mcp": { "type": "object", "properties": { "mode": { "const": "forbidden" } } },
+              "admin": { "type": "object", "properties": { "mode": { "const": "forbidden" } } },
+              "worker": { "type": "object", "properties": { "mode": { "const": "execute" } } }
+            }
+          },
+          "authority": {
+            "type": "object",
+            "properties": {
+              "anonymous_allowed": { "const": false },
+              "principal_kinds": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1,
+                "items": { "const": "internal_worker" }
+              },
+              "credential_kinds": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1,
+                "items": { "const": "internal_capability" }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "surfaces": {
+            "type": "object",
+            "properties": {
+              "web": { "type": "object", "properties": { "mode": { "const": "forbidden" } } },
+              "rest": { "type": "object", "properties": { "mode": { "const": "forbidden" } } },
+              "assistant": { "type": "object", "properties": { "mode": { "const": "forbidden" } } },
+              "mcp": { "type": "object", "properties": { "mode": { "const": "forbidden" } } },
+              "worker": { "type": "object", "properties": { "mode": { "const": "execute" } } },
+              "admin": { "type": "object", "properties": { "mode": { "const": "forbidden" } } }
+            }
+          }
+        },
+        "required": ["surfaces"]
+      },
+      "then": {
+        "properties": { "internal_only": { "const": true } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "side_effect_class": { "const": "authority_write" } },
+        "required": ["side_effect_class"]
+      },
+      "then": {
+        "properties": {
+          "surfaces": {
+            "type": "object",
+            "properties": {
+              "worker": { "type": "object", "properties": { "mode": { "const": "forbidden" } } }
+            }
+          },
+          "authority": {
+            "type": "object",
+            "required": ["feature007_reauthentication"],
+            "properties": {
+              "anonymous_allowed": { "const": false },
+              "principal_kinds": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1,
+                "items": { "const": "human" }
+              },
+              "credential_kinds": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1,
+                "items": { "const": "human_session" }
+              },
+              "feature007_reauthentication": {
+                "enum": ["blocked_pending_interface", "required_after_interface_approval"]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "side_effect_class": { "const": "staff_write" } },
+        "required": ["side_effect_class"]
+      },
+      "then": {
+        "properties": {
+          "surfaces": {
+            "type": "object",
+            "properties": {
+              "web": { "type": "object", "properties": { "mode": { "const": "forbidden" } } },
+              "rest": { "type": "object", "properties": { "mode": { "const": "forbidden" } } },
+              "assistant": { "type": "object", "properties": { "mode": { "const": "forbidden" } } },
+              "mcp": { "type": "object", "properties": { "mode": { "const": "forbidden" } } },
+              "worker": { "type": "object", "properties": { "mode": { "const": "forbidden" } } },
+              "admin": { "type": "object", "properties": { "mode": { "const": "execute" } } }
+            }
+          },
+          "authority": {
+            "type": "object",
+            "properties": {
+              "anonymous_allowed": { "const": false },
+              "principal_kinds": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1,
+                "items": { "const": "staff" }
+              },
+              "credential_kinds": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1,
+                "items": { "const": "staff_capability" }
+              },
+              "staff_capabilities": { "type": "array", "minItems": 1 },
+              "legal_roles": { "type": "array", "maxItems": 0 }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "anyOf": [
+          {
+            "properties": {
+              "authority": {
+                "type": "object",
+                "properties": {
+                  "principal_kinds": { "type": "array", "contains": { "const": "staff" } }
+                },
+                "required": ["principal_kinds"]
+              }
+            },
+            "required": ["authority"]
+          },
+          {
+            "properties": {
+              "authority": {
+                "type": "object",
+                "properties": {
+                  "credential_kinds": {
+                    "type": "array",
+                    "contains": { "const": "staff_capability" }
+                  }
+                },
+                "required": ["credential_kinds"]
+              }
+            },
+            "required": ["authority"]
+          }
+        ]
+      },
+      "then": {
+        "properties": {
+          "surfaces": {
+            "type": "object",
+            "properties": {
+              "web": { "type": "object", "properties": { "mode": { "const": "forbidden" } } },
+              "rest": { "type": "object", "properties": { "mode": { "const": "forbidden" } } },
+              "assistant": { "type": "object", "properties": { "mode": { "const": "forbidden" } } },
+              "mcp": { "type": "object", "properties": { "mode": { "const": "forbidden" } } },
+              "worker": { "type": "object", "properties": { "mode": { "const": "forbidden" } } },
+              "admin": { "type": "object", "properties": { "mode": { "const": "execute" } } }
+            }
+          },
+          "authority": {
+            "type": "object",
+            "properties": {
+              "anonymous_allowed": { "const": false },
+              "principal_kinds": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1,
+                "items": { "const": "staff" }
+              },
+              "credential_kinds": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1,
+                "items": { "const": "staff_capability" }
+              },
+              "staff_capabilities": { "type": "array", "minItems": 1 },
+              "legal_roles": { "type": "array", "maxItems": 0 }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "authority": {
+            "type": "object",
+            "properties": {
+              "staff_capabilities": { "type": "array", "maxItems": 0 },
+              "conditional_staff_capabilities": { "type": "array", "maxItems": 0 }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "side_effect_class": { "const": "money_execute" } },
+        "required": ["side_effect_class"]
+      },
+      "then": {
+        "properties": {
+          "authority": {
+            "type": "object",
+            "properties": { "requires_financial_mandate": { "const": true } },
+            "required": ["requires_financial_mandate"]
+          },
+          "idempotency": {
+            "type": "object",
+            "properties": { "stores_safe_result": { "const": true } },
+            "required": ["stores_safe_result"]
+          },
+          "legal": {
+            "type": "object",
+            "properties": {
+              "action_class": { "type": "string" },
+              "package_required": { "const": true },
+              "receipt_required": { "const": true }
+            }
+          },
+          "audit": {
+            "type": "object",
+            "properties": {
+              "authenticated_denials": { "const": true },
+              "replays": { "const": true }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action_id": {
+            "enum": [
+              "purchased_time.read",
+              "purchased_time.finalize",
+              "slot.start_eligible",
+              "slot.end_eligible",
+              "access.publish",
+              "access.acknowledge",
+              "slot.cancel_buyer",
+              "slot.cancel_seller",
+              "slot.reschedule_propose",
+              "slot.reschedule_accept",
+              "slot.reschedule_decline",
+              "slot.evidence_submit",
+              "slot.evidence_read",
+              "slot.refuse",
+              "slot.release_due",
+              "slot.appeal_refund",
+              "appeal.evidence_submit",
+              "appeal.read",
+              "appeal.staff_read",
+              "appeal.review",
+              "review.submit",
+              "recovery.read",
+              "recovery.resolve"
+            ]
+          }
+        },
+        "required": ["action_id"]
+      },
+      "then": {
+        "properties": {
+          "handler": {
+            "type": "object",
+            "properties": {
+              "owner_feature": { "const": "Feature 015" },
+              "port": { "const": "PostWinActionHandlerPort" },
+              "operation": { "const": "handlePurchasedTimeAction" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "action_id": { "const": "slot.refuse" } },
+        "required": ["action_id"]
+      },
+      "then": {
+        "properties": {
+          "side_effect_class": { "const": "money_execute" },
+          "internal_only": { "const": false }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "action_id": { "const": "slot.release_due" } },
+        "required": ["action_id"]
+      },
+      "then": {
+        "properties": {
+          "side_effect_class": { "const": "money_execute" },
+          "internal_only": { "const": true }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "action_id": { "const": "slot.appeal_refund" } },
+        "required": ["action_id"]
+      },
+      "then": {
+        "properties": {
+          "side_effect_class": { "const": "non_money_write" },
+          "internal_only": { "const": false }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "action_id": { "const": "appeal.review" } },
+        "required": ["action_id"]
+      },
+      "then": {
+        "properties": {
+          "side_effect_class": { "const": "staff_write" },
+          "internal_only": { "const": false }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "action_id": { "const": "appeal.evidence_submit" } },
+        "required": ["action_id"]
+      },
+      "then": {
+        "properties": {
+          "side_effect_class": { "const": "non_money_write" },
+          "internal_only": { "const": false }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "action_id": { "const": "appeal.staff_read" } },
+        "required": ["action_id"]
+      },
+      "then": {
+        "properties": {
+          "side_effect_class": { "const": "read" },
+          "internal_only": { "const": false },
+          "surfaces": {
+            "type": "object",
+            "properties": {
+              "web": { "type": "object", "properties": { "mode": { "const": "forbidden" } } },
+              "rest": { "type": "object", "properties": { "mode": { "const": "forbidden" } } },
+              "assistant": { "type": "object", "properties": { "mode": { "const": "forbidden" } } },
+              "mcp": { "type": "object", "properties": { "mode": { "const": "forbidden" } } },
+              "worker": { "type": "object", "properties": { "mode": { "const": "forbidden" } } },
+              "admin": { "type": "object", "properties": { "mode": { "const": "execute" } } }
+            }
+          },
+          "authority": {
+            "type": "object",
+            "properties": {
+              "anonymous_allowed": { "const": false },
+              "principal_kinds": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1,
+                "prefixItems": [{ "const": "staff" }]
+              },
+              "credential_kinds": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1,
+                "prefixItems": [{ "const": "staff_capability" }]
+              },
+              "staff_capabilities": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1,
+                "prefixItems": [{ "const": "staff.seller_evidence.review" }]
+              },
+              "conditional_staff_capabilities": { "type": "array", "maxItems": 0 }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "action_id": { "const": "appeal.review" } },
+        "required": ["action_id"]
+      },
+      "then": {
+        "properties": {
+          "authority": {
+            "type": "object",
+            "properties": {
+              "staff_capabilities": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1,
+                "prefixItems": [{ "const": "staff.escrow_appeal.rule" }]
+              },
+              "conditional_staff_capabilities": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1,
+                "prefixItems": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "condition": {
+                        "const": "feature015_decision_context_includes_seller_evidence"
+                      },
+                      "capability": { "const": "staff.seller_evidence.review" }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "action_id": { "const": "identity.handle.release_retired" } },
+        "required": ["action_id"]
+      },
+      "then": {
+        "properties": {
+          "side_effect_class": { "const": "staff_write" },
+          "internal_only": { "const": false },
+          "handler": {
+            "type": "object",
+            "properties": {
+              "owner_feature": { "const": "Feature 007" },
+              "port": { "const": "IdentityHandleAdminPort" },
+              "operation": { "const": "releaseRetiredHandle" }
+            }
+          },
+          "input_schema": {
+            "type": "object",
+            "properties": {
+              "schema_id": { "const": "https://now.ever.co/schemas/007/retired-handle-release-v1" },
+              "schema_version": { "const": 1 }
+            }
+          },
+          "result_schema": {
+            "type": "object",
+            "properties": {
+              "schema_id": {
+                "const": "https://now.ever.co/schemas/007/retired-handle-release-result-v1"
+              },
+              "schema_version": { "const": 1 }
+            }
+          },
+          "authority": {
+            "type": "object",
+            "properties": {
+              "target_bindings": {
+                "type": "array",
+                "allOf": [
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "input_pointer": { "const": "/retired_handle_id" },
+                        "target_kind": { "const": "resource" },
+                        "required": { "const": true }
+                      },
+                      "required": ["input_pointer", "target_kind", "required"]
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "properties": {
+                        "input_pointer": { "const": "/expected_retirement_generation" },
+                        "target_kind": { "const": "resource" },
+                        "required": { "const": true }
+                      },
+                      "required": ["input_pointer", "target_kind", "required"]
+                    }
+                  }
+                ]
+              },
+              "staff_capabilities": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1,
+                "prefixItems": [{ "const": "staff.handle_retired.release" }]
+              },
+              "conditional_staff_capabilities": { "type": "array", "maxItems": 0 },
+              "feature007_reauthentication": { "const": "blocked_pending_interface" }
+            },
+            "required": ["feature007_reauthentication"]
+          },
+          "idempotency": {
+            "type": "object",
+            "properties": {
+              "mode": { "const": "required" },
+              "postures": {
+                "type": "object",
+                "properties": {
+                  "authenticated": {
+                    "type": "object",
+                    "properties": { "enabled": { "const": true } }
+                  },
+                  "signed_out_acquisition": {
+                    "type": "object",
+                    "properties": {
+                      "enabled": { "const": false },
+                      "dependency": { "const": "not_applicable" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "legal": {
+            "type": "object",
+            "properties": {
+              "action_class": { "type": "null" },
+              "package_required": { "const": false },
+              "receipt_required": { "const": false }
+            }
+          },
+          "audit": {
+            "type": "object",
+            "properties": {
+              "executions": { "const": true },
+              "authenticated_denials": { "const": true },
+              "replays": { "const": true },
+              "append_only": { "const": true }
+            }
+          },
+          "continuation": {
+            "type": "object",
+            "properties": { "supported": { "const": false } }
+          },
+          "projection": {
+            "type": "object",
+            "properties": {
+              "enabled": { "const": true },
+              "audiences": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1,
+                "prefixItems": [{ "const": "assigned_staff" }]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "not": {
+        "properties": { "action_id": { "const": "identity.handle.release_reserved" } },
+        "required": ["action_id"]
+      }
+    }
+  ],
+  "$defs": {
+    "actionId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(?:\\.[a-z][a-z0-9_]*)+$",
+      "minLength": 3,
+      "maxLength": 128
+    },
+    "positiveVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "scope": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9]*(?:[.:_-][a-z0-9]+)+$",
+      "maxLength": 128
+    },
+    "staffCapabilityScope": {
+      "type": "string",
+      "enum": [
+        "staff.moderation.review",
+        "staff.refund.issue",
+        "staff.ledger.read",
+        "staff.account.suspend",
+        "staff.escrow_appeal.rule",
+        "staff.seller_evidence.review",
+        "staff.payout_tier.promote",
+        "staff.scope.manage",
+        "staff.handle_retired.release"
+      ]
+    },
+    "conditionalStaffCapability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["condition", "capability"],
+      "properties": {
+        "condition": {
+          "enum": ["feature015_decision_context_includes_seller_evidence"]
+        },
+        "capability": { "$ref": "#/$defs/staffCapabilityScope" }
+      }
+    },
+    "schemaReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_id", "schema_version", "schema"],
+      "properties": {
+        "schema_id": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "schema_version": {
+          "$ref": "#/$defs/positiveVersion"
+        },
+        "schema": {
+          "type": "object",
+          "description": "JSON Schema Draft 2020-12 object. Registry validation must compile it."
+        }
+      }
+    },
+    "surfaceDeclaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "properties": {
+        "mode": {
+          "enum": ["execute", "prepare_only", "forbidden"]
+        },
+        "reason_code": {
+          "type": ["string", "null"],
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "requires_human_continuation": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "mode": { "const": "prepare_only" } },
+            "required": ["mode"]
+          },
+          "then": {
+            "properties": {
+              "requires_human_continuation": { "const": true }
+            },
+            "required": ["requires_human_continuation"]
+          }
+        }
+      ]
+    },
+    "handlerDeclaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["owner_feature", "port", "operation"],
+      "properties": {
+        "owner_feature": {
+          "type": "string",
+          "pattern": "^Feature [0-9]{3}$"
+        },
+        "port": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Za-z0-9]+Port$",
+          "maxLength": 128
+        },
+        "operation": {
+          "type": "string",
+          "pattern": "^[a-z][A-Za-z0-9]*$",
+          "maxLength": 128
+        }
+      }
+    },
+    "authorityDeclaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "anonymous_allowed",
+        "principal_kinds",
+        "credential_kinds",
+        "subject_kinds",
+        "required_scopes",
+        "target_bindings",
+        "staff_capabilities",
+        "conditional_staff_capabilities",
+        "legal_roles"
+      ],
+      "properties": {
+        "anonymous_allowed": { "type": "boolean" },
+        "principal_kinds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": ["anonymous", "human", "agent", "staff", "internal_worker"]
+          }
+        },
+        "credential_kinds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "none",
+              "human_session",
+              "operator_api_key",
+              "delegated_agent",
+              "staff_capability",
+              "internal_capability"
+            ]
+          }
+        },
+        "subject_kinds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,63}$"
+          }
+        },
+        "required_scopes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/scope" }
+        },
+        "target_bindings": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "contains": {
+            "type": "object",
+            "properties": { "target_kind": { "const": "action" } },
+            "required": ["target_kind"]
+          },
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["input_pointer", "target_kind", "required"],
+            "properties": {
+              "input_pointer": {
+                "type": "string",
+                "pattern": "^(?:/(?:[^~/]|~0|~1)*)*$",
+                "maxLength": 256
+              },
+              "target_kind": {
+                "enum": ["subject", "seller", "resource", "action"]
+              },
+              "required": { "type": "boolean" },
+              "action_key_source": { "const": "manifest_action_key" },
+              "action_id": { "$ref": "#/$defs/actionId" },
+              "contract_version": { "$ref": "#/$defs/positiveVersion" }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": { "target_kind": { "const": "action" } },
+                  "required": ["target_kind"]
+                },
+                "then": {
+                  "required": ["action_key_source"],
+                  "properties": {
+                    "input_pointer": { "const": "" },
+                    "required": { "const": true },
+                    "action_key_source": { "const": "manifest_action_key" },
+                    "action_id": false,
+                    "contract_version": false
+                  }
+                },
+                "else": {
+                  "properties": {
+                    "action_key_source": false,
+                    "action_id": false,
+                    "contract_version": false
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "staff_capabilities": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/staffCapabilityScope" }
+        },
+        "conditional_staff_capabilities": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/conditionalStaffCapability" }
+        },
+        "legal_roles": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": ["legal_buyer", "legal_seller", "accountable_operator", "funding_principal"]
+          }
+        },
+        "requires_operator_policy": { "type": "boolean", "default": false },
+        "requires_financial_mandate": { "type": "boolean", "default": false },
+        "feature007_reauthentication": {
+          "enum": [
+            "not_required",
+            "blocked_pending_interface",
+            "required_after_interface_approval"
+          ],
+          "description": "Declares the Feature 007 reauthentication dependency only. Authority-write manifests must state blocked_pending_interface until OWN-08 approves an explicit reauthentication contract, after which required_after_interface_approval is allowed; this field defines no transport proof and never admits Feature 007 mailbox-continuation authority to a Feature 011 public request."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "anonymous_allowed": { "const": true } },
+            "required": ["anonymous_allowed"]
+          },
+          "then": {
+            "properties": {
+              "principal_kinds": { "type": "array", "contains": { "const": "anonymous" } },
+              "credential_kinds": { "type": "array", "contains": { "const": "none" } }
+            }
+          },
+          "else": {
+            "properties": {
+              "principal_kinds": {
+                "type": "array",
+                "not": { "contains": { "const": "anonymous" } }
+              },
+              "credential_kinds": { "type": "array", "not": { "contains": { "const": "none" } } }
+            }
+          }
+        }
+      ]
+    },
+    "problemDeclaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "type_uri", "http_status", "retry_class"],
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "type_uri": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "http_status": {
+          "type": "integer",
+          "minimum": 400,
+          "maximum": 599
+        },
+        "retry_class": {
+          "enum": [
+            "never",
+            "same_request",
+            "resume_continuation",
+            "after_authentication",
+            "after_human_action"
+          ]
+        },
+        "conceals_resource": { "type": "boolean", "default": false }
+      }
+    },
+    "idempotencyDeclaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "postures", "conflict_problem_code", "stores_safe_result"],
+      "properties": {
+        "mode": { "enum": ["none", "optional", "required"] },
+        "postures": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["authenticated", "signed_out_acquisition"],
+          "properties": {
+            "authenticated": { "$ref": "#/$defs/authenticatedIdempotencyPosture" },
+            "signed_out_acquisition": { "$ref": "#/$defs/signedOutIdempotencyPosture" }
+          }
+        },
+        "conflict_problem_code": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "stores_safe_result": { "type": "boolean", "default": true }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "mode": { "const": "none" } }, "required": ["mode"] },
+          "then": {
+            "properties": {
+              "postures": {
+                "type": "object",
+                "properties": {
+                  "authenticated": {
+                    "type": "object",
+                    "properties": { "enabled": { "const": false } }
+                  },
+                  "signed_out_acquisition": {
+                    "type": "object",
+                    "properties": { "enabled": { "const": false } }
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "postures": {
+                "type": "object",
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "authenticated": {
+                        "type": "object",
+                        "properties": { "enabled": { "const": true } }
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "signed_out_acquisition": {
+                        "type": "object",
+                        "properties": { "enabled": { "const": true } }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "authenticatedIdempotencyPosture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "namespace", "key_source"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "namespace": { "enum": ["accountable_authority_action_version", "not_applicable"] },
+        "key_source": {
+          "enum": ["caller_idempotency_key", "server_single_use_continuation", "not_applicable"]
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "enabled": { "const": true } }, "required": ["enabled"] },
+          "then": {
+            "properties": {
+              "namespace": { "const": "accountable_authority_action_version" },
+              "key_source": { "enum": ["caller_idempotency_key", "server_single_use_continuation"] }
+            }
+          },
+          "else": {
+            "properties": {
+              "namespace": { "const": "not_applicable" },
+              "key_source": { "const": "not_applicable" }
+            }
+          }
+        }
+      ]
+    },
+    "signedOutIdempotencyPosture": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Enabled only after DEP-010-01 adds F010-IDENTITY-CONTINUATION-PORT-v1. Current Feature 010 T075 is forbidden. Browser identifiers and keys are never accepted.",
+      "required": ["enabled", "namespace", "key_source", "dependency"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "namespace": { "enum": ["identity_continuation_action_intent_version", "not_applicable"] },
+        "key_source": {
+          "enum": ["feature010_private_identity_continuation_port", "not_applicable"]
+        },
+        "dependency": { "enum": ["F010-IDENTITY-CONTINUATION-PORT-v1", "not_applicable"] }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "enabled": { "const": true } }, "required": ["enabled"] },
+          "then": {
+            "properties": {
+              "namespace": { "const": "identity_continuation_action_intent_version" },
+              "key_source": { "const": "feature010_private_identity_continuation_port" },
+              "dependency": { "const": "F010-IDENTITY-CONTINUATION-PORT-v1" }
+            }
+          },
+          "else": {
+            "properties": {
+              "namespace": { "const": "not_applicable" },
+              "key_source": { "const": "not_applicable" },
+              "dependency": { "const": "not_applicable" }
+            }
+          }
+        }
+      ]
+    },
+    "continuationDeclaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Declares Feature 011 durable action behavior only. Signed-out mailbox authority, its clean GET/empty-form POST, and private status/resume operations remain exclusively Feature 007-owned and cannot be added as an anonymous Feature 011 surface.",
+      "required": ["supported", "kinds", "transfer_policy", "retry"],
+      "properties": {
+        "supported": { "type": "boolean" },
+        "kinds": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "legal",
+              "human_approval",
+              "payment",
+              "provider_truth",
+              "delivery",
+              "internal_due",
+              "reconciliation"
+            ]
+          }
+        },
+        "transfer_policy": {
+          "enum": [
+            "same_credential_version",
+            "same_credential_family",
+            "same_accountable_operator",
+            "internal_only"
+          ]
+        },
+        "retry": { "$ref": "#/$defs/retryDeclaration" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "supported": { "const": true } },
+            "required": ["supported"]
+          },
+          "then": { "properties": { "kinds": { "type": "array", "minItems": 1 } } },
+          "else": { "properties": { "kinds": { "type": "array", "maxItems": 0 } } }
+        },
+        {
+          "if": {
+            "properties": { "supported": { "const": true } },
+            "required": ["supported"]
+          },
+          "then": {
+            "properties": {
+              "retry": {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "enum": ["disabled_pending_OWNER_09", "enabled_after_OWNER_09"]
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "retry": {
+                "type": "object",
+                "properties": { "mode": { "const": "not_applicable" } }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "retryDeclaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "When enabled, runtime manifest validation additionally requires backoff_seconds length to equal max_attempts - 1 exactly; JSON Schema validates the field/posture shapes while the typed loader enforces that cross-field equality.",
+      "required": [
+        "mode",
+        "policy_version_id",
+        "max_attempts",
+        "lease_seconds",
+        "ambiguity_timeout_seconds",
+        "backoff_seconds",
+        "unknown_outcome"
+      ],
+      "properties": {
+        "mode": {
+          "enum": ["not_applicable", "disabled_pending_OWNER_09", "enabled_after_OWNER_09"]
+        },
+        "policy_version_id": { "type": ["string", "null"], "maxLength": 128 },
+        "max_attempts": { "type": ["integer", "null"], "minimum": 1, "maximum": 2147483647 },
+        "lease_seconds": { "type": ["integer", "null"], "minimum": 1, "maximum": 2147483647 },
+        "ambiguity_timeout_seconds": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "backoff_seconds": {
+          "type": "array",
+          "maxItems": 2147483646,
+          "items": { "type": "integer", "minimum": 0, "maximum": 2147483647 }
+        },
+        "unknown_outcome": { "const": "reconcile_without_blind_reinvoke" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "mode": { "const": "enabled_after_OWNER_09" } },
+            "required": ["mode"]
+          },
+          "then": {
+            "properties": {
+              "policy_version_id": { "type": "string", "minLength": 1 },
+              "max_attempts": { "type": "integer", "minimum": 1 },
+              "lease_seconds": { "type": "integer", "minimum": 1 },
+              "ambiguity_timeout_seconds": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "else": {
+            "properties": {
+              "policy_version_id": { "type": "null" },
+              "max_attempts": { "type": "null" },
+              "lease_seconds": { "type": "null" },
+              "ambiguity_timeout_seconds": { "type": "null" },
+              "backoff_seconds": { "type": "array", "maxItems": 0 }
+            }
+          }
+        }
+      ]
+    },
+    "legalDeclaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action_class",
+        "package_required",
+        "receipt_required",
+        "include_in_fingerprint"
+      ],
+      "properties": {
+        "action_class": {
+          "type": ["string", "null"],
+          "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$",
+          "maxLength": 128
+        },
+        "package_required": { "type": "boolean" },
+        "receipt_required": { "type": "boolean" },
+        "purchased_time_snapshot_required": { "type": "boolean", "default": false },
+        "include_in_fingerprint": { "const": true }
+      }
+    },
+    "auditDeclaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["executions", "authenticated_denials", "replays", "append_only"],
+      "properties": {
+        "executions": { "const": true },
+        "authenticated_denials": { "const": true },
+        "replays": { "type": "boolean" },
+        "append_only": { "const": true }
+      }
+    },
+    "notificationDeclaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["required_outcomes", "recipient_roles", "delivery_evidence", "retry"],
+      "properties": {
+        "required_outcomes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "accepted",
+              "rejected",
+              "approval_required",
+              "cap_refused",
+              "ambiguous",
+              "completed",
+              "appeal_created"
+            ]
+          }
+        },
+        "recipient_roles": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "actor",
+              "accountable_operator",
+              "legal_buyer",
+              "legal_seller",
+              "assigned_staff"
+            ]
+          },
+          "default": []
+        },
+        "delivery_evidence": { "const": true },
+        "retry": { "$ref": "#/$defs/retryDeclaration" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "required_outcomes": { "type": "array", "minItems": 1 } },
+            "required": ["required_outcomes"]
+          },
+          "then": {
+            "properties": {
+              "recipient_roles": { "type": "array", "minItems": 1 },
+              "retry": {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "enum": ["disabled_pending_OWNER_09", "enabled_after_OWNER_09"]
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "recipient_roles": { "type": "array", "maxItems": 0 },
+              "retry": {
+                "type": "object",
+                "properties": { "mode": { "const": "not_applicable" } }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "projectionDeclaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "schema_id",
+        "schema_version",
+        "audiences",
+        "transactional_outbox",
+        "mutation_forbidden",
+        "polling_fallback"
+      ],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "schema_id": { "type": ["string", "null"], "maxLength": 512 },
+        "schema_version": { "type": ["integer", "null"], "minimum": 1 },
+        "audiences": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "actor",
+              "accountable_operator",
+              "legal_buyer",
+              "legal_seller",
+              "assigned_staff"
+            ]
+          }
+        },
+        "transactional_outbox": { "type": "boolean" },
+        "mutation_forbidden": { "const": true },
+        "polling_fallback": { "enum": ["current_principal_action_run", "not_applicable"] }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "enabled": { "const": true } }, "required": ["enabled"] },
+          "then": {
+            "properties": {
+              "schema_id": { "type": "string", "minLength": 1 },
+              "schema_version": { "type": "integer", "minimum": 1 },
+              "audiences": { "type": "array", "minItems": 1 },
+              "transactional_outbox": { "const": true },
+              "polling_fallback": { "const": "current_principal_action_run" }
+            }
+          },
+          "else": {
+            "properties": {
+              "schema_id": { "type": "null" },
+              "schema_version": { "type": "null" },
+              "audiences": { "type": "array", "maxItems": 0 },
+              "transactional_outbox": { "const": false },
+              "polling_fallback": { "const": "not_applicable" }
+            }
+          }
+        }
+      ]
+    },
+    "canonicalizationDeclaration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["request_profile", "manifest_profile", "digest_algorithm", "registry_order"],
+      "properties": {
+        "request_profile": { "const": "ever-now-action-request-jcs-v1" },
+        "manifest_profile": { "const": "ever-now-action-manifest-jcs-v1" },
+        "digest_algorithm": { "const": "sha-256-lowercase-hex" },
+        "registry_order": {
+          "const": "utf8-action-id-ascending-then-contract-version-numeric-ascending"
+        }
+      }
+    }
+  }
+}

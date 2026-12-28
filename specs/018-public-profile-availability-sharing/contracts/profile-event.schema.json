@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/profile-publication-event-v1.json",
+  "title": "Ever Now Profile Publication Event v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "event_id",
+    "event_type",
+    "seller_id",
+    "handle",
+    "previous_profile_version",
+    "profile_version",
+    "semantic_digest",
+    "changed_sections",
+    "source_transaction_id",
+    "occurred_at",
+    "source_watermarks"
+  ],
+  "properties": {
+    "schema_version": { "const": "profile-publication-event.v1" },
+    "event_id": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "event_type": { "const": "profile.publication.changed" },
+    "seller_id": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "handle": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 30,
+      "pattern": "^[a-z](?:[a-z0-9]|-(?!-)){1,28}[a-z0-9]$"
+    },
+    "previous_profile_version": { "type": "integer", "minimum": 0 },
+    "profile_version": { "type": "integer", "minimum": 1 },
+    "semantic_digest": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$" },
+    "changed_sections": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": [
+          "identity",
+          "links",
+          "availability",
+          "offer",
+          "ranks",
+          "track_record",
+          "legal",
+          "share"
+        ]
+      }
+    },
+    "source_transaction_id": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "source_watermarks": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 16,
+      "propertyNames": { "pattern": "^F[0-9]{3}$" },
+      "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 128 }
+    }
+  }
+}

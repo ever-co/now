@@ -1,0 +1,26 @@
+[package]
+name = "ever-now-ledger"
+description = "The double-entry, hash-chained money ledger and settlement."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ever-now-core = { workspace = true }
+sqlx = { workspace = true }
+sha2 = { workspace = true }
+time = { workspace = true }
+ulid = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+ever-now-db = { workspace = true }
+ulid = { workspace = true }
+sqlx = { workspace = true }

@@ -1,0 +1,9 @@
+packages:
+  - "packages/*/*"   # kit/ runtime/ contract/ sdk/ shell/ plugins/
+  - "apps/*"         # web, admin
+
+# The JSX compiler asks for parse5 7, which has an open denial-of-service advisory. The fix is only in 8.
+overrides:
+  "babel-plugin-jsx-dom-expressions>parse5": "^8.1.1"
+  # 4.2.12 moved to BlueOak-1.0.0, which the licence policy does not allow.
+  "graceful-fs": "4.2.11"

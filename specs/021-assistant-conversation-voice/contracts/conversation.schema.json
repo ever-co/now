@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/feature021/conversation.schema.json",
+  "title": "Assistant conversation lifecycle projection",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "scope_kind",
+    "status",
+    "title",
+    "history_available",
+    "next_sequence",
+    "retention_policy_ref",
+    "created_at",
+    "updated_at",
+    "deleted_at",
+    "deletion_receipt_id"
+  ],
+  "properties": {
+    "id": { "$ref": "#/$defs/opaqueId" },
+    "scope_kind": {
+      "$comment": "Withdrawn (D105): the assistant_guest scope; the assistant is sign-in only.",
+      "enum": ["account"]
+    },
+    "status": { "enum": ["active", "archived", "deleting", "deleted"] },
+    "title": { "type": ["string", "null"], "maxLength": 120 },
+    "history_available": { "type": "boolean" },
+    "next_sequence": { "type": "integer", "minimum": 1 },
+    "retention_policy_ref": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["feature", "policy_version", "policy_digest"],
+          "properties": {
+            "feature": { "const": "012" },
+            "policy_version": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "policy_digest": { "$ref": "#/$defs/sha256" }
+          }
+        },
+        { "type": "null" }
+      ]
+    },
+    "created_at": { "type": "string", "format": "date-time" },
+    "updated_at": { "type": "string", "format": "date-time" },
+    "deleted_at": { "type": ["string", "null"], "format": "date-time" },
+    "deletion_receipt_id": { "oneOf": [{ "$ref": "#/$defs/opaqueId" }, { "type": "null" }] }
+  },
+  "$defs": {
+    "opaqueId": { "type": "string", "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$" },
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+  },
+  "allOf": [
+    {
+      "$comment": "D107 'History still cannot ship' and FR031: while OG021-03 has no artifact a signed-in conversation is current-session only, so history_available is false and it cites no retention policy. History needs the Feature 012 policy reference OG021-03 names. A D107-anchored reference is added here only if proposal P-021-01 is approved. (Narrowed (D105): the account branch is the only scope left.)",
+      "if": {
+        "properties": { "history_available": { "const": true } },
+        "required": ["history_available"]
+      },
+      "then": { "properties": { "retention_policy_ref": { "type": "object" } } },
+      "else": { "properties": { "retention_policy_ref": { "type": "null" } } }
+    },
+    {
+      "if": {
+        "properties": { "status": { "enum": ["deleting", "deleted"] } },
+        "required": ["status"]
+      },
+      "then": { "properties": { "deleted_at": { "type": "string", "format": "date-time" } } },
+      "else": {
+        "properties": {
+          "deleted_at": { "type": "null" },
+          "deletion_receipt_id": { "type": "null" }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "status": { "const": "deleted" } }, "required": ["status"] },
+      "then": { "properties": { "deletion_receipt_id": { "$ref": "#/$defs/opaqueId" } } }
+    }
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/ever-now-migration-owner-trust-v1.json",
+  "title": "ever-now-migration-owner-trust-v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "generation",
+    "previous_trust_store_sha256",
+    "issued_at",
+    "root_key_sha256",
+    "keys",
+    "root_signature_b64u"
+  ],
+  "properties": {
+    "version": { "const": "ever-now-migration-owner-trust-v1" },
+    "generation": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+    "previous_trust_store_sha256": {
+      "oneOf": [{ "type": "null" }, { "type": "string", "pattern": "^[0-9a-f]{64}$" }]
+    },
+    "issued_at": {
+      "type": "string",
+      "$comment": "EXACTLY six fractional digits, and a Rust writer will not produce them by accident. time's well_known::Rfc3339 TRIMS trailing zeros — it emits .08389Z for 83,890 microseconds — so a generator formatting with it satisfies this pattern about nine times in ten and is rejected the tenth. The failure is intermittent and reads as a schema problem rather than a formatter one. Format the fraction yourself, or assert against this pattern in the generator's own tests with a value whose last microsecond digit is zero.",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-([0-2][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\\.[0-9]{6}Z$"
+    },
+    "root_key_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "keys": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "key_id",
+          "public_key_b64u",
+          "public_key_sha256",
+          "status",
+          "not_before",
+          "not_after"
+        ],
+        "properties": {
+          "key_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "public_key_b64u": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+          },
+          "public_key_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+          "status": { "enum": ["active", "revoked"] },
+          "not_before": {
+            "type": "string",
+            "$comment": "EXACTLY six fractional digits, and a Rust writer will not produce them by accident. time's well_known::Rfc3339 TRIMS trailing zeros — it emits .08389Z for 83,890 microseconds — so a generator formatting with it satisfies this pattern about nine times in ten and is rejected the tenth. The failure is intermittent and reads as a schema problem rather than a formatter one. Format the fraction yourself, or assert against this pattern in the generator's own tests with a value whose last microsecond digit is zero.",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-([0-2][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\\.[0-9]{6}Z$"
+          },
+          "not_after": {
+            "type": "string",
+            "$comment": "EXACTLY six fractional digits, and a Rust writer will not produce them by accident. time's well_known::Rfc3339 TRIMS trailing zeros — it emits .08389Z for 83,890 microseconds — so a generator formatting with it satisfies this pattern about nine times in ten and is rejected the tenth. The failure is intermittent and reads as a schema problem rather than a formatter one. Format the fraction yourself, or assert against this pattern in the generator's own tests with a value whose last microsecond digit is zero.",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-([0-2][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\\.[0-9]{6}Z$"
+          }
+        }
+      }
+    },
+    "root_signature_b64u": { "type": "string", "pattern": "^[A-Za-z0-9_-]{85}[AQgw]$" }
+  }
+}

@@ -1,0 +1,36 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * The docs pages' fine print (background and rationale go in smaller,
+ * lighter type). `.fineprint` in app.css sets the size and ink; this only gives it room, because it
+ * sits last on the page, under the link row, and a prose page resets every paragraph's margin.
+ */
+.docs-fineprint {
+  margin-top: var(--space-6);
+}
+/*
+ * The webhook event catalogue (spec 033): a five-column table inside prose, which scrolls on its
+ * own at phone width rather than widening the page — the same shape as the legal pages' tables.
+ */
+.event-catalogue {
+  overflow-x: auto;
+}
+.event-catalogue:focus-visible {
+  outline: 2px solid var(--brand-hl);
+  outline-offset: 2px;
+}
+.event-catalogue table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+.event-catalogue th,
+.event-catalogue td {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.event-catalogue th {
+  background: var(--surface);
+  font-weight: 600;
+}

@@ -1,0 +1,283 @@
+openapi: 3.1.0
+info:
+  title: Ever Now Identity Private Web-Caller Contract
+  version: 0.3.0-draft
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+  description: >-
+    Feature 007 server-to-server operations. This document is excluded from public API publication and
+    client generation; the public contract contains none of these paths.
+servers:
+  - url: http://ever-now-api-internal
+    description: Dedicated internal application listener reachable only by the web-server workload
+tags:
+  - name: Private login
+    description: Server-only magic-link inspection, binding and continuation operations
+x-private-web-caller-contract:
+  version: ever-now-private-web-caller-v1
+  public-document: ./openapi.yaml
+  public-path-intersection: empty-required
+  public-router: absent-404-without-forwarding
+  client-generation: forbidden
+  credential-header: x-ever-now-private-web-caller
+paths:
+  /v1/auth/binding-grant:
+    post:
+      tags: [Private login]
+      operationId: createLoginRequestBindingGrant
+      summary: Mint a short-lived same-browser request-binding grant without persistence
+      description: Samples PostgreSQL time and creates an authenticated grant without writing a row, token, mail, account or session.
+      security:
+        - privateWebCaller: []
+      responses:
+        '200':
+          description: Opaque authenticated grant minted with no persistent mutation
+          headers:
+            Cache-Control:
+              $ref: './openapi.yaml#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestBindingGrantResponse'
+        '403':
+          description: Neutral private-caller refusal before parsing or lookup
+          headers:
+            Cache-Control:
+              $ref: './openapi.yaml#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrivateCallerForbiddenError'
+        '503':
+          $ref: './openapi.yaml#/components/responses/PrivateServiceUnavailable'
+  /v1/auth/inspect:
+    post:
+      tags: [Private login]
+      operationId: inspectMagicLink
+      summary: Inspect a live magic link without consuming it
+      description: Accepts the raw token only in the server-to-server JSON body and changes no token, account, session, mail or admission state.
+      security:
+        - privateWebCaller: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InspectLoginIntentRequest'
+      responses:
+        '200':
+          description: Live unconsumed link target; no state changed
+          headers:
+            Cache-Control:
+              $ref: './openapi.yaml#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginIntentInspection'
+        '401':
+          description: Neutral malformed, unknown, expired or consumed token response
+          headers:
+            Cache-Control:
+              $ref: './openapi.yaml#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: './openapi.yaml#/components/schemas/LoginLinkInvalid'
+        '403':
+          description: Neutral private-caller refusal before token lookup
+          headers:
+            Cache-Control:
+              $ref: './openapi.yaml#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrivateCallerForbiddenError'
+        '503':
+          $ref: './openapi.yaml#/components/responses/PrivateServiceUnavailable'
+  /v1/auth/continuation/status:
+    post:
+      tags: [Private login]
+      operationId: getIdentityContinuationStatus
+      summary: Resolve coarse continuation state through mailbox-owned authority
+      description: Revalidates the immutable token link and returns no raw continuation, action, operation or provider identifier.
+      security:
+        - privateWebCaller: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContinuationAuthorityRequest'
+      responses:
+        '200':
+          description: Coarse owner-safe state
+          headers:
+            Cache-Control:
+              $ref: './openapi.yaml#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContinuationAuthorityView'
+        '403':
+          description: Neutral private-caller refusal before lookup
+          headers:
+            Cache-Control:
+              $ref: './openapi.yaml#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrivateCallerForbiddenError'
+        '503':
+          $ref: './openapi.yaml#/components/responses/PrivateServiceUnavailable'
+  /v1/auth/continuation/resume:
+    post:
+      tags: [Private login]
+      operationId: resumeIdentityContinuation
+      summary: Idempotently resume the one authority-mapped action intent
+      description: >-
+        Accepts no downstream selector and remains unavailable until the exact private
+        F010-IDENTITY-CONTINUATION-PORT-v1 reciprocal contract is present.
+      security:
+        - privateWebCaller: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContinuationAuthorityRequest'
+      responses:
+        '200':
+          description: Coarse idempotent resume result
+          headers:
+            Cache-Control:
+              $ref: './openapi.yaml#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContinuationAuthorityView'
+        '403':
+          description: Neutral private-caller refusal before lookup
+          headers:
+            Cache-Control:
+              $ref: './openapi.yaml#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PrivateCallerForbiddenError'
+        '503':
+          $ref: './openapi.yaml#/components/responses/PrivateServiceUnavailable'
+components:
+  securitySchemes:
+    privateWebCaller:
+      type: apiKey
+      in: header
+      name: x-ever-now-private-web-caller
+      description: >-
+        Dedicated rotating file-projected server capability; never a browser value, environment variable,
+        public client credential or authority substitute for the mailbox bearer.
+  schemas:
+    RequestBindingGrantResponse:
+      type: object
+      additionalProperties: false
+      required: [request_binding_grant, binding_expires_at_unix_us]
+      properties:
+        request_binding_grant:
+          $ref: './openapi.yaml#/components/schemas/RequestBindingGrant'
+        binding_expires_at_unix_us:
+          $ref: './openapi.yaml#/components/schemas/UnixMicroseconds'
+          readOnly: true
+          description: Authenticated absolute PostgreSQL expiry carried inside the opaque grant, byte-identical in decimal value
+
+    InspectLoginIntentRequest:
+      type: object
+      additionalProperties: false
+      required: [token]
+      description: >-
+        Non-mutating server-to-API inspection. In GATE-002 same-browser mode the current request
+        binding grant is required; in cross-device mode it is forbidden and absent.
+      x-approval-mode-conditional:
+        same_browser: request_binding_grant is required and non-null
+        cross_device: request_binding_grant is forbidden and absent
+      properties:
+        token:
+          type: string
+          minLength: 0
+          maxLength: 512
+          writeOnly: true
+          x-sensitive: true
+          description: >-
+            Bounded opaque value used only for non-mutating server-to-API inspection. Handler classification
+            maps noncanonical values to the same neutral 401; schema middleware MUST NOT preempt it with 400.
+        request_binding_grant:
+          $ref: './openapi.yaml#/components/schemas/RequestBindingGrant'
+
+    ContinuationAuthorityRequest:
+      type: object
+      additionalProperties: false
+      required: [token]
+      description: >-
+        Server-to-API mailbox authority recovered from the purpose-separated HttpOnly continuation
+        envelope. No e-mail, account, continuation, action-intent, provider id, or operator identity is
+        accepted. Same-browser mode requires the current request-binding grant and byte-exact link-snapshot
+        match; cross-device mode forbids it.
+      x-approval-mode-conditional:
+        same_browser: request_binding_grant is required and non-null
+        cross_device: request_binding_grant is forbidden and absent
+      properties:
+        token:
+          type: string
+          minLength: 64
+          maxLength: 64
+          pattern: '^[0-9a-f]{64}$'
+          writeOnly: true
+          x-sensitive: true
+          description: >-
+            The still-live raw login bearer whose immutable DB token link names the continuation and
+            required action intent for these operations. It is never returned, logged, or stored in
+            plaintext; pure login has no continuation link and cannot use this surface.
+        request_binding_grant:
+          $ref: './openapi.yaml#/components/schemas/RequestBindingGrant'
+
+    ContinuationAuthorityView:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [continue_payment, processing, completed, unavailable]
+          description: >-
+            Exact coarse projection: live unexecuted maps to continue_payment; provider-started/ambiguous
+            or provider-terminal-unapplied maps to processing; applied maps to completed; missing/dead/
+            unlinked/cancelled/expired/hidden maps to unavailable. No raw identifier or provider data.
+
+    LoginIntentInspection:
+      type: object
+      additionalProperties: false
+      required: [email, inspected_at_unix_us, token_expires_at_unix_us]
+      properties:
+        email:
+          $ref: './openapi.yaml#/components/schemas/CanonicalEmail'
+        inspected_at_unix_us:
+          $ref: './openapi.yaml#/components/schemas/UnixMicroseconds'
+          readOnly: true
+          description: PostgreSQL inspection instant used for the remaining-lifetime calculation
+        token_expires_at_unix_us:
+          $ref: './openapi.yaml#/components/schemas/UnixMicroseconds'
+          readOnly: true
+          description: PostgreSQL-owned token expiry; the sealed web intent must expire no later
+
+    PrivateCallerForbiddenError:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, retryable]
+          properties:
+            code: { type: string, const: private_caller_forbidden }
+            message: { type: string, const: Private caller capability is required. }
+            retryable: { type: boolean, const: false }

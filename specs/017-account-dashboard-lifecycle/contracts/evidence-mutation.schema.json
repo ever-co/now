@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/feature017/evidence-mutation-v1.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "base", "mutation", "expected"],
+  "properties": {
+    "schema_version": { "const": "ever-now-feature017-evidence-mutation-v1" },
+    "base": { "const": "./lifecycle-evidence.valid.json" },
+    "mutation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "path"],
+      "properties": {
+        "op": { "enum": ["replace", "remove"] },
+        "path": { "type": "string", "pattern": "^/" },
+        "value": {}
+      },
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": { "op": { "const": "replace" } },
+            "required": ["op"]
+          },
+          "then": { "properties": { "value": {} }, "required": ["value"] },
+          "else": { "not": { "required": ["value"] } }
+        }
+      ]
+    },
+    "expected": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["validator", "valid", "rule"],
+      "properties": {
+        "validator": { "enum": ["json_schema", "semantic_verifier"] },
+        "valid": { "type": "boolean" },
+        "rule": { "type": "string", "minLength": 1, "maxLength": 128 }
+      }
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "schema_version": "ever-now-feature017-evidence-mutation-v1",
+  "base": "./lifecycle-evidence.valid.json",
+  "mutation": {
+    "op": "replace",
+    "path": "/performance/measurements/wallet/within_budget",
+    "value": false
+  },
+  "expected": {
+    "validator": "json_schema",
+    "valid": false,
+    "rule": "every_named_measurement_within_ruled_budget"
+  }
+}

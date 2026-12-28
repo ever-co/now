@@ -1,0 +1,32 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+.preferences .dash-panel {
+  max-width: 46rem;
+}
+.theme-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.theme-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 2.5rem;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.theme-choice:has(:checked) {
+  border-color: var(--fg);
+}
+.theme-choice input {
+  accent-color: var(--brand);
+}
+/* The block arrives after the page: the room it takes is kept, so nothing under it moves. */
+.launcher-settings {
+  min-height: 60rem;
+  margin-top: var(--space-4);
+}

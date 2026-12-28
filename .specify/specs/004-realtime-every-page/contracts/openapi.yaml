@@ -1,0 +1,1543 @@
+openapi: 3.1.0
+info:
+  title: Ever Now public realtime and readiness contract
+  version: 0.4.0-draft
+  license:
+    name: Proprietary
+    url: https://github.com/ever-co/now/blob/main/LICENSE
+  description: >-
+    Planning contract for replica-safe anonymous SSE. It does not assert the current server
+    implements cursor replay, readiness, admission, drain, or the documented control frames.
+servers:
+  - url: https://now.ever.co
+security: []
+x-ever-now-internal-identities:
+  event_id: Committed outbox identity; internal only and never the anonymous SSE id.
+  source_seq: Raw per-topic order; internal only and never serialized anonymously.
+x-ever-now-snapshot-response-contract:
+  description: >-
+    Every canonical snapshot operation named by the approved route matrix wraps its route-specific
+    data with SnapshotStamp. Route data and the internal source positions encrypted into `through`
+    are read in one SQL statement or one explicit read-only REPEATABLE READ transaction. A client
+    applies the snapshot, closes its old stream, and reconstructs with the opaque through cursors.
+  envelopes:
+    anyOf:
+      - $ref: '#/components/schemas/GlobalBoardSnapshotEnvelope'
+      - $ref: '#/components/schemas/AllTimeBoardSnapshotEnvelope'
+      - $ref: '#/components/schemas/TagBoardSnapshotEnvelope'
+      - $ref: '#/components/schemas/MarketSnapshotEnvelope'
+      - $ref: '#/components/schemas/StatsSnapshotEnvelope'
+      - $ref: '#/components/schemas/DaysSnapshotEnvelope'
+paths:
+  /rt/sse:
+    get:
+      operationId: subscribePublicRealtime
+      summary: Subscribe to validated public topics
+      description: >-
+        Opens an anonymous server-sent event stream after admission. Topics and per-topic cursors
+        are untrusted. Opening transport does not prove state continuity; sys.hello states whether
+        replay was complete or a canonical snapshot resync is required.
+      parameters:
+        - name: topics
+          in: query
+          required: true
+          description: >-
+            Comma-separated unique public topics. Every topic must match the canonical public
+            registry. The current product cap is 32; process-wide pressure limits also apply.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 4096
+          examples:
+            seller:
+              value: seller/maria
+            boardAndSeller:
+              value: boards//human,seller/maria
+            tagBoard:
+              value: board/rust//agent
+        - name: after
+          in: query
+          required: false
+          description: >-
+            Base64url-encoded canonical JSON array of TopicCursor objects, at most one per requested
+            topic. Tokens are opaque AEAD values and must not be parsed by the client. Missing,
+            expired or unreplayable continuity produces sys.resync.
+          schema:
+            type: string
+            minLength: 3
+            maxLength: 8192
+            pattern: '^[A-Za-z0-9_-]+$'
+        - name: protocol
+          in: query
+          required: true
+          description: >-
+            Formal public event/control protocol. The formal server rejects a missing value before
+            opening SSE because the shipped legacy client incorrectly treats transport `open` as
+            current. Deploy the v1-aware web client first; it applies no legacy frame until a v1
+            hello, then deploy the API. Formal AEAD v1 starts only after sys.hello confirms
+            protocol_version=1. Missing or unsupported values fail generically.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 2147483647
+        - name: Last-Event-ID
+          in: header
+          required: false
+          description: >-
+            Native EventSource scalar reconnect value. It never proves multi-topic continuity. If
+            present without the authoritative after vector, hello is snapshot_required.
+          schema:
+            $ref: '#/components/schemas/CursorToken'
+      responses:
+        '200':
+          description: >-
+            SSE stream. Domain event data is the exact canonical anonymous projection. Control
+            events are defined by x-sse-events below. For formal v1, decoded `cursor` maps to the
+            SSE `id`, decoded `event` maps to SSE `event`, and the JSON `data` field contains
+            `{ "topic": ..., "data": ... }`. Source timestamp/sequence/event id are not serialized.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+            X-Accel-Buffering:
+              schema:
+                type: string
+                const: 'no'
+          content:
+            text/event-stream:
+              schema:
+                description: >-
+                  A decoded SSE frame. The wire representation uses standard SSE event, id and
+                  data fields rather than a JSON response body.
+                oneOf:
+                  - $ref: '#/components/schemas/HelloFrame'
+                  - $ref: '#/components/schemas/ResyncFrame'
+                  - $ref: '#/components/schemas/DrainFrame'
+                  - $ref: '#/components/schemas/PublicDomainFrame'
+              x-sse-events:
+                - $ref: '#/components/schemas/HelloFrame'
+                - $ref: '#/components/schemas/ResyncFrame'
+                - $ref: '#/components/schemas/DrainFrame'
+                - $ref: '#/components/schemas/PublicDomainFrame'
+        '400':
+          description: Invalid, duplicate, oversized, unknown/private, cursor-mismatched, missing-protocol, or unsupported-protocol request rejected before SSE opens
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: Connection or subscriber pressure bound reached before allocation
+          headers:
+            Retry-After:
+              required: true
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Replica listener is not ready or the replica is draining
+          headers:
+            Retry-After:
+              required: true
+              schema:
+                type: integer
+                minimum: 1
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/boards/today:
+    get:
+      operationId: snapshotTodayBoard
+      summary: Read the global-today board with an atomic realtime watermark
+      parameters:
+        - $ref: '#/components/parameters/RealtimeProtocol'
+        - $ref: '#/components/parameters/Market'
+        - $ref: '#/components/parameters/Locale'
+      responses:
+        '200':
+          description: Canonical global board and watermarks from one consistent read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GlobalBoardSnapshotEnvelope'
+        '400':
+          description: Invalid market, locale, or snapshot protocol
+          x-ever-now-problem-codes: [invalid_market, invalid_locale, unsupported_locale, protocol_required, unsupported_protocol]
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Canonical database snapshot unavailable
+          x-ever-now-problem-codes: [snapshot_unavailable, legacy_locale_unresolved]
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/boards/all:
+    get:
+      operationId: snapshotAllTimeBoard
+      summary: Read the mutable all-time board with atomic realtime watermarks
+      parameters:
+        - $ref: '#/components/parameters/Market'
+        - $ref: '#/components/parameters/Locale'
+        - $ref: '#/components/parameters/RealtimeProtocol'
+      responses:
+        '200':
+          description: >-
+            Canonical all-time board with its exact global-board and boards/derived cursors. Its
+            scope does not expire at midnight, but rank and seller-derived commits still invalidate it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AllTimeBoardSnapshotEnvelope'
+        '400':
+          description: Invalid market, locale, or snapshot protocol
+          x-ever-now-problem-codes: [invalid_market, invalid_locale, unsupported_locale, protocol_required, unsupported_protocol]
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Canonical database snapshot unavailable
+          x-ever-now-problem-codes: [snapshot_unavailable, legacy_locale_unresolved]
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/tags/{slug}/board:
+    get:
+      operationId: snapshotTagBoard
+      summary: Read one tag board with an atomic realtime watermark
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[a-z0-9][a-z0-9-]{0,63}$'
+        - $ref: '#/components/parameters/RealtimeProtocol'
+        - $ref: '#/components/parameters/Market'
+      responses:
+        '200':
+          description: >-
+            Canonical tag board and watermark from one consistent read. A valid unclaimed tag is a
+            200 zero-row snapshot so an already-loaded route can observe its first claim.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TagBoardSnapshotEnvelope'
+        '404':
+          description: Tag slug is reserved or explicitly unavailable under the authoritative tag policy
+        '503':
+          description: Canonical database snapshot unavailable
+          x-ever-now-problem-codes: [snapshot_unavailable, legacy_locale_unresolved]
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/sellers/{seller}/market:
+    get:
+      operationId: snapshotSellerMarket
+      summary: Read one seller market with an atomic realtime watermark
+      parameters:
+        - name: seller
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/SellerHandle'
+        - $ref: '#/components/parameters/RealtimeProtocol'
+      responses:
+        '200':
+          description: >-
+            Canonical seller market and watermark from one consistent read. Registered/profile-only
+            sellers without a listing return mode=unlisted so the route can observe its first listing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketSnapshotEnvelope'
+        '404':
+          description: Handle is completely unregistered; the availability route has no live topic allocation
+        '503':
+          description: Canonical database snapshot unavailable
+          x-ever-now-problem-codes: [snapshot_unavailable]
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/stats:
+    get:
+      operationId: snapshotPublicStats
+      summary: Read public transparency counters with an atomic realtime watermark
+      parameters:
+        - $ref: '#/components/parameters/RealtimeProtocol'
+      responses:
+        '200':
+          description: Canonical stats and watermark from one consistent read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatsSnapshotEnvelope'
+        '400':
+          description: Invalid snapshot protocol
+          x-ever-now-problem-codes: [protocol_required, unsupported_protocol]
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Canonical database snapshot unavailable
+          x-ever-now-problem-codes: [snapshot_unavailable]
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/boards/{date}:
+    get:
+      operationId: snapshotDatedBoard
+      summary: Read one UTC-dated board with open-to-frozen scope metadata
+      parameters:
+        - name: date
+          in: path
+          required: true
+          schema: { type: string, format: date }
+        - $ref: '#/components/parameters/Market'
+        - $ref: '#/components/parameters/Locale'
+        - $ref: '#/components/parameters/RealtimeProtocol'
+      responses:
+        '200':
+          description: >-
+            Canonical dated board. If date is the current UTC day, realtime.through contains its
+            exact board plus boards/derived cursors and valid_until is midnight UTC. A past day is
+            historical immutable and has no live-topic dependency.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GlobalBoardSnapshotEnvelope'
+        '400':
+          description: Invalid market, locale, snapshot protocol, or date
+          x-ever-now-problem-codes: [invalid_market, invalid_locale, unsupported_locale, invalid_date, protocol_required, unsupported_protocol]
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: >-
+            Completed immutable archive manifest proves this board scope is empty; the response
+            still identifies the selected immutable revision and its quality/provenance evidence.
+          x-ever-now-problem-codes: [archive_empty]
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ArchiveEmptyProblem'
+        '503':
+          description: Canonical database snapshot or a complete count/digest-consistent archive manifest is unavailable
+          x-ever-now-problem-codes: [snapshot_unavailable, archive_integrity_unavailable, legacy_locale_unresolved]
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/days:
+    get:
+      operationId: snapshotDayIndex
+      summary: Read the UTC archive spine with an expiring current-day scope
+      parameters:
+        - $ref: '#/components/parameters/RealtimeProtocol'
+        - name: before
+          in: query
+          required: false
+          description: >-
+            Exclusive UTC-date cursor. Omit for the time-scoped newest page containing the open
+            current day. Supplying it selects an immutable older page whose dates are all earlier.
+          schema: { type: string, format: date }
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 90
+      responses:
+        '200':
+          description: >-
+            Canonical newest-first UTC day page. The no-before first page includes the open day and
+            expires from server-declared rollover metadata. A before-selected older page is
+            immutable/non-expiring. Exclusive next_before traversal has no 90-day history ceiling.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DaysSnapshotEnvelope'
+        '400':
+          description: Invalid snapshot protocol, exclusive before date, or limit
+          x-ever-now-problem-codes: [invalid_date, invalid_pagination, protocol_required, unsupported_protocol]
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Canonical database snapshot unavailable
+          x-ever-now-problem-codes: [snapshot_unavailable]
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /readyz:
+    get:
+      operationId: realtimeReadiness
+      summary: Report whether this replica may accept data and realtime traffic
+      responses:
+        '200':
+          description: >-
+            Ordinary app/DB/migration readiness is true. Realtime readiness may independently be
+            false/degraded; release gates inspect both and /rt/sse refuses when realtime is false.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Readiness'
+        '406':
+          description: The client requested an unsupported response representation
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Ordinary app database/migration readiness is false; do not route HTTP work
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Readiness'
+components:
+  parameters:
+    RealtimeProtocol:
+      name: realtime_protocol
+      in: query
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+      description: Selects the versioned snapshot envelope; legacy requests without it retain their existing body.
+    Market:
+      name: market
+      in: query
+      required: false
+      schema:
+        type: string
+        enum: [human, agent]
+        default: human
+    Locale:
+      name: locale
+      in: query
+      required: false
+      schema:
+        type: string
+        maxLength: 35
+        pattern: '^(|[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*)$'
+      description: >-
+        Canonical BCP47-shaped locale from the finite launched-locale registry. The empty value is
+        the compatibility default. A syntactically valid but unregistered locale is unsupported,
+        not a missing archive.
+  schemas:
+    Continuity:
+      type: string
+      enum:
+        - current
+        - replayed
+        - snapshot_required
+    PublicTopic:
+      oneOf:
+        - $ref: '#/components/schemas/SellerTopic'
+        - $ref: '#/components/schemas/BoardTopic'
+        - $ref: '#/components/schemas/BoardDerivedTopic'
+        - $ref: '#/components/schemas/StatsTopic'
+    SellerTopic:
+      type: string
+      minLength: 1
+      maxLength: 255
+      pattern: '^seller/[a-z][a-z0-9-]{2,29}$'
+    BoardTopic:
+      type: string
+      minLength: 1
+      maxLength: 255
+      description: >-
+        Canonical local/global board topic. The empty locale segment is retained for compatibility
+        until a separately specified producer-and-client migration replaces it.
+      oneOf:
+        - pattern: '^boards/(?:|[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*)/(human|agent)$'
+          title: Global board
+        - pattern: '^board/[a-z0-9][a-z0-9-]{0,63}/(?:|[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*)/(human|agent)$'
+          title: Tag board
+    StatsTopic:
+      type: string
+      const: stats/global
+      description: >-
+        Singleton public aggregate-invalidation topic shared by `/stats` and the `/about` counter
+        strip. Its event instructs clients to fetch the canonical atomic stats snapshot; it never
+        carries a guessed delta.
+    BoardDerivedTopic:
+      type: string
+      const: boards/derived
+      description: >-
+        Singleton bounded invalidation topic for listing, slot, sold-time and earned-money fields
+        composed into every current board. Each board snapshot watermark contains this cursor plus
+        its exact BoardTopic cursor.
+    CursorToken:
+      type: string
+      minLength: 24
+      maxLength: 1024
+      description: >-
+        Opaque AEAD cursor. The key id is non-secret; source position and other plaintext are
+        encrypted and authenticated with topic plus protocol as associated data.
+      pattern: '^v[0-9]+\.[A-Za-z0-9_-]{1,32}\.[A-Za-z0-9_-]{16,}$'
+    TopicCursor:
+      type: object
+      additionalProperties: false
+      required:
+        - topic
+        - cursor
+      properties:
+        topic:
+          $ref: '#/components/schemas/PublicTopic'
+        cursor:
+          $ref: '#/components/schemas/CursorToken'
+    HelloData:
+      type: object
+      additionalProperties: false
+      required:
+        - topics
+        - epoch
+        - continuity
+        - cursors
+        - protocol_version
+        - retry_ms
+        - keepalive_ms
+      properties:
+        topics:
+          type: array
+          minItems: 1
+          maxItems: 32
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/PublicTopic'
+        epoch:
+          type: string
+          minLength: 1
+          maxLength: 128
+        continuity:
+          $ref: '#/components/schemas/Continuity'
+        cursors:
+          type: array
+          minItems: 1
+          maxItems: 32
+          uniqueItems: true
+          description: Exactly one cursor per topic, including current/replayed continuity.
+          items:
+            $ref: '#/components/schemas/TopicCursor'
+        protocol_version:
+          type: integer
+          minimum: 1
+        retry_ms:
+          type: integer
+          minimum: 100
+          maximum: 300000
+        keepalive_ms:
+          type: integer
+          minimum: 1000
+          maximum: 300000
+    HelloFrame:
+      type: object
+      additionalProperties: false
+      required:
+        - event
+        - data
+      properties:
+        event:
+          type: string
+          const: sys.hello
+        data:
+          $ref: '#/components/schemas/HelloData'
+    ResyncReason:
+      type: string
+      enum:
+        - listener_gap
+        - replica_restart
+        - replay_truncated
+        - cursor_missing
+        - cursor_invalid
+        - snapshot_race
+        - serialization_gap
+        - subscriber_lag
+        - cursor_key_expired
+        - protocol_changed
+    SnapshotTarget:
+      type: object
+      additionalProperties: false
+      required:
+        - snapshot_class
+        - topics
+      properties:
+        snapshot_class:
+          type: string
+          pattern: '^[a-z][a-z0-9._-]+$'
+        topics:
+          type: array
+          minItems: 1
+          maxItems: 32
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/PublicTopic'
+    GeneralResyncData:
+      type: object
+      additionalProperties: false
+      required:
+        - reason
+        - targets
+      properties:
+        reason:
+          type: string
+          enum:
+            - listener_gap
+            - replica_restart
+            - replay_truncated
+            - cursor_missing
+            - cursor_invalid
+            - snapshot_race
+            - serialization_gap
+            - cursor_key_expired
+            - protocol_changed
+        targets:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items:
+            $ref: '#/components/schemas/SnapshotTarget'
+    LagResyncData:
+      type: object
+      additionalProperties: false
+      required:
+        - reason
+        - targets
+        - skipped
+      properties:
+        reason:
+          allOf:
+            - $ref: '#/components/schemas/ResyncReason'
+            - type: string
+              const: subscriber_lag
+        targets:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items:
+            $ref: '#/components/schemas/SnapshotTarget'
+        skipped:
+          type: integer
+          format: int64
+          minimum: 1
+    ResyncData:
+      oneOf:
+        - $ref: '#/components/schemas/GeneralResyncData'
+        - $ref: '#/components/schemas/LagResyncData'
+      discriminator:
+        propertyName: reason
+        mapping:
+          subscriber_lag: '#/components/schemas/LagResyncData'
+    ResyncFrame:
+      type: object
+      additionalProperties: false
+      required:
+        - event
+        - data
+      properties:
+        event:
+          type: string
+          const: sys.resync
+        data:
+          $ref: '#/components/schemas/ResyncData'
+    DrainData:
+      type: object
+      additionalProperties: false
+      required:
+        - retry_ms
+        - jitter_ms
+        - resync_required
+        - reason
+        - deadline_ms
+      properties:
+        retry_ms:
+          type: integer
+          minimum: 100
+          maximum: 300000
+        jitter_ms:
+          type: integer
+          minimum: 0
+          maximum: 300000
+        resync_required:
+          type: boolean
+          const: true
+        reason:
+          type: string
+          enum:
+            - rolling_release
+            - shutdown
+            - capacity_rebalance
+        deadline_ms:
+          type: integer
+          minimum: 0
+          maximum: 300000
+    DrainFrame:
+      type: object
+      additionalProperties: false
+      required:
+        - event
+        - data
+      properties:
+        event:
+          type: string
+          const: sys.drain
+        data:
+          $ref: '#/components/schemas/DrainData'
+    PublicDomainFrame:
+      description: Exact decoded public-domain frame for protocol version 1.
+      oneOf:
+        - $ref: '#/components/schemas/TimeSlotWonFrame'
+        - $ref: '#/components/schemas/AuctionBidLeadingFrame'
+        - $ref: '#/components/schemas/AuctionOpenedFrame'
+        - $ref: '#/components/schemas/AuctionLapsedFrame'
+        - $ref: '#/components/schemas/RankClaimedFrame'
+        - $ref: '#/components/schemas/MarketSnapshotChangedFrame'
+        - $ref: '#/components/schemas/BoardSnapshotChangedFrame'
+        - $ref: '#/components/schemas/StatsChangedFrame'
+      discriminator:
+        propertyName: event
+        mapping:
+          time.slot_won: '#/components/schemas/TimeSlotWonFrame'
+          auction.bid_leading: '#/components/schemas/AuctionBidLeadingFrame'
+          auction.opened: '#/components/schemas/AuctionOpenedFrame'
+          auction.lapsed: '#/components/schemas/AuctionLapsedFrame'
+          rank.claimed: '#/components/schemas/RankClaimedFrame'
+          market.snapshot_changed: '#/components/schemas/MarketSnapshotChangedFrame'
+          board.snapshot_changed: '#/components/schemas/BoardSnapshotChangedFrame'
+          stats.changed: '#/components/schemas/StatsChangedFrame'
+    SlotWindow:
+      type: object
+      additionalProperties: false
+      required:
+        - start
+        - end
+      properties:
+        start:
+          type: string
+          format: date-time
+        end:
+          type: string
+          format: date-time
+    SellerHandle:
+      type: string
+      pattern: '^[a-z][a-z0-9-]{2,29}$'
+    EventIdentifier:
+      type: string
+      minLength: 1
+      maxLength: 128
+    MoneyMinor:
+      type: integer
+      format: int64
+      minimum: 0
+    CurrencyUsd:
+      type: string
+      const: USD
+    TimeSlotWonData:
+      type: object
+      additionalProperties: false
+      required:
+        - seller
+        - amount_minor
+        - currency
+        - escrow
+        - slot
+      properties:
+        auction:
+          $ref: '#/components/schemas/EventIdentifier'
+        seller:
+          $ref: '#/components/schemas/SellerHandle'
+        amount_minor:
+          $ref: '#/components/schemas/MoneyMinor'
+        currency:
+          $ref: '#/components/schemas/CurrencyUsd'
+        escrow:
+          type: boolean
+        slot:
+          $ref: '#/components/schemas/SlotWindow'
+    DisplacedPublic:
+      type: object
+      additionalProperties: false
+      required:
+        - amount_minor
+      properties:
+        amount_minor:
+          $ref: '#/components/schemas/MoneyMinor'
+    AuctionBidLeadingData:
+      type: object
+      additionalProperties: false
+      required:
+        - auction
+        - seller
+        - amount_minor
+        - minimum_next_bid_minor
+        - currency
+        - scheduled_close
+        - slot
+      properties:
+        auction:
+          $ref: '#/components/schemas/EventIdentifier'
+        seller:
+          $ref: '#/components/schemas/SellerHandle'
+        amount_minor:
+          $ref: '#/components/schemas/MoneyMinor'
+        minimum_next_bid_minor:
+          $ref: '#/components/schemas/MoneyMinor'
+        currency:
+          $ref: '#/components/schemas/CurrencyUsd'
+        scheduled_close:
+          type: string
+          format: date-time
+        slot:
+          $ref: '#/components/schemas/SlotWindow'
+        displaced:
+          $ref: '#/components/schemas/DisplacedPublic'
+    AuctionOpenedData:
+      type: object
+      additionalProperties: false
+      required:
+        - auction
+        - seller
+        - minimum_next_bid_minor
+        - currency
+        - scheduled_close
+        - slot
+      properties:
+        auction:
+          $ref: '#/components/schemas/EventIdentifier'
+        seller:
+          $ref: '#/components/schemas/SellerHandle'
+        minimum_next_bid_minor:
+          $ref: '#/components/schemas/MoneyMinor'
+        currency:
+          $ref: '#/components/schemas/CurrencyUsd'
+        scheduled_close:
+          type: string
+          format: date-time
+        slot:
+          $ref: '#/components/schemas/SlotWindow'
+    AuctionLapsedData:
+      type: object
+      additionalProperties: false
+      required:
+        - auction
+        - seller
+      properties:
+        auction:
+          $ref: '#/components/schemas/EventIdentifier'
+        seller:
+          $ref: '#/components/schemas/SellerHandle'
+    RankClaimedData:
+      type: object
+      additionalProperties: false
+      required:
+        - seller
+        - tag
+        - locale
+        - market
+        - day
+        - total_today_minor
+      properties:
+        seller:
+          $ref: '#/components/schemas/SellerHandle'
+        tag:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9-]{0,63}$'
+        locale:
+          type: string
+          maxLength: 35
+          pattern: '^(|[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*)$'
+        market:
+          type: string
+          enum:
+            - human
+            - agent
+        day:
+          type: string
+          format: date
+        total_today_minor:
+          $ref: '#/components/schemas/MoneyMinor'
+    StatsChangedData:
+      type: object
+      additionalProperties: false
+      required: [snapshot_class]
+      properties:
+        snapshot_class:
+          type: string
+          const: public_stats
+          description: Fetch `/v1/stats?realtime_protocol=1` before presenting updated counters.
+    BoardSnapshotChangedData:
+      type: object
+      additionalProperties: false
+      required: [snapshot_class]
+      properties:
+        snapshot_class:
+          type: string
+          enum: [global_board, tag_board]
+          description: >-
+            Fetch the canonical snapshot selected by this exact board topic. The frame carries no
+            guessed rank, membership, count, sold, earned, listing, or slot value.
+    MarketSnapshotChangedData:
+      type: object
+      additionalProperties: false
+      required: [snapshot_class]
+      properties:
+        snapshot_class:
+          type: string
+          const: seller_market
+          description: >-
+            Fetch the canonical seller market snapshot before presenting listing, mode, price,
+            escrow, block, slot, auction, close, leading-bid, or minimum-next-bid state as current.
+    TimeSlotWonFrame:
+      type: object
+      additionalProperties: false
+      required: [cursor, event, topic, data]
+      properties:
+        cursor:
+          $ref: '#/components/schemas/CursorToken'
+        event:
+          type: string
+          const: time.slot_won
+        topic:
+          $ref: '#/components/schemas/SellerTopic'
+        data:
+          $ref: '#/components/schemas/TimeSlotWonData'
+    AuctionBidLeadingFrame:
+      type: object
+      additionalProperties: false
+      required: [cursor, event, topic, data]
+      properties:
+        cursor:
+          $ref: '#/components/schemas/CursorToken'
+        event:
+          type: string
+          const: auction.bid_leading
+        topic:
+          $ref: '#/components/schemas/SellerTopic'
+        data:
+          $ref: '#/components/schemas/AuctionBidLeadingData'
+    AuctionOpenedFrame:
+      type: object
+      additionalProperties: false
+      required: [cursor, event, topic, data]
+      properties:
+        cursor:
+          $ref: '#/components/schemas/CursorToken'
+        event:
+          type: string
+          const: auction.opened
+        topic:
+          $ref: '#/components/schemas/SellerTopic'
+        data:
+          $ref: '#/components/schemas/AuctionOpenedData'
+    AuctionLapsedFrame:
+      type: object
+      additionalProperties: false
+      required: [cursor, event, topic, data]
+      properties:
+        cursor:
+          $ref: '#/components/schemas/CursorToken'
+        event:
+          type: string
+          const: auction.lapsed
+        topic:
+          $ref: '#/components/schemas/SellerTopic'
+        data:
+          $ref: '#/components/schemas/AuctionLapsedData'
+    RankClaimedFrame:
+      type: object
+      additionalProperties: false
+      required: [cursor, event, topic, data]
+      properties:
+        cursor:
+          $ref: '#/components/schemas/CursorToken'
+        event:
+          type: string
+          const: rank.claimed
+        topic:
+          $ref: '#/components/schemas/BoardTopic'
+        data:
+          $ref: '#/components/schemas/RankClaimedData'
+    StatsChangedFrame:
+      type: object
+      additionalProperties: false
+      required: [cursor, event, topic, data]
+      properties:
+        cursor:
+          $ref: '#/components/schemas/CursorToken'
+        event:
+          type: string
+          const: stats.changed
+        topic:
+          $ref: '#/components/schemas/StatsTopic'
+        data:
+          $ref: '#/components/schemas/StatsChangedData'
+    BoardSnapshotChangedFrame:
+      type: object
+      additionalProperties: false
+      required: [cursor, event, topic, data]
+      properties:
+        cursor:
+          $ref: '#/components/schemas/CursorToken'
+        event:
+          type: string
+          const: board.snapshot_changed
+        topic:
+          $ref: '#/components/schemas/BoardDerivedTopic'
+        data:
+          $ref: '#/components/schemas/BoardSnapshotChangedData'
+    MarketSnapshotChangedFrame:
+      type: object
+      additionalProperties: false
+      required: [cursor, event, topic, data]
+      properties:
+        cursor:
+          $ref: '#/components/schemas/CursorToken'
+        event:
+          type: string
+          const: market.snapshot_changed
+        topic:
+          $ref: '#/components/schemas/SellerTopic'
+        data:
+          $ref: '#/components/schemas/MarketSnapshotChangedData'
+    GlobalBoardEntry:
+      type: object
+      additionalProperties: false
+      required: [rank, seller, paid_minor, currency, seconds_sold, earned_minor, block_nanos]
+      properties:
+        rank: { type: integer, format: int64, minimum: 1 }
+        seller: { $ref: '#/components/schemas/SellerHandle' }
+        paid_minor: { $ref: '#/components/schemas/MoneyMinor' }
+        currency: { $ref: '#/components/schemas/CurrencyUsd' }
+        seconds_sold: { type: integer, format: int64, minimum: 0 }
+        earned_minor: { type: integer, format: int64, minimum: 0 }
+        block_nanos:
+          type: [integer, 'null']
+          format: int64
+          minimum: 1
+    GlobalBoardData:
+      type: object
+      additionalProperties: false
+      required: [scope, market, locale, entries]
+      properties:
+        scope: { type: string, format: date }
+        market: { type: string, enum: [human, agent] }
+        locale:
+          type: string
+          maxLength: 35
+          pattern: '^(|[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*)$'
+        entries:
+          type: array
+          maxItems: 25
+          items: { $ref: '#/components/schemas/GlobalBoardEntry' }
+    AllTimeBoardData:
+      type: object
+      additionalProperties: false
+      required: [scope, market, locale, entries]
+      properties:
+        scope: { type: string, const: all }
+        market: { type: string, enum: [human, agent] }
+        locale:
+          type: string
+          maxLength: 35
+          pattern: '^(|[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*)$'
+        entries:
+          type: array
+          maxItems: 25
+          items: { $ref: '#/components/schemas/GlobalBoardEntry' }
+    TagBoardEntry:
+      type: object
+      additionalProperties: false
+      required: [rank, handle, kind, amountMinor, slotPreset, secondsSold, earnedMinor, concurrency]
+      properties:
+        rank: { type: integer, format: int64, minimum: 1 }
+        handle: { $ref: '#/components/schemas/SellerHandle' }
+        kind: { type: string, enum: [human, agent] }
+        amountMinor: { $ref: '#/components/schemas/MoneyMinor' }
+        slotPreset: { type: string, maxLength: 64 }
+        secondsSold: { type: integer, format: int64, minimum: 0 }
+        earnedMinor: { type: integer, format: int64, minimum: 0 }
+        concurrency: { type: integer, format: int32, minimum: 1 }
+    TagBoardData:
+      type: object
+      additionalProperties: false
+      required: [tag, market, entries, totalClaims]
+      properties:
+        tag: { type: string, pattern: '^[a-z0-9][a-z0-9-]{0,63}$' }
+        market: { type: string, enum: [human, agent] }
+        entries:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/TagBoardEntry' }
+        totalClaims: { type: integer, format: int64, minimum: 0 }
+    UnlistedMarketData:
+      type: object
+      additionalProperties: false
+      required: [seller, mode]
+      properties:
+        seller: { $ref: '#/components/schemas/SellerHandle' }
+        mode: { type: string, const: unlisted }
+    BuyNowMarketData:
+      type: object
+      additionalProperties: false
+      required: [seller, mode, escrow, floor_minor, currency, charged_at_floor_minor, block_nanos, slot]
+      properties:
+        seller: { $ref: '#/components/schemas/SellerHandle' }
+        mode: { type: string, enum: [buy_now, paused] }
+        escrow: { type: boolean }
+        floor_minor: { $ref: '#/components/schemas/MoneyMinor' }
+        currency: { $ref: '#/components/schemas/CurrencyUsd' }
+        charged_at_floor_minor: { $ref: '#/components/schemas/MoneyMinor' }
+        block_nanos: { type: integer, format: int64, minimum: 1 }
+        slot: { $ref: '#/components/schemas/SlotWindow' }
+    AuctionMarketData:
+      type: object
+      additionalProperties: false
+      required: [seller, mode, escrow, auction, floor_minor, currency, leader_amount_minor, minimum_next_bid_minor, scheduled_close, hard_cap, slot]
+      properties:
+        seller: { $ref: '#/components/schemas/SellerHandle' }
+        mode: { type: string, const: auction }
+        escrow: { type: boolean }
+        auction: { $ref: '#/components/schemas/EventIdentifier' }
+        floor_minor: { $ref: '#/components/schemas/MoneyMinor' }
+        currency: { $ref: '#/components/schemas/CurrencyUsd' }
+        leader_amount_minor:
+          type: [integer, 'null']
+          format: int64
+          minimum: 0
+        minimum_next_bid_minor: { $ref: '#/components/schemas/MoneyMinor' }
+        scheduled_close: { type: string, format: date-time }
+        hard_cap: { type: string, format: date-time }
+        slot: { $ref: '#/components/schemas/SlotWindow' }
+    MarketData:
+      oneOf:
+        - $ref: '#/components/schemas/UnlistedMarketData'
+        - $ref: '#/components/schemas/BuyNowMarketData'
+        - $ref: '#/components/schemas/AuctionMarketData'
+      discriminator:
+        propertyName: mode
+    StatsData:
+      type: object
+      additionalProperties: false
+      required: [sellers, slots_delivered, seconds_delivered, buyers, time_gmv_minor, claims_today, tags_today, rank_spend_today_minor, currency]
+      properties:
+        sellers: { type: integer, format: int64, minimum: 0 }
+        slots_delivered: { type: integer, format: int64, minimum: 0 }
+        seconds_delivered: { type: integer, format: int64, minimum: 0 }
+        buyers: { type: integer, format: int64, minimum: 0 }
+        time_gmv_minor: { $ref: '#/components/schemas/MoneyMinor' }
+        claims_today: { type: integer, format: int64, minimum: 0 }
+        tags_today: { type: integer, format: int64, minimum: 0 }
+        rank_spend_today_minor: { $ref: '#/components/schemas/MoneyMinor' }
+        currency: { $ref: '#/components/schemas/CurrencyUsd' }
+    DaysData:
+      type: object
+      additionalProperties: false
+      required: [days, next_before, has_more]
+      properties:
+        days:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items: { type: string, format: date }
+        next_before:
+          type: [string, 'null']
+          format: date
+          description: Exclusive cursor for the next older page; null when has_more is false.
+        has_more:
+          type: boolean
+    DataQuality:
+      type: object
+      additionalProperties: false
+      required: [status, mapped_legacy_count, excluded_legacy_count]
+      description: >-
+        Non-sensitive quality of the effective-locale projection. Pending legacy issues return a
+        problem instead of a snapshot. legacy_excluded is the highest-severity status when both
+        mapped and excluded rows exist and must produce visible weaker-data copy.
+      properties:
+        status:
+          type: string
+          enum: [exact, legacy_mapped, legacy_excluded]
+        mapped_legacy_count:
+          type: integer
+          format: int64
+          minimum: 0
+        excluded_legacy_count:
+          type: integer
+          format: int64
+          minimum: 0
+    SnapshotStamp:
+      type: object
+      additionalProperties: false
+      required:
+        - protocol_version
+        - snapshot_class
+        - through
+        - generated_at
+        - scope_version
+        - scope_provenance
+        - valid_until
+        - refresh_after_ms
+        - data_quality
+        - locale_mapping_version
+        - archive_revision
+      properties:
+        protocol_version:
+          type: integer
+          minimum: 1
+        snapshot_class:
+          type: string
+          pattern: '^[a-z][a-z0-9._-]+$'
+        through:
+          type: array
+          minItems: 0
+          maxItems: 32
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/TopicCursor'
+        generated_at:
+          type: string
+          format: date-time
+        scope_version:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: Authenticated into time-scoped cursors; current-day classes use the UTC date.
+        scope_provenance:
+          type: string
+          enum: [current, all_time, day_close, late_recovery_capture, activation_capture, legacy_mapping_correction, immutable, time_scoped_index]
+          description: >-
+            Truth label for the snapshot. activation_capture is frozen at feature activation and
+            must not be presented as an exact historical day-close value.
+        valid_until:
+          type: [string, 'null']
+          format: date-time
+          description: Non-null for current-day/time-driven data; null only for immutable or non-expiring classes.
+        refresh_after_ms:
+          type: [integer, 'null']
+          format: int64
+          minimum: 0
+          description: Conservative server duration that marks current-day state stale before valid_until.
+        data_quality:
+          $ref: '#/components/schemas/DataQuality'
+        locale_mapping_version:
+          type: [integer, 'null']
+          format: int64
+          minimum: 1
+          description: Active/frozen effective-locale mapping version; null only for non-locale snapshot classes.
+        archive_revision:
+          type: [integer, 'null']
+          format: int64
+          minimum: 1
+          description: Selected immutable historical catalog revision; null for mutable/non-archive snapshots.
+    GlobalBoardSnapshotEnvelope:
+      type: object
+      additionalProperties: false
+      required: [data, realtime]
+      properties:
+        data: { $ref: '#/components/schemas/GlobalBoardData' }
+        realtime: { $ref: '#/components/schemas/SnapshotStamp' }
+    AllTimeBoardSnapshotEnvelope:
+      type: object
+      additionalProperties: false
+      required: [data, realtime]
+      properties:
+        data: { $ref: '#/components/schemas/AllTimeBoardData' }
+        realtime: { $ref: '#/components/schemas/SnapshotStamp' }
+    TagBoardSnapshotEnvelope:
+      type: object
+      additionalProperties: false
+      required: [data, realtime]
+      properties:
+        data: { $ref: '#/components/schemas/TagBoardData' }
+        realtime: { $ref: '#/components/schemas/SnapshotStamp' }
+    MarketSnapshotEnvelope:
+      type: object
+      additionalProperties: false
+      required: [data, realtime]
+      properties:
+        data: { $ref: '#/components/schemas/MarketData' }
+        realtime: { $ref: '#/components/schemas/SnapshotStamp' }
+    StatsSnapshotEnvelope:
+      type: object
+      additionalProperties: false
+      required: [data, realtime]
+      properties:
+        data: { $ref: '#/components/schemas/StatsData' }
+        realtime: { $ref: '#/components/schemas/SnapshotStamp' }
+    DaysSnapshotEnvelope:
+      type: object
+      additionalProperties: false
+      required: [data, realtime]
+      properties:
+        data: { $ref: '#/components/schemas/DaysData' }
+        realtime: { $ref: '#/components/schemas/SnapshotStamp' }
+    Readiness:
+      type: object
+      additionalProperties: false
+      required:
+        - app_ready
+        - realtime_ready
+        - mode
+        - continuity
+        - listener
+        - draining
+        - version
+        - protocol_versions
+        - cursor_keyring_fingerprint
+        - publisher_backlog
+        - pending_delivery_issues
+        - archive_ready
+        - archive_backlog
+      properties:
+        app_ready:
+          type: boolean
+          description: Drives ordinary HTTP/Kubernetes readiness status.
+        realtime_ready:
+          type: boolean
+          description: >-
+            Independently gates /rt/sse and release readiness. False while any unresolved public
+            delivery issue could make a client silently miss committed state.
+        archive_ready:
+          type: boolean
+          description: >-
+            False when a closed UTC day lacks a valid immutable archive. It gates archive release
+            evidence and affected dated endpoints without taking ordinary API traffic out of service.
+        mode:
+          type: string
+          enum:
+            - broadcast
+            - legacy_poll
+        continuity:
+          type: string
+          enum:
+            - continuous
+            - degraded
+            - gap
+        listener:
+          type: string
+          enum:
+            - starting
+            - continuous
+            - gap
+            - draining
+            - stopped
+        draining:
+          type: boolean
+        version:
+          type: string
+          description: Source SHA or immutable artifact identity, not only package version
+        protocol_versions:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: integer
+            minimum: 1
+        cursor_keyring_fingerprint:
+          type: string
+          minLength: 8
+          maxLength: 128
+          description: Redacted fingerprint only; never key material.
+        publisher_backlog:
+          type: object
+          additionalProperties: false
+          required:
+            - count
+            - oldest_age_ms
+            - mode_generation
+          properties:
+            count:
+              type: integer
+              format: int64
+              minimum: 0
+            oldest_age_ms:
+              type: integer
+              format: int64
+              minimum: 0
+            mode_generation:
+              type: integer
+              format: int64
+              minimum: 1
+        pending_delivery_issues:
+          type: object
+          additionalProperties: false
+          required:
+            - count
+            - oldest_age_ms
+          properties:
+            count:
+              type: integer
+              format: int64
+              minimum: 0
+            oldest_age_ms:
+              type: integer
+              format: int64
+              minimum: 0
+          description: >-
+            Secret-safe unresolved classification/projection failures. Any positive count degrades
+            realtime continuity; issue details and raw topics are never exposed here.
+        archive_backlog:
+          type: object
+          additionalProperties: false
+          required:
+            - missing_count
+            - missing_catalog_count
+            - missing_scope_count
+            - pending_legacy_issue_count
+            - oldest_missing_day
+            - oldest_pending_issue_day
+            - writer_capability_state
+            - writer_capability_generation
+            - locale_registry_version
+            - locale_registry_digest
+            - locale_mapping_version
+            - locale_mapping_digest
+            - alerts
+            - last_capture_provenance
+          properties:
+            missing_count:
+              type: integer
+              format: int64
+              minimum: 0
+              description: Backward-compatible rollup of distinct missing catalog/scope obligations.
+            missing_catalog_count:
+              type: integer
+              format: int64
+              minimum: 0
+            missing_scope_count:
+              type: integer
+              format: int64
+              minimum: 0
+            pending_legacy_issue_count:
+              type: integer
+              format: int64
+              minimum: 0
+            oldest_missing_day:
+              type: [string, 'null']
+              format: date
+            oldest_pending_issue_day:
+              type: [string, 'null']
+              format: date
+            writer_capability_state:
+              type: string
+              enum: [compatibility, enforcing]
+            writer_capability_generation:
+              type: integer
+              format: int64
+              minimum: 1
+            locale_registry_version:
+              type: integer
+              format: int64
+              minimum: 1
+            locale_registry_digest:
+              type: string
+              minLength: 8
+              maxLength: 128
+            locale_mapping_version:
+              type: integer
+              format: int64
+              minimum: 1
+            locale_mapping_digest:
+              type: string
+              minLength: 8
+              maxLength: 128
+            alerts:
+              type: array
+              maxItems: 8
+              uniqueItems: true
+              items:
+                type: string
+                enum: [capability_compatibility, missed_boundary, missing_catalog, missing_scope, archive_integrity, legacy_locale_pending]
+            last_capture_provenance:
+              type: [string, 'null']
+              enum: [day_close, late_recovery_capture, activation_capture, legacy_mapping_correction, null]
+          description: Secret-safe UTC-close archive recovery evidence; no seller or money data.
+    ArchiveEmptyProblem:
+      type: object
+      additionalProperties: false
+      required:
+        - type
+        - title
+        - status
+        - code
+        - realtime
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+          const: 404
+        code:
+          type: string
+          const: archive_empty
+        retryable:
+          type: boolean
+          const: false
+        realtime:
+          $ref: '#/components/schemas/SnapshotStamp'
+          description: >-
+            Selected immutable archive evidence; archive_revision and locale_mapping_version are
+            non-null and scope_provenance/data_quality describe the proven-empty manifest.
+    Problem:
+      type: object
+      additionalProperties: false
+      required:
+        - type
+        - title
+        - status
+        - code
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        code:
+          type: string
+          enum:
+            - invalid_topics
+            - invalid_cursors
+            - invalid_market
+            - invalid_locale
+            - invalid_date
+            - invalid_pagination
+            - protocol_required
+            - unsupported_protocol
+            - unsupported_locale
+            - capacity_reached
+            - realtime_not_ready
+            - replica_draining
+            - not_acceptable
+            - archive_empty
+            - snapshot_unavailable
+            - archive_integrity_unavailable
+            - legacy_locale_unresolved
+            - writer_upgrade_required
+        retryable:
+          type: boolean

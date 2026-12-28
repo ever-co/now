@@ -1,0 +1,887 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/015/purchased-time-action.schema.json",
+  "title": "Server-frozen purchased-time dispatch context",
+  "description": "Internal output of the Feature 011 dispatcher. It is never a public request body: adapters may submit only the action-specific inputs in the OpenAPI overlay, while the dispatcher resolves and freezes every authority, legal-party, legal-package, and payment correlation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "action_run_id",
+    "action",
+    "contract_version",
+    "purchased_time_id",
+    "generation",
+    "authority",
+    "legal",
+    "money",
+    "idempotency_claim_id",
+    "request_fingerprint_sha256",
+    "correlation_id"
+  ],
+  "properties": {
+    "action_run_id": { "$ref": "#/$defs/id" },
+    "action": {
+      "enum": [
+        "purchased_time.read",
+        "purchased_time.finalize",
+        "slot.start_eligible",
+        "slot.end_eligible",
+        "access.publish",
+        "access.acknowledge",
+        "slot.cancel_buyer",
+        "slot.cancel_seller",
+        "slot.reschedule_propose",
+        "slot.reschedule_accept",
+        "slot.reschedule_decline",
+        "slot.evidence_submit",
+        "slot.evidence_read",
+        "slot.refuse",
+        "slot.release_due",
+        "slot.appeal_refund",
+        "appeal.evidence_submit",
+        "appeal.read",
+        "appeal.staff_read",
+        "appeal.review",
+        "review.submit",
+        "recovery.read",
+        "recovery.resolve"
+      ]
+    },
+    "contract_version": { "type": "integer", "const": 1 },
+    "purchased_time_id": { "$ref": "#/$defs/id" },
+    "generation": { "type": "integer", "minimum": 1 },
+    "authority": { "$ref": "#/$defs/frozenAuthority" },
+    "legal": { "$ref": "#/$defs/feature012Authority" },
+    "money": { "$ref": "#/$defs/feature010Truth" },
+    "response_policy": { "$ref": "#/$defs/responsePolicySnapshot" },
+    "appeal_decision_context": { "$ref": "#/$defs/appealDecisionContext" },
+    "successor_legal_authority": { "$ref": "#/$defs/feature012SuccessorAuthority" },
+    "late_finalization": { "$ref": "#/$defs/lateFinalizationDecision" },
+    "idempotency_claim_id": { "$ref": "#/$defs/id" },
+    "request_fingerprint_sha256": { "$ref": "#/$defs/sha256" },
+    "request_payload_sha256": { "$ref": "#/$defs/sha256" },
+    "correlation_id": { "$ref": "#/$defs/id" },
+    "frozen_at": { "$ref": "#/$defs/dateTime" }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "action": { "const": "slot.reschedule_accept" } },
+        "required": ["action"]
+      },
+      "then": {
+        "properties": { "successor_legal_authority": true },
+        "required": ["successor_legal_authority"]
+      }
+    },
+    {
+      "if": {
+        "properties": { "action": { "const": "appeal.staff_read" } },
+        "required": ["action"]
+      },
+      "then": {
+        "properties": {
+          "authority": {
+            "allOf": [
+              { "$ref": "#/$defs/frozenAuthority" },
+              {
+                "type": "object",
+                "required": ["capability_grant_id"],
+                "properties": {
+                  "required_capability": { "const": "staff.seller_evidence.review" },
+                  "capability_grant_id": { "$ref": "#/$defs/id" }
+                }
+              }
+            ]
+          },
+          "appeal_decision_context": false
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "action": { "const": "appeal.review" } },
+        "required": ["action"]
+      },
+      "then": {
+        "properties": {
+          "authority": {
+            "allOf": [
+              { "$ref": "#/$defs/frozenAuthority" },
+              {
+                "type": "object",
+                "required": ["capability_grant_id"],
+                "properties": {
+                  "required_capability": { "const": "staff.escrow_appeal.rule" },
+                  "capability_grant_id": { "$ref": "#/$defs/id" }
+                }
+              }
+            ]
+          }
+        },
+        "required": ["appeal_decision_context"]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "enum": [
+              "purchased_time.finalize",
+              "slot.cancel_buyer",
+              "slot.cancel_seller",
+              "slot.refuse",
+              "slot.release_due"
+            ]
+          }
+        },
+        "required": ["action"]
+      },
+      "then": { "properties": { "money": { "$ref": "#/$defs/feature010TruthWithOperation" } } }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "enum": [
+              "purchased_time.finalize",
+              "slot.refuse",
+              "slot.release_due",
+              "slot.appeal_refund",
+              "appeal.evidence_submit",
+              "appeal.read",
+              "appeal.staff_read",
+              "appeal.review"
+            ]
+          }
+        },
+        "required": ["action"]
+      },
+      "then": { "properties": { "response_policy": true }, "required": ["response_policy"] },
+      "else": { "properties": { "response_policy": false } }
+    },
+    {
+      "if": { "properties": { "action": { "const": "slot.refuse" } }, "required": ["action"] },
+      "then": {
+        "properties": {
+          "authority": {
+            "allOf": [
+              { "$ref": "#/$defs/frozenAuthority" },
+              {
+                "type": "object",
+                "required": ["acting_legal_role"],
+                "properties": {
+                  "principal_kind": { "enum": ["human", "agent"] },
+                  "credential_kind": {
+                    "enum": ["human_session", "api_key", "delegated_credential"]
+                  },
+                  "acting_legal_role": { "const": "legal_buyer" }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "enum": [
+              "purchased_time.finalize",
+              "slot.start_eligible",
+              "slot.end_eligible",
+              "slot.release_due"
+            ]
+          }
+        },
+        "required": ["action"]
+      },
+      "then": {
+        "properties": {
+          "authority": {
+            "allOf": [
+              { "$ref": "#/$defs/frozenAuthority" },
+              {
+                "type": "object",
+                "properties": {
+                  "principal_kind": { "const": "internal_worker" },
+                  "credential_kind": { "const": "internal_capability" },
+                  "invocation_surface": { "const": "worker" },
+                  "acting_legal_role": false
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "enum": ["appeal.staff_read", "appeal.review", "recovery.read", "recovery.resolve"]
+          }
+        },
+        "required": ["action"]
+      },
+      "then": {
+        "properties": {
+          "authority": {
+            "allOf": [
+              { "$ref": "#/$defs/frozenAuthority" },
+              {
+                "type": "object",
+                "properties": {
+                  "principal_kind": { "const": "staff" },
+                  "credential_kind": { "const": "staff_capability" },
+                  "invocation_surface": { "const": "admin" },
+                  "acting_legal_role": false
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "action": { "const": "slot.cancel_buyer" } },
+        "required": ["action"]
+      },
+      "then": {
+        "properties": {
+          "authority": {
+            "allOf": [
+              { "$ref": "#/$defs/frozenAuthority" },
+              {
+                "type": "object",
+                "required": ["acting_legal_role"],
+                "properties": {
+                  "principal_kind": { "enum": ["human", "agent"] },
+                  "credential_kind": {
+                    "enum": ["human_session", "api_key", "delegated_credential"]
+                  },
+                  "acting_legal_role": { "const": "legal_buyer" }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "enum": [
+              "slot.cancel_seller",
+              "slot.appeal_refund",
+              "appeal.evidence_submit",
+              "appeal.read"
+            ]
+          }
+        },
+        "required": ["action"]
+      },
+      "then": {
+        "properties": {
+          "authority": {
+            "allOf": [
+              { "$ref": "#/$defs/frozenAuthority" },
+              {
+                "type": "object",
+                "required": ["acting_legal_role"],
+                "properties": {
+                  "principal_kind": { "enum": ["human", "agent"] },
+                  "credential_kind": {
+                    "enum": ["human_session", "api_key", "delegated_credential"]
+                  },
+                  "acting_legal_role": { "const": "legal_seller" }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": {
+            "enum": [
+              "access.publish",
+              "access.acknowledge",
+              "slot.reschedule_propose",
+              "slot.reschedule_accept",
+              "slot.reschedule_decline",
+              "slot.evidence_submit",
+              "purchased_time.read",
+              "slot.evidence_read",
+              "review.submit"
+            ]
+          }
+        },
+        "required": ["action"]
+      },
+      "then": {
+        "properties": {
+          "authority": {
+            "allOf": [
+              { "$ref": "#/$defs/frozenAuthority" },
+              {
+                "type": "object",
+                "required": ["acting_legal_role"],
+                "properties": {
+                  "principal_kind": { "enum": ["human", "agent"] },
+                  "credential_kind": {
+                    "enum": ["human_session", "api_key", "delegated_credential"]
+                  },
+                  "acting_legal_role": { "enum": ["legal_buyer", "legal_seller"] }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "action": { "const": "purchased_time.finalize" } },
+        "required": ["action"]
+      },
+      "then": {
+        "properties": {
+          "money": {
+            "allOf": [
+              { "$ref": "#/$defs/feature010TruthWithOperation" },
+              { "type": "object", "properties": { "operation_kind": { "const": "capture" } } }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": { "enum": ["slot.cancel_buyer", "slot.cancel_seller", "slot.refuse"] }
+        },
+        "required": ["action"]
+      },
+      "then": {
+        "properties": {
+          "money": {
+            "allOf": [
+              { "$ref": "#/$defs/feature010TruthWithOperation" },
+              { "type": "object", "properties": { "operation_kind": { "const": "refund" } } }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "action": { "const": "slot.release_due" } }, "required": ["action"] },
+      "then": {
+        "properties": {
+          "money": {
+            "allOf": [
+              { "$ref": "#/$defs/feature010TruthWithOperation" },
+              { "type": "object", "properties": { "operation_kind": { "const": "transfer" } } }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "action": { "const": "purchased_time.finalize" } },
+        "required": ["action"]
+      },
+      "then": {
+        "required": ["late_finalization"],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "late_finalization": {
+                  "type": "object",
+                  "properties": {
+                    "treatment": { "enum": ["consented_shift", "bounded_automatic_shift"] }
+                  },
+                  "required": ["treatment"]
+                }
+              },
+              "required": ["late_finalization"]
+            },
+            "then": { "required": ["successor_legal_authority"] }
+          }
+        ]
+      },
+      "else": { "properties": { "late_finalization": false } }
+    },
+    {
+      "if": {
+        "properties": {
+          "action": { "enum": ["slot.reschedule_accept", "purchased_time.finalize"] }
+        },
+        "required": ["action"]
+      },
+      "else": { "properties": { "successor_legal_authority": false } }
+    }
+  ],
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "dateTime": { "type": "string", "format": "date-time" },
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "frozenAuthority": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action_manifest_id",
+        "action_manifest_version",
+        "authority_resolution_id",
+        "principal_id",
+        "principal_kind",
+        "subject_id",
+        "credential_id",
+        "credential_kind",
+        "credential_version",
+        "invocation_surface",
+        "buyer_party_id",
+        "seller_party_id",
+        "required_capability",
+        "resolved_at",
+        "frozen_digest_sha256",
+        "server_derived"
+      ],
+      "properties": {
+        "action_manifest_id": { "$ref": "#/$defs/id" },
+        "action_manifest_version": { "type": "integer", "minimum": 1 },
+        "authority_resolution_id": { "$ref": "#/$defs/id" },
+        "principal_id": { "$ref": "#/$defs/id" },
+        "principal_kind": { "enum": ["human", "agent", "staff", "internal_worker"] },
+        "subject_id": { "$ref": "#/$defs/id" },
+        "accountable_operator_id": { "$ref": "#/$defs/id" },
+        "delegation_context_id": { "$ref": "#/$defs/id" },
+        "credential_id": { "$ref": "#/$defs/id" },
+        "credential_kind": {
+          "enum": [
+            "human_session",
+            "api_key",
+            "delegated_credential",
+            "staff_capability",
+            "internal_capability"
+          ]
+        },
+        "credential_version": { "type": "integer", "minimum": 1 },
+        "invocation_surface": { "enum": ["web", "rest", "assistant", "mcp", "worker", "admin"] },
+        "buyer_party_id": { "$ref": "#/$defs/id" },
+        "seller_party_id": { "$ref": "#/$defs/id" },
+        "acting_legal_role": { "enum": ["legal_buyer", "legal_seller"] },
+        "required_capability": { "type": "string", "pattern": "^[a-z][a-z0-9_.:-]{0,95}$" },
+        "capability_grant_id": { "$ref": "#/$defs/id" },
+        "resolved_at": { "$ref": "#/$defs/dateTime" },
+        "frozen_digest_sha256": { "$ref": "#/$defs/sha256" },
+        "server_derived": { "const": true }
+      }
+    },
+    "appealDecisionContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "feature015_decision_context_includes_seller_evidence",
+        "context_digest_sha256",
+        "conditional_evidence_capability_scope",
+        "conditional_evidence_capability_grant_id",
+        "server_derived"
+      ],
+      "properties": {
+        "feature015_decision_context_includes_seller_evidence": { "type": "boolean" },
+        "context_digest_sha256": { "$ref": "#/$defs/sha256" },
+        "conditional_evidence_capability_scope": {
+          "type": ["string", "null"],
+          "enum": ["staff.seller_evidence.review", null]
+        },
+        "conditional_evidence_capability_grant_id": {
+          "oneOf": [{ "$ref": "#/$defs/id" }, { "type": "null" }]
+        },
+        "server_derived": { "const": true }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "feature015_decision_context_includes_seller_evidence": { "const": true }
+            },
+            "required": ["feature015_decision_context_includes_seller_evidence"]
+          },
+          "then": {
+            "properties": {
+              "conditional_evidence_capability_scope": {
+                "const": "staff.seller_evidence.review"
+              },
+              "conditional_evidence_capability_grant_id": { "$ref": "#/$defs/id" }
+            }
+          },
+          "else": {
+            "properties": {
+              "conditional_evidence_capability_scope": { "type": "null" },
+              "conditional_evidence_capability_grant_id": { "type": "null" }
+            }
+          }
+        }
+      ]
+    },
+    "feature012Authority": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "legal_authority_resolution_id",
+        "purchase_snapshot_id",
+        "controlling_package_id",
+        "manifest_sha256",
+        "consent_receipt_id",
+        "server_derived"
+      ],
+      "properties": {
+        "legal_authority_resolution_id": { "$ref": "#/$defs/id" },
+        "purchase_snapshot_id": { "$ref": "#/$defs/id" },
+        "controlling_package_id": { "$ref": "#/$defs/id" },
+        "manifest_sha256": { "$ref": "#/$defs/sha256" },
+        "consent_receipt_id": { "$ref": "#/$defs/id" },
+        "server_derived": { "const": true }
+      }
+    },
+    "feature012SuccessorAuthority": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "legal_change_classification_id",
+        "authority_resolution_id",
+        "controlling_package_id",
+        "manifest_sha256",
+        "consent_receipt_id",
+        "successor_snapshot_id",
+        "outstanding_intent_treatment",
+        "server_derived"
+      ],
+      "properties": {
+        "legal_change_classification_id": { "$ref": "#/$defs/id" },
+        "authority_resolution_id": { "$ref": "#/$defs/id" },
+        "controlling_package_id": { "$ref": "#/$defs/id" },
+        "manifest_sha256": { "$ref": "#/$defs/sha256" },
+        "consent_receipt_id": { "$ref": "#/$defs/id" },
+        "successor_snapshot_id": { "$ref": "#/$defs/id" },
+        "outstanding_intent_treatment": {
+          "enum": ["unchanged_package_valid", "new_acceptance_required", "action_blocked"]
+        },
+        "server_derived": { "const": true }
+      }
+    },
+    "responsePolicySnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Immutable D79/D89 checkout policy snapshot. The purchased block is the complete sale unit and permits only the two full-block refund outcomes ruled by D89.",
+      "required": [
+        "purchased_duration_seconds",
+        "response_window_seconds",
+        "response_policy_id",
+        "response_policy_version",
+        "response_deadline",
+        "checkout_window_disclosure_sha256",
+        "checkout_block_unit_disclosure_sha256",
+        "sale_unit",
+        "server_derived"
+      ],
+      "properties": {
+        "purchased_duration_seconds": { "type": "integer", "minimum": 1 },
+        "response_window_seconds": { "enum": [7200, 86400] },
+        "response_policy_id": { "$ref": "#/$defs/id" },
+        "response_policy_version": { "type": "integer", "minimum": 1 },
+        "response_deadline": { "$ref": "#/$defs/dateTime" },
+        "checkout_window_disclosure_sha256": { "$ref": "#/$defs/sha256" },
+        "checkout_block_unit_disclosure_sha256": { "$ref": "#/$defs/sha256" },
+        "sale_unit": { "const": "block" },
+        "server_derived": { "const": true }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "purchased_duration_seconds": { "type": "integer", "maximum": 28799 } },
+            "required": ["purchased_duration_seconds"]
+          },
+          "then": { "properties": { "response_window_seconds": { "const": 7200 } } },
+          "else": { "properties": { "response_window_seconds": { "const": 86400 } } }
+        }
+      ]
+    },
+    "lateFinalizationDecision": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "treatment",
+            "source_start_at",
+            "source_end_at",
+            "finalized_at",
+            "server_derived"
+          ],
+          "properties": {
+            "treatment": { "const": "not_late" },
+            "source_start_at": { "$ref": "#/$defs/dateTime" },
+            "source_end_at": { "$ref": "#/$defs/dateTime" },
+            "finalized_at": { "$ref": "#/$defs/dateTime" },
+            "server_derived": { "const": true }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "treatment",
+            "source_start_at",
+            "source_end_at",
+            "finalized_at",
+            "effective_start_at",
+            "effective_end_at",
+            "approval_gate_artifact_sha256",
+            "buyer_acceptance_action_id",
+            "seller_acceptance_action_id",
+            "notification_intent_id",
+            "server_derived"
+          ],
+          "properties": {
+            "treatment": { "const": "consented_shift" },
+            "source_start_at": { "$ref": "#/$defs/dateTime" },
+            "source_end_at": { "$ref": "#/$defs/dateTime" },
+            "finalized_at": { "$ref": "#/$defs/dateTime" },
+            "effective_start_at": { "$ref": "#/$defs/dateTime" },
+            "effective_end_at": { "$ref": "#/$defs/dateTime" },
+            "approval_gate_artifact_sha256": { "$ref": "#/$defs/sha256" },
+            "buyer_acceptance_action_id": { "$ref": "#/$defs/id" },
+            "seller_acceptance_action_id": { "$ref": "#/$defs/id" },
+            "notification_intent_id": { "$ref": "#/$defs/id" },
+            "server_derived": { "const": true }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "treatment",
+            "source_start_at",
+            "source_end_at",
+            "finalized_at",
+            "approval_gate_artifact_sha256",
+            "recovery_case_id",
+            "server_derived"
+          ],
+          "properties": {
+            "treatment": { "const": "failed_compensation_required" },
+            "source_start_at": { "$ref": "#/$defs/dateTime" },
+            "source_end_at": { "$ref": "#/$defs/dateTime" },
+            "finalized_at": { "$ref": "#/$defs/dateTime" },
+            "approval_gate_artifact_sha256": { "$ref": "#/$defs/sha256" },
+            "recovery_case_id": { "$ref": "#/$defs/id" },
+            "server_derived": { "const": true }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "treatment",
+            "source_start_at",
+            "source_end_at",
+            "finalized_at",
+            "effective_start_at",
+            "effective_end_at",
+            "approval_gate_artifact_sha256",
+            "bound_policy_id",
+            "bound_policy_version",
+            "notification_intent_id",
+            "server_derived"
+          ],
+          "properties": {
+            "treatment": { "const": "bounded_automatic_shift" },
+            "source_start_at": { "$ref": "#/$defs/dateTime" },
+            "source_end_at": { "$ref": "#/$defs/dateTime" },
+            "finalized_at": { "$ref": "#/$defs/dateTime" },
+            "effective_start_at": { "$ref": "#/$defs/dateTime" },
+            "effective_end_at": { "$ref": "#/$defs/dateTime" },
+            "approval_gate_artifact_sha256": { "$ref": "#/$defs/sha256" },
+            "bound_policy_id": { "$ref": "#/$defs/id" },
+            "bound_policy_version": { "type": "integer", "minimum": 1 },
+            "notification_intent_id": { "$ref": "#/$defs/id" },
+            "server_derived": { "const": true }
+          }
+        }
+      ]
+    },
+    "feature010Truth": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "execution_state",
+        "provider_outcome_state",
+        "application_state",
+        "as_of",
+        "server_derived"
+      ],
+      "properties": {
+        "payment_operation_id": { "$ref": "#/$defs/id" },
+        "operation_kind": {
+          "enum": ["capture", "release", "refund", "transfer", "alternative_refund", "inspect"]
+        },
+        "primary_source_operation_id": { "$ref": "#/$defs/id" },
+        "rail_mode": { "enum": ["stripe_connect_express", "facilitated"] },
+        "safe_failure_code": { "type": "string", "maxLength": 64 },
+        "execution_state": {
+          "enum": [
+            "requested",
+            "executing",
+            "action_required",
+            "provider_pending",
+            "retry_wait",
+            "ambiguous",
+            "terminal"
+          ]
+        },
+        "provider_outcome_state": {
+          "enum": [
+            "not_started",
+            "action_required",
+            "pending",
+            "succeeded",
+            "declined",
+            "failed",
+            "reversed",
+            "unknown"
+          ]
+        },
+        "application_state": {
+          "enum": [
+            "pending",
+            "not_required",
+            "applied",
+            "inadmissible",
+            "break_required",
+            "compensation_pending",
+            "compensated"
+          ]
+        },
+        "continuation_id": { "$ref": "#/$defs/id" },
+        "continuation_kind": { "type": "string", "pattern": "^[a-z][a-z0-9_.:-]{0,95}$" },
+        "as_of": { "$ref": "#/$defs/dateTime" },
+        "server_derived": { "const": true }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "rail_mode": { "const": "facilitated" },
+              "operation_kind": { "enum": ["release", "refund", "transfer", "alternative_refund"] }
+            },
+            "required": ["rail_mode", "operation_kind"]
+          },
+          "then": {
+            "required": ["safe_failure_code"],
+            "properties": {
+              "execution_state": { "const": "terminal" },
+              "provider_outcome_state": { "const": "not_started" },
+              "application_state": { "const": "not_required" },
+              "safe_failure_code": { "const": "facilitated_outward_money_permanently_refused" }
+            }
+          }
+        }
+      ]
+    },
+    "feature010TruthWithOperation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "payment_operation_id",
+        "operation_kind",
+        "primary_source_operation_id",
+        "execution_state",
+        "provider_outcome_state",
+        "application_state",
+        "as_of",
+        "server_derived"
+      ],
+      "properties": {
+        "payment_operation_id": { "$ref": "#/$defs/id" },
+        "operation_kind": {
+          "enum": ["capture", "release", "refund", "transfer", "alternative_refund", "inspect"]
+        },
+        "primary_source_operation_id": { "$ref": "#/$defs/id" },
+        "rail_mode": { "enum": ["stripe_connect_express", "facilitated"] },
+        "safe_failure_code": { "type": "string", "maxLength": 64 },
+        "execution_state": {
+          "enum": [
+            "requested",
+            "executing",
+            "action_required",
+            "provider_pending",
+            "retry_wait",
+            "ambiguous",
+            "terminal"
+          ]
+        },
+        "provider_outcome_state": {
+          "enum": [
+            "not_started",
+            "action_required",
+            "pending",
+            "succeeded",
+            "declined",
+            "failed",
+            "reversed",
+            "unknown"
+          ]
+        },
+        "application_state": {
+          "enum": [
+            "pending",
+            "not_required",
+            "applied",
+            "inadmissible",
+            "break_required",
+            "compensation_pending",
+            "compensated"
+          ]
+        },
+        "continuation_id": { "$ref": "#/$defs/id" },
+        "continuation_kind": { "type": "string", "pattern": "^[a-z][a-z0-9_.:-]{0,95}$" },
+        "as_of": { "$ref": "#/$defs/dateTime" },
+        "server_derived": { "const": true }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "rail_mode": { "const": "facilitated" },
+              "operation_kind": { "enum": ["release", "refund", "transfer", "alternative_refund"] }
+            },
+            "required": ["rail_mode", "operation_kind"]
+          },
+          "then": {
+            "required": ["safe_failure_code"],
+            "properties": {
+              "execution_state": { "const": "terminal" },
+              "provider_outcome_state": { "const": "not_started" },
+              "application_state": { "const": "not_required" },
+              "safe_failure_code": { "const": "facilitated_outward_money_permanently_refused" }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,535 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/public-discovery.schema.json",
+  "title": "Ever Now public discovery snapshots",
+  "oneOf": [
+    { "$ref": "#/$defs/BoardSnapshot" },
+    { "$ref": "#/$defs/TagIndexSnapshot" },
+    { "$ref": "#/$defs/DayIndexSnapshot" },
+    { "$ref": "#/$defs/StatsSnapshot" },
+    { "$ref": "#/$defs/ActivitySnapshot" },
+    { "$ref": "#/$defs/RowCard" }
+  ],
+  "$defs": {
+    "Money": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["minor", "currency"],
+      "properties": {
+        "minor": { "type": "integer" },
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" }
+      }
+    },
+    "Duration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "unit"],
+      "properties": {
+        "value": { "type": "integer", "minimum": 0 },
+        "unit": { "type": "string", "enum": ["seconds", "nanoseconds"] }
+      }
+    },
+    "Place": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 7,
+      "pattern": "^[a-z]{2}(?:-[a-z0-9]{1,3})?$",
+      "description": "Lowercase URI form of an enabled ISO 3166-1 country or ISO 3166-2 subdivision; registry validation is mandatory."
+    },
+    "Language": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 35,
+      "pattern": "^[a-z]{2,8}(?:-[a-z0-9]{1,8})*$",
+      "description": "Lowercase URI form of an enabled CLDR-validated BCP-47 language tag."
+    },
+    "DailyCoordinate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["span", "day", "market"],
+      "properties": {
+        "span": { "const": "daily" },
+        "day": { "type": "string", "format": "date" },
+        "market": { "type": "string", "enum": ["human", "agent"] },
+        "place": { "$ref": "#/$defs/Place" },
+        "language": { "$ref": "#/$defs/Language" }
+      }
+    },
+    "AllTimeCoordinate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["span", "day", "market"],
+      "properties": {
+        "span": { "const": "all_time" },
+        "day": { "type": "null" },
+        "market": { "type": "string", "enum": ["human", "agent"] },
+        "place": { "$ref": "#/$defs/Place" },
+        "language": { "$ref": "#/$defs/Language" }
+      }
+    },
+    "Coordinate": {
+      "oneOf": [{ "$ref": "#/$defs/DailyCoordinate" }, { "$ref": "#/$defs/AllTimeCoordinate" }]
+    },
+    "Projection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract_version",
+        "snapshot_version",
+        "as_of",
+        "source_watermark",
+        "state",
+        "degraded_reasons"
+      ],
+      "properties": {
+        "contract_version": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "snapshot_version": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "as_of": { "type": "string", "format": "date-time" },
+        "source_watermark": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "state": { "type": "string", "enum": ["current", "degraded", "closed"] },
+        "degraded_reasons": {
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 8,
+          "items": {
+            "type": "string",
+            "enum": [
+              "stream_disconnected",
+              "projection_lag",
+              "event_gap",
+              "unsupported_event_version",
+              "optional_enrichment_unavailable",
+              "counter_definition_unavailable"
+            ]
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "state": { "const": "degraded" } }, "required": ["state"] },
+          "then": { "properties": { "degraded_reasons": { "type": "array", "minItems": 1 } } },
+          "else": { "properties": { "degraded_reasons": { "type": "array", "maxItems": 0 } } }
+        }
+      ]
+    },
+    "Links": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["self", "canonical"],
+      "properties": {
+        "self": { "type": "string", "format": "uri-reference", "pattern": "^/" },
+        "canonical": { "type": "string", "format": "uri", "maxLength": 2048 }
+      }
+    },
+    "ClosedSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "closed_at",
+        "revision",
+        "revision_cause",
+        "fact_digest",
+        "schema_version",
+        "source_watermark"
+      ],
+      "properties": {
+        "closed_at": { "type": "string", "format": "date-time" },
+        "revision": { "type": "integer", "minimum": 1 },
+        "revision_cause": { "type": "string", "enum": ["daily_close", "wash_trade_expungement"] },
+        "fact_digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+        "schema_version": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "source_watermark": { "type": "string", "minLength": 1, "maxLength": 256 }
+      }
+    },
+    "BoardRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rank",
+        "rank_tag",
+        "seller_handle",
+        "seller_kind",
+        "rank_spend",
+        "time_sold",
+        "earned",
+        "listing_block",
+        "concurrency",
+        "detail_ref"
+      ],
+      "properties": {
+        "rank": { "type": "integer", "minimum": 1 },
+        "rank_tag": {
+          "type": ["string", "null"],
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "maxLength": 100
+        },
+        "seller_handle": { "type": "string", "pattern": "^[a-z][a-z0-9-]{2,29}$" },
+        "seller_kind": { "type": "string", "enum": ["human", "agent"] },
+        "rank_spend": { "$ref": "#/$defs/Money" },
+        "time_sold": { "oneOf": [{ "$ref": "#/$defs/Duration" }, { "type": "null" }] },
+        "earned": { "oneOf": [{ "$ref": "#/$defs/Money" }, { "type": "null" }] },
+        "listing_block": { "oneOf": [{ "$ref": "#/$defs/Duration" }, { "type": "null" }] },
+        "concurrency": { "type": ["integer", "null"], "minimum": 1 },
+        "detail_ref": { "type": "string", "format": "uri-reference", "pattern": "^/" }
+      }
+    },
+    "BoardSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "coordinate",
+        "projection",
+        "links",
+        "basis",
+        "entries",
+        "total_entries",
+        "next_cursor",
+        "closed_snapshot"
+      ],
+      "properties": {
+        "kind": { "const": "board" },
+        "coordinate": { "$ref": "#/$defs/Coordinate" },
+        "projection": { "$ref": "#/$defs/Projection" },
+        "links": { "$ref": "#/$defs/Links" },
+        "basis": { "const": "paid_rank" },
+        "entries": {
+          "type": "array",
+          "maxItems": 25,
+          "items": { "$ref": "#/$defs/BoardRow" }
+        },
+        "total_entries": { "type": "integer", "minimum": 0 },
+        "next_cursor": { "type": ["string", "null"], "maxLength": 512 },
+        "closed_snapshot": { "oneOf": [{ "$ref": "#/$defs/ClosedSnapshot" }, { "type": "null" }] }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "projection": {
+                "type": "object",
+                "properties": { "state": { "const": "closed" } },
+                "required": ["state"]
+              }
+            },
+            "required": ["projection"]
+          },
+          "then": { "properties": { "closed_snapshot": { "$ref": "#/$defs/ClosedSnapshot" } } },
+          "else": { "properties": { "closed_snapshot": { "type": "null" } } }
+        }
+      ]
+    },
+    "RowCardLink": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "url", "label"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "website",
+            "github",
+            "x",
+            "linkedin",
+            "youtube",
+            "calendly",
+            "custom",
+            "mcp",
+            "api",
+            "docs",
+            "model_card",
+            "repo",
+            "status",
+            "operating_org"
+          ]
+        },
+        "url": { "type": "string", "pattern": "^https?://", "maxLength": 300 },
+        "label": { "type": ["string", "null"], "maxLength": 60 }
+      }
+    },
+    "RowCard": {
+      "description": "FR-041a's front-page card, the body of GET /v1/boards/cards/{handle} and of the web route /api/row-details/{handle}. Its keys are spelled as the same seller's board row spells them on /v1/boards/today, because the card is checked for parity with that row. It carries no money, rank, click, view or buyer figure.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "displayName",
+        "bio",
+        "links",
+        "concurrency",
+        "members",
+        "badges",
+        "operatedBy"
+      ],
+      "allOf": [
+        {
+          "description": "A person's card wears the human badge and, at most, Pro: never Ops, never Automated, never another kind. And a person is operated by nobody, whatever their links say (Feature 031 FR-011).",
+          "if": { "type": "object", "properties": { "kind": { "const": "human" } } },
+          "then": {
+            "type": "object",
+            "properties": {
+              "badges": { "type": "array", "items": { "enum": ["human", "pro"] } },
+              "operatedBy": { "type": "null" }
+            }
+          }
+        },
+        {
+          "description": "An agent's card wears the agent badge, then Ops or Automated, then Pro.",
+          "if": { "type": "object", "properties": { "kind": { "const": "agent" } } },
+          "then": {
+            "type": "object",
+            "properties": {
+              "badges": {
+                "type": "array",
+                "items": { "enum": ["agent", "ops", "automated", "pro"] }
+              }
+            }
+          }
+        },
+        {
+          "description": "A team's card wears the team badge, then Ops (an operated agent among its published members), then Pro. Automated is an agent's badge.",
+          "if": { "type": "object", "properties": { "kind": { "const": "team" } } },
+          "then": {
+            "type": "object",
+            "properties": {
+              "badges": { "type": "array", "items": { "enum": ["team", "ops", "pro"] } }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "kind": { "type": "string", "enum": ["human", "agent", "team"] },
+        "displayName": { "type": ["string", "null"], "maxLength": 60 },
+        "bio": {
+          "description": "Cut to BOARD_BIO_CHARS (160) characters, plus an ellipsis when anything was dropped.",
+          "type": ["string", "null"],
+          "maxLength": 161
+        },
+        "links": {
+          "type": "array",
+          "maxItems": 4,
+          "items": { "$ref": "#/$defs/RowCardLink" }
+        },
+        "concurrency": { "type": "integer", "minimum": 1, "maximum": 1000 },
+        "members": {
+          "description": "A team's published members in list order (Feature 030 FR-015); null for a person or an agent. A held member is never listed.",
+          "type": ["array", "null"],
+          "maxItems": 25,
+          "items": { "$ref": "#/$defs/RowCardMember" }
+        },
+        "badges": {
+          "description": "The badges the same seller's board row carries, in render order: the kind badge first and always, then ops (operated through Ever Ops) or automated, then pro (Feature 031 FR-007, FR-014). Derived at read time; an owner's switch-off removes ops or automated, never the kind. Spelled as three closed tuples because the order is part of the contract.",
+          "type": "array",
+          "oneOf": [
+            {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 1,
+              "prefixItems": [{ "$ref": "#/$defs/KindBadge" }]
+            },
+            {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "prefixItems": [
+                { "$ref": "#/$defs/KindBadge" },
+                { "enum": ["ops", "automated", "pro"] }
+              ]
+            },
+            {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "prefixItems": [
+                { "$ref": "#/$defs/KindBadge" },
+                { "enum": ["ops", "automated"] },
+                { "const": "pro" }
+              ]
+            }
+          ]
+        },
+        "operatedBy": {
+          "description": "Who answers for an agent or a team (Feature 031 FR-011), as GET /v1/profiles/{handle} sends it: read from every published link, not only the four in links, so a provider listed fifth is still named. Null for a person and for a card with no published operating_org link.",
+          "oneOf": [{ "$ref": "#/$defs/OperatedBy" }, { "type": "null" }]
+        }
+      }
+    },
+    "OperatedBy": {
+      "description": "The provider's name (its operating_org link's label, or the link's host) and the counted /out/{id} redirect, never the destination itself.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "href"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "href": { "type": "string", "pattern": "^/out/[A-Za-z0-9_-]{1,64}$" }
+      }
+    },
+    "KindBadge": {
+      "description": "The per-row bot disclosure (D54): always the first badge, and never one an owner can switch off.",
+      "enum": ["human", "agent", "team"]
+    },
+    "RowCardMember": {
+      "description": "One member of a team (Feature 030). Stored by value: handle need not be an Ever Now seller, and href is set only when it is a live, unretired, unreserved seller page at read time.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["handle", "displayName", "kind", "role", "isLead", "operated", "href"],
+      "properties": {
+        "handle": { "type": ["string", "null"] },
+        "displayName": { "type": "string", "maxLength": 60 },
+        "kind": { "type": "string", "enum": ["human", "agent"] },
+        "role": { "type": ["string", "null"], "maxLength": 60 },
+        "isLead": { "type": "boolean" },
+        "operated": { "type": ["boolean", "null"] },
+        "href": { "type": ["string", "null"] }
+      }
+    },
+    "TagRow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tag", "claims", "rank_spend", "board_ref"],
+      "properties": {
+        "tag": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$", "maxLength": 100 },
+        "claims": { "type": "integer", "minimum": 0 },
+        "rank_spend": { "$ref": "#/$defs/Money" },
+        "board_ref": { "type": "string", "format": "uri-reference", "pattern": "^/tag/" }
+      }
+    },
+    "TagIndexSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "coordinate",
+        "projection",
+        "links",
+        "order",
+        "rows",
+        "total_tags",
+        "next_cursor",
+        "filter",
+        "searched_count"
+      ],
+      "properties": {
+        "kind": { "const": "tag_index" },
+        "coordinate": { "$ref": "#/$defs/DailyCoordinate" },
+        "projection": { "$ref": "#/$defs/Projection" },
+        "links": { "$ref": "#/$defs/Links" },
+        "order": { "type": "string", "enum": ["paid", "name"] },
+        "rows": { "type": "array", "maxItems": 500, "items": { "$ref": "#/$defs/TagRow" } },
+        "total_tags": { "type": "integer", "minimum": 0 },
+        "next_cursor": { "type": ["string", "null"], "maxLength": 512 },
+        "filter": { "type": ["string", "null"], "maxLength": 100 },
+        "searched_count": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "DayIndexSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "market", "projection", "links", "days", "current_day", "next_cursor"],
+      "properties": {
+        "kind": { "const": "day_index" },
+        "market": { "type": "string", "enum": ["human", "agent"] },
+        "place": { "$ref": "#/$defs/Place" },
+        "language": { "$ref": "#/$defs/Language" },
+        "projection": { "$ref": "#/$defs/Projection" },
+        "links": { "$ref": "#/$defs/Links" },
+        "days": {
+          "type": "array",
+          "maxItems": 500,
+          "uniqueItems": true,
+          "items": { "type": "string", "format": "date" }
+        },
+        "current_day": { "type": "string", "format": "date" },
+        "next_cursor": { "type": ["string", "null"], "maxLength": 512 }
+      }
+    },
+    "CountOrDurationMetric": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "value", "unit", "window"],
+      "properties": {
+        "key": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,63}$" },
+        "value": { "type": "integer" },
+        "unit": { "type": "string", "enum": ["count", "seconds"] },
+        "window": { "type": "string", "enum": ["current_day", "lifetime"] }
+      }
+    },
+    "MoneyMetric": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "value", "unit", "currency", "window"],
+      "properties": {
+        "key": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,63}$" },
+        "value": { "type": "integer" },
+        "unit": { "const": "minor_units" },
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+        "window": { "type": "string", "enum": ["current_day", "lifetime"] }
+      }
+    },
+    "Metric": {
+      "oneOf": [{ "$ref": "#/$defs/CountOrDurationMetric" }, { "$ref": "#/$defs/MoneyMetric" }]
+    },
+    "StatsSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "projection", "links", "metric_set_version", "metrics"],
+      "properties": {
+        "kind": { "const": "stats" },
+        "projection": { "$ref": "#/$defs/Projection" },
+        "links": { "$ref": "#/$defs/Links" },
+        "metric_set_version": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "metrics": {
+          "type": "array",
+          "maxItems": 100,
+          "items": { "$ref": "#/$defs/Metric" }
+        }
+      }
+    },
+    "ActivityItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "activity_id",
+        "activity_kind",
+        "committed_at",
+        "source_watermark",
+        "seller_handle",
+        "tag",
+        "coordinate",
+        "amount",
+        "resource_ref"
+      ],
+      "properties": {
+        "activity_id": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "activity_kind": {
+          "type": "string",
+          "enum": ["rank_claimed", "time_sale_committed", "slot_delivered"]
+        },
+        "committed_at": { "type": "string", "format": "date-time" },
+        "source_watermark": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "seller_handle": { "type": ["string", "null"], "pattern": "^[a-z][a-z0-9-]{2,29}$" },
+        "tag": {
+          "type": ["string", "null"],
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "maxLength": 100
+        },
+        "coordinate": { "oneOf": [{ "$ref": "#/$defs/Coordinate" }, { "type": "null" }] },
+        "amount": { "oneOf": [{ "$ref": "#/$defs/Money" }, { "type": "null" }] },
+        "resource_ref": { "type": "string", "format": "uri-reference", "pattern": "^/" }
+      }
+    },
+    "ActivitySnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "projection", "links", "items", "next_cursor"],
+      "properties": {
+        "kind": { "const": "activity" },
+        "projection": { "$ref": "#/$defs/Projection" },
+        "links": { "$ref": "#/$defs/Links" },
+        "items": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/ActivityItem" } },
+        "next_cursor": { "type": ["string", "null"], "maxLength": 512 }
+      }
+    }
+  }
+}

@@ -1,0 +1,346 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ever.invalid/schemas/feature023/feature023-evidence.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "feature",
+    "gitSha",
+    "packageFingerprint",
+    "dependencyDigest",
+    "protocolDigest",
+    "configDigest",
+    "decisionDigest",
+    "generatedAt",
+    "lanes",
+    "knownBad"
+  ],
+  "properties": {
+    "feature": { "const": "023" },
+    "gitSha": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
+    "packageFingerprint": { "$ref": "#/$defs/digest" },
+    "dependencyDigest": { "$ref": "#/$defs/digest" },
+    "protocolDigest": { "$ref": "#/$defs/digest" },
+    "configDigest": { "$ref": "#/$defs/digest" },
+    "decisionDigest": { "$ref": "#/$defs/digest" },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "lanes": {
+      "type": "array",
+      "minItems": 11,
+      "uniqueItems": true,
+      "allOf": [
+        {
+          "contains": {
+            "type": "object",
+            "required": ["name"],
+            "properties": { "name": { "const": "contracts" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["name"],
+            "properties": { "name": { "const": "db" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["name"],
+            "properties": { "name": { "const": "identity-authority" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["name"],
+            "properties": { "name": { "const": "fleet-100k" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["name"],
+            "properties": { "name": { "const": "fleet-actions-10m" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["name"],
+            "properties": { "name": { "const": "autonomy-100k" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["name"],
+            "properties": { "name": { "const": "web-bot-auth" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["name"],
+            "properties": { "name": { "const": "locale-100k" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["name"],
+            "properties": { "name": { "const": "locale-1m" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["name"],
+            "properties": { "name": { "const": "time-only" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["name"],
+            "properties": { "name": { "const": "browser-accessibility" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        }
+      ],
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "command", "status", "artifactDigest", "simulated"],
+        "properties": {
+          "name": {
+            "enum": [
+              "contracts",
+              "db",
+              "identity-authority",
+              "fleet-100k",
+              "fleet-actions-10m",
+              "autonomy-100k",
+              "web-bot-auth",
+              "locale-100k",
+              "locale-1m",
+              "time-only",
+              "browser-accessibility"
+            ]
+          },
+          "command": { "type": "string", "minLength": 1, "maxLength": 300 },
+          "status": { "const": "passed" },
+          "artifactDigest": { "$ref": "#/$defs/digest" },
+          "simulated": { "type": "boolean" },
+          "corpusCount": { "type": "integer", "minimum": 0 }
+        },
+        "allOf": [
+          {
+            "if": { "properties": { "name": { "const": "web-bot-auth" } }, "required": ["name"] },
+            "then": { "properties": { "simulated": { "const": false } } }
+          },
+          {
+            "if": {
+              "properties": { "name": { "const": "fleet-actions-10m" } },
+              "required": ["name"]
+            },
+            "then": {
+              "required": ["corpusCount"],
+              "properties": { "corpusCount": { "type": "integer", "minimum": 10000000 } }
+            }
+          },
+          {
+            "if": { "properties": { "name": { "const": "locale-1m" } }, "required": ["name"] },
+            "then": {
+              "required": ["corpusCount"],
+              "properties": { "corpusCount": { "type": "integer", "minimum": 1000000 } }
+            }
+          },
+          {
+            "if": {
+              "properties": { "name": { "enum": ["fleet-100k", "autonomy-100k", "locale-100k"] } },
+              "required": ["name"]
+            },
+            "then": {
+              "required": ["corpusCount"],
+              "properties": { "corpusCount": { "type": "integer", "minimum": 100000 } }
+            }
+          }
+        ]
+      }
+    },
+    "knownBad": {
+      "type": "array",
+      "minItems": 15,
+      "uniqueItems": true,
+      "allOf": [
+        {
+          "contains": {
+            "type": "object",
+            "required": ["control"],
+            "properties": { "control": { "const": "caller-kind" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["control"],
+            "properties": { "control": { "const": "cross-kind-credit" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["control"],
+            "properties": { "control": { "const": "sibling-access" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["control"],
+            "properties": { "control": { "const": "cap-race" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["control"],
+            "properties": { "control": { "const": "approval-reuse" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["control"],
+            "properties": { "control": { "const": "self-enable" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["control"],
+            "properties": { "control": { "const": "attestation-replay" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["control"],
+            "properties": { "control": { "const": "forged-edge" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["control"],
+            "properties": { "control": { "const": "duplicate-signature" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["control"],
+            "properties": { "control": { "const": "directory-ssrf" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["control"],
+            "properties": { "control": { "const": "draft-drift" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["control"],
+            "properties": { "control": { "const": "cross-locale" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["control"],
+            "properties": { "control": { "const": "trades-gate" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["control"],
+            "properties": { "control": { "const": "token-route" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": ["control"],
+            "properties": { "control": { "const": "stale-sha" } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        }
+      ],
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["control", "gateTurnedRed"],
+        "properties": {
+          "control": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "gateTurnedRed": { "const": true }
+        }
+      }
+    }
+  },
+  "$defs": { "digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" } }
+}

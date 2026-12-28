@@ -1,0 +1,223 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* The checkout's own stylesheet — NOT part of the shell sheet, deliberately.
+
+   `serve.mjs` inlines a hashed stylesheet only while it fits under `CSS_INLINE_MAX_BYTES`
+   (32 KB); over that it silently leaves the render-blocking <link> in place, which is how
+   every page quietly lost its inlined CSS once already (see `dropDevToolbarCss` in
+   vite.config.ts). Bytes that only four routes can use must therefore not sit in the sheet
+   every page loads — they spend the shell's headroom, and they add rule blocks the browser
+   matches against every element of a board it can never style.
+
+   Imported by the four routes that own this markup: `[handle].tsx` (the payment sheet on a
+   seller's market), `claim.tsx`, `activate.tsx` and `pay/return.tsx`. Vite emits it as its
+   own asset, `serve.mjs` inlines it on exactly those pages, and the home board never sees it.
+*/
+
+/*
+   The payment sheet on the seller market, and the whole of /claim, /activate and /pay/return.
+
+   Two rules run through all of it, and both are the same rules the bid form already obeys:
+
+    1. **Nothing appears that was not already reserving space.** Every figure, disclosure and
+       status line lands in a node the server rendered. The one thing that genuinely appears is
+       the payment block itself, and it appears because a person pressed a button asking for it.
+    2. **`hidden` must actually hide.** These blocks are toggled by the `hidden` attribute, and a
+       `display` declaration on the element would silently beat the user-agent's `[hidden]` rule —
+       which would leave a card box open under every seller page. The `[hidden]` guards below are
+       load-bearing, not defensive. */
+
+.checkout-page {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem;
+}
+.checkout-lede {
+  color: var(--muted);
+  max-width: 38rem;
+}
+
+.checkout {
+  margin: 1.25rem 0 0;
+  padding: 1.1rem 1.15rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  max-width: 38rem;
+}
+.checkout[hidden],
+.checkout-payment[hidden],
+.checkout-mode[hidden],
+.checkout-hosted[hidden] {
+  display: none;
+}
+.checkout-title {
+  margin: 0 0 0.6rem;
+  font-size: 1.05rem;
+}
+
+/* The test-mode banner. Outlined rather than filled: it is a statement about the deployment, not
+   a warning about the purchase, and a red box over a card form reads as "something went wrong". */
+.checkout-mode {
+  margin: 0 0 0.9rem;
+  padding: 0.4rem 0.6rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+}
+
+.checkout-entry,
+.checkout-field {
+  display: block;
+  margin: 0 0 0.9rem;
+}
+.checkout-label {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.checkout-input {
+  display: block;
+  width: 100%;
+  max-width: 22rem;
+  margin-top: 0.25rem;
+  padding: 0.45rem 0.6rem;
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.checkout-hint {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+/* The figures. Tabular numerals and a pinned row height so the total does not jump by a pixel
+   when the amount changes — it is the number a person is about to agree to. */
+.checkout-figures {
+  margin: 0 0 0.9rem;
+  padding: 0;
+}
+.checkout-figure {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.25rem 0;
+  font-size: 0.92rem;
+  min-height: 1.6rem;
+}
+.checkout-figures dt {
+  color: var(--muted);
+}
+.checkout-figures dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.checkout-total {
+  font-weight: 600;
+  border-top: 1px solid var(--line);
+  margin-top: 0.25rem;
+  padding-top: 0.45rem;
+}
+
+/* The disclosures a buyer must read before paying (D79, D86, D89, D93). Full foreground, not
+   muted: this is the text the purchase is made under, and greying it out would be a design
+   decision about how much it matters. */
+.checkout-disclosures {
+  margin: 0 0 1rem;
+  padding-left: 1.1rem;
+  font-size: 0.88rem;
+}
+.checkout-disclosures li {
+  margin: 0.3rem 0;
+}
+
+/* Stripe's iframe. A minimum height so the block does not collapse and then expand under the
+   buyer's cursor when the Element finishes loading. */
+.checkout-element {
+  min-height: 14rem;
+  margin: 0 0 0.9rem;
+}
+
+.checkout-accept {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  font-size: 0.9rem;
+}
+.checkout-accept input {
+  margin-top: 0.25rem;
+}
+
+.checkout-pay,
+.checkout-continue {
+  padding: 0.5rem 1.1rem;
+  font: inherit;
+  font-weight: 600;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.checkout-pay[disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* The one line that says what is happening. `role="status"`, so it is announced; a reserved
+   height, so saying it moves nothing. Two lines' worth, because the honest sentences in this flow
+   are long ones — "we don't know whether…" does not fit in a word. */
+.checkout-status {
+  margin: 0.75rem 0 0;
+  min-height: 3rem;
+  font-size: 0.9rem;
+}
+.checkout-return-note,
+.checkout-return-links {
+  margin: 0.35rem 0 0;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+/* The way back to the seller's own site, for a buyer who was sent here from it (spec 043). It
+   appears once the outcome is known, under the sentence that states it, and is a plain link: the
+   outcome is the news on this block, and the way back is where to go with it. */
+.checkout-back {
+  margin: 0.5rem 0 0;
+  font-size: 0.9rem;
+}
+
+/* The recovery route (D83). A link-shaped button: it is an alternative, not the main action, and
+   styling it like the pay button would put two primary controls on a payment page. */
+.checkout-fallback {
+  margin: 0.5rem 0 0;
+}
+.checkout-hosted {
+  padding: 0;
+  font: inherit;
+  font-size: 0.88rem;
+  color: var(--accent);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.checkout-hosted[disabled] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.checkout-noscript {
+  margin: 0.5rem 0 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+/* The link D35 §C ends on, under the server-authored disclosures it belongs to. */
+.checkout-guarantees {
+  margin: -0.6rem 0 1rem;
+  font-size: 0.88rem;
+}

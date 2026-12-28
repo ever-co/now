@@ -1,0 +1,876 @@
+openapi: 3.1.1
+info:
+  title: Ever Now Assistant Conversation API
+  version: 0.2.0-draft
+  license:
+    name: MIT
+    identifier: MIT
+  description: >-
+    Feature 021 conversation, grounding, export and non-authoritative preview contract.
+    Browser mutations pass Feature 007 web admission; confirmed writes delegate to the
+    Feature 011 dispatcher. This contract owns no money terminal state and exposes no audio ingress.
+    Every operation requires a Feature 007 session; a signed-out request is refused before lookup
+    and never reaches a model call. Withdrawn (D105): the Feature 021 guest envelope, its cookie,
+    its forwarded header and its security scheme.
+servers:
+  - url: https://now.ever.co
+    description: Canonical same-origin web surface
+tags:
+  - name: Conversations
+    description: Account conversations (sign-in only, D105).
+  - name: Lifecycle
+    description: Feature 012-governed export and deletion.
+  - name: Previews
+    description: Non-authoritative Feature 011 manifest projections.
+  - name: Transport
+    description: Text-only realtime transport.
+x-feature007-admission:
+  deployedSessionCookie: '__Host-ever_now_session; Secure; HttpOnly; SameSite=Lax; Path=/'
+  localLoopbackSessionCookie: 'ever_now_session; HttpOnly; SameSite=Lax; Path=/'
+  forwardedSessionHeader: x-ever-now-session
+  forwardedSessionGrammar: exactly 64 lowercase hexadecimal bytes; one physical field
+  rawAmbiguity: >-
+    Before body parsing or lookup, duplicate/folded Cookie, Authorization, x-ever-now-session,
+    or simultaneous principal carriers return 400 credential_ambiguous and forward nothing.
+x-feature021-signed-out:
+  decision: D105
+  rule: >-
+    A request carrying no Feature 007 session is refused before lookup, body parsing or model
+    call on every operation, the WebSocket upgrade included. No substitute carrier exists.
+    *Withdrawn (D105): the Feature 021 guest envelope, dropped rather than deferred.*
+x-feature028-voice:
+  decision: D109
+  rule: >-
+    Voice messages are Feature 028 (specs/028-assistant-voice-messages/spec.md), a new feature with
+    its own protocol/API revision. This document declares no audio route, parser or frame.
+x-web-csrf-contract:
+  version: ever-now-web-mutation-admission-v1
+  appliesTo: every browser cookie-authenticated mutation
+  evaluationOrder: raw headers before body parsing, credential lookup, forwarding, or mutation
+  origin:
+    requiredPhysicalFields: 1
+    requiredValues: 1
+    grammar: byte-identical canonical origin-v1 configured origin, 9..914 ASCII bytes
+    refererFallback: false
+    forwardedHeaderSubstitution: false
+    ambiguousStatus: 400
+    ambiguousCode: origin_ambiguous
+    forbiddenStatus: 403
+    forbiddenCode: origin_forbidden
+  contentTypes:
+    noJavaScriptForm: application/x-www-form-urlencoded
+    json: application/json
+    exactNoParameters: true
+    undeclaredRejected: [text/plain, multipart/form-data]
+    invalidStatus: 400
+    invalidCode: content_type_invalid
+  failureCacheControl: 'private, no-store'
+  failureMutation: none
+x-private-response-contract:
+  cacheControl: 'private, no-store'
+  vary: 'Cookie, Authorization, x-ever-now-session'
+  appliesTo: every success, problem, rate-limit and dependency response in this document
+x-dependency-locks:
+  feature007: { git_sha: 7121281abe3a923a497d1f215c07d566dcbb7a12, openapi_sha256: e9f973c6d16c81acb3ec46852089bea923b5ae9e7189ec1c83e69186eb58c54a }
+  feature010: { git_sha: 89f5d4ab96505e685fc348515e7feaa076f3e86f, openapi_sha256: 9c171dfdd53702192e82bac2f38fa3337f956e11ddc1ad1696a3704061fefa20, reciprocal_money_handoff: blocked_missing }
+  feature011: { git_sha: d676e1d59664ff017e28b00761e9a054b2633727, action_schema_sha256: 06f7b864b12b85eea9959e64a583e1d48cbc434574aa6a80df9b632a5a571dec, openapi_sha256: 2230e58897b8e4bbe8de68b6e9d1d37e413a480fcd42ea143d609c6300a2a1f0 }
+  feature012: { git_sha: 87ccaecf67dc24777bc3d4968e792ba3c83f1ec0, overlay_sha256: ed73e015fa7c9724bfb0bca2470a0fcfed76eca250001e11f81373b1c7271d7d }
+  feature016: { git_sha: a628e67f69793ba956a4797de413be39b2ca2c0b, openapi_sha256: 5be9c9a5e60d933a2a7f448d42cb83adccebc196e6a1210ed70c013861c48d4a }
+  feature018: { state: blocked_unpublished, blocker: DEP021-018-01 }
+  feature019: { state: blocked_unpublished, blocker: DEP021-019-01 }
+  feature027: { state: blocked_unpublished, blocker: DEP021-027-01 }
+  feature020: { git_sha: cd5f074f42ee7204d50f7078511140c3c443a288, registry_sha256: 9534ff6d0639df902d2c8e8892ab62a34ce8e4daab933021f2228abe56f66c6a }
+security:
+  - forwardedWebSession: []
+paths:
+  /v1/assistant/conversations:
+    get:
+      operationId: listAssistantConversations
+      tags: [Conversations]
+      summary: List account conversations
+      description: Sign-in only; a signed-out request is refused before lookup (D105).
+      security:
+        - forwardedWebSession: []
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200': { $ref: '#/components/responses/ConversationPageSuccess' }
+        '400': { $ref: '#/components/responses/PrivateProblem' }
+        '401': { $ref: '#/components/responses/PrivateProblem' }
+        '403': { $ref: '#/components/responses/PrivateProblem' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+    post:
+      operationId: createAssistantConversation
+      tags: [Conversations]
+      summary: Create a conversation in the caller's account scope
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateConversation' }
+      responses:
+        '201': { $ref: '#/components/responses/ConversationCreated' }
+        '400': { $ref: '#/components/responses/PrivateProblem' }
+        '401': { $ref: '#/components/responses/PrivateProblem' }
+        '403': { $ref: '#/components/responses/PrivateProblem' }
+        '409': { $ref: '#/components/responses/PrivateProblem' }
+        '422': { $ref: '#/components/responses/PrivateProblem' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+  /v1/assistant/conversations/{conversationId}:
+    parameters:
+      - $ref: '#/components/parameters/ConversationId'
+    get:
+      operationId: getAssistantConversation
+      tags: [Conversations]
+      summary: Get an authorized account conversation
+      parameters:
+        - $ref: '#/components/parameters/AfterSequence'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200': { $ref: '#/components/responses/ConversationDetailSuccess' }
+        '400': { $ref: '#/components/responses/PrivateProblem' }
+        '401': { $ref: '#/components/responses/PrivateProblem' }
+        '404': { $ref: '#/components/responses/PrivateProblem' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+    delete:
+      operationId: deleteAssistantConversation
+      tags: [Lifecycle]
+      summary: Tombstone a conversation and start the Feature 012 deletion workflow
+      description: >-
+        Hides the conversation at once on every device and surface; the live copy is purged before
+        the next backup run (D107). No history route ships until OG021-03's artifact exists.
+      security:
+        - forwardedWebSession: []
+      x-ever-now-feature011-action: assistant.conversation.delete
+      x-ever-now-feature012-policy: required
+      responses:
+        '202': { $ref: '#/components/responses/DeletionAccepted' }
+        '400': { $ref: '#/components/responses/PrivateProblem' }
+        '401': { $ref: '#/components/responses/PrivateProblem' }
+        '403': { $ref: '#/components/responses/PrivateProblem' }
+        '404': { $ref: '#/components/responses/PrivateProblem' }
+        '409': { $ref: '#/components/responses/PrivateProblem' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+  /v1/assistant/conversations/{conversationId}/archive:
+    parameters:
+      - $ref: '#/components/parameters/ConversationId'
+    post:
+      operationId: archiveAssistantConversation
+      tags: [Lifecycle]
+      summary: Archive an account conversation
+      security:
+        - forwardedWebSession: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: '#/components/schemas/EmptyForm' }
+      responses:
+        '200': { $ref: '#/components/responses/ConversationSuccess' }
+        '400': { $ref: '#/components/responses/PrivateProblem' }
+        '401': { $ref: '#/components/responses/PrivateProblem' }
+        '403': { $ref: '#/components/responses/PrivateProblem' }
+        '404': { $ref: '#/components/responses/PrivateProblem' }
+        '409': { $ref: '#/components/responses/PrivateProblem' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+  /v1/assistant/conversations/{conversationId}/export:
+    parameters:
+      - $ref: '#/components/parameters/ConversationId'
+    post:
+      operationId: exportAssistantConversation
+      tags: [Lifecycle]
+      summary: Prepare a Feature 012-governed redacted export
+      security:
+        - forwardedWebSession: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: '#/components/schemas/EmptyForm' }
+      responses:
+        '202': { $ref: '#/components/responses/ExportSuccess' }
+        '400': { $ref: '#/components/responses/PrivateProblem' }
+        '401': { $ref: '#/components/responses/PrivateProblem' }
+        '403': { $ref: '#/components/responses/PrivateProblem' }
+        '404': { $ref: '#/components/responses/PrivateProblem' }
+        '409': { $ref: '#/components/responses/PrivateProblem' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+  /v1/assistant/exports/{exportId}:
+    parameters:
+      - $ref: '#/components/parameters/ExportId'
+    get:
+      operationId: getAssistantExport
+      tags: [Lifecycle]
+      summary: Read an authorized export lifecycle projection
+      security:
+        - forwardedWebSession: []
+      responses:
+        '200': { $ref: '#/components/responses/ExportSuccess' }
+        '400': { $ref: '#/components/responses/PrivateProblem' }
+        '401': { $ref: '#/components/responses/PrivateProblem' }
+        '404': { $ref: '#/components/responses/PrivateProblem' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+  /v1/assistant/deletions/{deletionId}:
+    parameters:
+      - $ref: '#/components/parameters/DeletionId'
+    get:
+      operationId: getAssistantDeletion
+      tags: [Lifecycle]
+      summary: Read an authorized deletion receipt
+      security:
+        - forwardedWebSession: []
+      responses:
+        '200': { $ref: '#/components/responses/DeletionSuccess' }
+        '400': { $ref: '#/components/responses/PrivateProblem' }
+        '401': { $ref: '#/components/responses/PrivateProblem' }
+        '404': { $ref: '#/components/responses/PrivateProblem' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+  /v1/assistant/previews/{previewId}:
+    parameters:
+      - $ref: '#/components/parameters/PreviewId'
+    get:
+      operationId: getAssistantActionPreview
+      tags: [Previews]
+      summary: Read a scoped non-authoritative manifest projection
+      security:
+        - forwardedWebSession: []
+      responses:
+        '200': { $ref: '#/components/responses/PreviewSuccess' }
+        '400': { $ref: '#/components/responses/PrivateProblem' }
+        '401': { $ref: '#/components/responses/PrivateProblem' }
+        '404': { $ref: '#/components/responses/PrivateProblem' }
+        '410': { $ref: '#/components/responses/PrivateProblem' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+  /v1/assistant/previews/{previewId}/confirm:
+    parameters:
+      - $ref: '#/components/parameters/PreviewId'
+    post:
+      operationId: confirmAssistantActionPreview
+      tags: [Previews]
+      summary: Confirm through the Feature 011 dispatcher on the fixed web surface
+      description: >-
+        The request body is empty. The server atomically consumes the stored preview, re-resolves its
+        exact action_id, integer contract_version and manifest_digest, builds the frozen Feature 011
+        principal/authority context from the current Feature 007 session, invokes the single dispatcher
+        with invocation_surface=web, and returns the exact ActionRun or exact action/legal problem.
+      security:
+        - forwardedWebSession: []
+      x-ever-now-invocation-surface: web
+      x-ever-now-side-effect-class: non_money_write
+      x-ever-now-dispatcher: feature011-single-in-process-dispatcher
+      x-ever-now-model-authority: none
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: '#/components/schemas/EmptyForm' }
+      responses:
+        '200': { $ref: '#/components/responses/ActionRunSuccess' }
+        '400': { $ref: '#/components/responses/ActionDispatchProblem' }
+        '401': { $ref: '#/components/responses/ActionDispatchProblem' }
+        '403': { $ref: '#/components/responses/ActionDispatchProblem' }
+        '404': { $ref: '#/components/responses/ActionDispatchProblem' }
+        '409': { $ref: '#/components/responses/ActionDispatchProblem' }
+        '410': { $ref: '#/components/responses/ActionDispatchProblem' }
+        '412': { $ref: '#/components/responses/ActionDispatchProblem' }
+        '422': { $ref: '#/components/responses/ActionDispatchProblem' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+  /v1/assistant/ws:
+    get:
+      operationId: connectAssistantWebSocket
+      tags: [Transport]
+      summary: Upgrade to the text-only Feature 021 WebSocket protocol
+      description: >-
+        Same-origin web admission supplies exactly one forwarded Feature 007 session; a missing session
+        fails before upgrade (D105). There is no preview-confirm, money, audio or arbitrary action frame,
+        and no frame carries file bytes: chat attachments travel as Feature 027 upload ids (D109).
+      parameters:
+        - name: Sec-WebSocket-Protocol
+          in: header
+          required: true
+          schema: { type: string, const: ever_now.assistant.v1 }
+      responses:
+        '101':
+          description: Switching Protocols
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+            Vary: { $ref: '#/components/headers/PrivateVary' }
+        '200': { $ref: '#/components/responses/TransportSuccess' }
+        '400': { $ref: '#/components/responses/PrivateProblem' }
+        '401': { $ref: '#/components/responses/PrivateProblem' }
+        '403': { $ref: '#/components/responses/PrivateProblem' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/DependencyUnavailable' }
+      x-websocket-protocol:
+        schema: ./assistant-protocol.schema.json
+        previewConfirmationFrames: forbidden
+        moneyFrames: forbidden
+        audioFrames: forbidden
+components:
+  securitySchemes:
+    forwardedWebSession:
+      type: apiKey
+      in: header
+      name: x-ever-now-session
+      description: Exact Feature 007 web-server forwarding; the only carrier any operation accepts.
+  headers:
+    PrivateNoStore:
+      description: Private response must not be stored.
+      schema: { type: string, const: 'private, no-store' }
+    PrivateVary:
+      description: Credential-sensitive representation variance.
+      schema: { type: string, const: 'Cookie, Authorization, x-ever-now-session' }
+    RetryAfter:
+      description: Whole seconds before retry.
+      schema: { type: integer, minimum: 1 }
+  parameters:
+    ConversationId:
+      name: conversationId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/OpaqueId' }
+    PreviewId:
+      name: previewId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/OpaqueId' }
+    ExportId:
+      name: exportId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/OpaqueId' }
+    DeletionId:
+      name: deletionId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/OpaqueId' }
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      schema: { type: string, minLength: 16, maxLength: 512 }
+    AfterSequence:
+      name: after_sequence
+      in: query
+      required: false
+      schema: { type: integer, minimum: 0 }
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, minLength: 16, maxLength: 128 }
+  responses:
+    ConversationPageSuccess:
+      description: Stable reverse-chronological account page.
+      headers: { Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }, Vary: { $ref: '#/components/headers/PrivateVary' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ConversationPage' } } }
+    ConversationCreated:
+      description: Created in the server-derived scope.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+        Vary: { $ref: '#/components/headers/PrivateVary' }
+        Location: { schema: { type: string, format: uri-reference } }
+      content: { application/json: { schema: { $ref: './conversation.schema.json' } } }
+    ConversationDetailSuccess:
+      description: Authorized conversation and bounded message page.
+      headers: { Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }, Vary: { $ref: '#/components/headers/PrivateVary' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ConversationDetail' } } }
+    ConversationSuccess:
+      description: Conversation projection.
+      headers: { Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }, Vary: { $ref: '#/components/headers/PrivateVary' } }
+      content: { application/json: { schema: { $ref: './conversation.schema.json' } } }
+    DeletionAccepted:
+      description: Immediately tombstoned; policy workflow accepted.
+      headers: { Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }, Vary: { $ref: '#/components/headers/PrivateVary' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/DeletionReceipt' } } }
+    DeletionSuccess:
+      description: Authorized deletion receipt.
+      headers: { Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }, Vary: { $ref: '#/components/headers/PrivateVary' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/DeletionReceipt' } } }
+    ExportSuccess:
+      description: Authorized export lifecycle.
+      headers: { Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }, Vary: { $ref: '#/components/headers/PrivateVary' } }
+      content: { application/json: { schema: { $ref: './conversation-export.schema.json' } } }
+    PreviewSuccess:
+      description: Non-authoritative preview projection.
+      headers: { Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }, Vary: { $ref: '#/components/headers/PrivateVary' } }
+      content: { application/json: { schema: { $ref: './action-preview.schema.json' } } }
+    ActionRunSuccess:
+      description: Exact Feature 011 ActionRun compatibility projection.
+      headers: { Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }, Vary: { $ref: '#/components/headers/PrivateVary' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/ActionRun' } } }
+    TransportSuccess:
+      description: Protocol metadata for a non-upgrade request.
+      headers: { Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }, Vary: { $ref: '#/components/headers/PrivateVary' } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/TransportInfo' } } }
+    PrivateProblem:
+      description: Exact Feature 007 admission error or private RFC 9457 assistant problem.
+      headers: { Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }, Vary: { $ref: '#/components/headers/PrivateVary' } }
+      content:
+        application/json: { schema: { $ref: '#/components/schemas/Feature007AdmissionError' } }
+        application/problem+json: { schema: { $ref: '#/components/schemas/AssistantProblem' } }
+    ActionDispatchProblem:
+      description: Exact Feature 011 action or Feature 012 legal problem.
+      headers: { Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }, Vary: { $ref: '#/components/headers/PrivateVary' } }
+      content:
+        application/problem+json:
+          schema:
+            oneOf:
+              - $ref: '#/components/schemas/ActionProblem'
+              - $ref: '#/components/schemas/LegalProblem'
+    RateLimited:
+      description: Rate limit reached before provider dispatch or mutation.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+        Vary: { $ref: '#/components/headers/PrivateVary' }
+        Retry-After: { $ref: '#/components/headers/RetryAfter' }
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/AssistantProblem' } } }
+    DependencyUnavailable:
+      description: Required approval gate or reciprocal dependency is unavailable; no provider or domain effect occurred.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+        Vary: { $ref: '#/components/headers/PrivateVary' }
+        Retry-After: { $ref: '#/components/headers/RetryAfter' }
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/AssistantProblem' } } }
+  schemas:
+    OpaqueId:
+      type: string
+      minLength: 16
+      maxLength: 64
+      pattern: '^[A-Za-z0-9_-]+$'
+    ActionId:
+      type: string
+      minLength: 3
+      maxLength: 128
+      pattern: '^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9_]*)+$'
+    Sha256:
+      type: string
+      pattern: '^[a-f0-9]{64}$'
+    Ulid:
+      type: string
+      pattern: '^[0-9A-HJKMNP-TV-Z]{26}$'
+    EmptyForm:
+      type: object
+      additionalProperties: false
+      maxProperties: 0
+    CreateConversation:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title: { type: [string, 'null'], maxLength: 120 }
+    ConversationPage:
+      type: object
+      additionalProperties: false
+      required: [items, next_cursor]
+      properties:
+        items: { type: array, maxItems: 100, items: { $ref: './conversation.schema.json' } }
+        next_cursor: { type: [string, 'null'], maxLength: 512 }
+    ConversationDetail:
+      type: object
+      additionalProperties: false
+      required: [conversation, messages, next_after_sequence]
+      properties:
+        conversation: { $ref: './conversation.schema.json' }
+        messages: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/Message' } }
+        next_after_sequence: { type: [integer, 'null'], minimum: 0 }
+    Message:
+      type: object
+      additionalProperties: false
+      required: [id, sequence, role, content, via, citation_ids, attachment_ids, retrieval_snapshot_id, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/OpaqueId' }
+        sequence: { type: integer, minimum: 1 }
+        role: { enum: [user, assistant, system_notice] }
+        content: { type: string, maxLength: 20000 }
+        via: { enum: [text, deterministic] }
+        citation_ids: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/OpaqueId' } }
+        attachment_ids:
+          description: Feature 027 upload ids attached by the account (D109); the limit of 4 is proposal P-021-15.
+          type: array
+          maxItems: 4
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/OpaqueId' }
+        retrieval_snapshot_id:
+          oneOf: [{ $ref: '#/components/schemas/OpaqueId' }, { type: 'null' }]
+        created_at: { type: string, format: date-time }
+    DeletionReceipt:
+      type: object
+      additionalProperties: false
+      required: [id, conversation_id, status, policy_version, policy_digest, requested_at, completed_at]
+      properties:
+        id: { $ref: '#/components/schemas/OpaqueId' }
+        conversation_id: { $ref: '#/components/schemas/OpaqueId' }
+        status: { enum: [pending, completed, failed] }
+        policy_version: { type: string, minLength: 1, maxLength: 128 }
+        policy_digest: { $ref: '#/components/schemas/Sha256' }
+        requested_at: { type: string, format: date-time }
+        completed_at: { type: [string, 'null'], format: date-time }
+      allOf:
+        - if: { properties: { status: { const: completed } }, required: [status] }
+          then: { properties: { completed_at: { type: string, format: date-time } } }
+          else: { properties: { completed_at: { type: 'null' } } }
+    TransportInfo:
+      type: object
+      additionalProperties: false
+      required: [subprotocol, schema_url, preview_confirmation_frames, money_frames, audio_frames]
+      properties:
+        subprotocol: { const: ever_now.assistant.v1 }
+        schema_url: { type: string, format: uri, pattern: '^https://now\.ever\.co/' }
+        preview_confirmation_frames: { const: forbidden }
+        money_frames: { const: forbidden }
+        audio_frames: { const: forbidden }
+    ActionRunStatus:
+      type: string
+      enum: [received, awaiting_legal, awaiting_approval, awaiting_external, resuming, committed, rejected, ambiguous, failed]
+    ActionOutcome:
+      type: string
+      enum: [accepted, rejected, replay, conflict, pending, ambiguous, completed, failed]
+    ProviderOutcomeState:
+      type: string
+      enum: [not_started, action_required, pending, succeeded, declined, failed, reversed, unknown]
+    PaymentApplicationState:
+      type: string
+      enum: [pending, not_required, applied, inadmissible, break_required, compensation_pending, compensated]
+    ContinuationSummary:
+      type: object
+      additionalProperties: false
+      required: [continuation_id, kind, status]
+      properties:
+        continuation_id: { $ref: '#/components/schemas/OpaqueId' }
+        kind: { enum: [legal, human_approval, payment, provider_truth, delivery, internal_due, reconciliation] }
+        status: { enum: [pending, leased, ready, resuming, reconciling_unknown, completed, expired, cancelled, exhausted, failed] }
+        not_before: { type: [string, 'null'], format: date-time }
+        expires_at: { type: [string, 'null'], format: date-time }
+    ActionRun:
+      type: object
+      additionalProperties: false
+      required: [action_run_id, action_id, contract_version, status, outcome, provider_outcome, application_state, correlation_id, started_at, as_of_sequence, as_of_time]
+      properties:
+        action_run_id: { $ref: '#/components/schemas/OpaqueId' }
+        action_id: { $ref: '#/components/schemas/ActionId' }
+        contract_version: { type: integer, minimum: 1 }
+        status: { $ref: '#/components/schemas/ActionRunStatus' }
+        outcome: { $ref: '#/components/schemas/ActionOutcome' }
+        provider_outcome:
+          description: Null only when the action has no Feature 010 operation.
+          oneOf: [{ $ref: '#/components/schemas/ProviderOutcomeState' }, { type: 'null' }]
+        application_state:
+          description: Null only when the action has no Feature 010 operation.
+          oneOf: [{ $ref: '#/components/schemas/PaymentApplicationState' }, { type: 'null' }]
+        correlation_id: { $ref: '#/components/schemas/OpaqueId' }
+        safe_result: { type: [object, 'null'] }
+        problem:
+          oneOf: [{ $ref: '#/components/schemas/ActionProblem' }, { $ref: '#/components/schemas/LegalProblem' }, { type: 'null' }]
+        continuation:
+          oneOf: [{ $ref: '#/components/schemas/ContinuationSummary' }, { type: 'null' }]
+        started_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        completed_at: { type: [string, 'null'], format: date-time }
+        as_of_sequence: { type: integer, minimum: 0 }
+        as_of_time: { type: string, format: date-time }
+    ActionProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code, retry_class, correlation_id]
+      properties:
+        type: { type: string, format: uri, example: https://now.ever.co/problems/action/insufficient-authority }
+        title: { type: string, minLength: 1, maxLength: 120 }
+        status: { type: integer, minimum: 400, maximum: 599 }
+        detail: { type: string, maxLength: 1000, description: Safe localized human detail; never use for machine branching. }
+        instance: { type: [string, 'null'], format: uri-reference }
+        code: { type: string, pattern: '^[a-z][a-z0-9_]{0,63}$' }
+        retry_class: { type: string, enum: [never, same_request, resume_continuation, after_authentication, after_human_action] }
+        correlation_id: { $ref: '#/components/schemas/OpaqueId' }
+        action_id:
+          oneOf: [{ $ref: '#/components/schemas/ActionId' }, { type: 'null' }]
+        contract_version: { type: [integer, 'null'], minimum: 1 }
+        continuation:
+          oneOf: [{ $ref: '#/components/schemas/ContinuationSummary' }, { type: 'null' }]
+        errors:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [pointer, code]
+            properties:
+              pointer: { type: string, maxLength: 256 }
+              code: { type: string, maxLength: 64 }
+    AssistantProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code, correlation_id]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        status: { type: integer, minimum: 400, maximum: 599 }
+        detail: { type: string, maxLength: 1000 }
+        code: { type: string, pattern: '^assistant\.[a-z0-9_.-]+$' }
+        correlation_id: { $ref: '#/components/schemas/OpaqueId' }
+    Feature007AdmissionError:
+      description: Exact Feature 007 canonical web-mutation/session admission errors.
+      oneOf:
+        - $ref: '#/components/schemas/Feature007CredentialAmbiguousError'
+        - $ref: '#/components/schemas/Feature007OriginAmbiguousError'
+        - $ref: '#/components/schemas/Feature007ContentTypeInvalidError'
+        - $ref: '#/components/schemas/Feature007OriginForbiddenError'
+        - $ref: '#/components/schemas/Feature007NoLiveSessionError'
+    Feature007CredentialAmbiguousError:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, retryable]
+          properties:
+            code: { type: string, const: credential_ambiguous }
+            message: { type: string, const: Send one session credential. }
+            retryable: { type: boolean, const: false }
+    Feature007OriginAmbiguousError:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, retryable]
+          properties:
+            code: { type: string, const: origin_ambiguous }
+            message: { type: string, const: Send one canonical Origin field. }
+            retryable: { type: boolean, const: false }
+    Feature007ContentTypeInvalidError:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, retryable]
+          properties:
+            code: { type: string, const: content_type_invalid }
+            message: { type: string, const: Send the exact declared content type. }
+            retryable: { type: boolean, const: false }
+    Feature007OriginForbiddenError:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, retryable]
+          properties:
+            code: { type: string, const: origin_forbidden }
+            message: { type: string, const: Origin is not allowed. }
+            retryable: { type: boolean, const: false }
+    Feature007NoLiveSessionError:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, retryable]
+          properties:
+            code: { type: string, const: no_live_session }
+            message: { type: string, const: Sign in again to continue. }
+            retryable: { type: boolean, const: false }
+    LegalActionClass:
+      type: string
+      minLength: 1
+      maxLength: 96
+      pattern: '^[a-z][a-z0-9_.:-]*$'
+    SideEffectClass:
+      type: string
+      enum: [read, non_money_write, money_prepare, money_execute, authority_write, staff_write]
+    LegalPackageManifest:
+      type: object
+      additionalProperties: false
+      description: Exact Feature 012 legal-package-manifest.v1 shape; T017 compares this composed copy against the owning schema and fails on drift.
+      required: [manifest_schema_version, package_id, revision, platform_entity, market_scope, locale, source_locale, action_classes, effective_at, documents, acts, post_slot_policies, canonicalization, manifest_sha256, signature]
+      properties:
+        manifest_schema_version: { type: integer, const: 1 }
+        package_id: { $ref: '#/components/schemas/Ulid' }
+        revision: { type: string, minLength: 1, maxLength: 64 }
+        platform_entity: { type: string, minLength: 1, maxLength: 64, pattern: '^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$' }
+        market_scope:
+          type: object
+          additionalProperties: false
+          required: [id, sha256]
+          properties:
+            id: { $ref: '#/components/schemas/Ulid' }
+            sha256: { $ref: '#/components/schemas/Sha256' }
+        locale: { type: string, minLength: 2, maxLength: 35, pattern: '^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$' }
+        source_locale: { type: string, minLength: 2, maxLength: 35, pattern: '^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$' }
+        action_classes: { type: array, minItems: 1, uniqueItems: true, items: { $ref: '#/components/schemas/LegalActionClass' } }
+        effective_at: { type: string, format: date-time }
+        ceases_at: { type: [string, 'null'], format: date-time }
+        documents:
+          type: array
+          minItems: 4
+          uniqueItems: true
+          items:
+            type: object
+            additionalProperties: false
+            required: [ordinal, kind, document_id, version_id, revision, locale, media_type, byte_length, sha256, version_url]
+            properties:
+              ordinal: { type: integer, minimum: 0 }
+              kind: { type: string, enum: [terms, privacy, acceptable_use, refund_cancellation] }
+              document_id: { $ref: '#/components/schemas/Ulid' }
+              version_id: { $ref: '#/components/schemas/Ulid' }
+              source_version_id:
+                oneOf: [{ $ref: '#/components/schemas/Ulid' }, { type: 'null' }]
+              revision: { type: string, minLength: 1, maxLength: 64 }
+              locale: { type: string, minLength: 2, maxLength: 35, pattern: '^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$' }
+              media_type: { type: string, enum: ['text/markdown; charset=utf-8', 'text/plain; charset=utf-8'] }
+              byte_length: { type: integer, minimum: 1 }
+              sha256: { $ref: '#/components/schemas/Sha256' }
+              version_url: { type: string, format: uri }
+          allOf:
+            - { contains: { type: object, required: [kind], properties: { kind: { const: terms } } }, minContains: 1, maxContains: 1 }
+            - { contains: { type: object, required: [kind], properties: { kind: { const: privacy } } }, minContains: 1, maxContains: 1 }
+            - { contains: { type: object, required: [kind], properties: { kind: { const: acceptable_use } } }, minContains: 1, maxContains: 1 }
+            - { contains: { type: object, required: [kind], properties: { kind: { const: refund_cancellation } } }, minContains: 1, maxContains: 1 }
+        acts:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, kind, copy_revision, copy_sha256, required, separate_control, default_value, action_classes]
+            properties:
+              id: { $ref: '#/components/schemas/LegalActionClass' }
+              kind: { type: string, enum: [terms_acceptance, policy_acknowledgement, explicit_consent, withdrawal_waiver, disclosure_seen, agent_mandate, buyer_refusal, seller_appeal_acknowledgement] }
+              copy_revision: { type: string, minLength: 1, maxLength: 64 }
+              copy_sha256: { $ref: '#/components/schemas/Sha256' }
+              required: { type: boolean }
+              separate_control: { type: boolean }
+              default_value: { enum: [false, null] }
+              action_classes: { type: array, minItems: 1, uniqueItems: true, items: { $ref: '#/components/schemas/LegalActionClass' } }
+            allOf:
+              - if: { properties: { kind: { enum: [explicit_consent, withdrawal_waiver] } }, required: [kind] }
+                then: { properties: { separate_control: { const: true }, default_value: { const: false } } }
+        post_slot_policies:
+          type: array
+          uniqueItems: true
+          items:
+            type: object
+            additionalProperties: false
+            required: [policy_id, policy_version, action_classes, end_boundary, response_window_seconds, silence_outcome, timely_refusal_outcome, seller_contest_outcome, terms_document_version_id, refund_document_version_id, refund_amount_policy_id, refund_fee_treatment, appeal_policy_id, appeal_policy_version, disclosure_sha256]
+            properties:
+              policy_id: { $ref: '#/components/schemas/Ulid' }
+              policy_version: { type: string, minLength: 1, maxLength: 64 }
+              action_classes: { type: array, minItems: 1, uniqueItems: true, contains: { const: purchased_time.purchase }, items: { $ref: '#/components/schemas/LegalActionClass' } }
+              end_boundary: { type: string, const: end_at }
+              response_window_seconds: { type: integer, minimum: 1 }
+              silence_outcome: { type: string, const: auto_release_to_seller }
+              timely_refusal_outcome: { type: string, const: immediate_auto_refund_no_staff }
+              seller_contest_outcome: { type: string, const: post_refund_staff_appeal }
+              terms_document_version_id: { $ref: '#/components/schemas/Ulid' }
+              refund_document_version_id: { $ref: '#/components/schemas/Ulid' }
+              refund_amount_policy_id: { $ref: '#/components/schemas/Ulid' }
+              refund_fee_treatment: { type: string, enum: [refund_buyer_total, refund_principal_only, counsel_approved_other] }
+              appeal_policy_id: { $ref: '#/components/schemas/Ulid' }
+              appeal_policy_version: { type: string, minLength: 1, maxLength: 64 }
+              disclosure_sha256: { $ref: '#/components/schemas/Sha256' }
+              abuse_policy_id:
+                oneOf: [{ $ref: '#/components/schemas/Ulid' }, { type: 'null' }]
+        canonicalization: { type: string, const: ever-now-legal-manifest-jcs-v1 }
+        manifest_sha256: { $ref: '#/components/schemas/Sha256' }
+        signature:
+          type: object
+          additionalProperties: false
+          required: [profile, payload_profile, key_id, value_base64url]
+          properties:
+            profile: { type: string, minLength: 1, maxLength: 64 }
+            payload_profile: { type: string, const: ever-now-legal-manifest-signing-input-v1 }
+            key_id: { type: string, minLength: 1, maxLength: 96, pattern: '^[a-zA-Z0-9._:-]+$' }
+            value_base64url: { type: string, minLength: 43, maxLength: 512, pattern: '^[A-Za-z0-9_-]+$' }
+      allOf:
+        - if:
+            properties: { action_classes: { type: array, contains: { const: purchased_time.purchase } } }
+            required: [action_classes]
+          then:
+            properties:
+              post_slot_policies:
+                type: array
+                minItems: 1
+                maxItems: 1
+                contains:
+                  type: object
+                  properties: { action_classes: { type: array, contains: { const: purchased_time.purchase } } }
+                  required: [action_classes]
+                minContains: 1
+                maxContains: 1
+          else: { properties: { post_slot_policies: { type: array, maxItems: 0 } } }
+    LegalChallenge:
+      type: object
+      additionalProperties: false
+      required: [schema_version, challenge_id, package, action_class, side_effect_class, action_fingerprint_sha256, issued_at, expires_at, acts]
+      properties:
+        schema_version: { type: integer, const: 1 }
+        challenge_id: { $ref: '#/components/schemas/Ulid' }
+        package: { $ref: '#/components/schemas/LegalPackageManifest' }
+        action_class: { $ref: '#/components/schemas/LegalActionClass' }
+        side_effect_class: { $ref: '#/components/schemas/SideEffectClass' }
+        action_fingerprint_sha256: { $ref: '#/components/schemas/Sha256' }
+        issued_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        acts:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, kind, copy_revision, copy_sha256, required, separate_control, default_value]
+            properties:
+              id: { type: string }
+              kind: { type: string }
+              copy_revision: { type: string }
+              copy_sha256: { $ref: '#/components/schemas/Sha256' }
+              required: { type: boolean }
+              separate_control: { type: boolean }
+              default_value: { enum: [false, null] }
+    LegalProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        code:
+          type: string
+          enum: [legal_package_missing, legal_package_ambiguous, legal_package_withdrawn, legal_challenge_required, legal_challenge_stale, legal_action_changed, legal_act_missing, legal_act_invalid, legal_reconsent_required, legal_age_ineligible, legal_approval_required, legal_policy_unapproved]
+        challenge: { $ref: '#/components/schemas/LegalChallenge' }

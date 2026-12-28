@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ever-now:events:rank.claimed:v1",
+  "title": "rank.claimed v1",
+  "description": "Rank was bought on a board; published on the seller's own topic as well as the boards'.",
+  "type": "object",
+  "required": [
+    "seller",
+    "tag",
+    "locale",
+    "market",
+    "day",
+    "amount_minor",
+    "total_today_minor",
+    "first_claim",
+    "at"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The version of the shape this body was written at — at least 1, so a body written at a later version (a strict superset) still validates against this one. Absent on rows written before versions existed; read a missing version as 1."
+    },
+    "seller": {
+      "$ref": "#/$defs/handle"
+    },
+    "tag": {
+      "type": "string",
+      "minLength": 1
+    },
+    "locale": {
+      "type": "string",
+      "description": "The board's locale; empty for the default one."
+    },
+    "market": {
+      "enum": ["human", "agent", "team"]
+    },
+    "day": {
+      "type": "string",
+      "format": "date"
+    },
+    "amount_minor": {
+      "$ref": "#/$defs/minor"
+    },
+    "total_today_minor": {
+      "$ref": "#/$defs/minor"
+    },
+    "first_claim": {
+      "type": "boolean"
+    },
+    "at": {
+      "$ref": "#/$defs/datetime"
+    }
+  },
+  "$defs": {
+    "datetime": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "minor": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "An amount in the currency's minor units (cents)."
+    },
+    "handle": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A seller's public handle."
+    }
+  }
+}

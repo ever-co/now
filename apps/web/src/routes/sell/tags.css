@@ -1,0 +1,190 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* The seller framing of the tag index (`/sell/tags`).
+ *
+ * Its OWN sheet, not extra rules in `../tags.css`, and that is the point rather than tidiness:
+ * `tags.css` is inlined into every `/tags` response, and the ruling is that the buyer's
+ * page does not change. A rule that matches nothing on `/tags` still costs `/tags` its bytes on
+ * every request — and the inline ceiling (`css-inline.mjs`) is a live constraint this repo has
+ * already crossed once by accident. Everything below is loaded only by the route that renders it.
+ *
+ * Nothing here restyles a shared class outright: every selector is scoped under `.seller-tags`,
+ * which only the seller framing puts on `<main>`. */
+
+/* ── the seller's grid ──────────────────────────────────────────────────────────
+   Two columns the buyer's five do not have. `Top paid rank` is the price of the position and
+   `Ranks paid` beside it is the size of the market: different numbers, both labelled, because a
+   single money column on a seller's page is the one they will act on whether or not it is the one
+   they needed. The header and the rows share this rule, exactly as they do on the buyer's page,
+   so they cannot drift out of line. */
+.seller-tags .tag-cols,
+.seller-tags .tag-row {
+  /* The figure tracks are `minmax(width, min-content)` rather than a fixed width, and that is a
+     bug fix rather than a preference: a figure wider than its track overflows a grid cell
+     silently, and with two money columns side by side the overflow lands ON the next number —
+     `$1,200$980`, read as one figure. The track takes its widest unbreakable figure and the
+     `minmax(0, 1fr)` name column gives it up, so a rich tag ellipsizes its NAME instead of
+     corrupting its price (seen on the seeded corpus, where the amounts run to eight digits).
+     `min-content`, not `auto`: `auto` would also grow each track to its header label's unwrapped
+     width, and six of them would squeeze the name to nothing. */
+  grid-template-columns:
+    minmax(0, 1fr) repeat(4, minmax(4.5rem, min-content))
+    minmax(5.5rem, min-content) 4.5rem;
+}
+.seller-tags .tag-top {
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+.seller-tags .tag-you {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* The claim door on a row, and on a standing. A link rather than a form: it carries one value —
+   the tag — and `~/claim-door` decides the address, so there is nothing to submit. */
+.tag-claim {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* 1.75rem, not the chip's 2rem: a hundred of these sit inside 2.75rem rows and the row is what
+     gives the tap target its height. Well past the 24px `target-size` audit either way. */
+  min-height: 1.75rem;
+  min-width: 3rem;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.tag-claim:hover {
+  border-color: var(--line-hover);
+  color: var(--fg);
+}
+/* A board you already hold reads as a rank, not as an invitation — the same link, doing the same
+   thing, said in the vocabulary of somebody who is already on the board. */
+.tag-claim-held {
+  border-color: var(--line-strong);
+  color: var(--fg);
+  font-weight: 600;
+}
+
+/* ── your boards today ─────────────────────────────────────────────────────────
+   Deliberately flex-and-wrap rather than a grid: this block has six fields per row and a phone
+   has room for two, and a row that wraps is a row that cannot push the document sideways. The
+   geometry gate (`e2e/phone-layout.spec.ts`) covers this page. */
+.sell-standings {
+  margin-top: var(--space-5);
+}
+.sell-standings h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+}
+.standing-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.standing-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--line);
+}
+.standing-row .tag-name {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+.standing-board,
+.standing-mine,
+.standing-gap {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+.standing-rank {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.standing-row .tag-claim {
+  margin-left: auto;
+}
+
+/* ── how tags and ranks work ───────────────────────────────────────────────────
+   Prose, measured, at the foot of the page: a reader who has scrolled the whole index is the one
+   asking how it works. */
+.sell-guide {
+  margin-top: var(--space-7);
+}
+.sell-guide h2 {
+  margin: 0 0 var(--space-3);
+}
+.sell-guide p {
+  margin: 0 0 var(--space-3);
+  max-width: var(--measure);
+}
+
+/* The mint block leads the page now, so it does not need the gap that separated it from the index
+   when it was the last thing on it. */
+.seller-tags .tags-head .tag-mint {
+  margin-top: var(--space-4);
+}
+
+@container canvas (max-width: 48rem) {
+  /* On a narrow canvas the seller's row keeps the two figures a seller acts on (what the position
+     costs, and where they stand) and drops the four that describe the market. All four are still
+     on `/tags`, still on this page at any wider canvas, and the ranks claimed are on every A–Z
+     chip below. Six figure columns and a tag name do not fit in 390px, and the alternative was a
+     tag name ellipsized to eighty pixels, which is the column nobody can afford to lose. A
+     container query, not a viewport one: the canvas narrows beside the sidebar too. */
+  .seller-tags .tag-cols,
+  .seller-tags .tag-row {
+    grid-template-columns: minmax(0, 1fr) minmax(5rem, auto) 4rem;
+  }
+  .seller-tags .tag-col-claims,
+  .seller-tags .tag-col-paid,
+  .seller-tags .tag-col-sold,
+  .seller-tags .tag-col-earned,
+  .seller-tags .tag-claims,
+  .seller-tags .tag-paid,
+  .seller-tags .tag-sold,
+  .seller-tags .tag-earned,
+  .seller-tags .tag-said {
+    display: none;
+  }
+}
+
+/**
+ * The thirty starter tags, grouped as D100 groups them.
+ *
+ * A plain wrapped list of links rather than a grid: the groups are different sizes (Software has
+ * five, AI & agents has three), and a grid would leave ragged holes that read as missing entries
+ * on a page whose whole point is that this is the COMPLETE set.
+ *
+ * Scoped to this route rather than `app.css`, which is inlined on every page and has almost no
+ * headroom under the ceiling `serve.mjs` checks.
+ */
+.tags-starters {
+  margin-top: var(--space-5);
+}
+
+.tags-starter-group {
+  margin-top: var(--space-4);
+}
+
+.tags-starter-group h4 {
+  margin: 0 0 var(--space-2);
+  color: var(--muted);
+}
+
+.tags-starter-group ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

@@ -1,0 +1,223 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/015/recovery-case.schema.json",
+  "title": "Sanitized fulfilment recovery case",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "case_id",
+    "kind",
+    "state",
+    "purchased_time_id",
+    "generation",
+    "expected",
+    "observed",
+    "attempt_count",
+    "diagnostics",
+    "opened_at",
+    "correlation_id"
+  ],
+  "properties": {
+    "case_id": { "$ref": "#/$defs/id" },
+    "kind": {
+      "enum": [
+        "provider_ambiguous",
+        "provider_ledger_break",
+        "economic_decision_conflict",
+        "legacy_frozen_dispute",
+        "overdue_lifecycle",
+        "notification_stuck",
+        "review_reveal_stuck",
+        "linkage_projection_break",
+        "historic_verification_failure"
+      ]
+    },
+    "state": {
+      "enum": ["open", "investigating", "awaiting_authority", "compensating", "resolved"]
+    },
+    "purchased_time_id": { "$ref": "#/$defs/id" },
+    "generation": { "type": "integer", "minimum": 1 },
+    "action_run_id": { "$ref": "#/$defs/id" },
+    "payment_operation_id": { "$ref": "#/$defs/id" },
+    "provider_evidence_available": { "type": "boolean" },
+    "expected": { "$ref": "#/$defs/stateVector" },
+    "observed": { "$ref": "#/$defs/stateVector" },
+    "evidence_set_sha256": { "$ref": "#/$defs/sha256" },
+    "required_capability": { "type": "string", "pattern": "^[a-z][a-z0-9_.:-]{0,95}$" },
+    "attempt_count": { "type": "integer", "minimum": 0, "maximum": 1000000 },
+    "next_action_code": { "$ref": "#/$defs/reasonCode" },
+    "diagnostics": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "observed_at"],
+        "properties": {
+          "code": { "$ref": "#/$defs/reasonCode" },
+          "observed_at": { "$ref": "#/$defs/dateTime" },
+          "evidence_sha256": { "$ref": "#/$defs/sha256" }
+        }
+      }
+    },
+    "next_attempt_at": { "$ref": "#/$defs/dateTime" },
+    "opened_at": { "$ref": "#/$defs/dateTime" },
+    "resolved_at": { "$ref": "#/$defs/dateTime" },
+    "resolution": { "$ref": "#/$defs/resolution" },
+    "correlation_id": { "$ref": "#/$defs/id" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "state": { "const": "resolved" } }, "required": ["state"] },
+      "then": {
+        "properties": { "resolved_at": true, "resolution": true },
+        "required": ["resolved_at", "resolution"]
+      },
+      "else": { "properties": { "resolved_at": false, "resolution": false } }
+    }
+  ],
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "dateTime": { "type": "string", "format": "date-time" },
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "feature010Truth": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["execution_state", "provider_outcome_state", "application_state", "as_of"],
+      "properties": {
+        "execution_state": {
+          "enum": [
+            "requested",
+            "executing",
+            "action_required",
+            "provider_pending",
+            "retry_wait",
+            "ambiguous",
+            "terminal"
+          ]
+        },
+        "provider_outcome_state": {
+          "enum": [
+            "not_started",
+            "action_required",
+            "pending",
+            "succeeded",
+            "declined",
+            "failed",
+            "reversed",
+            "unknown"
+          ]
+        },
+        "application_state": {
+          "enum": [
+            "pending",
+            "not_required",
+            "applied",
+            "inadmissible",
+            "break_required",
+            "compensation_pending",
+            "compensated"
+          ]
+        },
+        "continuation_id": { "$ref": "#/$defs/id" },
+        "as_of": { "$ref": "#/$defs/dateTime" }
+      }
+    },
+    "stateVector": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "lifecycle_fact_kind": { "type": "string", "maxLength": 64 },
+        "economic_decision_kind": { "type": "string", "maxLength": 64 },
+        "feature010": { "$ref": "#/$defs/feature010Truth" },
+        "ledger_application_verified": { "type": "boolean" },
+        "outbox_sequence": { "type": "integer", "minimum": 0 },
+        "notification_state": { "type": "string", "maxLength": 64 },
+        "reputation_projection_sequence": { "type": "integer", "minimum": 0 }
+      },
+      "minProperties": 1
+    },
+    "resolution": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "provider_evidence_verification_sha256",
+            "application_state",
+            "verified_at",
+            "reason_code"
+          ],
+          "properties": {
+            "kind": { "const": "feature010_fact_applied" },
+            "provider_evidence_verification_sha256": { "$ref": "#/$defs/sha256" },
+            "application_state": { "const": "applied" },
+            "verified_at": { "$ref": "#/$defs/dateTime" },
+            "reason_code": { "$ref": "#/$defs/reasonCode" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "compensation_application_sha256",
+            "application_state",
+            "verified_at",
+            "reason_code"
+          ],
+          "properties": {
+            "kind": { "const": "separate_compensation_applied" },
+            "compensation_application_sha256": { "$ref": "#/$defs/sha256" },
+            "application_state": { "const": "compensated" },
+            "verified_at": { "$ref": "#/$defs/dateTime" },
+            "reason_code": { "$ref": "#/$defs/reasonCode" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "repair_action_run_id",
+            "verified_state_sha256",
+            "verified_at",
+            "reason_code"
+          ],
+          "properties": {
+            "kind": { "const": "non_money_repair_verified" },
+            "repair_action_run_id": { "$ref": "#/$defs/id" },
+            "verified_state_sha256": { "$ref": "#/$defs/sha256" },
+            "verified_at": { "$ref": "#/$defs/dateTime" },
+            "reason_code": { "$ref": "#/$defs/reasonCode" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "verification_run_id",
+            "verified_state_sha256",
+            "verified_at",
+            "reason_code"
+          ],
+          "properties": {
+            "kind": { "const": "closed_without_mutation" },
+            "verification_run_id": { "$ref": "#/$defs/id" },
+            "verified_state_sha256": { "$ref": "#/$defs/sha256" },
+            "verified_at": { "$ref": "#/$defs/dateTime" },
+            "reason_code": { "$ref": "#/$defs/reasonCode" }
+          }
+        }
+      ]
+    },
+    "reasonCode": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,95}$" }
+  }
+}

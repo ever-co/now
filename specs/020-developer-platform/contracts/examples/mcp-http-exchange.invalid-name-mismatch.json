@@ -1,0 +1,17 @@
+{
+  "headers": {
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "tools/call",
+    "mcp-name": "get_profile"
+  },
+  "body": {
+    "jsonrpc": "2.0",
+    "id": "req-1",
+    "method": "tools/call",
+    "params": {
+      "name": "place_bid",
+      "arguments": {}
+    }
+  }
+}

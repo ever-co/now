@@ -1,0 +1,14 @@
+{
+  "schema_version": "ever-now-feature017-evidence-mutation-v1",
+  "base": "./lifecycle-evidence.valid.json",
+  "mutation": {
+    "op": "replace",
+    "path": "/decisions/GATE-017-08/status",
+    "value": "unresolved_fail_closed"
+  },
+  "expected": {
+    "validator": "json_schema",
+    "valid": false,
+    "rule": "all_approval_gates_must_be_ruled"
+  }
+}

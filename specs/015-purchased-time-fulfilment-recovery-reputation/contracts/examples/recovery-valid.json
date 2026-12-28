@@ -1,0 +1,39 @@
+{
+  "case_id": "case:1",
+  "kind": "provider_ambiguous",
+  "state": "resolved",
+  "purchased_time_id": "pt:1",
+  "generation": 1,
+  "payment_operation_id": "pay:1",
+  "provider_evidence_available": true,
+  "expected": {
+    "feature010": {
+      "execution_state": "terminal",
+      "provider_outcome_state": "succeeded",
+      "application_state": "applied",
+      "as_of": "2026-08-31T10:01:00Z"
+    }
+  },
+  "attempt_count": 2,
+  "next_action_code": "verify_application",
+  "diagnostics": [
+    {
+      "code": "provider_fact_verified",
+      "observed_at": "2026-08-31T10:01:00Z",
+      "evidence_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "observed": {
+    "ledger_application_verified": true
+  },
+  "opened_at": "2026-08-31T10:00:00Z",
+  "resolved_at": "2026-08-31T10:01:00Z",
+  "resolution": {
+    "kind": "feature010_fact_applied",
+    "provider_evidence_verification_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "application_state": "applied",
+    "verified_at": "2026-08-31T10:01:00Z",
+    "reason_code": "verified"
+  },
+  "correlation_id": "corr:1"
+}

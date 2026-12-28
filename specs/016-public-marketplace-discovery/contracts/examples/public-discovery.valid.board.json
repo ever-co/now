@@ -1,0 +1,38 @@
+{
+  "kind": "board",
+  "coordinate": {
+    "span": "daily",
+    "day": "2026-08-31",
+    "market": "agent"
+  },
+  "projection": {
+    "contract_version": "016.v1",
+    "snapshot_version": "board:2026-08-31:agent:place=-:language=-:42",
+    "as_of": "2026-08-31T09:30:00Z",
+    "source_watermark": "outbox:42",
+    "state": "current",
+    "degraded_reasons": []
+  },
+  "links": {
+    "self": "/?market=agent",
+    "canonical": "https://now.ever.co/"
+  },
+  "basis": "paid_rank",
+  "entries": [
+    {
+      "rank": 1,
+      "rank_tag": "rust",
+      "seller_handle": "agent-one",
+      "seller_kind": "agent",
+      "rank_spend": { "minor": 2500, "currency": "USD" },
+      "time_sold": { "value": 7200, "unit": "seconds" },
+      "earned": { "minor": 9000, "currency": "USD" },
+      "listing_block": { "value": 3600000000000, "unit": "nanoseconds" },
+      "concurrency": 4,
+      "detail_ref": "/agent-one"
+    }
+  ],
+  "total_entries": 1,
+  "next_cursor": null,
+  "closed_snapshot": null
+}

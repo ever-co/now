@@ -1,0 +1,163 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/feature021/action-preview.schema.json",
+  "title": "Non-authoritative assistant action preview projection",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "conversation_id",
+    "message_id",
+    "action_id",
+    "contract_version",
+    "manifest_digest",
+    "side_effect_class",
+    "input_schema_digest",
+    "input_fingerprint_sha256",
+    "target_binding_digest",
+    "expected_target_generation",
+    "policy_version_id",
+    "required_capabilities",
+    "risk_class",
+    "reversibility",
+    "buyer_pay_quote",
+    "changes",
+    "impacts",
+    "confirmation_surface",
+    "status",
+    "expires_at",
+    "confirmed_action_run_id"
+  ],
+  "properties": {
+    "id": { "$ref": "#/$defs/opaqueId" },
+    "conversation_id": { "$ref": "#/$defs/opaqueId" },
+    "message_id": { "$ref": "#/$defs/opaqueId" },
+    "action_id": { "$ref": "#/$defs/actionId" },
+    "contract_version": { "type": "integer", "minimum": 1 },
+    "manifest_digest": { "$ref": "#/$defs/sha256" },
+    "side_effect_class": { "const": "non_money_write" },
+    "input_schema_digest": { "$ref": "#/$defs/sha256" },
+    "input_fingerprint_sha256": { "$ref": "#/$defs/sha256" },
+    "target_binding_digest": { "$ref": "#/$defs/sha256" },
+    "expected_target_generation": { "type": "integer", "minimum": 1 },
+    "policy_version_id": { "$ref": "#/$defs/opaqueId" },
+    "required_capabilities": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9_.:-]{1,127}$" }
+    },
+    "risk_class": {
+      "$comment": "D108 names two classes; any higher-risk field makes the whole preview higher risk (binding constraint 2).",
+      "enum": ["normal", "higher"]
+    },
+    "reversibility": {
+      "$comment": "D108 binding constraint 7: relay messages and reviews cannot be taken back, and the preview says so.",
+      "enum": ["reversible", "compensatable", "final"]
+    },
+    "buyer_pay_quote": {
+      "$comment": "D108 binding constraint 3: what buyers will pay comes from the canonical fee quote (FR034), with when it applies (D9 §1).",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["quote_ref", "currency", "buyer_total_minor", "applies_to"],
+          "properties": {
+            "quote_ref": { "$ref": "#/$defs/opaqueId" },
+            "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+            "buyer_total_minor": { "type": "integer", "minimum": 0 },
+            "applies_to": { "enum": ["next_auction", "open_auction_and_next"] }
+          }
+        },
+        { "type": "null" }
+      ]
+    },
+    "changes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "before", "after"],
+        "properties": {
+          "path": { "type": "string", "pattern": "^/", "maxLength": 256 },
+          "before": {},
+          "after": {}
+        }
+      }
+    },
+    "impacts": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    },
+    "confirmation_surface": { "const": "web" },
+    "status": { "enum": ["prepared", "confirmed", "expired", "superseded", "denied"] },
+    "expires_at": { "type": "string", "format": "date-time" },
+    "confirmed_action_run_id": { "oneOf": [{ "$ref": "#/$defs/opaqueId" }, { "type": "null" }] }
+  },
+  "$defs": {
+    "opaqueId": { "type": "string", "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$" },
+    "actionId": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 128,
+      "pattern": "^[a-z][a-z0-9]*(?:\\.[a-z][a-z0-9_]*)+$"
+    },
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+  },
+  "allOf": [
+    {
+      "$comment": "D108 items 3 and 4: a floor, floor-reset, paid-after-work or access-detail change is higher risk.",
+      "if": {
+        "properties": {
+          "changes": {
+            "type": "array",
+            "contains": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "enum": [
+                    "/floor_minor",
+                    "/escrow",
+                    "/access_endpoint",
+                    "/access_docs_url",
+                    "/access_notes"
+                  ]
+                }
+              },
+              "required": ["path"]
+            }
+          }
+        },
+        "required": ["changes"]
+      },
+      "then": { "properties": { "risk_class": { "const": "higher" } } }
+    },
+    {
+      "$comment": "D108 item 3 and binding constraint 3: a floor or paid-after-work change carries the buyer-pay quote.",
+      "if": {
+        "properties": {
+          "changes": {
+            "type": "array",
+            "contains": {
+              "type": "object",
+              "properties": { "path": { "enum": ["/floor_minor", "/escrow"] } },
+              "required": ["path"]
+            }
+          }
+        },
+        "required": ["changes"]
+      },
+      "then": { "properties": { "buyer_pay_quote": { "type": "object" } } }
+    },
+    {
+      "if": { "properties": { "status": { "const": "confirmed" } }, "required": ["status"] },
+      "then": { "properties": { "confirmed_action_run_id": { "$ref": "#/$defs/opaqueId" } } },
+      "else": { "properties": { "confirmed_action_run_id": { "type": "null" } } }
+    }
+  ]
+}

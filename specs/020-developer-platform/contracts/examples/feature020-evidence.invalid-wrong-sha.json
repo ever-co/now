@@ -1,0 +1,220 @@
+{
+  "feature": "020-developer-platform",
+  "repository": "ever-co/now",
+  "run_id": 123456789,
+  "git_sha": "4716d88abea31cfb52eff4c586334da4f666f5f5",
+  "registry_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "openapi_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "protocols": {
+    "openapi": "3.1.2",
+    "json_schema": "2020-12",
+    "mcp": "2026-07-28",
+    "problem_details": "RFC9457",
+    "webhooks": "standard-webhooks"
+  },
+  "dependency_contracts": [
+    {
+      "feature": "007",
+      "contract_path": "specs/007-identity-magic-link/contracts/browser-route-inventory-v2.schema.json",
+      "contract_digest": "sha256:0707070707070707070707070707070707070707070707070707070707070707"
+    },
+    {
+      "feature": "010",
+      "contract_path": "specs/010-durable-payment-rail/contracts/openapi.yaml",
+      "contract_digest": "sha256:1010101010101010101010101010101010101010101010101010101010101010"
+    },
+    {
+      "feature": "011",
+      "contract_path": "specs/011-shared-action-authority/contracts/action-contract.schema.json",
+      "contract_digest": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "feature": "012",
+      "contract_path": "specs/012-legal-publication-consent/contracts/consent-receipt.schema.json",
+      "contract_digest": "sha256:1212121212121212121212121212121212121212121212121212121212121212"
+    },
+    {
+      "feature": "018",
+      "contract_path": "specs/018-public-profile-availability-sharing/contracts/openapi.yaml",
+      "contract_digest": "sha256:1818181818181818181818181818181818181818181818181818181818181818"
+    },
+    {
+      "feature": "019",
+      "contract_path": "specs/019-analytics-counters/contracts/openapi.yaml",
+      "contract_digest": "sha256:1919191919191919191919191919191919191919191919191919191919191919"
+    }
+  ],
+  "corpus": {
+    "action_projections": 100000,
+    "developer_credentials": 100000,
+    "webhook_endpoints": 100000,
+    "webhook_events": 100000,
+    "webhook_attempts": 100000,
+    "confirmation_grants": 100000,
+    "revocation_racers": 100,
+    "mcp_concurrent_clients": 100,
+    "worker_crash_points": 6,
+    "sandbox_restart_points": 4,
+    "sdk_languages": 3,
+    "sandbox_isolation_guards": 9
+  },
+  "soak": {
+    "duration_seconds": 3600,
+    "threshold_policy_ref": "synthetic-approval-policy-fixture",
+    "bounded_queues_verified": true,
+    "passed": true
+  },
+  "required_lanes": [
+    {
+      "name": "contract",
+      "status": "success",
+      "repository": "ever-co/now",
+      "run_id": 123456789,
+      "job_id": 1,
+      "head_sha": "4716d88abea31cfb52eff4c586334da4f666f5f5"
+    },
+    {
+      "name": "real-postgres",
+      "status": "success",
+      "repository": "ever-co/now",
+      "run_id": 123456789,
+      "job_id": 2,
+      "head_sha": "4716d88abea31cfb52eff4c586334da4f666f5f5"
+    },
+    {
+      "name": "parity",
+      "status": "success",
+      "repository": "ever-co/now",
+      "run_id": 123456789,
+      "job_id": 3,
+      "head_sha": "4716d88abea31cfb52eff4c586334da4f666f5f5"
+    },
+    {
+      "name": "mcp-reference",
+      "status": "success",
+      "repository": "ever-co/now",
+      "run_id": 123456789,
+      "job_id": 4,
+      "head_sha": "4716d88abea31cfb52eff4c586334da4f666f5f5"
+    },
+    {
+      "name": "webhook-storm",
+      "status": "success",
+      "repository": "ever-co/now",
+      "run_id": 123456789,
+      "job_id": 5,
+      "head_sha": "4716d88abea31cfb52eff4c586334da4f666f5f5"
+    },
+    {
+      "name": "external-provider",
+      "status": "success",
+      "repository": "ever-co/now",
+      "run_id": 123456789,
+      "job_id": 6,
+      "head_sha": "4716d88abea31cfb52eff4c586334da4f666f5f5"
+    },
+    {
+      "name": "sandbox-isolation",
+      "status": "success",
+      "repository": "ever-co/now",
+      "run_id": 123456789,
+      "job_id": 7,
+      "head_sha": "4716d88abea31cfb52eff4c586334da4f666f5f5"
+    },
+    {
+      "name": "registry-publication",
+      "status": "success",
+      "repository": "ever-co/now",
+      "run_id": 123456789,
+      "job_id": 8,
+      "head_sha": "4716d88abea31cfb52eff4c586334da4f666f5f5"
+    },
+    {
+      "name": "browser-docs",
+      "status": "success",
+      "repository": "ever-co/now",
+      "run_id": 123456789,
+      "job_id": 9,
+      "head_sha": "4716d88abea31cfb52eff4c586334da4f666f5f5"
+    },
+    {
+      "name": "crash-restart-scale",
+      "status": "success",
+      "repository": "ever-co/now",
+      "run_id": 123456789,
+      "job_id": 10,
+      "head_sha": "4716d88abea31cfb52eff4c586334da4f666f5f5"
+    },
+    {
+      "name": "client-soak",
+      "status": "success",
+      "repository": "ever-co/now",
+      "run_id": 123456789,
+      "job_id": 11,
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  ],
+  "approval_gates": [
+    {
+      "name": "credential-products-scopes",
+      "status": "decided",
+      "decision_ref": "APPROVAL-GATE_FIXTURE_001",
+      "decision_digest": "sha256:0101010101010101010101010101010101010101010101010101010101010101",
+      "acceptance_test_ids": ["T001"]
+    },
+    {
+      "name": "rate-limits-slos",
+      "status": "decided",
+      "decision_ref": "APPROVAL-GATE_FIXTURE_002",
+      "decision_digest": "sha256:0202020202020202020202020202020202020202020202020202020202020202",
+      "acceptance_test_ids": ["T001"]
+    },
+    {
+      "name": "api-version-policy",
+      "status": "decided",
+      "decision_ref": "APPROVAL-GATE_FIXTURE_003",
+      "decision_digest": "sha256:0303030303030303030303030303030303030303030303030303030303030303",
+      "acceptance_test_ids": ["T001"]
+    },
+    {
+      "name": "webhook-retention",
+      "status": "decided",
+      "decision_ref": "APPROVAL-GATE_FIXTURE_004",
+      "decision_digest": "sha256:0404040404040404040404040404040404040404040404040404040404040404",
+      "acceptance_test_ids": ["T001"]
+    },
+    {
+      "name": "registry-publisher",
+      "status": "decided",
+      "decision_ref": "APPROVAL-GATE_FIXTURE_005",
+      "decision_digest": "sha256:0505050505050505050505050505050505050505050505050505050505050505",
+      "acceptance_test_ids": ["T001"]
+    },
+    {
+      "name": "sandbox-policy",
+      "status": "decided",
+      "decision_ref": "APPROVAL-GATE_FIXTURE_006",
+      "decision_digest": "sha256:0606060606060606060606060606060606060606060606060606060606060606",
+      "acceptance_test_ids": ["T001"]
+    },
+    {
+      "name": "public-money-actions",
+      "status": "decided",
+      "decision_ref": "APPROVAL-GATE_FIXTURE_007",
+      "decision_digest": "sha256:0707070707070707070707070707070707070707070707070707070707070707",
+      "acceptance_test_ids": ["T001"]
+    }
+  ],
+  "package_digests": {
+    "typescript": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "rust": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "python": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+  },
+  "verification": {
+    "same_source_sha": true,
+    "same_repository": true,
+    "same_run": true,
+    "all_gates_decided": true,
+    "known_bad_controls_rejected": true
+  }
+}

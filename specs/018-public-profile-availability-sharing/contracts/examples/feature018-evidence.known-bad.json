@@ -1,0 +1,13 @@
+{
+  "base_fixture": "feature018-evidence.valid.json",
+  "cases": [
+    { "case_id": "wrong_sha", "mutation": "top_level_sha_mismatch" },
+    { "case_id": "skipped_lane", "mutation": "lane_status_skipped" },
+    { "case_id": "stale_dependency", "mutation": "dependency_lock_digest_mismatch" },
+    { "case_id": "enabled_unresolved_gate", "mutation": "blocked_gate_surface_enabled" },
+    { "case_id": "missing_negative_control", "mutation": "remove_required_control" },
+    { "case_id": "undersized_corpus", "mutation": "profile_count_below_100000" },
+    { "case_id": "mixed_run", "mutation": "lane_run_id_mismatch" },
+    { "case_id": "simulated_runtime", "mutation": "real_runtime_false" }
+  ]
+}

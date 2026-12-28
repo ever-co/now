@@ -1,0 +1,264 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/feature018-feature011-action-run-consumer-v1.json",
+  "title": "Exact Feature 011 ActionRun consumer projection",
+  "description": "Consumer copy of Feature 011 ActionRun. Dependency-lock verification must compare its canonical shape/digest with the active Feature 011 source contract before profile mutations mount.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "action_run_id",
+    "action_id",
+    "contract_version",
+    "status",
+    "outcome",
+    "provider_outcome",
+    "application_state",
+    "correlation_id",
+    "started_at",
+    "as_of_sequence",
+    "as_of_time"
+  ],
+  "properties": {
+    "action_run_id": { "$ref": "#/$defs/OpaqueId" },
+    "action_id": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 96,
+      "pattern": "^[a-z][a-z0-9_.:-]*$"
+    },
+    "contract_version": { "type": "integer", "minimum": 1 },
+    "status": {
+      "type": "string",
+      "enum": [
+        "received",
+        "awaiting_legal",
+        "awaiting_approval",
+        "awaiting_external",
+        "resuming",
+        "committed",
+        "rejected",
+        "ambiguous",
+        "failed"
+      ]
+    },
+    "outcome": {
+      "type": "string",
+      "enum": [
+        "accepted",
+        "rejected",
+        "replay",
+        "conflict",
+        "pending",
+        "ambiguous",
+        "completed",
+        "failed"
+      ]
+    },
+    "provider_outcome": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "string",
+          "enum": [
+            "not_started",
+            "action_required",
+            "pending",
+            "succeeded",
+            "declined",
+            "failed",
+            "reversed",
+            "unknown"
+          ]
+        }
+      ]
+    },
+    "application_state": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "string",
+          "enum": [
+            "pending",
+            "not_required",
+            "applied",
+            "inadmissible",
+            "break_required",
+            "compensation_pending",
+            "compensated"
+          ]
+        }
+      ]
+    },
+    "correlation_id": { "$ref": "#/$defs/OpaqueId" },
+    "safe_result": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/ProfileSafeResult" },
+        { "$ref": "#/$defs/VerificationIntentSafeResult" }
+      ]
+    },
+    "problem": {
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/ActionProblem" }]
+    },
+    "continuation": {
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/ContinuationSummary" }]
+    },
+    "started_at": { "type": "string", "format": "date-time" },
+    "updated_at": { "type": "string", "format": "date-time" },
+    "completed_at": {
+      "oneOf": [{ "type": "null" }, { "type": "string", "format": "date-time" }]
+    },
+    "as_of_sequence": { "type": "integer", "minimum": 0 },
+    "as_of_time": { "type": "string", "format": "date-time" }
+  },
+  "$defs": {
+    "OpaqueId": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "ProfileSafeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["result_type", "profile_version", "semantic_digest"],
+      "properties": {
+        "result_type": { "const": "profile_mutation" },
+        "profile_version": { "type": "integer", "minimum": 1 },
+        "semantic_digest": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$" }
+      }
+    },
+    "VerificationIntentSafeResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "result_type",
+        "intent_id",
+        "link_id",
+        "profile_version",
+        "method",
+        "expires_at",
+        "handoff_token"
+      ],
+      "properties": {
+        "result_type": { "const": "link_verification_intent" },
+        "intent_id": { "$ref": "#/$defs/OpaqueId" },
+        "link_id": { "$ref": "#/$defs/OpaqueId" },
+        "profile_version": { "type": "integer", "minimum": 1 },
+        "method": {
+          "type": "string",
+          "enum": [
+            "github_oauth",
+            "google_oauth",
+            "domain_rel_me",
+            "domain_well_known",
+            "domain_dns_txt",
+            "agent_signed_challenge"
+          ]
+        },
+        "expires_at": { "type": "string", "format": "date-time" },
+        "handoff_token": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 1024,
+          "pattern": "^[A-Za-z0-9._~-]+$"
+        }
+      }
+    },
+    "ActionProblem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "title", "status", "code", "retry_class", "correlation_id"],
+      "properties": {
+        "type": { "type": "string", "format": "uri" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "integer", "minimum": 400, "maximum": 599 },
+        "detail": { "type": "string", "maxLength": 1000 },
+        "instance": {
+          "oneOf": [{ "type": "null" }, { "type": "string", "format": "uri-reference" }]
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "retry_class": {
+          "type": "string",
+          "enum": [
+            "never",
+            "same_request",
+            "resume_continuation",
+            "after_authentication",
+            "after_human_action"
+          ]
+        },
+        "correlation_id": { "$ref": "#/$defs/OpaqueId" },
+        "action_id": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string", "minLength": 3, "maxLength": 96, "pattern": "^[a-z][a-z0-9_.:-]*$" }
+          ]
+        },
+        "contract_version": {
+          "oneOf": [{ "type": "null" }, { "type": "integer", "minimum": 1 }]
+        },
+        "continuation": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/ContinuationSummary" }]
+        },
+        "errors": {
+          "type": "array",
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["pointer", "code"],
+            "properties": {
+              "pointer": { "type": "string", "maxLength": 256 },
+              "code": { "type": "string", "maxLength": 64 }
+            }
+          }
+        }
+      }
+    },
+    "ContinuationSummary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["continuation_id", "kind", "status"],
+      "properties": {
+        "continuation_id": { "$ref": "#/$defs/OpaqueId" },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "legal",
+            "human_approval",
+            "payment",
+            "provider_truth",
+            "delivery",
+            "internal_due",
+            "reconciliation"
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "leased",
+            "ready",
+            "resuming",
+            "reconciling_unknown",
+            "completed",
+            "expired",
+            "cancelled",
+            "exhausted",
+            "failed"
+          ]
+        },
+        "not_before": {
+          "oneOf": [{ "type": "null" }, { "type": "string", "format": "date-time" }]
+        },
+        "expires_at": { "oneOf": [{ "type": "null" }, { "type": "string", "format": "date-time" }] }
+      }
+    }
+  }
+}

@@ -1,0 +1,55 @@
+[package]
+name = "ever-now-admin"
+description = "migrate | healthcheck | openapi | plugins dump | verify-ledger."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ever-now-api = { path = "../api" }
+ever-now-core = { workspace = true }
+ever-now-db = { workspace = true }
+ever-now-ledger = { workspace = true }
+ever-now-plugin-auction = { workspace = true }
+ever-now-plugin-host = { workspace = true }
+ever-now-plugin-tags = { workspace = true }
+# `reconcile-capture`: a parked sale capture resolved the way the dispatcher records an answer.
+ever-now-worker = { workspace = true }
+# `moderation-smoke` (spec 021 FR124): the server's screen comes from `ever-now-api`'s composition;
+# these build the forced-failure screen from the same gateway, screen and policy.
+ever-now-moderation-api = { workspace = true }
+ever-now-plugin-model-openrouter = { workspace = true }
+ever-now-plugin-moderation-ai = { workspace = true }
+ever-now-plugin-moderation-policy = { workspace = true }
+# `import-roster` (spec 045): the state the import runs against carries a hub like the server's,
+# a roster is named by its SHA-256 in the audit trail, pictures are fetched over HTTPS, and the
+# moderation door is tied to a loopback database URL.
+ever-now-realtime = { workspace = true }
+# `import-roster --resume` reads an account's payee route from the rail this environment names,
+# composed as the server composes it.
+ever-now-checkout = { workspace = true }
+reqwest = { workspace = true }
+sha2 = { workspace = true }
+url = { workspace = true }
+clap = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+time = { workspace = true }
+tokio = { workspace = true }
+# The smoke reads the targets of its own log lines through a global capturing layer.
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+ulid = { workspace = true }
+
+[dev-dependencies]
+# `net` and `io-util` for the fake OpenRouter the smoke's subprocess tests talk to over a real socket.
+tokio = { workspace = true, features = ["net", "io-util"] }
+# `staging` (spec 034 FR-012a): the binary's tests provision the workspace they act on.
+ever-now-auth = { workspace = true }

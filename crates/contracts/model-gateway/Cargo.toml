@@ -1,0 +1,18 @@
+[package]
+name = "ever-now-model-gateway-api"
+description = "Model-gateway contract (OpenRouter and anything after it)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }

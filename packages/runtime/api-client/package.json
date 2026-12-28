@@ -1,0 +1,21 @@
+{
+  "name": "@ever-now/api-client",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "The Ever Now TypeScript client: every route's call surface, generated from the OpenAPI document, plus webhook verification and event replay. Not published.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "lint": "biome check .",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
+    "generate": "node ../../../tools/sdk/generate.mjs"
+  },
+  "everNowTier": 2
+}

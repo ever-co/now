@@ -1,0 +1,42 @@
+{
+  "contract_version": "016.v1",
+  "source_sha": "5111999fa76765512072d9ba9e27e5e98c485e31",
+  "public_origin": "https://market.example.test",
+  "configuration_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "source_watermark": "discovery:100",
+  "generated_at": "2026-08-31T09:30:00Z",
+  "families": [
+    {
+      "kind": "static",
+      "chunk_url_limit": 50000,
+      "chunks": [
+        {
+          "sequence": 1,
+          "location": "https://market.example.test/sitemap-static-1.xml",
+          "first_key": "/",
+          "last_key": "/tags",
+          "url_count": 2,
+          "uncompressed_bytes": 512,
+          "body_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "entries": [
+            {
+              "canonical_url": "https://market.example.test/",
+              "stable_key": "/",
+              "lastmod": null,
+              "lastmod_source": null
+            },
+            {
+              "canonical_url": "https://market.example.test/tags",
+              "stable_key": "/tags",
+              "lastmod": "2026-08-31T09:20:00Z",
+              "lastmod_source": "tag_snapshot"
+            }
+          ]
+        }
+      ]
+    },
+    { "kind": "tags", "chunk_url_limit": 50000, "chunks": [] },
+    { "kind": "profiles", "chunk_url_limit": 10000, "chunks": [] },
+    { "kind": "daily", "chunk_url_limit": 50000, "chunks": [] }
+  ]
+}

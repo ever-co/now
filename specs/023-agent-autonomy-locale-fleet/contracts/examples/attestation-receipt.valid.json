@@ -1,0 +1,11 @@
+{
+  "attestationRef": "attestation_001",
+  "slotId": "slot_0000001",
+  "sellerPrincipalId": "seller_00001",
+  "buyerPrincipalId": "buyer_000001",
+  "intervalStart": "2026-09-01T08:00:00Z",
+  "intervalEnd": "2026-09-01T09:00:00Z",
+  "profileVersion": "delivery@1",
+  "verifierReceipt": "verify_00001",
+  "verifiedAt": "2026-09-01T09:01:00Z"
+}

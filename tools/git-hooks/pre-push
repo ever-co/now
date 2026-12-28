@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Runs the same checks CI runs, before anything leaves this machine.
+#
+# Install for this clone with:  just hooks   (or: git config core.hooksPath tools/git-hooks)
+set -euo pipefail
+exec "$(git rev-parse --show-toplevel)/tools/preflight.sh"

@@ -1,0 +1,14 @@
+{
+  "schema_version": "ever-now-feature017-evidence-mutation-v1",
+  "base": "./lifecycle-evidence.valid.json",
+  "mutation": {
+    "op": "replace",
+    "path": "/provider_posture/effects/1/outward_call_count",
+    "value": 1
+  },
+  "expected": {
+    "validator": "json_schema",
+    "valid": false,
+    "rule": "facilitated_refusal_precedes_outward_call"
+  }
+}

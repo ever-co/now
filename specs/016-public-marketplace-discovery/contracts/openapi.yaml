@@ -1,0 +1,460 @@
+openapi: 3.1.0
+info:
+  title: Ever Now Public Marketplace Discovery API
+  version: 0.2.0-draft
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+  description: >-
+    Additive versioned read contract for Ever Now's existing public board, tag, day, and
+    statistics endpoints. Place and language are independent optional coordinates under
+    D96/D98; the obsolete locale query is rejected. Domain mutations remain owned by their
+    feature contracts.
+x-ever-now-coordinate-query-policy:
+  dimensions: [place, lang]
+  canonical-order: [place, lang]
+  rejected-parameters: [locale]
+  duplicate-or-array-values: reject
+  missing-dimensions: unscoped
+  fallback: none
+  rollup: none
+servers:
+  - url: '{publicOrigin}'
+    description: Startup-validated deployment public origin; never derived from request forwarding headers.
+    variables:
+      publicOrigin:
+        default: https://now.ever.co
+        description: Self-host-specific HTTP(S) origin with no credentials, path, query, or fragment.
+security: []
+tags:
+  - name: Boards
+    description: Coordinate-specific paid-rank discovery snapshots.
+  - name: Tags
+    description: Canonical tag boards and tag discovery.
+  - name: Days
+    description: Daily archive discovery.
+  - name: Statistics
+    description: Feature 019-defined public aggregates.
+paths:
+  /v1/boards/today:
+    get:
+      tags: [Boards]
+      summary: Read the current UTC-day global board
+      operationId: getTodayGlobalBoard
+      parameters:
+        - $ref: '#/components/parameters/Market'
+        - $ref: '#/components/parameters/Place'
+        - $ref: '#/components/parameters/Language'
+      responses:
+        '200':
+          $ref: '#/components/responses/Board'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/boards/all:
+    get:
+      tags: [Boards]
+      summary: Read the all-time global board
+      operationId: getAllTimeGlobalBoard
+      parameters:
+        - $ref: '#/components/parameters/Market'
+        - $ref: '#/components/parameters/Place'
+        - $ref: '#/components/parameters/Language'
+      responses:
+        '200':
+          $ref: '#/components/responses/Board'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/boards/{date}:
+    get:
+      tags: [Boards]
+      summary: Read one UTC-day global board
+      operationId: getDatedGlobalBoard
+      parameters:
+        - $ref: '#/components/parameters/Date'
+        - $ref: '#/components/parameters/Market'
+        - $ref: '#/components/parameters/Place'
+        - $ref: '#/components/parameters/Language'
+      responses:
+        '200':
+          $ref: '#/components/responses/Board'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/InvalidInput'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/boards/cards/{handle}:
+    get:
+      tags: [Boards]
+      summary: Read one seller's front-page board-row card (FR-041a, D111)
+      description: >-
+        The card the front page's See details loads when a row is opened: the bio cut for a
+        row, at most four published links, the declared kind and concurrency, and no money,
+        rank, click, view or buyer figure. Credential-invariant and never listed in a sitemap.
+        No freshness lifetime is chosen (G-006); every use revalidates. The web origin's
+        /api/row-details/{handle} passes these answers through to the page script.
+      operationId: getBoardRowCard
+      parameters:
+        - $ref: '#/components/parameters/CardHandle'
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: The seller's current card.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/RevalidateEveryUse'
+            X-Robots-Tag:
+              $ref: '#/components/headers/NoIndex'
+          content:
+            application/json:
+              schema:
+                $ref: './public-discovery.schema.json#/$defs/RowCard'
+        '304':
+          description: >-
+            The If-None-Match validator matches the current card. Retirement and the
+            publication gate are checked first, so a stale validator for a card that is gone
+            gets the shared 404 instead.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              $ref: '#/components/headers/RevalidateEveryUse'
+            X-Robots-Tag:
+              $ref: '#/components/headers/NoIndex'
+        '404':
+          description: >-
+            One shared answer, identical in status, headers and body, for a malformed, unknown,
+            reserved, unclaimed or retired handle and for a seller with no published card. A
+            malformed handle is this 404, never a 422. No ETag.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            X-Robots-Tag:
+              $ref: '#/components/headers/NoIndex'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/tags:
+    get:
+      tags: [Tags]
+      summary: Read a coordinate-specific current-day tag index
+      operationId: getTagIndex
+      parameters:
+        - $ref: '#/components/parameters/Market'
+        - $ref: '#/components/parameters/Place'
+        - $ref: '#/components/parameters/Language'
+        - name: order
+          in: query
+          description: Paid-rank order or canonical-name keyset order.
+          schema:
+            type: string
+            enum: [paid, name]
+            default: paid
+        - name: limit
+          in: query
+          description: Requested page size; the server clamps it to the documented maximum.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+        - name: after
+          in: query
+          description: Exclusive canonical-tag cursor for name order.
+          schema:
+            type: string
+            maxLength: 512
+        - name: q
+          in: query
+          description: Bounded server-side filter over the disclosed searched population.
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        '200':
+          description: Versioned tag-index snapshot.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-Ever-Now-Discovery-Version:
+              $ref: '#/components/headers/DiscoveryVersion'
+          content:
+            application/json:
+              schema:
+                $ref: './public-discovery.schema.json#/$defs/TagIndexSnapshot'
+        '422':
+          $ref: '#/components/responses/InvalidInput'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/tags/{slug}/board:
+    get:
+      tags: [Tags]
+      summary: Read the current board for one canonical tag
+      operationId: getTagBoard
+      parameters:
+        - $ref: '#/components/parameters/Slug'
+        - $ref: '#/components/parameters/Market'
+        - $ref: '#/components/parameters/Place'
+        - $ref: '#/components/parameters/Language'
+        - name: limit
+          in: query
+          description: Requested page size; public pages request at most 25.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 25
+      responses:
+        '200':
+          $ref: '#/components/responses/Board'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/InvalidInput'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/days:
+    get:
+      tags: [Days]
+      summary: Read non-empty board days newest first
+      operationId: getBoardDays
+      parameters:
+        - $ref: '#/components/parameters/Market'
+        - $ref: '#/components/parameters/Place'
+        - $ref: '#/components/parameters/Language'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 90
+        - name: before
+          in: query
+          description: Exclusive ISO-date keyset cursor.
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Versioned day-index snapshot.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-Ever-Now-Discovery-Version:
+              $ref: '#/components/headers/DiscoveryVersion'
+          content:
+            application/json:
+              schema:
+                $ref: './public-discovery.schema.json#/$defs/DayIndexSnapshot'
+        '422':
+          $ref: '#/components/responses/InvalidInput'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/stats:
+    get:
+      tags: [Statistics]
+      summary: Read versioned public marketplace aggregates
+      operationId: getPublicStats
+      responses:
+        '200':
+          description: Feature 019-defined statistics snapshot.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-Ever-Now-Discovery-Version:
+              $ref: '#/components/headers/DiscoveryVersion'
+          content:
+            application/json:
+              schema:
+                $ref: './public-discovery.schema.json#/$defs/StatsSnapshot'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+components:
+  parameters:
+    Market:
+      name: market
+      in: query
+      description: Seller market; human and agent populations are never combined implicitly.
+      schema:
+        type: string
+        enum: [human, agent]
+        default: human
+    Place:
+      name: place
+      in: query
+      description: >-
+        Exact enabled ISO 3166-1 country or ISO 3166-2 subdivision in lowercase URI form.
+        Omission means no place filter. Values are registry-validated and never inferred from
+        lang; duplicates, arrays, and empty values are invalid.
+      schema:
+        type: string
+        minLength: 2
+        maxLength: 7
+        pattern: '^[a-z]{2}(?:-[a-z0-9]{1,3})?$'
+    Language:
+      name: lang
+      in: query
+      description: >-
+        Exact enabled CLDR-validated BCP-47 language tag in lowercase URI form. Omission means
+        no language filter. Values are never inferred from place; duplicates, arrays, and empty
+        values are invalid. The obsolete locale parameter is always rejected.
+      schema:
+        type: string
+        minLength: 2
+        maxLength: 35
+        pattern: '^[a-z]{2,8}(?:-[a-z0-9]{1,8})*$'
+    Date:
+      name: date
+      in: path
+      required: true
+      description: Board day classified at midnight UTC; the later settlement-sweep offset never changes this date.
+      schema:
+        type: string
+        format: date
+    Slug:
+      name: slug
+      in: path
+      required: true
+      description: Tag spelling; the response identifies the server-owned canonical slug.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 100
+    CardHandle:
+      name: handle
+      in: path
+      required: true
+      description: >-
+        Any path segment. Only a handle matching the claimable-handle rule can name a card;
+        every other value gets the shared 404, so the parameter is deliberately unconstrained
+        here and no 422 exists.
+      schema:
+        type: string
+    IfNoneMatch:
+      name: If-None-Match
+      in: header
+      required: false
+      description: A validator from an earlier 200; a match is answered 304.
+      schema:
+        type: string
+  headers:
+    ETag:
+      description: Strong or weak validator bound to the represented snapshot and variant.
+      schema:
+        type: string
+    DiscoveryVersion:
+      description: Public discovery contract version represented by the response.
+      schema:
+        type: string
+    RevalidateEveryUse:
+      description: >-
+        No freshness lifetime (no max-age, s-maxage or Expires): a stored copy is never used
+        without revalidation.
+      schema:
+        type: string
+        const: no-cache
+    NoStore:
+      description: The answer is never stored.
+      schema:
+        type: string
+        const: no-store
+    NoIndex:
+      description: The answer is kept out of search indexes.
+      schema:
+        type: string
+        const: noindex
+  schemas:
+    Problem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+          minLength: 1
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        code:
+          type: string
+          pattern: '^[a-z][a-z0-9_]{2,63}$'
+        detail:
+          type: string
+          maxLength: 500
+        correlation_id:
+          type: string
+          maxLength: 128
+  responses:
+    Board:
+      description: Versioned coordinate-specific board snapshot.
+      headers:
+        ETag:
+          $ref: '#/components/headers/ETag'
+        X-Ever-Now-Discovery-Version:
+          $ref: '#/components/headers/DiscoveryVersion'
+      content:
+        application/json:
+          schema:
+            $ref: './public-discovery.schema.json#/$defs/BoardSnapshot'
+    NotFound:
+      description: The requested public resource has no eligible real facts.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    InvalidInput:
+      description: A bounded public input could not be normalized or validated.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    RateLimited:
+      description: The approved public-read abuse budget was exceeded.
+      headers:
+        Retry-After:
+          description: Delay before a new request may be attempted.
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unavailable:
+      description: Authoritative public data is temporarily unavailable; clients must not invent an empty result.
+      headers:
+        Retry-After:
+          description: Delay before retry when known.
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'

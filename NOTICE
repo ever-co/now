@@ -1,0 +1,30 @@
+Ever Now
+Copyright 2026 Ever Co. LTD and contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Ever® and Ever Now™ are trademarks of Ever Co. LTD. The Apache License,
+Version 2.0 grants no permission to use them or the Ever logos (section 6);
+see TRADEMARKS.md. A public deployment of this software that is not operated by
+the trademark owner must use its own name (EVER_NOW_BRAND_NAME).
+
+This product bundles third-party works under their own licences:
+
+  * DejaVu Sans and DejaVu Sans Bold (crates/plugins/share/assets/):
+    Bitstream Vera Fonts licence, with the DejaVu changes in the public
+    domain. Bitstream Vera is a trademark of Bitstream, Inc.
+    See crates/plugins/share/assets/LICENSE-DejaVu.txt.
+
+  * Geist Sans and Geist Mono (apps/web/public/fonts/):
+    Copyright 2024 The Geist Project Authors, SIL Open Font License 1.1.
+    See apps/web/public/fonts/LICENSE-Geist.txt.
+
+  * Icon path data in apps/web/src/ui/line-icon.tsx and
+    apps/web/src/shell/icons.tsx, derived from Lucide:
+    ISC License, Copyright (c) Lucide Icons and Contributors; icons Lucide
+    derives from Feather are MIT, Copyright (c) 2013-present Cole Bemis.
+    See apps/web/src/ui/LICENSE-Lucide.txt.
+
+Container images built from this repository also carry
+THIRD-PARTY-NOTICES.txt, generated from the Rust and JavaScript dependency
+trees by tools/gen-third-party-notices.mjs, beside this file and LICENSE.

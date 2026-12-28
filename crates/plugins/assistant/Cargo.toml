@@ -1,0 +1,36 @@
+[package]
+name = "ever-now-plugin-assistant"
+description = "The embedded assistant, over the model-gateway contract."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+# The full set the assistant's later modules need — the conversation store, the spend ledger, the
+# preview digests, the purge job and the send path. Declared once, with the schema, so a module that
+# lands later never has to reopen this manifest.
+[dependencies]
+ever-now-core = { workspace = true }
+ever-now-db = { workspace = true }
+ever-now-model-gateway-api = { workspace = true }
+ever-now-plugin-api = { workspace = true }
+async-trait = { workspace = true }
+hex = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+sqlx = { workspace = true }
+thiserror = { workspace = true }
+time = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+ulid = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time"] }

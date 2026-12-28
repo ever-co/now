@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ever-now:events:time.slot_cancelled:v1",
+  "title": "time.slot_cancelled v1",
+  "description": "The buyer cancelled a purchased block before it started — the shape published before spec 033.",
+  "type": "object",
+  "required": ["slot", "seller", "buyer", "charged_minor", "currency", "outcome", "movement_key"],
+  "properties": {
+    "slot": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The slot id (kept under its version 1 name)."
+    },
+    "seller": {
+      "$ref": "#/$defs/handle"
+    },
+    "buyer": {
+      "$ref": "#/$defs/account"
+    },
+    "charged_minor": {
+      "$ref": "#/$defs/minor"
+    },
+    "currency": {
+      "$ref": "#/$defs/currency"
+    },
+    "outcome": {
+      "const": "cancelled"
+    },
+    "movement_key": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The refund movement, whose position says where the money is."
+    }
+  },
+  "$defs": {
+    "currency": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 3,
+      "description": "ISO 4217 code of every amount beside it."
+    },
+    "minor": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "An amount in the currency's minor units (cents)."
+    },
+    "account": {
+      "type": "string",
+      "minLength": 1,
+      "description": "An account id (a ULID). Private: never on the public stream."
+    },
+    "handle": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A seller's public handle."
+    }
+  }
+}

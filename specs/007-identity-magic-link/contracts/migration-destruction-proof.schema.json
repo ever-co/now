@@ -1,0 +1,372 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/ever-now-migration-destruction-proof-v1.json",
+  "title": "ever-now-migration-destruction-proof-v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "proof_id",
+    "evidence_id",
+    "media_kind",
+    "media_id",
+    "media_ref_sha256",
+    "destination_sha256",
+    "policy_id",
+    "policy_sha256",
+    "destruction_method",
+    "evidence_method",
+    "destroyed_at",
+    "observed_at",
+    "method_specific_redacted_receipt",
+    "canonical_redacted_receipt_sha256",
+    "verification"
+  ],
+  "properties": {
+    "version": { "const": "ever-now-migration-destruction-proof-v1" },
+    "proof_id": { "$ref": "#/$defs/id32" },
+    "evidence_id": { "$ref": "#/$defs/id32" },
+    "media_kind": { "enum": ["rehearsal-copy", "source-backup"] },
+    "media_id": { "$ref": "#/$defs/ref" },
+    "media_ref_sha256": { "$ref": "#/$defs/sha256" },
+    "destination_sha256": { "$ref": "#/$defs/sha256" },
+    "policy_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "policy_sha256": { "$ref": "#/$defs/sha256" },
+    "destruction_method": {
+      "enum": [
+        "cryptographic-erasure",
+        "verified-object-deletion",
+        "provider-expiration-with-proof"
+      ]
+    },
+    "evidence_method": {
+      "enum": [
+        "signed-redacted-receipt",
+        "api-redacted-status-plus-timestamp",
+        "provider-expiry-attestation"
+      ]
+    },
+    "destroyed_at": { "$ref": "#/$defs/instant" },
+    "observed_at": { "$ref": "#/$defs/instant" },
+    "method_specific_redacted_receipt": {
+      "oneOf": [
+        { "$ref": "#/$defs/signedReceipt" },
+        { "$ref": "#/$defs/apiReceipt" },
+        { "$ref": "#/$defs/providerReceipt" }
+      ]
+    },
+    "canonical_redacted_receipt_sha256": { "$ref": "#/$defs/sha256" },
+    "verification": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "key_id", "public_key_b64u", "public_key_sha256", "signature_b64u"],
+          "properties": {
+            "kind": { "const": "detached-ed25519" },
+            "key_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            },
+            "public_key_b64u": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+            },
+            "public_key_sha256": { "$ref": "#/$defs/sha256" },
+            "signature_b64u": { "type": "string", "pattern": "^[A-Za-z0-9_-]{85}[AQgw]$" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "role_sha256",
+            "provider_request_sha256",
+            "provider_response_sha256",
+            "provider_status"
+          ],
+          "properties": {
+            "kind": { "const": "authenticated-api" },
+            "role_sha256": { "$ref": "#/$defs/sha256" },
+            "provider_request_sha256": { "$ref": "#/$defs/sha256" },
+            "provider_response_sha256": { "$ref": "#/$defs/sha256" },
+            "provider_status": { "enum": ["deleted", "cryptographically-erased", "expired"] }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "authority_id",
+            "public_key_b64u",
+            "public_key_sha256",
+            "attestation_sha256",
+            "signature_b64u"
+          ],
+          "properties": {
+            "kind": { "const": "provider-attestation" },
+            "authority_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[ -~]+$"
+            },
+            "public_key_b64u": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"
+            },
+            "public_key_sha256": { "$ref": "#/$defs/sha256" },
+            "attestation_sha256": { "$ref": "#/$defs/sha256" },
+            "signature_b64u": { "type": "string", "pattern": "^[A-Za-z0-9_-]{85}[AQgw]$" }
+          }
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "evidence_method": { "const": "signed-redacted-receipt" } },
+        "required": ["evidence_method"]
+      },
+      "then": {
+        "properties": {
+          "method_specific_redacted_receipt": { "$ref": "#/$defs/signedReceipt" },
+          "verification": {
+            "type": "object",
+            "properties": { "kind": { "const": "detached-ed25519" } },
+            "required": ["kind"]
+          }
+        },
+        "required": ["method_specific_redacted_receipt", "verification"],
+        "allOf": [
+          {
+            "if": {
+              "properties": { "destruction_method": { "const": "cryptographic-erasure" } },
+              "required": ["destruction_method"]
+            },
+            "then": {
+              "properties": {
+                "method_specific_redacted_receipt": {
+                  "type": "object",
+                  "properties": { "destruction_method": { "const": "cryptographic-erasure" } },
+                  "required": ["destruction_method"]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": { "destruction_method": { "const": "verified-object-deletion" } },
+              "required": ["destruction_method"]
+            },
+            "then": {
+              "properties": {
+                "method_specific_redacted_receipt": {
+                  "type": "object",
+                  "properties": { "destruction_method": { "const": "verified-object-deletion" } },
+                  "required": ["destruction_method"]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": { "destruction_method": { "const": "provider-expiration-with-proof" } },
+              "required": ["destruction_method"]
+            },
+            "then": {
+              "properties": {
+                "method_specific_redacted_receipt": {
+                  "type": "object",
+                  "properties": {
+                    "destruction_method": { "const": "provider-expiration-with-proof" }
+                  },
+                  "required": ["destruction_method"]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": { "evidence_method": { "const": "api-redacted-status-plus-timestamp" } },
+        "required": ["evidence_method"]
+      },
+      "then": {
+        "properties": {
+          "method_specific_redacted_receipt": { "$ref": "#/$defs/apiReceipt" },
+          "verification": {
+            "type": "object",
+            "properties": { "kind": { "const": "authenticated-api" } },
+            "required": ["kind"]
+          }
+        },
+        "required": ["method_specific_redacted_receipt", "verification"],
+        "allOf": [
+          {
+            "if": {
+              "properties": { "destruction_method": { "const": "cryptographic-erasure" } },
+              "required": ["destruction_method"]
+            },
+            "then": {
+              "properties": {
+                "method_specific_redacted_receipt": {
+                  "type": "object",
+                  "properties": { "provider_status": { "const": "cryptographically-erased" } },
+                  "required": ["provider_status"]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": { "destruction_method": { "const": "verified-object-deletion" } },
+              "required": ["destruction_method"]
+            },
+            "then": {
+              "properties": {
+                "method_specific_redacted_receipt": {
+                  "type": "object",
+                  "properties": { "provider_status": { "const": "deleted" } },
+                  "required": ["provider_status"]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": { "destruction_method": { "const": "provider-expiration-with-proof" } },
+              "required": ["destruction_method"]
+            },
+            "then": {
+              "properties": {
+                "method_specific_redacted_receipt": {
+                  "type": "object",
+                  "properties": { "provider_status": { "const": "expired" } },
+                  "required": ["provider_status"]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": { "evidence_method": { "const": "provider-expiry-attestation" } },
+        "required": ["evidence_method"]
+      },
+      "then": {
+        "properties": {
+          "destruction_method": { "const": "provider-expiration-with-proof" },
+          "method_specific_redacted_receipt": { "$ref": "#/$defs/providerReceipt" },
+          "verification": {
+            "type": "object",
+            "properties": { "kind": { "const": "provider-attestation" } },
+            "required": ["kind"]
+          }
+        },
+        "required": ["destruction_method", "method_specific_redacted_receipt", "verification"]
+      }
+    }
+  ],
+  "$defs": {
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "id32": { "type": "string", "pattern": "^[0-9a-f]{32}$" },
+    "instant": {
+      "type": "string",
+      "$comment": "EXACTLY six fractional digits, and a Rust writer will not produce them by accident. time's well_known::Rfc3339 TRIMS trailing zeros — it emits .08389Z for 83,890 microseconds — so a generator formatting with it satisfies this pattern about nine times in ten and is rejected the tenth. The failure is intermittent and reads as a schema problem rather than a formatter one. Format the fraction yourself, or assert against this pattern in the generator's own tests with a value whose last microsecond digit is zero.",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-([0-2][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\\.[0-9]{6}Z$"
+    },
+    "ref": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[ -~]+$" },
+    "signedReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "media_ref_sha256",
+        "destruction_method",
+        "destroyed_at",
+        "result",
+        "signer_identity_sha256"
+      ],
+      "properties": {
+        "kind": { "const": "signed-redacted-receipt" },
+        "media_ref_sha256": { "$ref": "#/$defs/sha256" },
+        "destruction_method": {
+          "enum": [
+            "cryptographic-erasure",
+            "verified-object-deletion",
+            "provider-expiration-with-proof"
+          ]
+        },
+        "destroyed_at": { "$ref": "#/$defs/instant" },
+        "result": { "const": "destroyed" },
+        "signer_identity_sha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "apiReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "media_ref_sha256",
+        "provider_status",
+        "destroyed_at",
+        "observed_at",
+        "role_sha256",
+        "provider_request_sha256",
+        "provider_response_sha256"
+      ],
+      "properties": {
+        "kind": { "const": "api-redacted-status-plus-timestamp" },
+        "media_ref_sha256": { "$ref": "#/$defs/sha256" },
+        "provider_status": { "enum": ["deleted", "cryptographically-erased", "expired"] },
+        "destroyed_at": { "$ref": "#/$defs/instant" },
+        "observed_at": { "$ref": "#/$defs/instant" },
+        "role_sha256": { "$ref": "#/$defs/sha256" },
+        "provider_request_sha256": { "$ref": "#/$defs/sha256" },
+        "provider_response_sha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "providerReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "media_ref_sha256",
+        "provider_status",
+        "destroyed_at",
+        "observed_at",
+        "authority_id",
+        "attestation_sha256"
+      ],
+      "properties": {
+        "kind": { "const": "provider-expiry-attestation" },
+        "media_ref_sha256": { "$ref": "#/$defs/sha256" },
+        "provider_status": { "const": "expired" },
+        "destroyed_at": { "$ref": "#/$defs/instant" },
+        "observed_at": { "$ref": "#/$defs/instant" },
+        "authority_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[ -~]+$"
+        },
+        "attestation_sha256": { "$ref": "#/$defs/sha256" }
+      }
+    }
+  }
+}

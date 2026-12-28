@@ -1,0 +1,40 @@
+{
+  "schema_version": "ever_now.feature019-evidence.v1",
+  "candidate_sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "package_fingerprint": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+  "registries": {
+    "notification_catalogue": "1111111111111111111111111111111111111111111111111111111111111111",
+    "scope_registry": "2222222222222222222222222222222222222222222222222222222222222222",
+    "owner_registry": "3333333333333333333333333333333333333333333333333333333333333333",
+    "analytics_dictionary": "4444444444444444444444444444444444444444444444444444444444444444"
+  },
+  "corpus": {
+    "seed": 1,
+    "version": "tiny",
+    "digest": "5555555555555555555555555555555555555555555555555555555555555555",
+    "distribution_digest": "6666666666666666666666666666666666666666666666666666666666666666",
+    "counts": {
+      "notification_intents": 10,
+      "notification_attempts": 10,
+      "cases": 10,
+      "reports": 10,
+      "risk_observations": 10,
+      "analytics_facts": 10
+    }
+  },
+  "gates": [],
+  "provider_lanes": [],
+  "browser_manifests": [
+    {
+      "name": "web_normal",
+      "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expected": 12,
+      "passed": 11,
+      "skipped": 1,
+      "flaky": 0,
+      "retries": 0,
+      "root_errors": 0
+    }
+  ],
+  "generated_at": "2026-08-31T12:00:00Z"
+}

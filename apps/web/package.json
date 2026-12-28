@@ -1,0 +1,46 @@
+{
+  "name": "@ever-now/web",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "The public site and application. One domain: now.ever.co.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite dev",
+    "build": "node tools/build-live.mjs && node tools/build-search.mjs && node tools/build-market.mjs && node tools/build-claim-quote.mjs && node tools/build-checkout.mjs && node tools/build-switcher.mjs && vite build",
+    "start": "node serve.mjs",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.e2e.json",
+    "lint": "biome check .",
+    "test": "node tools/build-live.mjs && node tools/build-search.mjs && node tools/build-market.mjs && node tools/build-claim-quote.mjs && node tools/build-checkout.mjs && node tools/build-switcher.mjs && vitest run",
+    "build:live": "node tools/build-live.mjs",
+    "build:search": "node tools/build-search.mjs",
+    "build:market": "node tools/build-market.mjs",
+    "build:claim-quote": "node tools/build-claim-quote.mjs",
+    "e2e": "playwright test",
+    "build:checkout": "node tools/build-checkout.mjs",
+    "build:switcher": "node tools/build-switcher.mjs",
+    "e2e:checkout": "playwright test --config playwright.checkout.config.ts"
+  },
+  "dependencies": {
+    "@ever-co/ui": "https://github.com/ever-co/ui/archive/refs/tags/v0.2.3.tar.gz",
+    "@solidjs/meta": "^0.29.8",
+    "@solidjs/router": "^1.0.3",
+    "@solidjs/start": "^2.2.5",
+    "solid-js": "^1.9.21"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "dejavu-fonts-ttf": "^2.37.3",
+    "esbuild": "^0.28.2",
+    "happy-dom": "^21.0.4",
+    "pg": "^8.23.1",
+    "standardwebhooks": "1.1.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.6",
+    "vite-plugin-solid": "^2.11.17",
+    "vitest": "^5.1.2"
+  }
+}

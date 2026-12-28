@@ -1,0 +1,919 @@
+name: CI
+
+# The same gates the pre-push hook runs, for everyone rather than for whoever remembered to install
+# it. `tools/preflight.sh` is the single definition of what "green" means; this workflow exists to
+# run it somewhere neutral, with a real database.
+on:
+  push:
+    branches: [main, stage, develop]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  # A superseded run tells you about code nobody is going to merge.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # Fail rather than skip when the database is missing. A green run that silently skipped every
+  # Postgres-backed test is the most misleading result CI can produce.
+  CI: "1"
+
+jobs:
+  gates:
+    name: gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: ever_now
+          POSTGRES_PASSWORD: ever_now
+          POSTGRES_DB: ever_now
+        # A CONTAINER port and no mapping, so Docker binds a free host port and GitHub reports
+        # it in `job.services.postgres.ports`. Pinning 55440 made two jobs on one host a coin
+        # flip: the second died before it could even check out, on `address already in use`,
+        # and the follow-on error (`Cannot find module tools/check-e2e-run.mjs`) sent the reader
+        # hunting a file that was never missing.
+        ports: ["5432"]
+        # Without a healthcheck the job races the database's own initialisation, which fails
+        # intermittently and looks like a flaky test rather than a missing wait.
+        options: >-
+          --health-cmd "pg_isready -U ever_now"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+
+    env:
+      # The object-storage suites skip themselves when nothing answers at the S3 endpoint, so a
+      # developer without Docker still gets a green run. CI is not that developer: a skip nobody
+      # can turn into a failure is a gate that cannot see the thing it is gating — the same
+      # failure `preflight.sh` guards against for Postgres, one subsystem over. With this set, the
+      # ten server-backed S3 tests refuse to pass vacuously, and the step below is what makes them
+      # able to pass at all.
+      EVER_NOW_REQUIRE_S3: "1"
+
+    steps:
+      # The database URLs are COMPUTED, because the port they name is assigned at run time.
+      #
+      # First step in the job, before checkout, because everything after it may read them. A
+      # mis-ordered write would leave them unset, and unset is the dangerous state rather than
+      # the safe one: `apps/web/e2e/global-setup.ts`, `apps/admin/e2e/global-setup.ts`,
+      # `apps/web/e2e/checkout/stack.ts` and `tools/measure.mjs` all carry a
+      # `?? …localhost:55440…` default that would take over in silence. The emptiness check
+      # turns the one failure this step can have into a refusal that names itself.
+      - name: Point the database URLs at the port Docker actually bound
+        run: |
+          port='${{ job.services.postgres.ports['5432'] }}'
+          if [ -z "$port" ]; then
+            echo "::error::the postgres service reported no mapped host port"
+            exit 1
+          fi
+          echo "DATABASE_URL=postgres://ever_now:ever_now@localhost:$port/ever_now" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # ── the runner runs out of disk, and it kills the runner rather than the step ──
+      #
+      # Measured, not guessed. Without this step `gates` died about 5m30 into the job, with `preflight` still marked in_progress, no "Complete job",
+      # and the log blob never uploaded at all (`BlobNotFound`). The check-run annotation is the
+      # only surviving evidence and it is unambiguous:
+      #
+      #   System.IO.IOException: No space left on device :
+      #     '/home/runner/actions-runner/cached/2.337.0/_diag/Worker_…-utc.log'
+      #     at GitHub.Runner.Worker.Program.Main(String[] args)
+      #
+      # The runner WORKER dies, which is why there is nothing to read: a step that merely fails
+      # writes its log, and a worker that cannot write has no log to leave.
+      #
+      # It is easy to miss for a reason worth writing down. `preflight.sh` is `set -e`, so while its
+      # `cargo test` fails every run stops four steps early, before `target/` has finished growing
+      # and before cargo-deny, turbo, vitest and the playwright build add theirs. Green tests are
+      # what make the disk ceiling reachable: one red alert can absorb the next.
+      #
+      # ~25 GB of the ubuntu-latest image is toolchains this job never opens. Removing them is
+      # additive to the gate — no check is skipped, nothing is relaxed, the same preflight runs —
+      # and the `df -h` either side is printed so the next person reads numbers instead of guessing
+      # the way this one had to. `|| true` throughout: a path GitHub renames must not fail the job,
+      # and the reclaim is an optimisation, not a check.
+      #
+      # 🛑 Only CodeQL is taken out of the hosted toolcache. `actions/setup-node` below resolves
+      # Node from that same directory, so removing the whole of it would break this job.
+      - name: Reclaim disk the toolchains this job never opens are holding
+        run: |
+          echo "before:"; df -h /
+          sudo rm -rf /usr/local/lib/android || true
+          sudo rm -rf /usr/share/dotnet || true
+          sudo rm -rf /opt/ghc /usr/local/.ghcup || true
+          sudo rm -rf /usr/share/swift || true
+          sudo rm -rf /opt/hostedtoolcache/CodeQL || true
+          sudo rm -rf /usr/local/share/powershell || true
+          sudo rm -rf /usr/local/share/boost || true
+          echo "after:"; df -h /
+
+      # rust-toolchain.toml pins the version; installing "stable" here would silently disagree with
+      # every developer machine the moment a new release lands.
+      - name: Install the pinned Rust toolchain
+        run: rustup show
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: pnpm/action-setup@v4
+        with: { version: 10.34.5 }
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.12.1
+          cache: pnpm
+
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@v2
+        with: { tool: cargo-deny }
+
+      - run: pnpm install --frozen-lockfile
+
+      # MinIO, on the port and with the credentials the suites default to.
+      #
+      # A plain `docker run` rather than a `services:` entry, because a service container cannot be
+      # given a command and `minio/minio`'s default one starts no server. That failure would be
+      # silent in exactly the wrong way: the container would come up, nothing would answer on 9000,
+      # and every S3 test would skip — which is the state this step exists to end.
+      #
+      # The wait is the point of the loop. Without it the suite races the server's first listen and
+      # skips on a connection refused, which reads as "no S3 configured" rather than "too early".
+      #
+      # `/data` is a small tmpfs, not the runner's disk. This job's `cargo test` builds every crate
+      # into a multi-gigabyte `target/` on a hosted runner with ~14 GB free, and MinIO refuses every
+      # write with `507 XMinioStorageFull` the moment the filesystem under `/data` drops below its
+      # minimum-free-drive threshold — so the object-storage suites failed only on the runs where
+      # the build happened to leave the disk a little fuller, which reads as a storage bug rather
+      # than the disk pressure it is. A bounded tmpfs is its own filesystem with all of its 512 MB
+      # free, ample for the small avatar objects the suites write, and independent of the disk.
+      # `minio/minio` NO LONGER EXISTS on Docker Hub - the Hub API answers `object not found` and a
+      # manifest fetch with a valid anonymous token answers 401, so a run that pulls it dies here
+      # with `pull access denied ... may require docker login`, exit 125, BEFORE preflight. That is
+      # a vanished upstream image, not a rate limit and not a credentials problem, so a docker login
+      # does not fix it.
+      #
+      # Pinned rather than floating: an implicit `:latest` breaks silently the day upstream
+      # withdraws the image.
+      #
+      # A registry can also answer `504 Gateway Time-out` at the pull, which kills the step with
+      # exit 125 before a single test runs, while the identical manifest fetches 200 from outside
+      # CI seconds later: the registry edge being flaky, not the image being gone - the opposite of
+      # a withdrawal, which no amount of retrying fixes. So the PULL is retried and the reference
+      # is left exactly as it is: retrying is cheap and reversible, whereas moving to a mirror would
+      # swap a verified pinned image for one nobody has checked.
+      #
+      # The pull is split out of `docker run` deliberately. `run` pulls implicitly, and when that
+      # implicit pull fails it surfaces as a container-start error - which is the wrong thing to
+      # retry, because a genuinely broken `server /data` would then be retried five times too.
+      # Pulling first keeps "the registry would not serve us" and "the container would not start"
+      # as two separate, separately-diagnosable failures.
+      #
+      # quay.io went the way of Docker Hub: an anonymous request for `quay.io/minio/minio` answers
+      # 401 (the repository API says `Requires authentication`), so a run that pulls it dies here
+      # after five pulls, before preflight. That is a withdrawn image, not the 504 flake above, and
+      # no retry fixes it. MinIO no longer publishes a public server image
+      # anywhere, so this is `pgsty/minio`: a community build of the same MinIO server source, with
+      # the same entrypoint (`docker-entrypoint.sh`, default command `minio`, so `server /data`
+      # still starts a server) and the same health endpoint. It is a third-party build, so it is
+      # pinned by digest as well as by tag: a re-pushed tag cannot change what CI runs.
+      - name: Start MinIO for the object-storage suites
+        run: |
+          image=pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372
+          pulled=
+          for attempt in 1 2 3 4 5; do
+            if docker pull "$image"; then
+              pulled=yes
+              break
+            fi
+            echo "::warning::docker pull $image failed (attempt $attempt/5), retrying" >&2
+            sleep $((attempt * 10))
+          done
+          if [ -z "$pulled" ]; then
+            echo "the registry did not serve $image after 5 attempts over ~150s" >&2
+            exit 1
+          fi
+
+          docker run -d --name ever-now-ci-minio -p 39900:9000 \
+            --tmpfs /data:size=512m \
+            -e MINIO_ROOT_USER=evernowtest \
+            -e MINIO_ROOT_PASSWORD=evernowtest-secret-1 \
+            "$image" \
+              server /data
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:39900/minio/health/live >/dev/null 2>&1; then
+              echo "MinIO is live on :39900"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "MinIO did not answer on :39900 within 60s" >&2
+          docker logs ever-now-ci-minio >&2 || true
+          exit 1
+
+      # One script, so CI and a developer's machine cannot drift apart. If this passes locally it
+      # passes here, and if it fails here the same command reproduces it.
+      - name: preflight
+        run: bash tools/preflight.sh
+
+  feature024-d89:
+    name: Feature 024 D89 evidence
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.12.1
+
+      # This is an independently complete negative/static lane. It does not claim that the other
+      # ten Feature 024 runtime, browser, privacy or capacity lanes have run.
+      - name: Prove the D89 and aggregate evidence controls
+        run: >-
+          node --test tests/architecture/feature024-d89.test.mjs
+          tests/release/feature024-evidence.test.mjs
+
+      - name: Collect same-SHA D89 evidence
+        if: always()
+        run: >-
+          node tools/collect-feature024-d89.mjs
+          --artifact-dir test-results/feature024
+          --git-sha "$GITHUB_SHA"
+
+      - name: Validate only the D89 lane against the full expected manifest
+        if: always()
+        run: >-
+          node tools/check-feature024-evidence.mjs
+          --artifact-dir test-results/feature024
+          --run-manifest test-results/feature024/run-manifest.json
+          --expected-sha "$GITHUB_SHA"
+          --only d89-absence
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: feature024-d89-${{ github.sha }}
+          path: test-results/feature024/
+          if-no-files-found: error
+
+  # 🛑 The gate that was WRITTEN and never RUN.
+  #
+  # Feature 018's two verifiers ship in `specs/018-…/contracts/` with a README naming the exact
+  # command to run them. Unrun, they protect nothing: a formatting pass that reflows
+  # `dependency-lock.valid.json` changes its bytes and therefore its SHA-256, the digest recorded
+  # in `feature018-evidence.valid.json` goes stale in the same commit, and the release-evidence
+  # verifier — whose whole job is to refuse a bundle whose dependency lock is not the one it
+  # names — fails on its own documented invocation, unnoticed.
+  #
+  # A verifier nobody runs is a comment. This lane runs both, and then proves they can still say
+  # no: the `--self-test` drives all eight known-bad mutations (wrong SHA, skipped lane, stale
+  # dependency, enabled unresolved gate, missing negative control, undersized corpus, mixed run,
+  # simulated runtime) and every one must be rejected, and the two steps after it hand the verifier
+  # a wrong SHA and a dependency lock with a blocked-but-enabled surface and REQUIRE a non-zero
+  # exit. Without those last two a green tick here would prove only that the script parses.
+  feature018-contracts:
+    name: Feature 018 contracts and release evidence
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with: { version: 10.34.5 }
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.12.1
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # Nine schemas compiled strict with format validation, and all 28 fixtures asserted in the
+      # direction `contracts/README.md` claims for them. A negative fixture that validates is a
+      # failure, which is the half that makes the positive ones mean anything.
+      - name: Strict schema and fixture assertions
+        run: pnpm run verify:feature018:contracts
+
+      - name: Release evidence, plus all eight known-bad mutations
+        run: pnpm run verify:feature018:evidence
+
+      # THE CONTROLS. `!` because success here is a non-zero exit: if either of these passes, the
+      # verifier has stopped checking the thing its name promises and the two steps above are
+      # worthless.
+      - name: Control — a wrong implementation SHA must be refused
+        run: >-
+          ! node specs/018-public-profile-availability-sharing/contracts/verify-release-evidence.mjs
+          specs/018-public-profile-availability-sharing/contracts/examples/feature018-evidence.valid.json
+          --sha bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+          --dependency-lock specs/018-public-profile-availability-sharing/contracts/examples/dependency-lock.valid.json
+
+      - name: Control — a blocked dependency with its surface enabled must be refused
+        run: >-
+          ! node specs/018-public-profile-availability-sharing/contracts/verify-release-evidence.mjs
+          specs/018-public-profile-availability-sharing/contracts/examples/feature018-evidence.valid.json
+          --sha aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          --dependency-lock specs/018-public-profile-availability-sharing/contracts/examples/dependency-lock.invalid-enabled-blocker.json
+
+  # Named for the posture it was BUILT to cover, which D77 has since closed: `EVER_NOW_REQUIRE_AUTH`
+  # now defaults shut and refuses to boot on any value but `1`, so there is no longer a reachable
+  # deployment with an open guest lane and this job runs the same posture as `e2e-launch`. The two
+  # still differ where it counts — debug binaries and its own database here, release binaries and a
+  # separate database there — so this remains the fast lane and that remains the shipping-artefact
+  # lane. Kept and renamed in comment rather than deleted: the guest-lane specs are the record of a
+  # posture the product deliberately left behind, and they assert its refusal now.
+  e2e:
+    name: end-to-end
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # After the gates, for the same reason `measure` waits: a browser suite against code that does
+    # not compile spends ten minutes to tell you what clippy said in one.
+    needs: gates
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: ever_now
+          POSTGRES_PASSWORD: ever_now
+          POSTGRES_DB: ever_now
+        # A CONTAINER port and no mapping, so Docker binds a free host port and GitHub reports
+        # it in `job.services.postgres.ports`. Pinning 55440 made two jobs on one host a coin
+        # flip: the second died before it could even check out, on `address already in use`,
+        # and the follow-on error (`Cannot find module tools/check-e2e-run.mjs`) sent the reader
+        # hunting a file that was never missing.
+        ports: ["5432"]
+        options: >-
+          --health-cmd "pg_isready -U ever_now"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+
+    steps:
+      # The database URLs are COMPUTED, because the port they name is assigned at run time.
+      #
+      # First step in the job, before checkout, because everything after it may read them. A
+      # mis-ordered write would leave them unset, and unset is the dangerous state rather than
+      # the safe one: `apps/web/e2e/global-setup.ts`, `apps/admin/e2e/global-setup.ts`,
+      # `apps/web/e2e/checkout/stack.ts` and `tools/measure.mjs` all carry a
+      # `?? …localhost:55440…` default that would take over in silence. The emptiness check
+      # turns the one failure this step can have into a refusal that names itself.
+      - name: Point the database URLs at the port Docker actually bound
+        run: |
+          port='${{ job.services.postgres.ports['5432'] }}'
+          if [ -z "$port" ]; then
+            echo "::error::the postgres service reported no mapped host port"
+            exit 1
+          fi
+          echo "DATABASE_URL=postgres://ever_now:ever_now@localhost:$port/ever_now" >> "$GITHUB_ENV"
+          echo "E2E_DATABASE_URL=postgres://ever_now:ever_now@localhost:$port/ever_now_e2e" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - uses: pnpm/action-setup@v4
+        with: { version: 10.34.5 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.12.1
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # The suite insists on its own database and nothing creates it: the service
+      # container makes `ever_now` and stops there. Locally it already exists, which is exactly why its
+      # absence here would look like a Postgres problem rather than a missing line.
+      - name: Create the e2e database
+        run: psql "$DATABASE_URL" -c 'CREATE DATABASE ever_now_e2e'
+
+      - name: Install Chromium
+        run: pnpm --filter @ever-now/web exec playwright install --with-deps chromium
+
+      # Built explicitly rather than left to the suite's global setup. The setup builds only what is
+      # MISSING, which is right for a developer running it twenty times an hour and wrong here: it
+      # makes "was this a fresh build?" depend on what happened to be in the working directory. In
+      # CI there is nothing to reuse, so these steps change no behaviour — they make the guarantee
+      # visible, and they fail with a compiler error instead of inside a browser suite.
+      - name: Build the stack the suite will boot
+        run: |
+          cargo build -p ever-now-api -p ever-now-worker -p ever-now-admin
+          pnpm --filter @ever-now/web build
+
+      # The inline-CSS ceiling, checked where a build actually exists. `preflight.sh` runs this
+      # checker with `--if-built`, and the `gates` job that runs preflight never builds the web
+      # app: there the checker finds no `dist`, prints its own "NOTHING WAS CHECKED / This is NOT a
+      # pass" banner, and exits 0 (moving `dist` aside and running it gives exit code 0). Without
+      # this step every stylesheet in the project would travel unweighed, and the one number that matters here is small — the shell's sheet is 31,583 B
+      # against a 32,768 B ceiling, 1,185 B of margin.
+      #
+      # That margin is why this is a step and not a comment. Over the ceiling nothing goes red on
+      # its own: `serve.mjs` silently stops inlining and leaves a render-blocking <link> on every
+      # page of the site, which is precisely how the dev-toolbar CSS switched inlining off
+      # site-wide and was only caught by reading a Lighthouse trace by hand.
+      #
+      # No `--if-built` here on purpose. This job built the web app four lines up, so an absent
+      # `dist` means the build did not produce what it was supposed to, and that is a failure
+      # rather than a thing to shrug at. The self-test runs first so a checker that can no longer
+      # fail cannot pass this step by being broken.
+      - name: The stylesheets still fit under the inline ceiling
+        run: |
+          node tools/check-css-inline.mjs --self-test
+          node tools/check-css-inline.mjs
+
+      # No page may cite a ruling id or a spec at a reader. Every one of these
+      # strings was written by someone doing the right thing — naming the ruling behind the
+      # sentence — and the habit is one this repo wants. The bug is the citation crossing out of a
+      # comment and into copy: "(spec 003 US4.2)" was live on every seller's page, directly above
+      # the button that takes the money, resolving to nothing a buyer can look up.
+      - name: No page cites an internal ruling at a reader
+        run: |
+          node tools/check-reader-copy.mjs --self-test
+          node tools/check-reader-copy.mjs
+
+      # Operated agents are "operated agents", and the mark is the label Ops, read as "Operated" —
+      # never another company's two-word product name, which is the phrase a writer reaches for
+      # first. Self-test first: it plants a dirty fixture tree and must get exactly it back.
+      - name: No page names operated agents by the ruled-out brand
+        run: |
+          node tools/check-managed-agent-copy.mjs --self-test
+          node tools/check-managed-agent-copy.mjs
+
+      - name: e2e
+        run: pnpm --filter @ever-now/web exec playwright test
+
+      # Listed AFTER the run, not before: Playwright clears its output directory on every run, so a
+      # manifest written first is deleted by the thing it was meant to describe. `--list` executes
+      # nothing, so the order costs nothing.
+      - name: List what the suite contains
+        if: always()
+        # The env var is what writes the file; stdout goes to /dev/null. Redirecting stdout INTO the
+        # same path as well would have two writers for one file — the shell truncating it at command
+        # start and the reporter writing it during — and this is the exact form that was verified
+        # locally rather than a tidier-looking one that was not.
+        run: pnpm --filter @ever-now/web exec playwright test --list --reporter=json > /dev/null
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: test-results/manifest.json
+
+      # A green Playwright job answers "did anything fail", which is weaker than the question CI is
+      # asked: did the suite RUN. A spec that throws while loading, a stray filter or a dead worker
+      # each produce a partial run that exits 0. `forbidOnly` in the config refuses a committed
+      # `test.only`; this catches the rest by comparing listed against reported, and fails when the
+      # evidence is absent rather than shrugging at it.
+      - name: The suite ran every test it listed
+        if: always()
+        run: node tools/check-e2e-run.mjs
+
+      # `always()`, not `if: failure()`. On a green run these ARE the evidence — the manifest, the
+      # report, and the stack's own logs — and evidence that only exists when something went wrong
+      # cannot be used to show that nothing did.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          # The stack's stdout/stderr, Playwright's retained traces, and the two JSON files the
+          # check above reads.
+          name: e2e-guest-posture
+          path: apps/web/test-results/
+          if-no-files-found: error
+
+  e2e-launch:
+    name: end-to-end (launch posture)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    needs: gates
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: ever_now
+          POSTGRES_PASSWORD: ever_now
+          POSTGRES_DB: ever_now
+        # A CONTAINER port and no mapping, so Docker binds a free host port and GitHub reports
+        # it in `job.services.postgres.ports`. Pinning 55440 made two jobs on one host a coin
+        # flip: the second died before it could even check out, on `address already in use`,
+        # and the follow-on error (`Cannot find module tools/check-e2e-run.mjs`) sent the reader
+        # hunting a file that was never missing.
+        ports: ["5432"]
+        options: >-
+          --health-cmd "pg_isready -U ever_now"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+
+    env:
+      # Its OWN database, not the compatibility job's — see the step below, which builds both
+      # URLs. The two jobs run on separate runners, so this is belt and braces, but a shared name
+      # is the kind of thing that becomes true later, and a launch-posture run reading a
+      # guest-posture corpus would prove nothing about either.
+      # The posture under test, and the whole reason this job exists beside the other one.
+      EVER_NOW_REQUIRE_AUTH: "1"
+      # Release binaries: a job whose purpose is to say the product is ready cannot say it about
+      # binaries the product will never ship.
+      EVER_NOW_E2E_PROFILE: release
+
+    steps:
+      # The database URLs are COMPUTED, because the port they name is assigned at run time.
+      #
+      # First step in the job, before checkout, because everything after it may read them. A
+      # mis-ordered write would leave them unset, and unset is the dangerous state rather than
+      # the safe one: `apps/web/e2e/global-setup.ts`, `apps/admin/e2e/global-setup.ts`,
+      # `apps/web/e2e/checkout/stack.ts` and `tools/measure.mjs` all carry a
+      # `?? …localhost:55440…` default that would take over in silence. The emptiness check
+      # turns the one failure this step can have into a refusal that names itself.
+      - name: Point the database URLs at the port Docker actually bound
+        run: |
+          port='${{ job.services.postgres.ports['5432'] }}'
+          if [ -z "$port" ]; then
+            echo "::error::the postgres service reported no mapped host port"
+            exit 1
+          fi
+          echo "DATABASE_URL=postgres://ever_now:ever_now@localhost:$port/ever_now" >> "$GITHUB_ENV"
+          echo "E2E_DATABASE_URL=postgres://ever_now:ever_now@localhost:$port/ever_now_e2e_launch" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - uses: pnpm/action-setup@v4
+        with: { version: 10.34.5 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.12.1
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Create the launch-posture e2e database
+        run: psql "$DATABASE_URL" -c 'CREATE DATABASE ever_now_e2e_launch'
+
+      - name: Install Chromium
+        run: pnpm --filter @ever-now/web exec playwright install --with-deps chromium
+
+      - name: Build the stack the suite will boot
+        run: |
+          cargo build --release -p ever-now-api -p ever-now-worker -p ever-now-admin
+          pnpm --filter @ever-now/web build
+
+      - name: e2e (launch posture)
+        run: pnpm --filter @ever-now/web exec playwright test
+
+      - name: List what the suite contains
+        if: always()
+        run: pnpm --filter @ever-now/web exec playwright test --list --reporter=json > /dev/null
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: test-results/manifest.json
+
+      - name: The suite ran every test it listed
+        if: always()
+        run: node tools/check-e2e-run.mjs
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          # Named for the POSTURE. Two jobs uploading `e2e-logs` would collide, and the one you
+          # were looking for is the one that lost.
+          name: e2e-launch-posture
+          path: apps/web/test-results/
+          if-no-files-found: error
+
+  # The staff desk's OWN browser suite. It existed before this job did and ran only when a human
+  # typed the command, which meant deliverable 3's entire browser-level proof — staff login, TOTP
+  # enrolment, both queues, the appeal ruling that must not move money, the cross-site refusal and
+  # the authority gate — was outside every automated gate. `tools/preflight.sh` runs vitest, not
+  # playwright, and the two jobs above are both `--filter @ever-now/web`.
+  e2e-admin:
+    name: end-to-end (staff desk)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: gates
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: ever_now
+          POSTGRES_PASSWORD: ever_now
+          POSTGRES_DB: ever_now
+        # A CONTAINER port and no mapping, so Docker binds a free host port and GitHub reports
+        # it in `job.services.postgres.ports`. Pinning 55440 made two jobs on one host a coin
+        # flip: the second died before it could even check out, on `address already in use`,
+        # and the follow-on error (`Cannot find module tools/check-e2e-run.mjs`) sent the reader
+        # hunting a file that was never missing.
+        ports: ["5432"]
+        options: >-
+          --health-cmd "pg_isready -U ever_now"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+
+    # Its own database, and the suite's global setup DROPs and recreates it on every run: half
+    # the assertions here are about an EMPTY queue, which is only a fact against a fresh one.
+    steps:
+      # The database URLs are COMPUTED, because the port they name is assigned at run time.
+      #
+      # First step in the job, before checkout, because everything after it may read them. A
+      # mis-ordered write would leave them unset, and unset is the dangerous state rather than
+      # the safe one: `apps/web/e2e/global-setup.ts`, `apps/admin/e2e/global-setup.ts`,
+      # `apps/web/e2e/checkout/stack.ts` and `tools/measure.mjs` all carry a
+      # `?? …localhost:55440…` default that would take over in silence. The emptiness check
+      # turns the one failure this step can have into a refusal that names itself.
+      - name: Point the database URLs at the port Docker actually bound
+        run: |
+          port='${{ job.services.postgres.ports['5432'] }}'
+          if [ -z "$port" ]; then
+            echo "::error::the postgres service reported no mapped host port"
+            exit 1
+          fi
+          echo "DATABASE_URL=postgres://ever_now:ever_now@localhost:$port/ever_now" >> "$GITHUB_ENV"
+          echo "E2E_ADMIN_DATABASE_URL=postgres://ever_now:ever_now@localhost:$port/ever_now_admin_e2e" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - uses: pnpm/action-setup@v4
+        with: { version: 10.34.5 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.12.1
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium
+        run: pnpm --filter @ever-now/admin exec playwright install --with-deps chromium
+
+      # Built explicitly, for the reason the web job states: the suite's setup builds only what is
+      # MISSING, which makes 'was this a fresh build?' depend on what happened to be lying around.
+      # In CI there is nothing to reuse, so this changes no behaviour — it makes the guarantee
+      # visible, and it fails with a compiler error rather than inside a browser.
+      - name: Build the stack the suite will boot
+        run: |
+          cargo build -p ever-now-api
+          pnpm --filter @ever-now/admin build
+
+      - name: e2e (staff desk)
+        run: pnpm --filter @ever-now/admin exec playwright test
+
+      # AFTER the run: Playwright clears its output directory on every run, so a manifest written
+      # first is deleted by the thing it was meant to describe. `--list` executes nothing.
+      - name: List what the suite contains
+        if: always()
+        run: pnpm --filter @ever-now/admin exec playwright test --list --reporter=json > /dev/null
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: test-results/manifest.json
+
+      # A green Playwright job answers 'did anything fail', which is weaker than 'did the suite
+      # RUN'. The paths are passed explicitly because this script defaults to `apps/web`, and a
+      # default that silently pointed at another app's report would bless a run that never happened.
+      - name: The suite ran every test it listed
+        if: always()
+        run: >-
+          node tools/check-e2e-run.mjs
+          --report apps/admin/test-results/report.json
+          --manifest apps/admin/test-results/manifest.json
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-admin-desk
+          path: apps/admin/test-results/
+          if-no-files-found: error
+
+  # Only branch pushes run the live payment tests. Pull requests use the fake rail.
+  # A push without the test keys reports which checks were skipped.
+  checkout-stripe:
+    if: github.event_name == 'push'
+    name: checkout against Stripe TEST
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: gates
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: ever_now
+          POSTGRES_PASSWORD: ever_now
+          POSTGRES_DB: ever_now
+        # A CONTAINER port and no mapping, so Docker binds a free host port and GitHub reports
+        # it in `job.services.postgres.ports`. Pinning 55440 made two jobs on one host a coin
+        # flip: the second died before it could even check out, on `address already in use`,
+        # and the follow-on error (`Cannot find module tools/check-e2e-run.mjs`) sent the reader
+        # hunting a file that was never missing.
+        ports: ["5432"]
+        options: >-
+          --health-cmd "pg_isready -U ever_now"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+
+    env:
+      # Its own database and its own ports (8892/8893) — a live worker sharing either with the
+      # other e2e jobs claims their jobs. Both URLs are built by the step below.
+      STRIPE_SECRET_TEST_KEY: ${{ secrets.STRIPE_SECRET_TEST_KEY }}
+      STRIPE_PUBLISHABLE_TEST_KEY: ${{ secrets.STRIPE_PUBLISHABLE_TEST_KEY }}
+
+    steps:
+      # The database URLs are COMPUTED, because the port they name is assigned at run time.
+      #
+      # First step in the job, before checkout, because everything after it may read them. A
+      # mis-ordered write would leave them unset, and unset is the dangerous state rather than
+      # the safe one: `apps/web/e2e/global-setup.ts`, `apps/admin/e2e/global-setup.ts`,
+      # `apps/web/e2e/checkout/stack.ts` and `tools/measure.mjs` all carry a
+      # `?? …localhost:55440…` default that would take over in silence. The emptiness check
+      # turns the one failure this step can have into a refusal that names itself.
+      - name: Point the database URLs at the port Docker actually bound
+        run: |
+          port='${{ job.services.postgres.ports['5432'] }}'
+          if [ -z "$port" ]; then
+            echo "::error::the postgres service reported no mapped host port"
+            exit 1
+          fi
+          echo "DATABASE_URL=postgres://ever_now:ever_now@localhost:$port/ever_now" >> "$GITHUB_ENV"
+          echo "EVER_NOW_E2E_CHECKOUT_DATABASE_URL=postgres://ever_now:ever_now@localhost:$port/ever_now_e2e_checkout" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # Job-level `if:` cannot read `secrets`, and a step can. So the presence of the keys is
+      # decided once, here, and every step below reads the answer.
+      - id: keys
+        name: Does this run have Stripe TEST-mode keys?
+        run: |
+          if [ -n "$STRIPE_SECRET_TEST_KEY" ] && [ -n "$STRIPE_PUBLISHABLE_TEST_KEY" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=Stripe TEST keys absent::The real-rail proof did NOT run. Not proved by this build: the Payment Element takes a card and the WEBHOOK (not the browser) places the bid; a rank claim and D93's activation each mint an account through a real payment; an outbid buyer's PaymentIntent is CANCELED at Stripe and the winner's captured; D83's hosted fallback voids the Element's payment; one event delivered twice books once. Provision STRIPE_SECRET_TEST_KEY and STRIPE_PUBLISHABLE_TEST_KEY to turn this warning into a gate."
+          fi
+
+      - if: steps.keys.outputs.available == 'true'
+        run: rustup show
+      - if: steps.keys.outputs.available == 'true'
+        uses: Swatinem/rust-cache@v2
+      - if: steps.keys.outputs.available == 'true'
+        uses: pnpm/action-setup@v4
+        with: { version: 10.34.5 }
+      - if: steps.keys.outputs.available == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26.12.1
+          cache: pnpm
+      - if: steps.keys.outputs.available == 'true'
+        run: pnpm install --frozen-lockfile
+
+      # The Rust half: the rail against real Stripe. `EVER_NOW_REQUIRE_STRIPE=1` makes a missing key a
+      # FAILURE here, which is the whole difference between this job and running the same file
+      # anywhere else.
+      - name: The rail against Stripe TEST mode
+        if: steps.keys.outputs.available == 'true'
+        env:
+          EVER_NOW_REQUIRE_STRIPE: "1"
+        run: cargo test -p ever-now-plugin-payments-stripe --test stripe_test_mode -- --nocapture
+
+      - name: Install Chromium
+        if: steps.keys.outputs.available == 'true'
+        run: pnpm --filter @ever-now/web exec playwright install --with-deps chromium
+
+      - name: Build the stack the suite will boot
+        if: steps.keys.outputs.available == 'true'
+        run: |
+          cargo build -p ever-now-api -p ever-now-worker -p ever-now-admin
+          pnpm --filter @ever-now/web build
+
+      - name: e2e (real Stripe TEST rail)
+        if: steps.keys.outputs.available == 'true'
+        run: pnpm --filter @ever-now/web exec playwright test --config playwright.checkout.config.ts
+
+      # Listed AFTER the run for the same reason as the other e2e jobs: Playwright clears its
+      # output directory, so a manifest written first is deleted by the thing it describes.
+      - name: List what the suite contains
+        if: always() && steps.keys.outputs.available == 'true'
+        run: pnpm --filter @ever-now/web exec playwright test --config playwright.checkout.config.ts --list --reporter=json > /dev/null
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: test-results/checkout-manifest.json
+
+      # A green Playwright job answers "did anything fail". This answers "did the suite RUN" — and
+      # in THIS job that is the whole question, because the suite's own honest behaviour without a
+      # key is to skip every spec.
+      - name: The suite ran every test it listed
+        if: always() && steps.keys.outputs.available == 'true'
+        run: >-
+          node tools/check-e2e-run.mjs
+          --report apps/web/test-results/checkout-report.json
+          --manifest apps/web/test-results/checkout-manifest.json
+
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.keys.outputs.available == 'true'
+        with:
+          name: e2e-checkout-stripe
+          path: apps/web/test-results/
+          if-no-files-found: error
+
+  measure:
+    name: performance
+    runs-on: ubuntu-latest
+    # Three samples per cell is three times the Lighthouse work (about 10 minutes at one sample).
+    # The timeout is sized for the work rather than the sampling trimmed — a timeout is a limit, not
+    # a measurement. A full run takes close to an hour (most of it seeding), and a sample taken while
+    # the job is CPU-throttled is retaken, up to 8 a run at 20 s of waiting for quiet plus the sample
+    # each — about five more minutes at worst.
+    timeout-minutes: 75
+    # Only after the gates pass: a performance score for code that does not compile is noise.
+    needs: gates
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: ever_now
+          POSTGRES_PASSWORD: ever_now
+          POSTGRES_DB: ever_now
+        # A CONTAINER port and no mapping, so Docker binds a free host port and GitHub reports
+        # it in `job.services.postgres.ports`. Pinning 55440 made two jobs on one host a coin
+        # flip: the second died before it could even check out, on `address already in use`,
+        # and the follow-on error (`Cannot find module tools/check-e2e-run.mjs`) sent the reader
+        # hunting a file that was never missing.
+        ports: ["5432"]
+        options: >-
+          --health-cmd "pg_isready -U ever_now"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+
+    env:
+      # Audit every cell three times and gate on the MEDIAN. The runners are shared, and
+      # Lighthouse's 4x mobile CPU throttling turns a busy neighbour into a failing score on the
+      # one page that has real main-thread work: on a busy pool, home (mobile) can score 73 or 84
+      # (TBT 1806 ms or 661 ms) while every other cell scores 100 with 0 ms TBT, and the same web
+      # tree scores 100 when the pool is quiet.
+      # This changes no threshold and retries nothing away; it stops ONE contended run from being
+      # the whole answer, and every sample is still printed and uploaded. The page's real
+      # main-thread work is a separate, open problem — and this makes the gate report it as a
+      # consistent 3-of-3 result rather than as a coin toss.
+      MEASURE_RUNS: "3"
+
+    steps:
+      # The database URL is COMPUTED, because the port it names is assigned at run time.
+      #
+      # First step in the job, before checkout, because everything after it may read it. A
+      # mis-ordered write would leave it unset, and unset is the dangerous state rather than the
+      # safe one: `tools/measure.mjs` carries a `?? …localhost:55440…` default that would take
+      # over in silence. The emptiness check turns the one failure this step can have into a
+      # refusal that names itself.
+      - name: Point the database URL at the port Docker actually bound
+        run: |
+          port='${{ job.services.postgres.ports['5432'] }}'
+          if [ -z "$port" ]; then
+            echo "::error::the postgres service reported no mapped host port"
+            exit 1
+          fi
+          echo "DATABASE_URL=postgres://ever_now:ever_now@localhost:$port/ever_now" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - uses: pnpm/action-setup@v4
+        with: { version: 10.34.5 }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26.12.1
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: cargo build --workspace --bins
+      - run: pnpm --filter @ever-now/web build
+
+      # Seeds the corpus, asserts the SSR contract, then runs Lighthouse and fails below the
+      # performance gate. The script owns those rules so they are identical here and locally.
+      - name: measure
+        run: node tools/measure.mjs
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lighthouse
+          path: docs/measurements/latest.json

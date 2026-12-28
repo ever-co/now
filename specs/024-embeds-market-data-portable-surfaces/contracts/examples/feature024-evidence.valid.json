@@ -1,0 +1,136 @@
+{
+  "feature": "024",
+  "gitSha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "packageFingerprint": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "dependencyDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "runtimeDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "templateDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "methodologyDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "configDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "decisionDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "generatedAt": "2026-08-31T14:00:00Z",
+  "d89BlockSale": {
+    "saleUnit": "whole_block",
+    "capturedWinningBidMinor": 1500,
+    "chargedMinor": 1500,
+    "unusedTimeRefundMinor": 0,
+    "calculationSource": "captured_winning_bid_once",
+    "ordinaryTotalRefundControlsPassed": true,
+    "receiptArtifactDigest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "lanes": [
+    {
+      "name": "contracts",
+      "command": "verify contracts",
+      "status": "passed",
+      "artifactDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "simulated": false,
+      "corpusCount": 0
+    },
+    {
+      "name": "route-framing",
+      "command": "verify route-framing",
+      "status": "passed",
+      "artifactDigest": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+      "simulated": false,
+      "corpusCount": 0
+    },
+    {
+      "name": "no-js-host",
+      "command": "verify no-js-host",
+      "status": "passed",
+      "artifactDigest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+      "simulated": false,
+      "corpusCount": 0
+    },
+    {
+      "name": "realtime-100k",
+      "command": "verify realtime-100k",
+      "status": "passed",
+      "artifactDigest": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+      "simulated": false,
+      "corpusCount": 100000
+    },
+    {
+      "name": "assets-100k",
+      "command": "verify assets-100k",
+      "status": "passed",
+      "artifactDigest": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+      "simulated": false,
+      "corpusCount": 100000
+    },
+    {
+      "name": "index-100k",
+      "command": "verify index-100k",
+      "status": "passed",
+      "artifactDigest": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+      "simulated": false,
+      "corpusCount": 100000
+    },
+    {
+      "name": "index-1m",
+      "command": "verify index-1m",
+      "status": "passed",
+      "artifactDigest": "sha256:6666666666666666666666666666666666666666666666666666666666666666",
+      "simulated": false,
+      "corpusCount": 1000000
+    },
+    {
+      "name": "privacy",
+      "command": "verify privacy",
+      "status": "passed",
+      "artifactDigest": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+      "simulated": false,
+      "corpusCount": 0
+    },
+    {
+      "name": "d89-absence",
+      "command": "verify d89-absence",
+      "status": "passed",
+      "artifactDigest": "sha256:8888888888888888888888888888888888888888888888888888888888888888",
+      "simulated": false,
+      "corpusCount": 0
+    },
+    {
+      "name": "browser-host",
+      "command": "verify browser-host",
+      "status": "passed",
+      "artifactDigest": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+      "simulated": false,
+      "corpusCount": 0,
+      "hostBeforeArtifactDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "name": "accessibility",
+      "command": "verify accessibility",
+      "status": "passed",
+      "artifactDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "simulated": false,
+      "corpusCount": 0
+    }
+  ],
+  "knownBad": [
+    { "control": "no-js-blank", "gateTurnedRed": true },
+    { "control": "forged-postmessage", "gateTurnedRed": true },
+    { "control": "extra-connection", "gateTurnedRed": true },
+    { "control": "bidder-leak", "gateTurnedRed": true },
+    { "control": "stale-event", "gateTurnedRed": true },
+    { "control": "stale-tombstone", "gateTurnedRed": true },
+    { "control": "divergent-card", "gateTurnedRed": true },
+    { "control": "frameable-checkout", "gateTurnedRed": true },
+    { "control": "named-buyer", "gateTurnedRed": true },
+    { "control": "unsettled-index", "gateTurnedRed": true },
+    { "control": "metered-route", "gateTurnedRed": true },
+    { "control": "stale-sha", "gateTurnedRed": true }
+  ],
+  "roadmapStates": {
+    "P1-FEAT-037": "specified",
+    "P2-FEAT-009": "specified",
+    "P2-FEAT-012": "specified",
+    "P2-FEAT-013": "specified",
+    "P2-SURF-001": "blocked",
+    "P2-SURF-002": "struck_by_D89",
+    "P2-SURF-003": "specified",
+    "P3-SURF-002": "blocked"
+  }
+}

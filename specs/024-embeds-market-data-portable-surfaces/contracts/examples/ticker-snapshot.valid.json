@@ -1,0 +1,11 @@
+{
+  "topic": "topic_0000000001",
+  "auctionVersion": 7,
+  "sellerPublicId": "profile_0001",
+  "state": "open",
+  "leadingAmount": { "amountMinor": 7000, "currency": "EUR" },
+  "nextMinimum": { "amountMinor": 7350, "currency": "EUR" },
+  "endsAt": "2026-09-01T10:00:00Z",
+  "publicAsOf": "2026-08-31T14:00:00Z",
+  "canonicalHref": "https://ever.invalid/alice/bid"
+}

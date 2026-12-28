@@ -1,0 +1,12 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- The receiving position a transfer or payout was first sent to (spec 034 FR-029).
+--
+-- A seller's payouts may now be ROUTED (a workspace sends many accounts to one connected account,
+-- and its owner may change the route). A retried movement is re-presented under the same rail
+-- idempotency key, so it must name the same destination: if the route moved between attempts the
+-- rail would refuse the second request as a different one, the worker would read that as a
+-- definitive failure and compensate, and the ledger would say the seller is still owed money the
+-- first attempt had already delivered. So the destination is pinned on the first attempt and every
+-- retry sends it unchanged. NULL for every movement that names no position (holds, captures,
+-- refunds, and a transfer the rail resolves from its own configuration).
+ALTER TABLE ever_now_rail_call ADD COLUMN IF NOT EXISTS payee_position TEXT;

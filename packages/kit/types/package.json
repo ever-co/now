@@ -1,0 +1,19 @@
+{
+  "name": "@ever-now/types",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Shared TypeScript types, generated from the OpenAPI document plus hand-written domain types.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "lint": "biome check .",
+    "typecheck": "tsc --noEmit"
+  },
+  "everNowTier": 0
+}

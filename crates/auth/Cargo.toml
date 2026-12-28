@@ -1,0 +1,38 @@
+[package]
+name = "ever-now-auth"
+description = "Sessions, magic-link login, API keys and capability scopes (D12: Rust-native, in-house)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ever-now-core = { workspace = true }
+rand = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+sqlx = { workspace = true }
+time = { workspace = true }
+tracing = { workspace = true }
+ulid = { workspace = true }
+# The staff second factor (D97 §1). See the workspace manifest for why these five and not a
+# TOTP crate.
+base64 = { workspace = true }
+chacha20poly1305 = { workspace = true }
+# NOT `workspace = true`: the workspace `hmac` key is 0.12, which `payments-stripe` needs so
+# the Stripe webhook can pair it with `sha2 = "0.10"`. RFC 6238 here is HMAC-SHA1 and `sha1`
+# 0.11 is a digest-0.11 crate, so this consumer needs the matching hmac major. Two majors of
+# one crate cannot share a workspace key; both are in `Cargo.lock` either way.
+hmac = "0.13"
+sha1 = { workspace = true }
+subtle = { workspace = true }
+
+[dev-dependencies]
+ever-now-db = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }

@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/developer/webhook-event.schema.json",
+  "title": "Strict Feature 020 external webhook projection union",
+  "description": "Illustrative F020-owned variants. The generated production union composes equally strict, digest-locked schemas from each domain owner; an unknown type/version is not deliverable.",
+  "oneOf": [{ "$ref": "#/$defs/credentialLifecycle" }, { "$ref": "#/$defs/endpointLifecycle" }],
+  "$defs": {
+    "base": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "schema_version",
+        "timestamp",
+        "environment",
+        "account_id",
+        "resource",
+        "data"
+      ],
+      "properties": {
+        "id": { "type": "string", "pattern": "^evt_[0-9A-HJKMNP-TV-Z]{26}$" },
+        "type": { "type": "string" },
+        "schema_version": { "type": "integer" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "environment": { "enum": ["production", "sandbox"] },
+        "account_id": { "type": "string", "pattern": "^acct_[0-9A-HJKMNP-TV-Z]{26}$" },
+        "resource": { "$ref": "#/$defs/resource" },
+        "data": { "type": "object" }
+      }
+    },
+    "resource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "id", "version", "partition_key"],
+      "properties": {
+        "type": { "enum": ["developer_credential", "webhook_endpoint"] },
+        "id": { "type": "string", "minLength": 1, "maxLength": 96 },
+        "version": { "type": "string", "minLength": 1, "maxLength": 96 },
+        "partition_key": { "type": "string", "minLength": 1, "maxLength": 128 }
+      }
+    },
+    "credentialLifecycle": {
+      "allOf": [
+        { "$ref": "#/$defs/base" },
+        {
+          "type": "object",
+          "properties": {
+            "type": { "const": "developer.credential.updated" },
+            "schema_version": { "const": 1 },
+            "resource": {
+              "type": "object",
+              "properties": { "type": { "const": "developer_credential" } }
+            },
+            "data": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["credential_id", "status", "scopes_changed"],
+              "properties": {
+                "credential_id": { "type": "string", "pattern": "^cred_[0-9A-HJKMNP-TV-Z]{26}$" },
+                "status": { "enum": ["active", "rotating", "retired", "revoked", "compromised"] },
+                "scopes_changed": { "type": "boolean" }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "endpointLifecycle": {
+      "allOf": [
+        { "$ref": "#/$defs/base" },
+        {
+          "type": "object",
+          "properties": {
+            "type": { "const": "developer.webhook_endpoint.updated" },
+            "schema_version": { "const": 1 },
+            "resource": {
+              "type": "object",
+              "properties": { "type": { "const": "webhook_endpoint" } }
+            },
+            "data": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["endpoint_id", "status", "subscribed_event_count"],
+              "properties": {
+                "endpoint_id": { "type": "string", "pattern": "^whep_[0-9A-HJKMNP-TV-Z]{26}$" },
+                "status": { "enum": ["pending_verification", "active", "disabled", "revoked"] },
+                "subscribed_event_count": { "type": "integer", "minimum": 0 }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

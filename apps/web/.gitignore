@@ -1,0 +1,4 @@
+# Playwright output: stack logs from e2e/global-setup.ts, traces retained on failure. The root
+# .gitignore's `/test-results` is anchored to the repository root and does not reach this one.
+test-results/
+playwright-report/

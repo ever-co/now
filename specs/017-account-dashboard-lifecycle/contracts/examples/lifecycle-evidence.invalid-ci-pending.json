@@ -1,0 +1,10 @@
+{
+  "schema_version": "ever-now-feature017-evidence-mutation-v1",
+  "base": "./lifecycle-evidence.valid.json",
+  "mutation": { "op": "replace", "path": "/ci/jobs/end_to_end_launch/status", "value": "pending" },
+  "expected": {
+    "validator": "json_schema",
+    "valid": false,
+    "rule": "required_ci_job_must_be_terminal_success"
+  }
+}

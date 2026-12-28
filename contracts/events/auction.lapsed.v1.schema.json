@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ever-now:events:auction.lapsed:v1",
+  "title": "auction.lapsed v1",
+  "description": "An auction closed with no bids; buy-now reopens at the floor.",
+  "type": "object",
+  "required": ["auction", "seller"],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The version of the shape this body was written at — at least 1, so a body written at a later version (a strict superset) still validates against this one. Absent on rows written before versions existed; read a missing version as 1."
+    },
+    "auction": {
+      "type": "string",
+      "minLength": 1
+    },
+    "seller": {
+      "$ref": "#/$defs/handle"
+    }
+  },
+  "$defs": {
+    "handle": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A seller's public handle."
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "contract_version": "016.v1",
+  "source_sha": "5111999fa76765512072d9ba9e27e5e98c485e31",
+  "public_origin": "https://now.ever.co",
+  "configuration_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "source_watermark": "discovery:100",
+  "generated_at": "2026-08-31T09:30:00Z",
+  "families": [
+    {
+      "kind": "static",
+      "chunk_url_limit": 50000,
+      "chunks": [
+        {
+          "sequence": 1,
+          "location": "https://now.ever.co/sitemap-static-1.xml",
+          "first_key": null,
+          "last_key": null,
+          "url_count": 50001,
+          "uncompressed_bytes": 52428801,
+          "body_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+          "entries": []
+        }
+      ]
+    },
+    { "kind": "tags", "chunk_url_limit": 50000, "chunks": [] },
+    { "kind": "profiles", "chunk_url_limit": 10000, "chunks": [] },
+    { "kind": "daily", "chunk_url_limit": 50000, "chunks": [] }
+  ]
+}

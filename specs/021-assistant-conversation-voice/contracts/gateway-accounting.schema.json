@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/feature021/gateway-accounting.schema.json",
+  "title": "Durable model-gateway cost reservation",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "reservation_id",
+    "attempt_group_id",
+    "bucket_id",
+    "purpose",
+    "bucket_scope",
+    "utc_day",
+    "currency",
+    "scale",
+    "estimated_micros",
+    "actual_micros",
+    "released_micros",
+    "status",
+    "dispatch_phase",
+    "provider_attempt_id",
+    "lease",
+    "reconciliation_due_at",
+    "created_at",
+    "updated_at"
+  ],
+  "properties": {
+    "reservation_id": { "$ref": "#/$defs/opaqueId" },
+    "attempt_group_id": { "$ref": "#/$defs/opaqueId" },
+    "bucket_id": { "$ref": "#/$defs/opaqueId" },
+    "purpose": {
+      "$comment": "D106 binding constraint 1: buckets are split by purpose; the moderation screen never reserves here.",
+      "const": "assistant"
+    },
+    "bucket_scope": {
+      "$comment": "D106 binding constraint 2: every assistant reservation counts against its account bucket and the site-wide bucket, one row each.",
+      "enum": ["account", "site"]
+    },
+    "utc_day": {
+      "$comment": "D106 item 2 and binding constraint 2: the UTC day the reservation counts against; late usage never moves it.",
+      "type": "string",
+      "format": "date"
+    },
+    "currency": {
+      "$comment": "D106 binding constraint 3: only a USD bucket is approved; other currencies are refused, not converted.",
+      "const": "USD"
+    },
+    "scale": { "const": "one_currency_unit_equals_1000000_micros" },
+    "estimated_micros": { "type": "integer", "minimum": 0 },
+    "actual_micros": { "type": ["integer", "null"], "minimum": 0 },
+    "released_micros": { "type": "integer", "minimum": 0 },
+    "status": {
+      "enum": [
+        "reserved",
+        "dispatching",
+        "provider_ambiguous",
+        "reconciling",
+        "closed",
+        "cancelled"
+      ]
+    },
+    "dispatch_phase": {
+      "enum": [
+        "not_sent",
+        "send_started",
+        "provider_accepted",
+        "streaming",
+        "terminal_observed",
+        "usage_reconciled"
+      ]
+    },
+    "provider_attempt_id": { "type": ["string", "null"], "minLength": 1, "maxLength": 256 },
+    "lease": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["owner_id", "generation", "expires_at"],
+          "properties": {
+            "owner_id": { "$ref": "#/$defs/opaqueId" },
+            "generation": { "type": "integer", "minimum": 1 },
+            "expires_at": { "type": "string", "format": "date-time" }
+          }
+        },
+        { "type": "null" }
+      ]
+    },
+    "reconciliation_due_at": { "type": ["string", "null"], "format": "date-time" },
+    "created_at": { "type": "string", "format": "date-time" },
+    "updated_at": { "type": "string", "format": "date-time" }
+  },
+  "$defs": { "opaqueId": { "type": "string", "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$" } },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "status": { "enum": ["provider_ambiguous", "reconciling"] } },
+        "required": ["status"]
+      },
+      "then": {
+        "properties": {
+          "provider_attempt_id": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "lease": { "type": "object" },
+          "reconciliation_due_at": { "type": "string", "format": "date-time" }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "status": { "const": "closed" } }, "required": ["status"] },
+      "then": {
+        "properties": {
+          "dispatch_phase": { "const": "usage_reconciled" },
+          "actual_micros": { "type": "integer", "minimum": 0 },
+          "lease": { "type": "null" },
+          "reconciliation_due_at": { "type": "null" }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "status": { "const": "cancelled" } }, "required": ["status"] },
+      "then": {
+        "properties": {
+          "dispatch_phase": { "const": "not_sent" },
+          "actual_micros": { "const": 0 },
+          "lease": { "type": "null" },
+          "reconciliation_due_at": { "type": "null" }
+        }
+      }
+    }
+  ]
+}

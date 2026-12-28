@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/007/feature008-evidence-composition.schema.json",
+  "title": "Feature 007 composition profile for Feature 008 release evidence",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "profile_version",
+    "feature_id",
+    "source_sha",
+    "bundle_path",
+    "feature_evidence_schema",
+    "launch_manifest_path",
+    "bundle_members",
+    "checksum_coverage",
+    "required_route_instances",
+    "aggregate",
+    "mutation_results"
+  ],
+  "properties": {
+    "profile_version": { "const": "feature007-feature008-composition-v1" },
+    "feature_id": { "const": "007-identity-magic-link" },
+    "source_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "bundle_path": {
+      "type": "string",
+      "pattern": "^evidence/007-identity-magic-link/[0-9a-f]{40}/feature-evidence\\.json$"
+    },
+    "feature_evidence_schema": {
+      "const": "https://now.ever.co/schemas/feature-evidence.schema.json"
+    },
+    "launch_manifest_path": { "const": "apps/web/e2e/expected-ids.launch.json" },
+    "bundle_members": {
+      "type": "array",
+      "prefixItems": [
+        { "const": "feature-evidence.json" },
+        { "const": "requirement-trace.json" },
+        { "const": "test-manifest.json" },
+        { "const": "corpus-manifest.json" },
+        { "const": "state-evidence.json" },
+        { "const": "deployment-evidence.json" },
+        { "const": "reports/T104-quickstart.json" },
+        { "const": "reports/T105-preflight.json" },
+        { "const": "reports/T106-launch-evidence.json" },
+        { "const": "checksums.sha256" }
+      ],
+      "items": false,
+      "minItems": 10,
+      "maxItems": 10
+    },
+    "checksum_coverage": { "const": "all-bundle-files-except-checksums-file" },
+    "required_route_instances": {
+      "type": "array",
+      "prefixItems": [
+        { "const": "signed-out-bid-post-capture" },
+        { "const": "signed-out-rank-claim-post-capture" },
+        { "const": "signed-out-listing-post-capture" },
+        { "const": "signed-out-floor-post-capture" },
+        { "const": "signed-out-pause-post-capture" },
+        { "const": "signed-out-slot-confirm-post-capture" }
+      ],
+      "items": false,
+      "minItems": 6,
+      "maxItems": 6
+    },
+    "aggregate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["declared_jobs", "job_results", "final_result"],
+      "properties": {
+        "declared_jobs": { "type": "integer", "minimum": 1 },
+        "job_results": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["job_id", "result", "attempts", "selected", "executed"],
+            "properties": {
+              "job_id": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,127}$" },
+              "result": { "const": "success" },
+              "attempts": { "const": 1 },
+              "selected": { "type": "integer", "minimum": 1 },
+              "executed": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        "final_result": { "const": "success" }
+      }
+    },
+    "mutation_results": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "wrong_sha",
+        "wrong_schema",
+        "failed",
+        "skipped",
+        "cancelled",
+        "timed_out",
+        "absent",
+        "pending",
+        "retried",
+        "missing_report",
+        "zero_selected",
+        "zero_executed",
+        "selected_executed_mismatch",
+        "omitted_route"
+      ],
+      "properties": {
+        "wrong_sha": { "const": "rejected" },
+        "wrong_schema": { "const": "rejected" },
+        "failed": { "const": "rejected" },
+        "skipped": { "const": "rejected" },
+        "cancelled": { "const": "rejected" },
+        "timed_out": { "const": "rejected" },
+        "absent": { "const": "rejected" },
+        "pending": { "const": "rejected" },
+        "retried": { "const": "rejected" },
+        "missing_report": { "const": "rejected" },
+        "zero_selected": { "const": "rejected" },
+        "zero_executed": { "const": "rejected" },
+        "selected_executed_mismatch": { "const": "rejected" },
+        "omitted_route": { "const": "rejected" }
+      }
+    }
+  }
+}

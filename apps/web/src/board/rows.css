@@ -1,0 +1,465 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* ── The shared board row (`board/rows.tsx`) ───────────────────────────────────────────────────
+   # | Seller | Time sold | Earned, on every board: the front page, `/daily/{date}` and the tag
+   boards. Scoped under the route's `.board-rows` wrapper; app.css keeps only the skeleton every
+   board shares (one grid on `--cols` for header and rows, borders, the leader's marks).
+
+   Each figure's track is sized to its own header plus a little ("Time sold" is the widest thing
+   in its column, not the figures under it), so every spare pixel goes to the seller — the one
+   cell a buyer actually reads.
+
+   Every height is FIXED and every line is reserved whether or not the seller wrote anything for
+   it (D64): the live patcher reorders rows and rewrites figures, and it can only do that without
+   moving anything while every row is the same height. Desktop: 0.5rem + name 1.5rem + two bio
+   lines 2.25rem + tags/links 1.5rem + 0.5rem = 6.25rem. The figures sit on the name's line; what
+   the seller wrote reads straight under their name, and the tags and links close the row. */
+.board-rows {
+  --cols: 3.25rem minmax(0, 1fr) 4.75rem 5.25rem;
+}
+.board-rows .board-row {
+  height: 6.25rem;
+  align-items: start;
+  padding-block: var(--space-2);
+  /* A last resort against a long badge line reaching past the page at 320px; vertical stays
+     visible so the rank's tooltip can rise above its row. */
+  overflow-x: clip;
+}
+.board-rows .rank,
+.board-rows .sold,
+.board-rows .earned {
+  line-height: 1.5rem;
+}
+.seller-block {
+  min-width: 0;
+}
+.seller-line,
+.seller-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 1.5rem;
+  min-width: 0;
+}
+.seller-line {
+  line-height: 1.5rem;
+}
+.seller-line > * {
+  flex: none;
+}
+/* The name gives way last: the demoted handle shrinks first, then the name takes its ellipsis. */
+.seller-line .handle {
+  flex: 0 1 auto;
+}
+/* D10's people glyph after the buyer count: one mask here instead of an SVG in every row. */
+.seller-line .buyers::after {
+  content: "";
+  width: 12px;
+  height: 12px;
+  background: currentColor;
+  -webkit-mask: var(--people-glyph) center / contain no-repeat;
+  mask: var(--people-glyph) center / contain no-repeat;
+}
+.board-rows {
+  --people-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round'%3E%3Cpath d='M6 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM1.5 13.5c0-2.5 2-4 4.5-4s4.5 1.5 4.5 4M10 3.52a2 2 0 1 1 0 3.46M12.25 9.6c1.4.45 2.25 1.75 2.25 3.9'/%3E%3C/svg%3E");
+}
+.seller-line .row-handle {
+  flex: 0 1000 auto;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.seller-line .parallel {
+  margin: 0;
+}
+.buyers,
+.paused {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: var(--text-xs);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  cursor: help;
+}
+/* Each list is one line that scrolls sideways (touch, trackpad, or tabbing through its links),
+   with no bar: a scrollbar would take height the row does not have. */
+.row-tagline,
+.seller-links {
+  display: flex;
+  gap: var(--space-1);
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.row-tagline::-webkit-scrollbar,
+.seller-links::-webkit-scrollbar {
+  display: none;
+}
+.row-tagline li,
+.seller-links li {
+  display: flex;
+}
+.seller-links {
+  max-width: 50%;
+  margin-left: auto;
+}
+.tag-chip-sm,
+.seller-links a {
+  display: inline-block;
+  max-width: 10rem;
+  padding: 0 var(--space-2);
+  font-size: var(--text-xs);
+  line-height: 1.125rem;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A tag is a filled chip, a link an outlined one, so the two kinds read apart on one line. */
+.tag-chip-sm {
+  background: var(--surface-2);
+  border-color: transparent;
+}
+.tag-chip-sm:hover,
+.seller-links a:hover {
+  color: var(--fg);
+  border-color: var(--line-hover);
+}
+/* Inside a clipping line the focus ring is drawn inward, or the clip would cut it off. */
+.row-tagline a:focus-visible,
+.seller-links a:focus-visible {
+  outline-offset: -2px;
+}
+.seller-bio {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 1.125rem;
+  height: 2.25rem;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+.row-note {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  white-space: nowrap;
+}
+/* The counted note goes under its figure on the wide grid: beside it would not fit the track. */
+.board-rows .sold .row-note,
+.board-rows .earned .row-note {
+  display: block;
+  margin: 0;
+  line-height: 1rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── D114: a rank says its basis — paid or earned — by colour AND a mark ──────────────────────
+   The amount rides on the rank as a tooltip that opens on hover and focus and is in the
+   accessibility tree whether or not it shows. Both tooltip texts are in the markup and the row's
+   `data-basis` picks one, so an earner who claims is flipped by the patcher with one attribute. */
+.rank-legend {
+  display: flex;
+  gap: var(--space-4);
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.legend-paid::before,
+.rank-mark::before {
+  content: "$";
+  margin-right: 2px;
+  color: var(--brand);
+}
+.legend-earned::before,
+[data-basis="earned"] .rank-mark::before {
+  content: "★";
+  margin-right: 2px;
+  color: var(--ok);
+}
+/* On the rank the mark FOLLOWS the number — "#1 $" — a size down, so the position reads first
+   and the basis second. The legend keeps it in front of its words. */
+.rank-badge .rank-mark {
+  margin-left: 3px;
+  font-size: 0.75em;
+  line-height: 1;
+}
+.rank-badge .rank-mark::before {
+  margin-right: 0;
+}
+.rank-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  cursor: help;
+  border-radius: var(--radius-sm);
+}
+[data-basis="paid"] .rank-badge {
+  color: var(--brand);
+}
+[data-basis="earned"] .rank-badge {
+  color: var(--ok);
+}
+/* Wraps inside a bounded width rather than running on one line: a tag board's tip carries two
+   moments, and an unbounded tip would widen the page at 320px even while hidden. */
+.rank-tip {
+  position: absolute;
+  left: calc(100% + 6px);
+  top: 50%;
+  z-index: 3;
+  width: max-content;
+  max-width: min(18rem, 60vw);
+  padding: 4px 8px;
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--fg);
+  background: var(--popover);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-2);
+  transform: translateY(-50%);
+  clip-path: inset(50%);
+  opacity: 0;
+  pointer-events: none;
+}
+.rank-badge:hover .rank-tip,
+.rank-badge:focus .rank-tip {
+  clip-path: none;
+  opacity: 1;
+}
+[data-basis="paid"] .tip-earned,
+[data-basis="earned"] .tip-paid {
+  display: none;
+}
+/* The prev/next under a paged board (`nav.pager`, the route's markup): here rather than in one
+   route's sheet because the front page and `/daily/{date}` both page the same rows. */
+.pager {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: var(--space-3);
+  font-size: var(--text-sm);
+}
+.pager-at {
+  color: var(--muted);
+}
+
+/* ── The narrow canvas: the same row, re-flowed ──────────────────────────────────────────────
+   Four tracks in a phone-width canvas leave the name about eighty pixels, so the row re-flows:
+   the rank's gutter, then two equal columns under the header's Time sold / Earned. The query is
+   on the CANVAS (app.css's `.canvas` container), not the viewport: the app's sidebar and
+   Ever SI take their width out of the board whatever the window is. 41rem is about where a
+   typical 15-character name stops fitting beside its mark and badges on the wide grid.
+
+   The seller block is unboxed (`display: contents`) so its lines can be placed around the
+   figures: name, then the figures right under it, then tags and links, then the bio. 0.5rem +
+   1.5 + 1.25 + 1.5 + 2.25 + 0.5rem = 7.5rem, fixed for the same reason as above. The header
+   follows the same tracks: `#` beside both lines, Seller over the name, the two labels over the
+   two figures. */
+@container canvas (max-width: 41rem) {
+  .board-rows .board-cols,
+  .board-rows .board-row {
+    grid-template-columns: 2.75rem repeat(2, minmax(0, 1fr));
+    gap: 0 var(--space-2);
+    padding: var(--space-2) var(--space-1);
+  }
+  .board-rows .board-cols {
+    grid-template-rows: auto auto;
+    align-content: center;
+    height: 2.75rem;
+    letter-spacing: 0.04em;
+  }
+  .board-rows .board-cols > :first-child {
+    grid-row: 1 / span 2;
+  }
+  .board-rows .board-cols > :nth-child(2) {
+    grid-column: 2 / -1;
+  }
+  .board-rows .board-cols .right,
+  .board-rows .sold,
+  .board-rows .earned {
+    text-align: left;
+  }
+  .board-rows .board-row {
+    grid-template-rows: 1.5rem 1.25rem 2.25rem 1.5rem;
+    align-content: start;
+    height: 7.5rem;
+  }
+  .board-rows .board-row > .rank {
+    grid-area: 1 / 1;
+    align-self: start;
+  }
+  .board-rows .seller-block {
+    display: contents;
+  }
+  .board-rows .seller-line {
+    grid-area: 1 / 2 / 2 / -1;
+  }
+  /* A phone's name line is ~300px shared with the mark and the badges: at the small size a
+     30-character display name still fits whole (the handle gives way first, as on desktop). */
+  .board-rows .seller-line .handle {
+    font-size: var(--text-sm);
+  }
+  .board-rows .sold {
+    grid-area: 2 / 2;
+  }
+  .board-rows .earned {
+    grid-area: 2 / 3;
+  }
+  .board-rows .sold,
+  .board-rows .earned {
+    line-height: 1.25rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .board-rows .seller-bio {
+    grid-area: 3 / 2 / 4 / -1;
+  }
+  .board-rows .seller-meta {
+    grid-area: 4 / 2 / 5 / -1;
+  }
+  .board-rows .sold .row-note,
+  .board-rows .earned .row-note {
+    display: inline;
+    margin-left: var(--space-1);
+  }
+}
+
+/* ── A market's section around the rows: heading, /stats glyph, counter line ─────────────────────
+   Shared by every board page (front page, daily day, tag), so a heading looks the same wherever a
+   board is. `.board-counters .counter-value` (0,2,0) still beats `routes/figures.css`'s
+   `.counter-value` (0,1,0) whatever order the sheets load in. */
+.board-section + .board-section {
+  margin-top: var(--space-6);
+}
+.board-title {
+  margin: 0 0 var(--space-2);
+}
+.board-title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+}
+.board-title-row .board-title {
+  margin: 0;
+}
+/* The figures as tiles: Earned, Time sold, Ranks claimed, Paid for rank, in
+   equal grid tracks, so a live figure that grows never moves its neighbours; a top edge and a mark
+   in the board's colours: ★ earned, ◷ time sold, # ranks claimed, $ paid. The mark's alt text is
+   empty: the label already says what the figure is. Four across where they fit, two by two on a
+   narrow canvas (the container query below); the tracks are fixed by the stylesheet, never by the
+   figures, so nothing reflows when a number changes. */
+.board-counters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.board-counters .counter {
+  --tone: var(--brand-util);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--tone);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--tone) 6%, transparent);
+}
+.board-counters .counter-earned {
+  --tone: var(--ok);
+}
+.board-counters .counter-sold {
+  --tone: var(--warn-fg);
+}
+.board-counters .counter-paid {
+  --tone: var(--brand);
+}
+.board-counters .counter-value {
+  color: var(--fg);
+  font-weight: 600;
+  font-size: var(--text-md);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.board-counters .counter-label {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.board-counters .counter-label::before {
+  content: "#" / "";
+  margin-right: 4px;
+  color: var(--tone);
+  font-weight: 700;
+}
+.board-counters .counter-earned .counter-label::before {
+  content: "★" / "";
+}
+.board-counters .counter-sold .counter-label::before {
+  content: "◷" / "";
+}
+.board-counters .counter-paid .counter-label::before {
+  content: "$" / "";
+}
+/* Two by two where four would squeeze a label: at 320px each tile is ~140px, which "ranks claimed"
+   fills at the narrow padding, and a label may still wrap rather than spill past its tile. */
+@container canvas (max-width: 40rem) {
+  .board-counters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .board-counters .counter {
+    padding: var(--space-2);
+  }
+  .board-counters .counter-label {
+    white-space: normal;
+  }
+}
+/* The /stats glyph: pushed to the right end of whichever line carries it, and a 28px target so
+   the icon alone is not the only thing a finger has to hit. */
+.board-stats {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-left: auto;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+}
+.board-stats:hover {
+  color: var(--fg);
+}
+.seller-line .row-handle:hover {
+  color: var(--fg);
+  text-decoration: underline;
+}
+
+/* How a team's price is meant (spec 037): the seller page's badge, its sentence on hover. */
+.row-billing {
+  font-size: var(--text-xs);
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: help;
+}

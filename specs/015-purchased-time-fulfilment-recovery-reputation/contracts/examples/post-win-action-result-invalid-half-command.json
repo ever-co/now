@@ -1,0 +1,8 @@
+{
+  "outcome_code": "refund_requested",
+  "post_win_decision_id": "decision:refund:1",
+  "post_win_decision_version": 1,
+  "domain_event_ids": ["event:refusal:1"],
+  "payment_command_id": "payment-command:refund:1",
+  "provider_outcome": "not_started"
+}

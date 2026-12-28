@@ -1,0 +1,20 @@
+{
+  "id": "evt_01J00000000000000000000000",
+  "type": "developer.credential.updated",
+  "schema_version": 1,
+  "timestamp": "2026-08-31T12:00:00Z",
+  "environment": "production",
+  "account_id": "acct_01J00000000000000000000000",
+  "resource": {
+    "type": "developer_credential",
+    "id": "cred_01J00000000000000000000000",
+    "version": "2",
+    "partition_key": "credential:cred_01J00000000000000000000000"
+  },
+  "data": {
+    "credential_id": "cred_01J00000000000000000000000",
+    "status": "active",
+    "scopes_changed": false,
+    "evidence_upload_url": "https://files.example/upload"
+  }
+}

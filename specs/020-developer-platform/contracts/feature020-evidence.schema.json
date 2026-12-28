@@ -1,0 +1,425 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/developer/feature020-evidence.schema.json",
+  "title": "Feature 020 protected release evidence",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "feature",
+    "repository",
+    "run_id",
+    "git_sha",
+    "registry_digest",
+    "openapi_digest",
+    "protocols",
+    "dependency_contracts",
+    "corpus",
+    "soak",
+    "required_lanes",
+    "approval_gates",
+    "package_digests",
+    "verification"
+  ],
+  "properties": {
+    "feature": { "const": "020-developer-platform" },
+    "repository": { "const": "ever-co/now" },
+    "run_id": { "type": "integer", "minimum": 1 },
+    "git_sha": { "$ref": "#/$defs/gitSha" },
+    "registry_digest": { "$ref": "#/$defs/digest" },
+    "openapi_digest": { "$ref": "#/$defs/digest" },
+    "protocols": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["openapi", "json_schema", "mcp", "problem_details", "webhooks"],
+      "properties": {
+        "openapi": { "type": "string", "pattern": "^3\\.1\\.[0-9]+$" },
+        "json_schema": { "const": "2020-12" },
+        "mcp": { "const": "2026-07-28" },
+        "problem_details": { "const": "RFC9457" },
+        "webhooks": { "const": "standard-webhooks" }
+      }
+    },
+    "dependency_contracts": {
+      "type": "array",
+      "minItems": 6,
+      "maxItems": 6,
+      "items": { "$ref": "#/$defs/dependency" },
+      "allOf": [
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "feature": { "const": "007" } },
+            "required": ["feature"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "feature": { "const": "010" } },
+            "required": ["feature"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "feature": { "const": "011" } },
+            "required": ["feature"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "feature": { "const": "012" } },
+            "required": ["feature"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "feature": { "const": "018" } },
+            "required": ["feature"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "feature": { "const": "019" } },
+            "required": ["feature"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        }
+      ]
+    },
+    "corpus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "action_projections",
+        "developer_credentials",
+        "webhook_endpoints",
+        "webhook_events",
+        "webhook_attempts",
+        "confirmation_grants",
+        "revocation_racers",
+        "mcp_concurrent_clients",
+        "worker_crash_points",
+        "sandbox_restart_points",
+        "sdk_languages",
+        "sandbox_isolation_guards"
+      ],
+      "properties": {
+        "action_projections": { "type": "integer", "minimum": 100000 },
+        "developer_credentials": { "type": "integer", "minimum": 100000 },
+        "webhook_endpoints": { "type": "integer", "minimum": 100000 },
+        "webhook_events": { "type": "integer", "minimum": 100000 },
+        "webhook_attempts": { "type": "integer", "minimum": 100000 },
+        "confirmation_grants": { "type": "integer", "minimum": 100000 },
+        "revocation_racers": { "type": "integer", "minimum": 100 },
+        "mcp_concurrent_clients": { "type": "integer", "minimum": 100 },
+        "worker_crash_points": { "type": "integer", "minimum": 6 },
+        "sandbox_restart_points": { "type": "integer", "minimum": 4 },
+        "sdk_languages": { "const": 3 },
+        "sandbox_isolation_guards": { "type": "integer", "minimum": 7 }
+      }
+    },
+    "soak": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["duration_seconds", "threshold_policy_ref", "bounded_queues_verified", "passed"],
+      "properties": {
+        "duration_seconds": { "type": "integer", "minimum": 1 },
+        "threshold_policy_ref": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "bounded_queues_verified": { "const": true },
+        "passed": { "const": true }
+      }
+    },
+    "required_lanes": {
+      "type": "array",
+      "minItems": 11,
+      "maxItems": 11,
+      "items": { "$ref": "#/$defs/lane" },
+      "allOf": [
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "name": { "const": "contract" } },
+            "required": ["name"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "name": { "const": "real-postgres" } },
+            "required": ["name"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "name": { "const": "parity" } },
+            "required": ["name"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "name": { "const": "mcp-reference" } },
+            "required": ["name"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "name": { "const": "webhook-storm" } },
+            "required": ["name"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "name": { "const": "external-provider" } },
+            "required": ["name"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "name": { "const": "sandbox-isolation" } },
+            "required": ["name"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "name": { "const": "registry-publication" } },
+            "required": ["name"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "name": { "const": "browser-docs" } },
+            "required": ["name"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "name": { "const": "crash-restart-scale" } },
+            "required": ["name"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "name": { "const": "client-soak" } },
+            "required": ["name"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        }
+      ]
+    },
+    "approval_gates": {
+      "type": "array",
+      "minItems": 7,
+      "maxItems": 7,
+      "items": { "$ref": "#/$defs/approvalGate" },
+      "allOf": [
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "name": { "const": "credential-products-scopes" } },
+            "required": ["name"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "name": { "const": "rate-limits-slos" } },
+            "required": ["name"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "name": { "const": "api-version-policy" } },
+            "required": ["name"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "name": { "const": "webhook-retention" } },
+            "required": ["name"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "name": { "const": "registry-publisher" } },
+            "required": ["name"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "name": { "const": "sandbox-policy" } },
+            "required": ["name"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "name": { "const": "public-money-actions" } },
+            "required": ["name"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        }
+      ]
+    },
+    "package_digests": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["typescript", "rust", "python"],
+      "properties": {
+        "typescript": { "$ref": "#/$defs/digest" },
+        "rust": { "$ref": "#/$defs/digest" },
+        "python": { "$ref": "#/$defs/digest" }
+      }
+    },
+    "verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "same_source_sha",
+        "same_repository",
+        "same_run",
+        "all_gates_decided",
+        "known_bad_controls_rejected"
+      ],
+      "properties": {
+        "same_source_sha": { "const": true },
+        "same_repository": { "const": true },
+        "same_run": { "const": true },
+        "all_gates_decided": { "const": true },
+        "known_bad_controls_rejected": { "const": true }
+      }
+    }
+  },
+  "$defs": {
+    "digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
+    "gitSha": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
+    "dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["feature", "contract_path", "contract_digest"],
+      "properties": {
+        "feature": { "enum": ["007", "010", "011", "012", "018", "019"] },
+        "contract_path": { "type": "string", "pattern": "^specs/[0-9]{3}-[^/]+/contracts/.+$" },
+        "contract_digest": { "$ref": "#/$defs/digest" }
+      }
+    },
+    "lane": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "status", "repository", "run_id", "job_id", "head_sha"],
+      "properties": {
+        "name": {
+          "enum": [
+            "contract",
+            "real-postgres",
+            "parity",
+            "mcp-reference",
+            "webhook-storm",
+            "external-provider",
+            "sandbox-isolation",
+            "registry-publication",
+            "browser-docs",
+            "crash-restart-scale",
+            "client-soak"
+          ]
+        },
+        "status": { "const": "success" },
+        "repository": { "const": "ever-co/now" },
+        "run_id": { "type": "integer", "minimum": 1 },
+        "job_id": { "type": "integer", "minimum": 1 },
+        "head_sha": { "$ref": "#/$defs/gitSha" }
+      }
+    },
+    "approvalGate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "status", "decision_ref", "decision_digest", "acceptance_test_ids"],
+      "properties": {
+        "name": {
+          "enum": [
+            "credential-products-scopes",
+            "rate-limits-slos",
+            "api-version-policy",
+            "webhook-retention",
+            "registry-publisher",
+            "sandbox-policy",
+            "public-money-actions"
+          ]
+        },
+        "status": { "const": "decided" },
+        "decision_ref": {
+          "type": "string",
+          "pattern": "^(D[0-9]+|GATE-[A-Z0-9_-]+|APPROVAL-GATE_[A-Z0-9_-]+)$"
+        },
+        "decision_digest": { "$ref": "#/$defs/digest" },
+        "acceptance_test_ids": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^T[0-9]{3}$" }
+        }
+      }
+    }
+  }
+}

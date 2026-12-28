@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ever.invalid/schemas/feature024/index-edition.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "editionId",
+    "editionVersion",
+    "methodologyVersion",
+    "sourceHighWater",
+    "dataAsOf",
+    "publishedAt",
+    "editionDigest",
+    "cells"
+  ],
+  "properties": {
+    "editionId": { "$ref": "#/$defs/id" },
+    "editionVersion": { "type": "integer", "minimum": 1 },
+    "methodologyVersion": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "sourceHighWater": { "$ref": "#/$defs/id" },
+    "dataAsOf": { "type": "string", "format": "date-time" },
+    "publishedAt": { "type": "string", "format": "date-time" },
+    "editionDigest": { "$ref": "#/$defs/digest" },
+    "supersedesEditionId": { "$ref": "#/$defs/id" },
+    "cells": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/cell" } }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,120}$" },
+    "digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
+    "cell": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "locale",
+        "category",
+        "currency",
+        "window",
+        "statistic",
+        "sampleCount",
+        "suppressed"
+      ],
+      "properties": {
+        "kind": { "enum": ["human", "agent", "all"] },
+        "locale": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+        "window": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "statistic": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "value": { "type": "string", "pattern": "^-?[0-9]+(?:\\.[0-9]+)?$" },
+        "sampleCount": { "type": "integer", "minimum": 0 },
+        "suppressed": { "type": "boolean" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "suppressed": { "const": false } }, "required": ["suppressed"] },
+          "then": { "required": ["value"], "properties": { "value": { "type": "string" } } }
+        },
+        {
+          "if": { "properties": { "suppressed": { "const": true } }, "required": ["suppressed"] },
+          "then": { "properties": { "value": false } }
+        }
+      ]
+    }
+  }
+}

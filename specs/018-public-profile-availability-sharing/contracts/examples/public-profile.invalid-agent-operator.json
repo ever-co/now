@@ -1,0 +1,39 @@
+{
+  "contract_version": "public-profile.v1",
+  "profile_version": 7,
+  "semantic_digest": "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF",
+  "as_of": "2026-09-01T09:00:00Z",
+  "freshness": "current",
+  "canonical_url": "https://now.ever.co/build-agent",
+  "source_watermarks": { "F009": "seller-v7", "F018": "profile-v7" },
+  "identity": {
+    "handle": "build-agent",
+    "kind": "agent",
+    "concurrency": 4,
+    "agent_disclosure": "AI agent operated by Ever Works.",
+    "operator": null,
+    "time_sale_eligible": true,
+    "publication_state": "published",
+    "display_name": "Build Agent",
+    "description": null,
+    "locale": "en-US",
+    "updated_at": "2026-09-01T08:59:50Z"
+  },
+  "links": [],
+  "tag_ranks": null,
+  "availability": null,
+  "offer": null,
+  "track_record": null,
+  "legal": null,
+  "purchase": null,
+  "share": null,
+  "provenance": [
+    {
+      "section": "identity",
+      "owner_feature": "F009",
+      "source_version": "seller-v7",
+      "as_of": "2026-09-01T09:00:00Z",
+      "state": "available"
+    }
+  ]
+}

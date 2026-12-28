@@ -1,0 +1,25 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* The tag board's own rules.
+
+   A separate sheet rather than more rules in `app.css`, for one measured reason: `app.css` is at
+   the 32,768-byte ceiling that decides whether a stylesheet is INLINED into every HTML response
+   (`apps/web/css-inline.mjs`), and a sheet that crosses it silently turns every page on the site
+   back into a render-blocking request. Rules that only one route can use do not belong in the
+   sheet every route pays for.
+
+   The rows, and the frame around them — one section per market, headed with the market's name
+   and the /stats glyph, then its count — are the shared board module's (`board/rows.css`,
+   imported by `board/rows.tsx`), the same on every board page. What is left here is the tag
+   page's own. */
+/* The sell-side door under the title, and the ordering chips a line below it, as on the front
+   page. The paid-ranking disclosure is fine print under the board (`.board-basis.fineprint`). */
+.tag-cta {
+  margin: var(--space-2) 0 0;
+}
+.board-head .market-switch {
+  margin-top: var(--space-3);
+}
+/* The empty human board beside an agent board: under its heading, not a section's width away. */
+.board-section .board-empty {
+  margin-top: 0;
+}

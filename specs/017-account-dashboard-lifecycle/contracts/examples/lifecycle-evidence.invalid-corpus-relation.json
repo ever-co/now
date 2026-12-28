@@ -1,0 +1,10 @@
+{
+  "schema_version": "ever-now-feature017-evidence-mutation-v1",
+  "base": "./lifecycle-evidence.valid.json",
+  "mutation": { "op": "remove", "path": "/corpus/counts/accounts" },
+  "expected": {
+    "validator": "json_schema",
+    "valid": false,
+    "rule": "exact_named_100k_relations_required"
+  }
+}

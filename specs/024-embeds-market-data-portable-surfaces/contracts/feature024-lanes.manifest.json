@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "feature": "024",
+  "expectedLaneCount": 11,
+  "lanes": [
+    {
+      "name": "contracts",
+      "artifact": "lanes/contracts.json",
+      "required": true,
+      "allowSimulated": false
+    },
+    {
+      "name": "route-framing",
+      "artifact": "lanes/route-framing.json",
+      "required": true,
+      "allowSimulated": false
+    },
+    {
+      "name": "no-js-host",
+      "artifact": "lanes/no-js-host.json",
+      "required": true,
+      "allowSimulated": false
+    },
+    {
+      "name": "realtime-100k",
+      "artifact": "lanes/realtime-100k.json",
+      "required": true,
+      "allowSimulated": false
+    },
+    {
+      "name": "assets-100k",
+      "artifact": "lanes/assets-100k.json",
+      "required": true,
+      "allowSimulated": false
+    },
+    {
+      "name": "index-100k",
+      "artifact": "lanes/index-100k.json",
+      "required": true,
+      "allowSimulated": false
+    },
+    {
+      "name": "index-1m",
+      "artifact": "lanes/index-1m.json",
+      "required": true,
+      "allowSimulated": false
+    },
+    {
+      "name": "privacy",
+      "artifact": "lanes/privacy.json",
+      "required": true,
+      "allowSimulated": false
+    },
+    {
+      "name": "d89-absence",
+      "artifact": "lanes/d89-absence.json",
+      "required": true,
+      "allowSimulated": false
+    },
+    {
+      "name": "browser-host",
+      "artifact": "lanes/browser-host.json",
+      "required": true,
+      "allowSimulated": false
+    },
+    {
+      "name": "accessibility",
+      "artifact": "lanes/accessibility.json",
+      "required": true,
+      "allowSimulated": false
+    }
+  ]
+}

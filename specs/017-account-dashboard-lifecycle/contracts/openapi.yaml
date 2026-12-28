@@ -1,0 +1,1593 @@
+openapi: 3.1.0
+info:
+  title: Ever Now account dashboard and lifecycle contract
+  version: 0.1.0-draft
+  license:
+    name: LicenseRef-Proprietary
+    identifier: LicenseRef-Proprietary
+  description: >-
+    Private account composition and lifecycle operations. Authentication is owned by Feature 007,
+    action authority by Feature 011, legal applicability and retention by Feature 012, money by
+    Feature 010, fulfilment by Feature 015, profile by Feature 018 and notification delivery by
+    Feature 019. Operation identifiers are references, never bearer authority. Authority-widening
+    operations, withdrawal admission, D87 appeal evidence, and D88 retired-handle release remain
+    unavailable until their reciprocal owner contracts are published and match the pinned digests.
+    Note (D109): D109 allows appeal evidence files, named
+    by server-issued Feature 027 upload id beside free text and links. That changes what the reciprocal
+    Feature 015 evidence contract will carry, not its availability here: the D87 appeal-evidence
+    interface below stays blocked_stale_pre_d87_contract until Feature 027 (Draft) is approved (GATE-027-01) and Feature 015 publishes the revised contract at a pinned digest.
+x-contract-composition:
+  pins: ./dependency-pins.json
+  driftPolicy: exact_head_path_and_sha256
+  ownerOperations:
+    - { feature: '018', method: PUT, path: /v1/my/profile, operationId: replaceMyUnambiguousProfile, status: blocked_unpublished_dependency }
+    - { feature: '018', method: PUT, path: '/v1/my/seller-identities/{seller_id}/profile', operationId: replaceSellerProfile, status: blocked_unpublished_dependency }
+    - { feature: '019', method: PUT, path: '/v1/my/notification-preferences/{entry_id}', operationId: setOwnNotificationPreference, status: composed }
+    - { feature: '011', method: POST, path: /v1/operator/delegated-credentials, operationId: issueDelegatedCredential, status: blocked_pending_feature007_reauthentication }
+    - { feature: '011', method: POST, path: '/v1/operator/delegated-credentials/{credentialId}/rotate', operationId: rotateDelegatedCredential, status: blocked_pending_feature007_reauthentication }
+    - { feature: '011', method: POST, path: '/v1/operator/delegated-credentials/{credentialId}/revoke', operationId: revokeDelegatedCredential, status: blocked_pending_feature007_reauthentication }
+    - { feature: '011', method: PUT, path: /v1/operator/delegation-policy, operationId: replaceDelegationPolicy, status: blocked_pending_feature007_reauthentication }
+    - { feature: '011', method: POST, path: '/v1/operator/approvals/{approvalRequestId}/decision', operationId: decideApprovalRequest, status: blocked_pending_feature007_reauthentication }
+  pendingOwnerInterfaces:
+    - { feature: '010', capability: withdrawal_admission, status: blocked_missing_reciprocal_contract }
+    # Note (D109): D109 allows appeal evidence files by Feature 027 upload id. The status
+    # below stays blocked_stale_pre_d87_contract until spec 027 is approved (GATE-027-01) and the revised
+    # Feature 015 contract is published and pinned; the ruling key stays D87 because the interface is D87's.
+    - { feature: '015', ruling: D87, method: POST, path: '/v1/slots/{id}/appeals/{appeal_id}/evidence', operationId: submitSellerRefundAppealEvidence, status: blocked_stale_pre_d87_contract }
+    - { feature: '011', ruling: D88, actionId: 'identity.handle.release_retired@1', capability: 'staff.handle_retired.release', status: imported_committed_but_blocked_missing_feature007_port_and_reauthentication }
+    - { feature: '018', ruling: D88, capability: retired_and_reissued_handle_projection, status: blocked_unpublished_dependency }
+servers:
+  - url: https://now.ever.co
+tags:
+  - name: Dashboard
+    description: Private composed account overview and attention projection.
+  - name: Wallet
+    description: Earn-and-withdraw money truth presented from Feature 010.
+  - name: Settings
+    description: Versioned governed fields and compare-and-set commands.
+  - name: Operators
+    description: Accountable agent mandates, caps, approvals and activity from Feature 011.
+  - name: Lifecycle
+    description: Durable export and account-closure operations.
+  - name: Owner commands
+    description: Exact owner-feature operations presented by the dashboard without a Feature 017 writer.
+security:
+  - sessionCookie: []
+paths:
+  /v1/my/overview:
+    get:
+      operationId: getMyDashboardOverview
+      tags: [Dashboard]
+      summary: Read the current account's bounded private dashboard projection
+      x-owner-feature: '017'
+      responses:
+        '200':
+          description: Current versioned projection
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+            Vary:
+              schema: { type: string, const: Cookie }
+            X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardEnvelope'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/my/wallet:
+    get:
+      operationId: getMyWalletTruth
+      tags: [Wallet]
+      summary: Read earn-and-withdraw truth and withdrawal capability
+      x-owner-feature: '017'
+      x-consumes-owner: '010'
+      responses:
+        '200':
+          description: Wallet projection; never a spendable Ever Now balance
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+            Vary: { $ref: '#/components/headers/VaryCookie' }
+            X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalletView'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/my/settings:
+    get:
+      operationId: getMyGovernedSettings
+      tags: [Settings]
+      summary: Read governed settings and field capabilities
+      x-owner-feature: '017'
+      responses:
+        '200':
+          description: Field values and edit capabilities
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+            Vary: { $ref: '#/components/headers/VaryCookie' }
+            X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [schema_version, as_of, projection_version, fields]
+                properties:
+                  schema_version: { type: string, const: ever-now-dashboard-settings-v1 }
+                  as_of: { type: string, format: date-time }
+                  projection_version: { $ref: '#/components/schemas/OpaqueVersion' }
+                  fields:
+                    type: array
+                    maxItems: 100
+                    items: { $ref: '#/components/schemas/FieldCapability' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /v1/my/notification-preferences/{entry_id}:
+    put:
+      operationId: setOwnNotificationPreference
+      tags: [Owner commands]
+      summary: Invoke Feature 019's exact compare-and-set preference operation
+      x-owner-feature: '019'
+      x-presented-by-feature: '017'
+      x-owner-contract-sha256: a0d8440d2cd61948ba7094ef94edb63f9dd00430dc4953ccf4bc4e7714b7e4f5
+      parameters:
+        - $ref: '#/components/parameters/EntryId'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PreferenceRequest' }
+      responses:
+        '200':
+          description: Feature 019 current preference and policy version
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+            Vary: { $ref: '#/components/headers/VaryCookie' }
+            X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+            ETag: { schema: { type: string, minLength: 1, maxLength: 160 } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Preference' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/UnavailableCapability' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /v1/my/operators:
+    get:
+      operationId: getMyAgentOperators
+      tags: [Operators]
+      summary: Read redacted accountable agent mandates and activity
+      x-owner-feature: '011'
+      x-presented-by-feature: '017'
+      responses:
+        '200':
+          description: Redacted mandates, caps and bounded activity
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+            Vary: { $ref: '#/components/headers/VaryCookie' }
+            X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [schema_version, as_of, operators]
+                properties:
+                  schema_version: { type: string, const: ever-now-dashboard-operators-v1 }
+                  as_of: { type: string, format: date-time }
+                  operators:
+                    type: array
+                    maxItems: 100
+                    items: { $ref: '#/components/schemas/OperatorView' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /v1/my/profile:
+    put:
+      operationId: replaceMyUnambiguousProfile
+      tags: [Owner commands]
+      summary: Reserved Feature 018 unambiguous profile command
+      x-owner-feature: '018'
+      x-presented-by-feature: '017'
+      x-admission: blocked_unpublished_feature018_contract
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProfileCommand' }
+      responses:
+        '2XX': { $ref: '#/components/responses/UnreachableOwnerSuccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/ProfileDependencyUnavailable' }
+  /v1/my/seller-identities/{seller_id}/profile:
+    put:
+      operationId: replaceSellerProfile
+      tags: [Owner commands]
+      summary: Reserved Feature 018 controlled-seller profile command
+      x-owner-feature: '018'
+      x-presented-by-feature: '017'
+      x-admission: blocked_unpublished_feature018_contract
+      parameters:
+        - $ref: '#/components/parameters/SellerId'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProfileCommand' }
+      responses:
+        '2XX': { $ref: '#/components/responses/UnreachableOwnerSuccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/ProfileDependencyUnavailable' }
+  /v1/operator/delegated-credentials:
+    post:
+      operationId: issueDelegatedCredential
+      tags: [Owner commands]
+      summary: Reserved Feature 011 delegated-credential issue command
+      x-owner-feature: '011'
+      x-presented-by-feature: '017'
+      x-admission: blocked_pending_feature007_reauthentication
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IssueDelegatedCredentialRequest' }
+      responses:
+        '2XX': { $ref: '#/components/responses/UnreachableOwnerSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/ReauthenticationDependencyUnavailable' }
+  /v1/operator/delegated-credentials/{credentialId}/rotate:
+    post:
+      operationId: rotateDelegatedCredential
+      tags: [Owner commands]
+      summary: Reserved Feature 011 credential rotation command
+      x-owner-feature: '011'
+      x-presented-by-feature: '017'
+      x-admission: blocked_pending_feature007_reauthentication
+      parameters:
+        - $ref: '#/components/parameters/CredentialId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RotateCredentialRequest' }
+      responses:
+        '2XX': { $ref: '#/components/responses/UnreachableOwnerSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/ReauthenticationDependencyUnavailable' }
+  /v1/operator/delegated-credentials/{credentialId}/revoke:
+    post:
+      operationId: revokeDelegatedCredential
+      tags: [Owner commands]
+      summary: Reserved Feature 011 credential revocation command
+      x-owner-feature: '011'
+      x-presented-by-feature: '017'
+      x-admission: blocked_pending_feature007_reauthentication
+      parameters:
+        - $ref: '#/components/parameters/CredentialId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RevokeCredentialRequest' }
+      responses:
+        '2XX': { $ref: '#/components/responses/UnreachableOwnerSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/ReauthenticationDependencyUnavailable' }
+  /v1/operator/delegation-policy:
+    put:
+      operationId: replaceDelegationPolicy
+      tags: [Owner commands]
+      summary: Reserved Feature 011 delegation-policy replacement command
+      x-owner-feature: '011'
+      x-presented-by-feature: '017'
+      x-admission: blocked_pending_feature007_reauthentication
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReplaceDelegationPolicyRequest' }
+      responses:
+        '2XX': { $ref: '#/components/responses/UnreachableOwnerSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/ReauthenticationDependencyUnavailable' }
+  /v1/operator/approvals/{approvalRequestId}/decision:
+    post:
+      operationId: decideApprovalRequest
+      tags: [Owner commands]
+      summary: Reserved Feature 011 immutable-intent approval decision
+      x-owner-feature: '011'
+      x-presented-by-feature: '017'
+      x-admission: blocked_pending_feature007_reauthentication
+      parameters:
+        - $ref: '#/components/parameters/ApprovalRequestId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApprovalDecisionRequest' }
+      responses:
+        '2XX': { $ref: '#/components/responses/UnreachableOwnerSuccess' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/ReauthenticationDependencyUnavailable' }
+  /v1/my/exports:
+    post:
+      operationId: requestMyAccountExport
+      tags: [Lifecycle]
+      summary: Request an idempotent account export job
+      x-owner-feature: '017'
+      x-action-registry: feature-011
+      x-admission: blocked_owner01702_and_feature007_reauthentication
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: '#/components/schemas/EmptyForm' }
+      responses:
+        '202':
+          description: Target export operation accepted after all blocking interfaces and GATE-017-02 close
+          x-currently-unreachable: true
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+            Vary: { $ref: '#/components/headers/VaryCookie' }
+            X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OperationAccepted' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/ReauthenticationDependencyUnavailable' }
+  /v1/my/exports/{operation}:
+    get:
+      operationId: getMyAccountExport
+      tags: [Lifecycle]
+      summary: Read one owned account export operation
+      x-owner-feature: '017'
+      parameters:
+        - $ref: '#/components/parameters/OperationRef'
+      responses:
+        '200':
+          description: Current account's export status
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+            Vary: { $ref: '#/components/headers/VaryCookie' }
+            X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LifecycleOperationView' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /v1/my/closure/preflight:
+    post:
+      operationId: preflightMyAccountClosure
+      tags: [Lifecycle]
+      summary: Read non-mutating typed account-closure blockers
+      x-owner-feature: '017'
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: false
+              maxProperties: 0
+      responses:
+        '200':
+          description: Non-mutating typed blockers and capability
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+            Vary: { $ref: '#/components/headers/VaryCookie' }
+            X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClosurePreflight' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/LegalRequired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/my/closure:
+    post:
+      operationId: requestMyAccountClosure
+      tags: [Lifecycle]
+      summary: Request durable account closure after a current preflight
+      x-owner-feature: '017'
+      x-action-registry: feature-011
+      x-admission: blocked_owner01701_owner01705_feature007_reauthentication_feature012_retention
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+        - $ref: '#/components/parameters/CsrfToken'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: '#/components/schemas/EmptyForm' }
+      responses:
+        '202':
+          description: Target closure operation accepted after all blocking product/counsel interfaces close
+          x-currently-unreachable: true
+          headers:
+            Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+            Vary: { $ref: '#/components/headers/VaryCookie' }
+            X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OperationAccepted' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '503': { $ref: '#/components/responses/ReauthenticationDependencyUnavailable' }
+  /v1/my/lifecycle/{operation}:
+    get:
+      operationId: getMyLifecycleOperation
+      tags: [Lifecycle]
+      summary: Read one owned lifecycle operation
+      x-owner-feature: '017'
+      parameters:
+        - $ref: '#/components/parameters/OperationRef'
+      responses:
+        '200':
+          description: Current account's lifecycle operation
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+            Vary: { $ref: '#/components/headers/VaryCookie' }
+            X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LifecycleOperationView' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-ever_now_session
+      description: Canonical Feature 007 current-principal credential; exact local posture is Feature 007-owned.
+  headers:
+    PrivateNoStore:
+      schema: { type: string, const: 'private, no-store' }
+    VaryCookie:
+      schema: { type: string, const: Cookie }
+    NoIndex:
+      schema: { type: string, const: noindex }
+    RetryAfter:
+      schema: { type: integer, minimum: 1, maximum: 86400 }
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 128, pattern: '^[!-~]+$' }
+    Origin:
+      name: Origin
+      in: header
+      required: true
+      schema: { type: string, format: uri, maxLength: 512 }
+    CsrfToken:
+      name: X-Ever-Now-CSRF
+      in: header
+      required: true
+      schema: { type: string, minLength: 43, maxLength: 256 }
+    OperationRef:
+      name: operation
+      in: path
+      required: true
+      schema: { type: string, pattern: '^op_[0-9A-HJKMNP-TV-Z]{26}$' }
+    SellerId:
+      name: seller_id
+      in: path
+      required: true
+      description: Resource selector only; Feature 009/018 verifies it is controlled by the current principal.
+      schema: { type: string, minLength: 1, maxLength: 160 }
+    EntryId:
+      name: entry_id
+      in: path
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 160 }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 160 }
+    CredentialId:
+      name: credentialId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/OpaqueId' }
+    ApprovalRequestId:
+      name: approvalRequestId
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/OpaqueId' }
+  responses:
+    UnreachableOwnerSuccess:
+      description: >-
+        No 2xx response is reachable while the operation's reciprocal dependency gate is blocked.
+        The concrete owner response MUST replace this sentinel only after the pinned contract is
+        committed, drift-clean, and conformance-tested.
+      x-currently-unreachable: true
+      headers:
+        Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+        Vary: { $ref: '#/components/headers/VaryCookie' }
+        X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+    BadRequest:
+      description: Malformed or ambiguous request; zero mutation
+      headers:
+        Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+        Vary: { $ref: '#/components/headers/VaryCookie' }
+        X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unauthorized:
+      description: Missing/dead/invalid current principal; zero mutation
+      headers:
+        Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+        Vary: { $ref: '#/components/headers/VaryCookie' }
+        X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Forbidden:
+      description: Current principal lacks the required owner/reauth/approval capability
+      headers:
+        Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+        Vary: { $ref: '#/components/headers/VaryCookie' }
+        X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Conflict:
+      description: Stale version, payload mismatch or current-state conflict
+      headers:
+        Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+        Vary: { $ref: '#/components/headers/VaryCookie' }
+        X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ConflictProblem' }
+    LegalRequired:
+      description: Feature 012 legal challenge or policy gate; zero lifecycle mutation
+      headers:
+        Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+        Vary: { $ref: '#/components/headers/VaryCookie' }
+        X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/LegalProblem' }
+    NotFound:
+      description: Neutral unknown/not-owned operation response
+      headers:
+        Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+        Vary: { $ref: '#/components/headers/VaryCookie' }
+        X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    UnavailableCapability:
+      description: Owner/legal/rail capability is not available; zero mutation
+      headers:
+        Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+        Vary: { $ref: '#/components/headers/VaryCookie' }
+        X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unavailable:
+      description: A required canonical owner source is unavailable; no false empty/default
+      headers:
+        Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+        Vary: { $ref: '#/components/headers/VaryCookie' }
+        X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    RateLimited:
+      description: Rate control after information-safe authentication; no domain or provider mutation
+      headers:
+        Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+        Vary: { $ref: '#/components/headers/VaryCookie' }
+        X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+        Retry-After: { $ref: '#/components/headers/RetryAfter' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/RateLimitProblem' }
+    ReauthenticationDependencyUnavailable:
+      description: Feature 007 has no approved reauthentication interface; authority mutation is blocked
+      headers:
+        Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+        Vary: { $ref: '#/components/headers/VaryCookie' }
+        X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ReauthenticationDependencyProblem' }
+    ProfileDependencyUnavailable:
+      description: Feature 018 contract is not yet a committed reproducible dependency
+      headers:
+        Cache-Control: { $ref: '#/components/headers/PrivateNoStore' }
+        Vary: { $ref: '#/components/headers/VaryCookie' }
+        X-Robots-Tag: { $ref: '#/components/headers/NoIndex' }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProfileDependencyProblem' }
+  schemas:
+    EmptyForm:
+      type: object
+      additionalProperties: false
+      maxProperties: 0
+    OpaqueVersion:
+      type: string
+      minLength: 1
+      maxLength: 128
+      pattern: '^[A-Za-z0-9._:-]+$'
+    OpaqueId:
+      type: string
+      minLength: 1
+      maxLength: 160
+    Ulid:
+      type: string
+      pattern: '^[0-9A-HJKMNP-TV-Z]{26}$'
+    Sha256:
+      type: string
+      pattern: '^[0-9a-f]{64}$'
+    DashboardEnvelope:
+      type: object
+      additionalProperties: false
+      required: [schema_version, projection_version, as_of, request_id, account_standing, sources, attention, summaries, capabilities, degradation]
+      properties:
+        schema_version: { type: string, const: ever-now-dashboard-v1 }
+        projection_version: { $ref: '#/components/schemas/OpaqueVersion' }
+        as_of: { type: string, format: date-time }
+        request_id: { type: string, minLength: 8, maxLength: 128 }
+        account_standing: { $ref: '#/components/schemas/AccountStandingProjection' }
+        sources:
+          type: array
+          minItems: 1
+          maxItems: 32
+          items: { $ref: '#/components/schemas/SourceWatermark' }
+        attention:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/AttentionItem' }
+        summaries: { type: object, maxProperties: 16 }
+        capabilities:
+          type: array
+          maxItems: 200
+          items: { $ref: '#/components/schemas/ActionCapability' }
+        degradation:
+          type: array
+          maxItems: 32
+          items: { $ref: '#/components/schemas/Degradation' }
+    AccountStandingProjection:
+      type: object
+      additionalProperties: false
+      required: [state, public_http_status, public_reason_present, noindex, sitemap_included, private_notice_ref, release, reissue_inheritance]
+      properties:
+        state: { type: string, enum: [active, suspended, retired, closure_pending, closed] }
+        public_http_status: { type: integer, enum: [200, 410] }
+        public_reason_present: { type: boolean, const: false }
+        noindex: { type: boolean }
+        sitemap_included: { type: boolean }
+        private_notice_ref:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        release: { $ref: '#/components/schemas/RetiredHandleReleaseProjection' }
+        reissue_inheritance: { $ref: '#/components/schemas/ReissueInheritanceProjection' }
+      allOf:
+        - if:
+            properties: { state: { const: retired } }
+            required: [state]
+          then:
+            properties:
+              public_http_status: { const: 410 }
+              noindex: { const: true }
+              sitemap_included: { const: false }
+    RetiredHandleReleaseProjection:
+      type: object
+      additionalProperties: false
+      required: [owner_feature, action_id, required_capability, state, automatic, implied_by_suspension, dependency]
+      properties:
+        owner_feature: { type: string, const: '011' }
+        action_id: { type: string, const: 'identity.handle.release_retired@1' }
+        required_capability: { type: string, const: staff.handle_retired.release }
+        state: { type: string, const: unavailable }
+        automatic: { type: boolean, const: false }
+        implied_by_suspension: { type: boolean, const: false }
+        dependency: { type: string, const: feature007_release_port_and_reauthentication_unpublished }
+    ReissueInheritanceProjection:
+      type: object
+      additionalProperties: false
+      required: [identity, history, feedback, rank, sales, private_references, source_watermarks, cache_metadata]
+      properties:
+        identity: { type: boolean, const: false }
+        history: { type: boolean, const: false }
+        feedback: { type: boolean, const: false }
+        rank: { type: boolean, const: false }
+        sales: { type: boolean, const: false }
+        private_references: { type: boolean, const: false }
+        source_watermarks: { type: boolean, const: false }
+        cache_metadata: { type: boolean, const: false }
+    SourceWatermark:
+      type: object
+      additionalProperties: false
+      required: [owner, contract_version, watermark, observed_at, freshness]
+      properties:
+        owner: { type: string, pattern: '^[0-9]{3}$' }
+        contract_version: { $ref: '#/components/schemas/OpaqueVersion' }
+        watermark: { $ref: '#/components/schemas/OpaqueVersion' }
+        observed_at: { type: string, format: date-time }
+        freshness: { type: string, enum: [current, stale, unavailable, ambiguous] }
+        reason: { type: string, maxLength: 128 }
+    AttentionItem:
+      type: object
+      additionalProperties: false
+      required: [key, kind, priority, owner, source_ref, source_version, occurred_at, copy_key, target, capability, dismissible]
+      properties:
+        key: { type: string, minLength: 8, maxLength: 128 }
+        kind: { type: string, pattern: '^[a-z][a-z0-9_.-]{0,95}$' }
+        priority: { type: integer, minimum: 0, maximum: 1000 }
+        owner: { type: string, pattern: '^[0-9]{3}$' }
+        source_ref:
+          type: string
+          minLength: 1
+          maxLength: 160
+          description: Privacy-safe opaque owner reference; never a contact address, provider locator or bearer.
+        source_version: { $ref: '#/components/schemas/OpaqueVersion' }
+        occurred_at: { type: string, format: date-time }
+        deadline_at: { type: [string, 'null'], format: date-time }
+        copy_key: { type: string, pattern: '^[a-z][a-z0-9_.-]{0,127}$' }
+        target: { type: string, pattern: '^/dashboard(?:[/?#].*)?$' }
+        capability: { type: string, pattern: '^[a-z][a-z0-9_.-]{0,95}$' }
+        dismissible: { type: boolean }
+    ActionCapability:
+      type: object
+      additionalProperties: false
+      required:
+        - action_id
+        - contract_version
+        - manifest_digest
+        - registry_generation
+        - side_effect_class
+        - invocation_surface
+        - surface_mode
+        - state
+        - actor
+        - subject
+        - accountable_operator
+        - legal_buyer
+        - legal_seller
+        - funding_principal
+        - credential
+        - required_scopes
+        - bound_ids
+        - bounds
+        - reservations
+        - policy_version_id
+        - approval
+        - idempotency
+        - retry_class
+        - reauthentication
+        - legal
+        - expires_at
+        - revocation_generation
+        - rotation_generation
+        - immutable_intent_ref
+        - audit
+      properties:
+        action_id: { type: string, minLength: 3, maxLength: 128, pattern: '^[a-z][a-z0-9]*(?:\.[a-z][a-z0-9_]*)+$' }
+        contract_version: { type: integer, minimum: 1 }
+        manifest_digest: { $ref: '#/components/schemas/Sha256' }
+        registry_generation: { $ref: '#/components/schemas/OpaqueVersion' }
+        side_effect_class:
+          type: string
+          enum: [read, non_money_write, money_prepare, money_execute, authority_write, staff_write]
+        invocation_surface: { type: string, enum: [web, rest, assistant, mcp, worker, admin] }
+        surface_mode: { type: string, enum: [execute, prepare_only, forbidden] }
+        state: { type: string, enum: [allowed, reauth_required, approval_required, read_only, unavailable, soon] }
+        actor: { $ref: '#/components/schemas/ResolvedPrincipalRef' }
+        subject: { $ref: '#/components/schemas/NullablePrincipalRef' }
+        accountable_operator: { $ref: '#/components/schemas/NullablePrincipalRef' }
+        legal_buyer: { $ref: '#/components/schemas/NullablePrincipalRef' }
+        legal_seller: { $ref: '#/components/schemas/NullablePrincipalRef' }
+        funding_principal: { $ref: '#/components/schemas/NullablePrincipalRef' }
+        credential: { $ref: '#/components/schemas/CredentialProjection' }
+        required_scopes:
+          type: array
+          uniqueItems: true
+          maxItems: 100
+          items: { type: string, maxLength: 128 }
+        bound_ids:
+          type: array
+          uniqueItems: true
+          maxItems: 100
+          items: { $ref: '#/components/schemas/OpaqueId' }
+        bounds:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/AuthorityBound' }
+        reservations:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/AuthorityReservationProjection' }
+        policy_version_id:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        approval: { $ref: '#/components/schemas/ApprovalProjection' }
+        idempotency: { $ref: '#/components/schemas/IdempotencyProjection' }
+        retry_class: { type: string, enum: [never, same_request, resume_continuation, operator_recovery] }
+        reauthentication:
+          type: string
+          enum: [not_required, blocked_pending_interface, required_after_interface_approval]
+        legal: { $ref: '#/components/schemas/LegalContextProjection' }
+        expires_at: { type: [string, 'null'], format: date-time }
+        revocation_generation: { type: integer, minimum: 0 }
+        rotation_generation: { type: integer, minimum: 0 }
+        immutable_intent_ref:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        audit: { $ref: '#/components/schemas/AuditProjection' }
+        reason: { type: [string, 'null'], maxLength: 128 }
+      allOf:
+        - if:
+            properties: { side_effect_class: { const: authority_write } }
+            required: [side_effect_class]
+          then:
+            properties:
+              state: { const: unavailable }
+              surface_mode: { const: forbidden }
+              reauthentication: { const: blocked_pending_interface }
+        - if:
+            properties: { side_effect_class: { const: staff_write } }
+            required: [side_effect_class]
+          then:
+            properties:
+              invocation_surface: { const: admin }
+              actor:
+                type: object
+                required: [kind]
+                properties: { kind: { const: staff } }
+              credential:
+                type: object
+                required: [kind]
+                properties: { kind: { const: staff_capability } }
+    ResolvedPrincipalRef:
+      type: object
+      additionalProperties: false
+      required: [kind, id]
+      properties:
+        kind: { type: string, enum: [human, agent, staff, internal_worker] }
+        id: { $ref: '#/components/schemas/OpaqueId' }
+    NullablePrincipalRef:
+      oneOf:
+        - $ref: '#/components/schemas/ResolvedPrincipalRef'
+        - type: 'null'
+    CredentialProjection:
+      type: object
+      additionalProperties: false
+      required: [kind, id, version, status]
+      properties:
+        kind: { type: string, enum: [human_session, operator_api_key, delegated_agent, staff_capability, internal_capability] }
+        id:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        version: { type: [integer, 'null'], minimum: 1 }
+        status: { type: string, enum: [active, revoked, expired, superseded, closed] }
+    ApprovalProjection:
+      type: object
+      additionalProperties: false
+      required: [status, approval_id, version]
+      properties:
+        status: { type: string, enum: [not_required, pending, approved, rejected, expired] }
+        approval_id:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        version: { type: [integer, 'null'], minimum: 1 }
+    IdempotencyProjection:
+      type: object
+      additionalProperties: false
+      required: [policy, namespace_kind, identity_present, request_digest]
+      properties:
+        policy: { type: string, enum: [none, optional, required] }
+        namespace_kind:
+          type: [string, 'null']
+          enum: [accountable_authority_action_version, identity_continuation_action_intent_version, null]
+        identity_present: { type: boolean }
+        request_digest:
+          oneOf:
+            - $ref: '#/components/schemas/Sha256'
+            - type: 'null'
+    AuthorityReservationProjection:
+      type: object
+      additionalProperties: false
+      required: [reservation_id, bound_id, amount, period_start, period_end, state]
+      properties:
+        reservation_id: { $ref: '#/components/schemas/OpaqueId' }
+        bound_id: { $ref: '#/components/schemas/OpaqueId' }
+        amount: { $ref: '#/components/schemas/AuthorityMoneyAmount' }
+        period_start: { type: string, format: date-time }
+        period_end: { type: string, format: date-time }
+        state: { type: string, enum: [pending, committed, released, expired, superseded] }
+    AuditProjection:
+      type: object
+      additionalProperties: false
+      required: [attempt_required, denial_required, replay_required, last_event_ref, last_outcome]
+      properties:
+        attempt_required: { type: boolean, const: true }
+        denial_required: { type: boolean, const: true }
+        replay_required: { type: boolean, const: true }
+        last_event_ref:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        last_outcome:
+          type: [string, 'null']
+          enum: [succeeded, denied, replayed, conflicted, approval_wait, ambiguous, unavailable, null]
+    LegalContextProjection:
+      type: object
+      additionalProperties: false
+      required: [source_feature, action_class, state, package_version_id, manifest_digest, receipt_id, retention_policy_version_id, challenge]
+      properties:
+        source_feature: { type: string, const: '012' }
+        action_class: { type: [string, 'null'], pattern: '^[a-z][a-z0-9_.:-]*$', maxLength: 96 }
+        state:
+          type: string
+          enum: [not_required, satisfied, challenge_required, blocked_package_unavailable, blocked_retention_policy_unapproved]
+        package_version_id:
+          oneOf:
+            - $ref: '#/components/schemas/Ulid'
+            - type: 'null'
+        manifest_digest:
+          oneOf:
+            - $ref: '#/components/schemas/Sha256'
+            - type: 'null'
+        receipt_id:
+          oneOf:
+            - $ref: '#/components/schemas/Ulid'
+            - type: 'null'
+        retention_policy_version_id:
+          oneOf:
+            - $ref: '#/components/schemas/Ulid'
+            - type: 'null'
+        challenge:
+          oneOf:
+            - $ref: '#/components/schemas/LegalChallenge'
+            - type: 'null'
+    LegalChallenge:
+      type: object
+      additionalProperties: false
+      required: [schema_version, challenge_id, package, action_class, side_effect_class, action_fingerprint_sha256, issued_at, expires_at, acts]
+      properties:
+        schema_version: { type: integer, const: 1 }
+        challenge_id: { $ref: '#/components/schemas/Ulid' }
+        package:
+          $ref: ./feature012-legal-package-manifest.schema.json
+        action_class: { type: string, minLength: 1, maxLength: 96, pattern: '^[a-z][a-z0-9_.:-]*$' }
+        side_effect_class: { type: string, enum: [read, non_money_write, money_prepare, money_execute, authority_write, staff_write] }
+        action_fingerprint_sha256: { $ref: '#/components/schemas/Sha256' }
+        issued_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        acts:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, kind, copy_revision, copy_sha256, required, separate_control, default_value]
+            properties:
+              id: { type: string }
+              kind: { type: string }
+              copy_revision: { type: string }
+              copy_sha256: { $ref: '#/components/schemas/Sha256' }
+              required: { type: boolean }
+              separate_control: { type: boolean }
+              default_value: { enum: [false, null] }
+    LegalProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        code:
+          type: string
+          enum: [legal_package_missing, legal_package_ambiguous, legal_package_withdrawn, legal_challenge_required, legal_challenge_stale, legal_action_changed, legal_act_missing, legal_act_invalid, legal_reconsent_required, legal_age_ineligible, legal_approval_required, legal_policy_unapproved]
+        challenge: { $ref: '#/components/schemas/LegalChallenge' }
+    Degradation:
+      type: object
+      additionalProperties: false
+      required: [owner, state, since, copy_key]
+      properties:
+        owner: { type: string, pattern: '^[0-9]{3}$' }
+        state: { type: string, enum: [stale, unavailable, ambiguous] }
+        since: { type: string, format: date-time }
+        copy_key: { type: string, pattern: '^[a-z][a-z0-9_.-]{0,127}$' }
+    MoneyAmount:
+      type: object
+      additionalProperties: false
+      required: [kind, minor, currency, source, finality]
+      properties:
+        kind: { type: string, pattern: '^[a-z][a-z0-9_.-]{0,63}$' }
+        minor: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        source: { type: string, pattern: '^[a-z][a-z0-9_.-]{0,95}$' }
+        finality: { type: string, enum: [estimate, reserved, posted, provider_pending, provider_confirmed, reconciled] }
+    Feature010Money:
+      type: object
+      additionalProperties: false
+      required: [amount_minor, currency]
+      properties:
+        amount_minor:
+          type: integer
+          format: int64
+          minimum: 0
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+    Feature010OperationKind:
+      type: string
+      enum: [setup_instrument, onboard_payee, authorize, capture, release, refund, transfer, payout, reverse_transfer, inspect, alternative_refund]
+    Feature010OperationState:
+      type: string
+      enum: [requested, executing, action_required, provider_pending, retry_wait, ambiguous, succeeded, declined, permanent_failure, failed, break_required, money_moved_compensation_pending, compensated]
+    Feature010ProviderOutcomeState:
+      type: string
+      enum: [not_started, action_required, pending, succeeded, declined, failed, reversed, unknown]
+    Feature010ApplicationState:
+      type: string
+      enum: [pending, not_required, applied, inadmissible, break_required, compensation_pending, compensated]
+    Feature010HostedAction:
+      type: object
+      additionalProperties: false
+      required: [url, expires_at]
+      properties:
+        url:
+          type: string
+          format: uri
+          description: Transient authenticated-operator action URL; never returned to an agent actor, logged or placed in telemetry.
+        expires_at: { type: string, format: date-time }
+    Feature010PurchaseDisclosure:
+      type: object
+      additionalProperties: false
+      required: [version, source]
+      properties:
+        version: { type: string, minLength: 1, maxLength: 64 }
+        source: { type: string, minLength: 1, maxLength: 256 }
+    MoneyTruth:
+      description: >-
+        Semantically exact field projection of Feature 010 PaymentOperation at the pinned dependency.
+        Feature 017 adds no lifecycle field, alias, or inferred provider state inside this object.
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - kind
+        - state
+        - provider_outcome
+        - application_state
+        - domain_subject_type
+        - domain_subject_id
+        - created_at
+        - updated_at
+      properties:
+        id: { $ref: '#/components/schemas/Ulid' }
+        kind: { $ref: '#/components/schemas/Feature010OperationKind' }
+        state: { $ref: '#/components/schemas/Feature010OperationState' }
+        provider_outcome: { $ref: '#/components/schemas/Feature010ProviderOutcomeState' }
+        application_state: { $ref: '#/components/schemas/Feature010ApplicationState' }
+        amount:
+          description: Present for money movement kinds; null/absent for setup_instrument/onboard_payee.
+          oneOf:
+            - $ref: '#/components/schemas/Feature010Money'
+            - type: 'null'
+        domain_subject_type:
+          type: string
+          enum: [instrument_binding, payee_onboarding, seller_activation, rank_claim, auction_bid, slot, transfer_tranche, payout_withdrawal, refund_case]
+        domain_subject_id: { $ref: '#/components/schemas/Ulid' }
+        safe_result_code: { type: [string, 'null'], maxLength: 64 }
+        safe_failure_code: { type: [string, 'null'], maxLength: 64 }
+        action:
+          oneOf:
+            - $ref: '#/components/schemas/Feature010HostedAction'
+            - type: 'null'
+        next_check_at: { type: [string, 'null'], format: date-time }
+        authorization_capture_before:
+          description: Provider-authoritative delayed-capture deadline; never inferred from a fixed network window.
+          oneOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        terminal_at: { type: [string, 'null'], format: date-time }
+        disclosure:
+          description: Frozen D35/D50 quality/no-warranty copy identity for a purchase; absent for non-purchase operations.
+          oneOf:
+            - $ref: '#/components/schemas/Feature010PurchaseDisclosure'
+            - type: 'null'
+    WalletView:
+      type: object
+      additionalProperties: false
+      required: [schema_version, projection_version, as_of, totals, operations, withdrawal]
+      properties:
+        schema_version: { type: string, const: ever-now-dashboard-wallet-v1 }
+        projection_version: { $ref: '#/components/schemas/OpaqueVersion' }
+        as_of: { type: string, format: date-time }
+        totals:
+          type: array
+          maxItems: 32
+          items: { $ref: '#/components/schemas/MoneyAmount' }
+        operations:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/MoneyTruth' }
+        withdrawal: { $ref: '#/components/schemas/WithdrawalCapability' }
+    WithdrawalCapability:
+      type: object
+      additionalProperties: false
+      required: [dependency_status, state, rail, corridor, currency, minimum_minor, maximum_minor, available_minor, fee_policy_version, kyc_status, holds, next_action, action_capability]
+      properties:
+        dependency_status: { type: string, const: blocked_missing_reciprocal_feature010_contract }
+        state: { type: string, const: unavailable }
+        rail: { type: 'null' }
+        corridor: { type: 'null' }
+        currency: { type: 'null' }
+        minimum_minor: { type: 'null' }
+        maximum_minor: { type: 'null' }
+        available_minor: { type: 'null' }
+        fee_policy_version: { type: 'null' }
+        kyc_status: { type: string, enum: [not_evaluated, unavailable] }
+        holds:
+          type: array
+          maxItems: 32
+          items: { type: string, maxLength: 128 }
+        next_action: { type: 'null' }
+        action_capability: { $ref: '#/components/schemas/ActionCapability' }
+    FieldCapability:
+      type: object
+      additionalProperties: false
+      required: [field, owner, value_version, capability, policy_version, owner_operation, controlled_seller]
+      properties:
+        field: { type: string, pattern: '^[a-z][a-z0-9_.-]{0,95}$' }
+        owner: { type: string, pattern: '^[0-9]{3}$' }
+        value: {}
+        value_version: { $ref: '#/components/schemas/OpaqueVersion' }
+        capability: { type: string, enum: [editable, read_only, unavailable, soon, reauth_required, approval_required] }
+        lock_reason: { type: [string, 'null'], maxLength: 128 }
+        effective_at: { type: [string, 'null'], format: date-time }
+        policy_version: { $ref: '#/components/schemas/OpaqueVersion' }
+        owner_operation: { $ref: '#/components/schemas/OwnerOperationRef' }
+        controlled_seller:
+          oneOf:
+            - $ref: '#/components/schemas/ControlledSellerTarget'
+            - type: 'null'
+    OwnerOperationRef:
+      type: object
+      additionalProperties: false
+      required: [feature, contract_sha256, operation_id, method, path_template, status]
+      properties:
+        feature: { type: string, pattern: '^[0-9]{3}$' }
+        contract_sha256: { $ref: '#/components/schemas/Sha256' }
+        operation_id: { type: string, pattern: '^[A-Za-z][A-Za-z0-9]{1,127}$' }
+        method: { type: string, enum: [GET, PUT, POST, PATCH, DELETE] }
+        path_template: { type: string, pattern: '^/v1/' }
+        status: { type: string, enum: [composed, blocked_unpublished_dependency, blocked_pending_reauthentication, blocked_missing_reciprocal_contract] }
+    ControlledSellerTarget:
+      type: object
+      additionalProperties: false
+      required: [seller_id, owner_feature, authority_source]
+      properties:
+        seller_id: { $ref: '#/components/schemas/OpaqueId' }
+        owner_feature: { type: string, enum: ['009', '018'] }
+        authority_source: { type: string, const: current_principal_controlled_seller_projection }
+    OperatorView:
+      type: object
+      additionalProperties: false
+      required: [fingerprint, actor, accountable_operator, legal_buyer, legal_seller, funding_principal, credential, scopes, target_bindings, caps, approval_threshold, policy_version_id, status, generation]
+      properties:
+        fingerprint: { type: string, minLength: 8, maxLength: 128 }
+        actor: { $ref: '#/components/schemas/ResolvedPrincipalRef' }
+        accountable_operator: { $ref: '#/components/schemas/ResolvedPrincipalRef' }
+        legal_buyer: { $ref: '#/components/schemas/NullablePrincipalRef' }
+        legal_seller: { $ref: '#/components/schemas/NullablePrincipalRef' }
+        funding_principal: { $ref: '#/components/schemas/NullablePrincipalRef' }
+        credential: { $ref: '#/components/schemas/CredentialProjection' }
+        scopes: { type: array, maxItems: 100, items: { type: string, maxLength: 96 } }
+        target_bindings: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/TargetBinding' } }
+        caps: { type: object, maxProperties: 32 }
+        approval_threshold:
+          oneOf:
+            - $ref: '#/components/schemas/MoneyAmount'
+            - type: 'null'
+        policy_version_id: { $ref: '#/components/schemas/OpaqueId' }
+        status: { type: string, enum: [active, approval_required, suspended, revoked] }
+        generation: { $ref: '#/components/schemas/OpaqueVersion' }
+        last_used_at: { type: [string, 'null'], format: date-time }
+    ProfileCommand:
+      type: object
+      additionalProperties: false
+      required: [display_name, description, locale, links, schedule]
+      properties:
+        display_name: { type: [string, 'null'], minLength: 1, maxLength: 60 }
+        description: { type: [string, 'null'], minLength: 1, maxLength: 1000 }
+        locale: { type: [string, 'null'], minLength: 2, maxLength: 35, pattern: '^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$' }
+        links:
+          type: array
+          maxItems: 8
+          items: { $ref: '#/components/schemas/ProfileLinkInput' }
+        schedule:
+          oneOf:
+            - $ref: '#/components/schemas/ProfileScheduleInput'
+            - type: 'null'
+    ProfileLinkInput:
+      type: object
+      additionalProperties: false
+      required: [id, type, url, label, display_handle, visible]
+      properties:
+        id:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        type: { type: string, pattern: '^[a-z][a-z0-9_]*$', maxLength: 32 }
+        url: { type: string, format: uri, pattern: '^https?://', maxLength: 2048 }
+        label: { type: [string, 'null'], minLength: 1, maxLength: 60 }
+        display_handle: { type: [string, 'null'], minLength: 1, maxLength: 80 }
+        visible: { type: boolean }
+    ProfileScheduleInput:
+      type: object
+      additionalProperties: false
+      required: [timezone, fold_resolution, weekly_ranges, date_overrides, lead_time_ns]
+      properties:
+        timezone: { type: string, minLength: 3, maxLength: 64, pattern: '^[A-Za-z_+-]+(?:/[A-Za-z0-9_+.-]+)*$' }
+        fold_resolution: { type: string, enum: [earlier, later] }
+        weekly_ranges:
+          type: array
+          maxItems: 64
+          items: { $ref: '#/components/schemas/WeeklyRange' }
+        date_overrides:
+          type: array
+          maxItems: 366
+          items: { $ref: '#/components/schemas/DateOverride' }
+        lead_time_ns: { type: string, pattern: '^(0|[1-9][0-9]{0,20})$' }
+    WeeklyRange:
+      type: object
+      additionalProperties: false
+      required: [weekday, start_local, end_local]
+      properties:
+        weekday: { type: integer, minimum: 1, maximum: 7 }
+        start_local: { type: string, pattern: '^(?:[01][0-9]|2[0-3]):[0-5][0-9]$' }
+        end_local: { type: string, pattern: '^(?:[01][0-9]|2[0-3]):[0-5][0-9]$' }
+    DateOverride:
+      type: object
+      additionalProperties: false
+      required: [date, unavailable, ranges]
+      properties:
+        date: { type: string, format: date }
+        unavailable: { type: boolean }
+        ranges:
+          type: array
+          maxItems: 24
+          items: { $ref: '#/components/schemas/TimeRange' }
+      allOf:
+        - if:
+            properties: { unavailable: { const: true } }
+            required: [unavailable]
+          then:
+            properties: { ranges: { type: array, maxItems: 0 } }
+          else:
+            properties: { ranges: { type: array, minItems: 1 } }
+    TimeRange:
+      type: object
+      additionalProperties: false
+      required: [start_local, end_local]
+      properties:
+        start_local: { type: string, pattern: '^(?:[01][0-9]|2[0-3]):[0-5][0-9]$' }
+        end_local: { type: string, pattern: '^(?:[01][0-9]|2[0-3]):[0-5][0-9]$' }
+    PreferenceRequest:
+      type: object
+      additionalProperties: false
+      required: [channel, enabled]
+      properties:
+        channel: { type: string, enum: [email, in_app, push] }
+        enabled: { type: boolean }
+    Preference:
+      type: object
+      additionalProperties: false
+      required: [entry_id, channel, enabled, mutable, policy_version, version]
+      properties:
+        entry_id: { type: string, pattern: '^N(?:[1-9]|1[0-9]|2[0-5])$' }
+        channel: { type: string, enum: [email, in_app, push] }
+        enabled: { type: boolean }
+        mutable: { type: boolean }
+        policy_version: { type: string, minLength: 1, maxLength: 80 }
+        version: { type: integer, minimum: 1 }
+    IssueDelegatedCredentialRequest:
+      type: object
+      additionalProperties: false
+      required: [kind, display_name, scopes, target_bindings, policy_version_id, expires_at]
+      properties:
+        kind: { type: string, enum: [operator_api_key, delegated_agent] }
+        agent_subject_id:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        display_name: { type: string, minLength: 1, maxLength: 100 }
+        scopes: { type: array, minItems: 1, uniqueItems: true, items: { type: string, maxLength: 128 } }
+        target_bindings: { type: array, items: { $ref: '#/components/schemas/TargetBinding' } }
+        policy_version_id: { $ref: '#/components/schemas/OpaqueId' }
+        not_before: { type: [string, 'null'], format: date-time }
+        expires_at: { type: string, format: date-time }
+      allOf:
+        - if:
+            properties: { kind: { const: delegated_agent } }
+            required: [kind]
+          then:
+            required: [agent_subject_id]
+            properties: { agent_subject_id: { $ref: '#/components/schemas/OpaqueId' } }
+          else:
+            properties: { agent_subject_id: { type: 'null' } }
+    RotateCredentialRequest:
+      type: object
+      additionalProperties: false
+      required: [reason_code, expires_at]
+      properties:
+        reason_code: { type: string, pattern: '^[a-z][a-z0-9_]{0,63}$' }
+        expires_at: { type: string, format: date-time }
+    RevokeCredentialRequest:
+      type: object
+      additionalProperties: false
+      required: [reason_code]
+      properties:
+        reason_code: { type: string, pattern: '^[a-z][a-z0-9_]{0,63}$' }
+    ReplaceDelegationPolicyRequest:
+      type: object
+      additionalProperties: false
+      required: [scopes, bounds, effective_at, reason_code]
+      properties:
+        scopes: { type: array, uniqueItems: true, items: { type: string, maxLength: 128 } }
+        bounds: { type: array, maxItems: 100, items: { $ref: '#/components/schemas/AuthorityBound' } }
+        effective_at: { type: string, format: date-time }
+        expires_at: { type: [string, 'null'], format: date-time }
+        reason_code: { type: string, pattern: '^[a-z][a-z0-9_]{0,63}$' }
+    ApprovalDecisionRequest:
+      type: object
+      additionalProperties: false
+      required: [decision]
+      properties:
+        decision: { type: string, enum: [approve, deny] }
+        reason_code: { type: [string, 'null'], pattern: '^[a-z][a-z0-9_]{0,63}$' }
+        expected_fingerprint_digest: { $ref: '#/components/schemas/Sha256' }
+    TargetBinding:
+      oneOf:
+        - $ref: '#/components/schemas/EntityTargetBinding'
+        - $ref: '#/components/schemas/ActionTargetBinding'
+      discriminator:
+        propertyName: target_kind
+        mapping:
+          subject: '#/components/schemas/EntityTargetBinding'
+          seller: '#/components/schemas/EntityTargetBinding'
+          resource: '#/components/schemas/EntityTargetBinding'
+          action: '#/components/schemas/ActionTargetBinding'
+    EntityTargetBinding:
+      type: object
+      additionalProperties: false
+      required: [target_kind, target_id, effect]
+      properties:
+        target_kind: { type: string, enum: [subject, seller, resource] }
+        target_id: { $ref: '#/components/schemas/OpaqueId' }
+        effect: { type: string, enum: [allow, deny] }
+    ActionTargetBinding:
+      type: object
+      additionalProperties: false
+      required: [target_kind, action_id, contract_version, effect]
+      properties:
+        target_kind: { type: string, const: action }
+        action_id: { type: string, pattern: '^[a-z][a-z0-9_.-]{0,127}$' }
+        contract_version: { type: integer, minimum: 1 }
+        effect: { type: string, enum: [allow, deny] }
+    AuthorityMoneyAmount:
+      type: object
+      additionalProperties: false
+      required: [minor, currency, amount_basis_id]
+      properties:
+        minor: { type: integer, format: int64, minimum: 0 }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        amount_basis_id: { $ref: '#/components/schemas/OpaqueId' }
+    AuthorityBound:
+      type: object
+      additionalProperties: false
+      required: [bound_id, target, amount, period_policy_id]
+      properties:
+        bound_id: { $ref: '#/components/schemas/OpaqueId' }
+        action_id: { type: [string, 'null'], pattern: '^[a-z][a-z0-9_.-]{0,127}$' }
+        target:
+          oneOf:
+            - $ref: '#/components/schemas/TargetBinding'
+            - type: 'null'
+        amount:
+          oneOf:
+            - $ref: '#/components/schemas/AuthorityMoneyAmount'
+            - type: 'null'
+        period_policy_id:
+          oneOf:
+            - $ref: '#/components/schemas/OpaqueId'
+            - type: 'null'
+        max_actions: { type: [integer, 'null'], minimum: 0 }
+        approval_above:
+          oneOf:
+            - $ref: '#/components/schemas/AuthorityMoneyAmount'
+            - type: 'null'
+    OperationAccepted:
+      type: object
+      additionalProperties: false
+      required: [status, operation, observed_at]
+      properties:
+        status: { type: string, const: accepted }
+        operation: { type: string, pattern: '^op_[0-9A-HJKMNP-TV-Z]{26}$' }
+        observed_at: { type: string, format: date-time }
+    LifecycleOperationView:
+      type: object
+      additionalProperties: false
+      required: [schema_version, operation, kind, status, action_capability, legal, requested_at, updated_at]
+      properties:
+        schema_version: { type: string, const: ever-now-account-lifecycle-v1 }
+        operation: { type: string, pattern: '^op_[0-9A-HJKMNP-TV-Z]{26}$' }
+        kind: { type: string, enum: [export, closure] }
+        status: { type: string, minLength: 1, maxLength: 64 }
+        action_capability: { $ref: '#/components/schemas/ActionCapability' }
+        legal: { $ref: '#/components/schemas/LegalContextProjection' }
+        requested_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        terminal_at: { type: [string, 'null'], format: date-time }
+        next_action: { type: [string, 'null'], maxLength: 128 }
+        blockers:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/ClosureBlocker' }
+    ClosurePreflight:
+      type: object
+      additionalProperties: false
+      required: [schema_version, preflight_version, as_of, capability, legal, blockers]
+      properties:
+        schema_version: { type: string, const: ever-now-account-closure-preflight-v1 }
+        preflight_version: { $ref: '#/components/schemas/OpaqueVersion' }
+        as_of: { type: string, format: date-time }
+        capability: { type: string, enum: [unavailable, blocked, reauth_required, eligible] }
+        legal: { $ref: '#/components/schemas/LegalContextProjection' }
+        blockers:
+          type: array
+          maxItems: 100
+          items: { $ref: '#/components/schemas/ClosureBlocker' }
+    ClosureBlocker:
+      type: object
+      additionalProperties: false
+      required: [owner, kind, source_version, severity, remedy, observed_at]
+      properties:
+        owner: { type: string, pattern: '^[0-9]{3}$' }
+        kind: { type: string, pattern: '^[a-z][a-z0-9_.-]{0,95}$' }
+        source_version: { $ref: '#/components/schemas/OpaqueVersion' }
+        severity: { type: string, enum: [blocking, unavailable_source] }
+        remedy: { type: string, pattern: '^[a-z][a-z0-9_.-]{0,127}$' }
+        observed_at: { type: string, format: date-time }
+    Problem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string, maxLength: 128 }
+        status: { type: integer, minimum: 400, maximum: 599 }
+        code: { type: string, pattern: '^[a-z][a-z0-9_.-]{0,95}$' }
+        retryable: { type: boolean }
+        request_id: { type: string, maxLength: 128 }
+    ConflictProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code, retryable, current_projection_version, changed_fields]
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string, maxLength: 128 }
+        status: { type: integer, const: 409 }
+        code: { type: string, pattern: '^[a-z][a-z0-9_.-]{0,95}$' }
+        retryable: { type: boolean }
+        request_id: { type: string, maxLength: 128 }
+        current_projection_version: { $ref: '#/components/schemas/OpaqueVersion' }
+        changed_fields:
+          type: array
+          uniqueItems: true
+          maxItems: 100
+          items: { type: string, pattern: '^[a-z][a-z0-9_.-]{0,95}$' }
+    RateLimitProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code, retryable]
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string, maxLength: 128 }
+        status: { type: integer, const: 429 }
+        code: { type: string, const: rate_limited }
+        retryable: { type: boolean, const: true }
+        request_id: { type: string, maxLength: 128 }
+    ReauthenticationDependencyProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code, retryable, dependency]
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string, maxLength: 128 }
+        status: { type: integer, const: 503 }
+        code: { type: string, const: feature_dependency_unavailable }
+        retryable: { type: boolean, const: false }
+        dependency: { type: string, const: feature007_reauthentication }
+        request_id: { type: string, maxLength: 128 }
+    ProfileDependencyProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code, retryable, dependency]
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string, maxLength: 128 }
+        status: { type: integer, const: 503 }
+        code: { type: string, const: feature_dependency_unavailable }
+        retryable: { type: boolean, const: false }
+        dependency: { type: string, const: feature018_publication }
+        request_id: { type: string, maxLength: 128 }

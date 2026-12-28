@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/015/appeal-evidence.schema.json",
+  "title": "Stored seller appeal evidence",
+  "description": "Private append-only D78 seller assertion after Feature 011 resolves the legal seller. Links follow D87 unchanged: Ever Now stores each URL exactly as submitted, every link remains unverified, and no linked content is fetched, uploaded, stored, scanned, or verified. Amended by D109 (2026-09-16): the record MAY also name evidence files by Feature 027 upload id, by value. The ids are server-issued; the record never carries a storage key, URL, file bytes, encrypted payload, media envelope, content digest or scan claim, and a file is as unverified as a link. File bytes, sealing, the retention hold and the purge 180 days after resolution live only in Feature 027 (p_uploads); `retention_state` below describes the free text, links and this record. PROPOSAL awaiting approval with Feature 027: files are PNG, JPEG or WebP, re-encoded, at most 5 MB each and 10 per record, and only a human console session may attach them. Buyer evidence files have no shape here until a buyer evidence step or no-show claim flow is ruled.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "appeal_evidence_id",
+    "appeal_id",
+    "source",
+    "submission_sha256",
+    "verification_status",
+    "linked_content_fetched",
+    "linked_content_stored",
+    "linked_content_scanned",
+    "privacy_class",
+    "retention_state",
+    "submitted_at",
+    "created_at"
+  ],
+  "properties": {
+    "appeal_evidence_id": { "$ref": "#/$defs/id" },
+    "appeal_id": { "$ref": "#/$defs/id" },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "legal_seller_party_id",
+        "actor_principal_id",
+        "credential_kind",
+        "credential_version",
+        "authority_resolution_id",
+        "server_derived"
+      ],
+      "properties": {
+        "legal_seller_party_id": { "$ref": "#/$defs/id" },
+        "actor_principal_id": { "$ref": "#/$defs/id" },
+        "accountable_operator_id": { "$ref": "#/$defs/id" },
+        "credential_kind": { "enum": ["human_session", "api_key", "delegated_credential"] },
+        "credential_version": { "type": "integer", "minimum": 1 },
+        "authority_resolution_id": { "$ref": "#/$defs/id" },
+        "server_derived": { "const": true }
+      }
+    },
+    "free_text": { "type": ["string", "null"], "maxLength": 65536 },
+    "links": {
+      "type": "array",
+      "maxItems": 32,
+      "items": { "$ref": "#/$defs/SubmittedLink" }
+    },
+    "files": {
+      "type": "array",
+      "maxItems": 10,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/EvidenceFileRef" }
+    },
+    "submission_sha256": { "$ref": "#/$defs/sha256" },
+    "verification_status": { "const": "unverified" },
+    "linked_content_fetched": { "const": false },
+    "linked_content_stored": { "const": false },
+    "linked_content_scanned": { "const": false },
+    "privacy_class": { "const": "restricted_appeal_evidence" },
+    "retention_state": { "const": "dispute_lifetime_pending_q4" },
+    "legal_hold": { "type": "boolean" },
+    "submitted_at": { "$ref": "#/$defs/dateTime" },
+    "created_at": { "$ref": "#/$defs/dateTime" }
+  },
+  "anyOf": [
+    {
+      "properties": { "free_text": { "type": "string", "minLength": 1 } },
+      "required": ["free_text"]
+    },
+    {
+      "properties": { "links": { "type": "array", "minItems": 1 } },
+      "required": ["links"]
+    },
+    {
+      "properties": { "files": { "type": "array", "minItems": 1 } },
+      "required": ["files"]
+    }
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": { "files": { "type": "array", "minItems": 1 } },
+        "required": ["files"]
+      },
+      "then": {
+        "properties": {
+          "source": {
+            "type": "object",
+            "properties": { "credential_kind": { "const": "human_session" } }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "dateTime": { "type": "string", "format": "date-time" },
+    "SubmittedLink": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url_as_given", "submitted_at", "verification_status"],
+      "properties": {
+        "url_as_given": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "submitted_at": { "$ref": "#/$defs/dateTime" },
+        "verification_status": { "const": "unverified" }
+      }
+    },
+    "EvidenceFileRef": {
+      "description": "A Feature 027 upload named by value. Everything here is server-derived; a client supplies only the upload id, and the server fills the rest from p_uploads after checking the id belongs to the same seller and the same open appeal. No storage key, URL, bytes, digest or scan verdict may appear.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "upload_id",
+        "kind",
+        "byte_length",
+        "admission",
+        "verification_status",
+        "server_derived"
+      ],
+      "properties": {
+        "upload_id": { "type": "string", "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$" },
+        "kind": { "enum": ["image/png", "image/jpeg", "image/webp"] },
+        "byte_length": { "type": "integer", "minimum": 1, "maximum": 5242880 },
+        "admission": { "const": "image_re_encoded" },
+        "verification_status": { "const": "unverified" },
+        "server_derived": { "const": true }
+      }
+    },
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+  }
+}

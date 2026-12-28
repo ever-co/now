@@ -1,0 +1,1302 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/feature021/feature021-evidence.schema.json",
+  "title": "Feature 021 exact-release evidence",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "git_sha",
+    "package_fingerprint",
+    "generated_at",
+    "repository",
+    "dependency_locks",
+    "approvals",
+    "approval_gates",
+    "route_digests",
+    "action_digests",
+    "schema_digests",
+    "corpus",
+    "lanes",
+    "known_bad",
+    "external_blockers"
+  ],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "git_sha": { "$ref": "#/$defs/gitSha" },
+    "package_fingerprint": { "$ref": "#/$defs/sha256" },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "repository": { "const": "ever-co/now" },
+    "dependency_locks": {
+      "type": "array",
+      "minItems": 10,
+      "maxItems": 11,
+      "items": { "$ref": "#/$defs/dependencyLock" },
+      "allOf": [
+        {
+          "$comment": "The one optional lock: Feature 012's conversation retention policy, which OG021-03 names and Feature 012 has not published. An eleventh lock is only ever that one.",
+          "contains": { "$ref": "#/$defs/feature012RetentionLock" },
+          "minContains": 0,
+          "maxContains": 1
+        },
+        {
+          "if": { "minItems": 11 },
+          "then": { "contains": { "$ref": "#/$defs/feature012RetentionLock" }, "minContains": 1 }
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": {
+              "feature": { "const": "007" },
+              "git_sha": { "const": "7121281abe3a923a497d1f215c07d566dcbb7a12" },
+              "contract_path": {
+                "const": ".specify/specs/007-identity-magic-link/contracts/openapi.yaml"
+              },
+              "contract_sha256": {
+                "const": "e9f973c6d16c81acb3ec46852089bea923b5ae9e7189ec1c83e69186eb58c54a"
+              },
+              "applicability": { "const": "required" },
+              "state": { "const": "matched" }
+            },
+            "required": [
+              "feature",
+              "git_sha",
+              "contract_path",
+              "contract_sha256",
+              "applicability",
+              "state"
+            ]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": {
+              "feature": { "const": "011" },
+              "git_sha": { "const": "d676e1d59664ff017e28b00761e9a054b2633727" },
+              "contract_path": {
+                "const": "specs/011-shared-action-authority/contracts/openapi.yaml"
+              },
+              "contract_sha256": {
+                "const": "2230e58897b8e4bbe8de68b6e9d1d37e413a480fcd42ea143d609c6300a2a1f0"
+              },
+              "applicability": { "const": "required" },
+              "state": { "const": "matched" }
+            },
+            "required": [
+              "feature",
+              "git_sha",
+              "contract_path",
+              "contract_sha256",
+              "applicability",
+              "state"
+            ]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": {
+              "feature": { "const": "010" },
+              "git_sha": { "const": "89f5d4ab96505e685fc348515e7feaa076f3e86f" },
+              "contract_path": { "const": "specs/010-durable-payment-rail/contracts/openapi.yaml" },
+              "contract_sha256": {
+                "const": "9c171dfdd53702192e82bac2f38fa3337f956e11ddc1ad1696a3704061fefa20"
+              },
+              "applicability": { "const": "blocked" },
+              "state": { "const": "blocked_missing_reciprocal" }
+            },
+            "required": [
+              "feature",
+              "git_sha",
+              "contract_path",
+              "contract_sha256",
+              "applicability",
+              "state"
+            ]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": {
+              "feature": { "const": "011" },
+              "git_sha": { "const": "d676e1d59664ff017e28b00761e9a054b2633727" },
+              "contract_path": {
+                "const": "specs/011-shared-action-authority/contracts/action-contract.schema.json"
+              },
+              "contract_sha256": {
+                "const": "06f7b864b12b85eea9959e64a583e1d48cbc434574aa6a80df9b632a5a571dec"
+              },
+              "applicability": { "const": "required" },
+              "state": { "const": "matched" }
+            },
+            "required": [
+              "feature",
+              "git_sha",
+              "contract_path",
+              "contract_sha256",
+              "applicability",
+              "state"
+            ]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": {
+              "feature": { "const": "012" },
+              "git_sha": { "const": "87ccaecf67dc24777bc3d4968e792ba3c83f1ec0" },
+              "contract_path": {
+                "const": "specs/012-legal-publication-consent/contracts/openapi-overlay.yaml"
+              },
+              "contract_sha256": {
+                "const": "ed73e015fa7c9724bfb0bca2470a0fcfed76eca250001e11f81373b1c7271d7d"
+              },
+              "applicability": { "const": "required" },
+              "state": { "const": "matched" }
+            },
+            "required": [
+              "feature",
+              "git_sha",
+              "contract_path",
+              "contract_sha256",
+              "applicability",
+              "state"
+            ]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": {
+              "feature": { "const": "016" },
+              "git_sha": { "const": "a628e67f69793ba956a4797de413be39b2ca2c0b" },
+              "contract_path": {
+                "const": "specs/016-public-marketplace-discovery/contracts/openapi.yaml"
+              },
+              "contract_sha256": {
+                "const": "5be9c9a5e60d933a2a7f448d42cb83adccebc196e6a1210ed70c013861c48d4a"
+              },
+              "applicability": { "const": "required" },
+              "state": { "const": "matched" }
+            },
+            "required": [
+              "feature",
+              "git_sha",
+              "contract_path",
+              "contract_sha256",
+              "applicability",
+              "state"
+            ]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": {
+              "feature": { "const": "018" },
+              "git_sha": { "type": "null" },
+              "contract_path": { "type": "null" },
+              "contract_sha256": { "type": "null" },
+              "applicability": { "const": "blocked" },
+              "state": { "const": "blocked_unpublished" }
+            },
+            "required": [
+              "feature",
+              "git_sha",
+              "contract_path",
+              "contract_sha256",
+              "applicability",
+              "state"
+            ]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": {
+              "feature": { "const": "019" },
+              "git_sha": { "type": "null" },
+              "contract_path": { "type": "null" },
+              "contract_sha256": { "type": "null" },
+              "applicability": { "const": "blocked" },
+              "state": { "const": "blocked_unpublished" }
+            },
+            "required": [
+              "feature",
+              "git_sha",
+              "contract_path",
+              "contract_sha256",
+              "applicability",
+              "state"
+            ]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "$comment": "D109 chat attachments wait on Feature 027's uploads contract (DEP021-027-01).",
+          "contains": {
+            "type": "object",
+            "properties": {
+              "feature": { "const": "027" },
+              "git_sha": { "type": "null" },
+              "contract_path": { "type": "null" },
+              "contract_sha256": { "type": "null" },
+              "applicability": { "const": "blocked" },
+              "state": { "const": "blocked_unpublished" }
+            },
+            "required": [
+              "feature",
+              "git_sha",
+              "contract_path",
+              "contract_sha256",
+              "applicability",
+              "state"
+            ]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": {
+              "feature": { "const": "020" },
+              "git_sha": { "const": "cd5f074f42ee7204d50f7078511140c3c443a288" },
+              "contract_path": {
+                "const": "specs/020-developer-platform/contracts/action-registry.schema.json"
+              },
+              "contract_sha256": {
+                "const": "9534ff6d0639df902d2c8e8892ab62a34ce8e4daab933021f2228abe56f66c6a"
+              },
+              "applicability": { "const": "required" },
+              "state": { "const": "matched" }
+            },
+            "required": [
+              "feature",
+              "git_sha",
+              "contract_path",
+              "contract_sha256",
+              "applicability",
+              "state"
+            ]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        }
+      ]
+    },
+    "approvals": {
+      "type": "array",
+      "minItems": 13,
+      "maxItems": 13,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "path", "sha256", "applicability"],
+        "properties": {
+          "id": {
+            "enum": [
+              "D21",
+              "D64",
+              "D65",
+              "D74",
+              "D81",
+              "D85",
+              "D87",
+              "D105",
+              "D104",
+              "D106",
+              "D107",
+              "D108",
+              "D109"
+            ]
+          },
+          "path": { "type": "string", "pattern": "^product/decisions/D[0-9]+-.*\\.md$" },
+          "sha256": { "$ref": "#/$defs/sha256" },
+          "applicability": {
+            "enum": ["applied", "amended_by_later_decision", "explicitly_out_of_scope"]
+          }
+        }
+      },
+      "allOf": [
+        { "contains": { "$ref": "#/$defs/decisionD21" }, "minContains": 1, "maxContains": 1 },
+        { "contains": { "$ref": "#/$defs/decisionD64" }, "minContains": 1, "maxContains": 1 },
+        { "contains": { "$ref": "#/$defs/decisionD65" }, "minContains": 1, "maxContains": 1 },
+        { "contains": { "$ref": "#/$defs/decisionD74" }, "minContains": 1, "maxContains": 1 },
+        { "contains": { "$ref": "#/$defs/decisionD81" }, "minContains": 1, "maxContains": 1 },
+        { "contains": { "$ref": "#/$defs/decisionD85" }, "minContains": 1, "maxContains": 1 },
+        { "contains": { "$ref": "#/$defs/decisionD87" }, "minContains": 1, "maxContains": 1 },
+        { "contains": { "$ref": "#/$defs/decisionD105" }, "minContains": 1, "maxContains": 1 },
+        { "contains": { "$ref": "#/$defs/decisionD104" }, "minContains": 1, "maxContains": 1 },
+        { "contains": { "$ref": "#/$defs/decisionD106" }, "minContains": 1, "maxContains": 1 },
+        { "contains": { "$ref": "#/$defs/decisionD107" }, "minContains": 1, "maxContains": 1 },
+        { "contains": { "$ref": "#/$defs/decisionD108" }, "minContains": 1, "maxContains": 1 },
+        { "contains": { "$ref": "#/$defs/decisionD109" }, "minContains": 1, "maxContains": 1 }
+      ]
+    },
+    "approval_gates": {
+      "type": "array",
+      "minItems": 9,
+      "maxItems": 9,
+      "items": { "$ref": "#/$defs/approvalGate" },
+      "allOf": [
+        {
+          "$comment": "D104 chooses the models and the fallback but leaves hosts and provider order open (item 4): OG021-01 may cite only D104, and approval also needs the hosts/order ruling in additional_decisions. That ruling is never D104 itself, D85 (which D104 item 4 calls insufficient) or any other ruling filed without hosts.",
+          "contains": {
+            "type": "object",
+            "properties": {
+              "id": { "const": "OG021-01" },
+              "decision_id": { "enum": ["D104", null] },
+              "additional_decisions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": { "id": { "not": { "$ref": "#/$defs/filedWithoutGateRuling" } } }
+                }
+              }
+            },
+            "required": ["id", "decision_id"],
+            "if": { "properties": { "state": { "const": "approved" } }, "required": ["state"] },
+            "then": { "properties": { "additional_decisions": { "type": "array", "minItems": 1 } } }
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "$comment": "D106 rules OG021-02; the gate still needs its budget config digest to read approved.",
+          "contains": {
+            "type": "object",
+            "properties": {
+              "id": { "const": "OG021-02" },
+              "decision_id": { "enum": ["D106", null] }
+            },
+            "required": ["id", "decision_id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "$comment": "D107 rules OG021-03 for conversations, but history still cannot ship: approval needs the Feature 012 policy lock or a ruling that approves proposal P-021-01 (the root-level OG021-03 rule). D107 alone approves neither.",
+          "contains": {
+            "type": "object",
+            "properties": {
+              "id": { "const": "OG021-03" },
+              "decision_id": { "enum": ["D107", null] }
+            },
+            "required": ["id", "decision_id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "$comment": "Withdrawn (D105): OG021-04 is closed by D105 item 4 and recorded withdrawn, never blocked or approved.",
+          "contains": {
+            "type": "object",
+            "properties": {
+              "id": { "const": "OG021-04" },
+              "state": { "const": "withdrawn" },
+              "decision_id": { "const": "D105" },
+              "decision_sha256": {
+                "const": "38995a21123713618bded1d9faa42d9ee7715a4a11f59019145b573f91f2dcd6"
+              },
+              "config_digest": { "type": "null" }
+            },
+            "required": ["id", "state", "decision_id", "decision_sha256", "config_digest"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "$comment": "D109 pins this gate: it allows voice messages and chat attachments and answers two of the gate's four questions. Voice consent and supported locales are open, the state stays blocked_fail_closed, and voice is Feature 028. The invalid-og05-pinned-to-d87 fixture keeps a D87 pin out.",
+          "contains": {
+            "type": "object",
+            "properties": {
+              "id": { "const": "OG021-05" },
+              "state": { "const": "blocked_fail_closed" },
+              "decision_id": { "const": "D109" },
+              "decision_sha256": {
+                "const": "21b39e10c4655d5b35e8040b90e151643afb74f1fc93f48172809044094eccd1"
+              },
+              "config_digest": { "type": "null" }
+            },
+            "required": ["id", "state", "decision_id", "decision_sha256", "config_digest"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "id": { "const": "OG021-06" } },
+            "required": ["id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "$comment": "D108 answers OG021-07 except the avatar and schedule-tool risk classes; approval still needs the exact action/risk digest.",
+          "contains": {
+            "type": "object",
+            "properties": {
+              "id": { "const": "OG021-07" },
+              "decision_id": { "enum": ["D108", null] }
+            },
+            "required": ["id", "decision_id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "id": { "const": "OG021-08" } },
+            "required": ["id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "id": { "const": "OG021-09" } },
+            "required": ["id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        }
+      ]
+    },
+    "route_digests": { "$ref": "#/$defs/digestMap" },
+    "action_digests": {
+      "$comment": "D108 items 1, 5 and 9: the avatar-change and schedule tools have no ruled risk class and cannot enter the action digest.",
+      "allOf": [
+        { "$ref": "#/$defs/digestMap" },
+        {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": { "name": { "not": { "type": "string", "pattern": "avatar|schedule" } } }
+          }
+        }
+      ]
+    },
+    "schema_digests": { "$ref": "#/$defs/digestMap" },
+    "corpus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "seed",
+        "marketplace_records",
+        "account_messages",
+        "hottest_board_records",
+        "distribution_sha256"
+      ],
+      "properties": {
+        "seed": { "type": "integer", "minimum": 1 },
+        "marketplace_records": { "type": "integer", "minimum": 100000 },
+        "account_messages": { "type": "integer", "minimum": 100000 },
+        "hottest_board_records": { "type": "integer", "minimum": 10000 },
+        "distribution_sha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "lanes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contracts",
+        "unit",
+        "database",
+        "protocol",
+        "browser",
+        "accessibility",
+        "security_privacy",
+        "performance",
+        "scale",
+        "provider",
+        "voice_absence",
+        "degrade",
+        "moderation_separation",
+        "content_canary",
+        "purge_deadline",
+        "disabled_plugin"
+      ],
+      "properties": {
+        "contracts": { "$ref": "#/$defs/lane" },
+        "unit": { "$ref": "#/$defs/lane" },
+        "database": { "$ref": "#/$defs/lane" },
+        "protocol": { "$ref": "#/$defs/lane" },
+        "browser": { "$ref": "#/$defs/browserLane" },
+        "accessibility": { "$ref": "#/$defs/lane" },
+        "security_privacy": { "$ref": "#/$defs/lane" },
+        "performance": { "$ref": "#/$defs/lane" },
+        "scale": { "$ref": "#/$defs/lane" },
+        "provider": { "$ref": "#/$defs/providerLane" },
+        "voice_absence": { "$ref": "#/$defs/lane" },
+        "degrade": {
+          "$comment": "FR045: deterministic search with zero provider calls for a used-up day, an open breaker and no zero-retention endpoint.",
+          "$ref": "#/$defs/lane"
+        },
+        "moderation_separation": {
+          "$comment": "FR103 and FR107: the moderation screen shares neither the assistant's bucket nor its key and rate pool.",
+          "$ref": "#/$defs/lane"
+        },
+        "content_canary": {
+          "$comment": "FR111: chat-text canary with a conversation-store control and a known-positive control per sink.",
+          "$ref": "#/$defs/lane"
+        },
+        "purge_deadline": {
+          "$comment": "FR110: a hidden conversation is purged before the next backup run, with an overdue alert.",
+          "$ref": "#/$defs/lane"
+        },
+        "disabled_plugin": {
+          "$comment": "FR122: a switched-off or compiled-out assistant ships zero bytes to signed-in pages, with a switched-on control.",
+          "$ref": "#/$defs/lane"
+        }
+      }
+    },
+    "known_bad": {
+      "type": "array",
+      "minItems": 18,
+      "maxItems": 18,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "mutant_sha256", "expected_gate", "observed_failure", "artifact_url"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^KB021-(0[1-9]|1[0-8])$" },
+          "mutant_sha256": { "$ref": "#/$defs/sha256" },
+          "expected_gate": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "observed_failure": { "const": true },
+          "artifact_url": { "type": "string", "format": "uri" }
+        }
+      },
+      "allOf": [
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "id": { "const": "KB021-01" } },
+            "required": ["id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "id": { "const": "KB021-02" } },
+            "required": ["id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "id": { "const": "KB021-03" } },
+            "required": ["id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "id": { "const": "KB021-04" } },
+            "required": ["id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "id": { "const": "KB021-05" } },
+            "required": ["id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "id": { "const": "KB021-06" } },
+            "required": ["id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "id": { "const": "KB021-07" } },
+            "required": ["id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "id": { "const": "KB021-08" } },
+            "required": ["id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "id": { "const": "KB021-09" } },
+            "required": ["id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "id": { "const": "KB021-10" } },
+            "required": ["id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "id": { "const": "KB021-11" } },
+            "required": ["id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "id": { "const": "KB021-12" } },
+            "required": ["id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "id": { "const": "KB021-13" } },
+            "required": ["id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "id": { "const": "KB021-14" } },
+            "required": ["id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "id": { "const": "KB021-15" } },
+            "required": ["id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "id": { "const": "KB021-16" } },
+            "required": ["id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "id": { "const": "KB021-17" } },
+            "required": ["id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": { "id": { "const": "KB021-18" } },
+            "required": ["id"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        }
+      ]
+    },
+    "external_blockers": {
+      "$comment": "Withdrawn (D105): OG021-04 is not a blocker.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "DEP021-010-01",
+          "DEP021-018-01",
+          "DEP021-019-01",
+          "DEP021-027-01",
+          "OG021-01",
+          "OG021-02",
+          "OG021-03",
+          "OG021-05",
+          "OG021-06",
+          "OG021-07",
+          "OG021-08",
+          "OG021-09"
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "gitSha": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
+    "filedWithoutGateRuling": {
+      "$comment": "Rulings filed through D112 (2026-09-17) that this package pins or cites. None rules OG021-01's hosts and provider order, and none approves proposal P-021-01, so none may stand in as that ruling.",
+      "enum": [
+        "D21",
+        "D64",
+        "D65",
+        "D74",
+        "D81",
+        "D85",
+        "D87",
+        "D103",
+        "D104",
+        "D105",
+        "D106",
+        "D107",
+        "D108",
+        "D109",
+        "D110",
+        "D111",
+        "D112"
+      ]
+    },
+    "feature012RetentionLock": {
+      "$comment": "Feature 012's conversation retention and deletion policy (OG021-03's 'Feature012 policy digest'). Feature 012 has not specified it (D107 'History still cannot ship'), so the file name is this package's placeholder: a matched Feature 012 contract whose name says retention. The legal overlay lock does not qualify.",
+      "type": "object",
+      "properties": {
+        "feature": { "const": "012" },
+        "contract_path": {
+          "type": "string",
+          "pattern": "^specs/012-legal-publication-consent/contracts/[a-z0-9-]*retention[a-z0-9-]*\\.(?:schema\\.json|ya?ml)$"
+        },
+        "applicability": { "const": "required" },
+        "state": { "const": "matched" }
+      },
+      "required": ["feature", "contract_path", "applicability", "state"]
+    },
+    "decisionD21": {
+      "type": "object",
+      "properties": {
+        "id": { "const": "D21" },
+        "path": { "const": "product/decisions/D21-everything-plugin-stack-parity-with-ever-os.md" },
+        "sha256": { "const": "9e5252d2eeb299e303eba6ef7fb48794d8780eb66c23fa79c41620009cd148e8" },
+        "applicability": { "const": "applied" }
+      },
+      "required": ["id", "path", "sha256", "applicability"]
+    },
+    "decisionD64": {
+      "type": "object",
+      "properties": {
+        "id": { "const": "D64" },
+        "path": { "const": "product/decisions/D64-every-page-real-time-there-no-static.md" },
+        "sha256": { "const": "91db064c6a91ef928bf7ed78c0a0a585a42a28ea77f0aa041dc9a9195f15ef2a" },
+        "applicability": { "const": "applied" }
+      },
+      "required": ["id", "path", "sha256", "applicability"]
+    },
+    "decisionD65": {
+      "$comment": "Narrowed (D105): the shell is on every route a signed-in account loads.",
+      "type": "object",
+      "properties": {
+        "id": { "const": "D65" },
+        "path": {
+          "const": "product/decisions/D65-assistant-on-every-page-always-rendered-eagerly.md"
+        },
+        "sha256": { "const": "28e5ef64b485ef86a1c1de5f3057574d331d57d74a980ad20e3eb4f4b7b341c1" },
+        "applicability": { "const": "amended_by_later_decision" }
+      },
+      "required": ["id", "path", "sha256", "applicability"]
+    },
+    "decisionD74": {
+      "type": "object",
+      "properties": {
+        "id": { "const": "D74" },
+        "path": { "const": "product/decisions/D74-rest-pre-mvp-batch-closes-q-2.md" },
+        "sha256": { "const": "24a4504a653d854ac43b44bd836368301dcc1d0f0d3ddf99426e68cb25febaf4" },
+        "applicability": { "const": "applied" }
+      },
+      "required": ["id", "path", "sha256", "applicability"]
+    },
+    "decisionD81": {
+      "type": "object",
+      "properties": {
+        "id": { "const": "D81" },
+        "path": {
+          "const": "product/decisions/D81-legal-set-four-separate-policies-markdown-in-repo.md"
+        },
+        "sha256": { "const": "99503f4d3811e1d9403e9fb2ffac8f6b6173afb5a2d769dcbd3bdf42533f52ed" },
+        "applicability": { "const": "applied" }
+      },
+      "required": ["id", "path", "sha256", "applicability"]
+    },
+    "decisionD85": {
+      "type": "object",
+      "properties": {
+        "id": { "const": "D85" },
+        "path": {
+          "const": "product/decisions/D85-moderation-strict-hold-luna-via-openrouter-tiered-sla.md"
+        },
+        "sha256": { "const": "8123f82eea2f355de4b8b39c548f0391a15ad61aa7e061a46e2096c2ef52a4c3" },
+        "applicability": { "const": "explicitly_out_of_scope" }
+      },
+      "required": ["id", "path", "sha256", "applicability"]
+    },
+    "decisionD87": {
+      "$comment": "D87's applicability is amended_by_later_decision: D109 allows uploads on four surfaces and keeps D87's link rules. blocks_capability is not a value of this enum (fixture invalid-d87-blocks-capability).",
+      "type": "object",
+      "properties": {
+        "id": { "const": "D87" },
+        "path": { "const": "product/decisions/D87-d78-evidence-is-links-now-uploads-later.md" },
+        "sha256": { "const": "fdb3887d27ff072014b75c106ec349cc4acd7f4d9b3d26af480333a9014420f2" },
+        "applicability": { "const": "amended_by_later_decision" }
+      },
+      "required": ["id", "path", "sha256", "applicability"]
+    },
+    "decisionD105": {
+      "type": "object",
+      "properties": {
+        "id": { "const": "D105" },
+        "path": { "const": "product/decisions/D105-assistant-is-sign-in-only.md" },
+        "sha256": { "const": "38995a21123713618bded1d9faa42d9ee7715a4a11f59019145b573f91f2dcd6" },
+        "applicability": { "const": "applied" }
+      },
+      "required": ["id", "path", "sha256", "applicability"]
+    },
+    "decisionD104": {
+      "type": "object",
+      "properties": {
+        "id": { "const": "D104" },
+        "path": {
+          "const": "product/decisions/D104-assistant-model-deepseek-v41-flash-luna-fallback.md"
+        },
+        "sha256": { "const": "a3e878f441de926c8aaad07b914e02a74877bf4413266e781046f96510d4e476" },
+        "applicability": { "const": "applied" }
+      },
+      "required": ["id", "path", "sha256", "applicability"]
+    },
+    "decisionD106": {
+      "type": "object",
+      "properties": {
+        "id": { "const": "D106" },
+        "path": { "const": "product/decisions/D106-assistant-model-spend-fifty-dollars-a-day.md" },
+        "sha256": { "const": "1e03ae06b22912a770573f082d6ffd17daedfe8b0481bf05c111e08cc664069b" },
+        "applicability": { "const": "applied" }
+      },
+      "required": ["id", "path", "sha256", "applicability"]
+    },
+    "decisionD107": {
+      "type": "object",
+      "properties": {
+        "id": { "const": "D107" },
+        "path": {
+          "const": "product/decisions/D107-assistant-chats-kept-until-deleted-zero-retention.md"
+        },
+        "sha256": { "const": "0aa325ad95bc8640e6672735ee990611ca721010842274849e343926c78b88a0" },
+        "applicability": { "const": "applied" }
+      },
+      "required": ["id", "path", "sha256", "applicability"]
+    },
+    "decisionD108": {
+      "type": "object",
+      "properties": {
+        "id": { "const": "D108" },
+        "path": { "const": "product/decisions/D108-what-the-assistant-may-change.md" },
+        "sha256": { "const": "86a0732d957f4ca6601293573aec78312276b6ef63afcaed7ee13b35ce95018a" },
+        "applicability": { "const": "applied" }
+      },
+      "required": ["id", "path", "sha256", "applicability"]
+    },
+    "decisionD109": {
+      "type": "object",
+      "properties": {
+        "id": { "const": "D109" },
+        "path": { "const": "product/decisions/D109-uploads-are-allowed.md" },
+        "sha256": { "const": "21b39e10c4655d5b35e8040b90e151643afb74f1fc93f48172809044094eccd1" },
+        "applicability": { "const": "applied" }
+      },
+      "required": ["id", "path", "sha256", "applicability"]
+    },
+    "dependencyLock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "feature",
+        "git_sha",
+        "contract_path",
+        "contract_sha256",
+        "applicability",
+        "state",
+        "proof_url"
+      ],
+      "properties": {
+        "feature": { "enum": ["007", "010", "011", "012", "016", "018", "019", "020", "027"] },
+        "git_sha": { "oneOf": [{ "$ref": "#/$defs/gitSha" }, { "type": "null" }] },
+        "contract_path": { "type": ["string", "null"], "pattern": "^(?:\\.specify/)?specs/" },
+        "contract_sha256": { "oneOf": [{ "$ref": "#/$defs/sha256" }, { "type": "null" }] },
+        "applicability": { "enum": ["required", "blocked"] },
+        "state": { "enum": ["matched", "blocked_missing_reciprocal", "blocked_unpublished"] },
+        "proof_url": { "type": "string", "format": "uri" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "state": { "const": "blocked_unpublished" } },
+            "required": ["state"]
+          },
+          "then": {
+            "properties": {
+              "git_sha": { "type": "null" },
+              "contract_path": { "type": "null" },
+              "contract_sha256": { "type": "null" },
+              "applicability": { "const": "blocked" }
+            }
+          },
+          "else": {
+            "properties": {
+              "git_sha": { "$ref": "#/$defs/gitSha" },
+              "contract_path": { "type": "string", "pattern": "^(?:\\.specify/)?specs/" },
+              "contract_sha256": { "$ref": "#/$defs/sha256" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "state": { "const": "matched" } }, "required": ["state"] },
+          "then": { "properties": { "applicability": { "const": "required" } } }
+        }
+      ]
+    },
+    "approvalGate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "state",
+        "decision_id",
+        "decision_sha256",
+        "additional_decisions",
+        "config_digest",
+        "proof_url"
+      ],
+      "properties": {
+        "id": { "type": "string", "pattern": "^OG021-0[1-9]$" },
+        "state": { "enum": ["approved", "blocked_fail_closed", "withdrawn"] },
+        "decision_id": { "type": ["string", "null"], "pattern": "^D[0-9]+$" },
+        "decision_sha256": { "oneOf": [{ "$ref": "#/$defs/sha256" }, { "type": "null" }] },
+        "additional_decisions": {
+          "$comment": "Rulings a gate needs beyond its primary decision id, such as OG021-01's hosts and provider order (D104 item 4).",
+          "type": "array",
+          "uniqueItems": true,
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "sha256"],
+            "properties": {
+              "id": { "type": "string", "pattern": "^D[0-9]+$" },
+              "sha256": { "$ref": "#/$defs/sha256" }
+            }
+          }
+        },
+        "config_digest": { "oneOf": [{ "$ref": "#/$defs/sha256" }, { "type": "null" }] },
+        "proof_url": { "type": "string", "format": "uri" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "state": { "const": "approved" } }, "required": ["state"] },
+          "then": {
+            "properties": {
+              "decision_id": { "type": "string", "pattern": "^D[0-9]+$" },
+              "decision_sha256": { "$ref": "#/$defs/sha256" },
+              "config_digest": { "$ref": "#/$defs/sha256" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "state": { "const": "withdrawn" } }, "required": ["state"] },
+          "then": {
+            "properties": {
+              "decision_id": { "type": "string", "pattern": "^D[0-9]+$" },
+              "decision_sha256": { "$ref": "#/$defs/sha256" },
+              "config_digest": { "type": "null" }
+            }
+          }
+        }
+      ]
+    },
+    "digestMap": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "sha256"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 256 },
+          "sha256": { "$ref": "#/$defs/sha256" }
+        }
+      }
+    },
+    "lane": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "command", "artifact_url", "started_at", "finished_at"],
+      "properties": {
+        "status": { "const": "success" },
+        "command": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "artifact_url": { "type": "string", "format": "uri" },
+        "started_at": { "type": "string", "format": "date-time" },
+        "finished_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "browserEngine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "journeys", "artifact_url"],
+      "properties": {
+        "status": { "const": "success" },
+        "journeys": {
+          "type": "array",
+          "$comment": "Narrowed (D105): grounding is account grounding, and signed-out absence proves no assistant markup on signed-out routes.",
+          "minItems": 6,
+          "maxItems": 6,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "account-grounding",
+              "signed-out-absence",
+              "account-preview",
+              "isolation",
+              "lifecycle",
+              "voice-absence"
+            ]
+          },
+          "allOf": [
+            { "contains": { "const": "account-grounding" }, "minContains": 1, "maxContains": 1 },
+            { "contains": { "const": "signed-out-absence" }, "minContains": 1, "maxContains": 1 },
+            { "contains": { "const": "account-preview" }, "minContains": 1, "maxContains": 1 },
+            { "contains": { "const": "isolation" }, "minContains": 1, "maxContains": 1 },
+            { "contains": { "const": "lifecycle" }, "minContains": 1, "maxContains": 1 },
+            { "contains": { "const": "voice-absence" }, "minContains": 1, "maxContains": 1 }
+          ]
+        },
+        "artifact_url": { "type": "string", "format": "uri" }
+      }
+    },
+    "browserLane": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "command", "artifact_url", "started_at", "finished_at", "engines"],
+      "properties": {
+        "status": { "const": "success" },
+        "command": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "artifact_url": { "type": "string", "format": "uri" },
+        "started_at": { "type": "string", "format": "date-time" },
+        "finished_at": { "type": "string", "format": "date-time" },
+        "engines": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["chromium", "firefox", "webkit"],
+          "properties": {
+            "chromium": { "$ref": "#/$defs/browserEngine" },
+            "firefox": { "$ref": "#/$defs/browserEngine" },
+            "webkit": { "$ref": "#/$defs/browserEngine" }
+          }
+        }
+      }
+    },
+    "providerLane": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "mode",
+        "provider",
+        "dispatch_count",
+        "credential_source",
+        "request_kind",
+        "models_called",
+        "skip_policy",
+        "mocked",
+        "command",
+        "artifact_url",
+        "started_at",
+        "finished_at"
+      ],
+      "properties": {
+        "status": { "const": "success" },
+        "mode": { "enum": ["live", "disabled"] },
+        "provider": { "const": "openrouter" },
+        "dispatch_count": { "type": "integer", "minimum": 0 },
+        "credential_source": { "enum": ["protected_ci_secret", "none"] },
+        "request_kind": { "enum": ["real_chat_control", "zero_dispatch_probe"] },
+        "models_called": {
+          "$comment": "D104 binding constraint 7: a live lane calls the fallback as well as the chat model.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["deepseek/deepseek-v4.1-flash", "openai/gpt-5.6-luna"] }
+        },
+        "skip_policy": { "const": "fail" },
+        "mocked": { "const": false },
+        "command": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "artifact_url": { "type": "string", "format": "uri" },
+        "started_at": { "type": "string", "format": "date-time" },
+        "finished_at": { "type": "string", "format": "date-time" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "mode": { "const": "disabled" } }, "required": ["mode"] },
+          "then": {
+            "properties": {
+              "dispatch_count": { "const": 0 },
+              "credential_source": { "const": "none" },
+              "request_kind": { "const": "zero_dispatch_probe" },
+              "models_called": { "type": "array", "maxItems": 0 }
+            }
+          },
+          "else": {
+            "properties": {
+              "dispatch_count": { "type": "integer", "minimum": 2 },
+              "credential_source": { "const": "protected_ci_secret" },
+              "request_kind": { "const": "real_chat_control" },
+              "models_called": { "type": "array", "minItems": 2 }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "$comment": "D107 'History still cannot ship': OG021-03 reads approved only with Feature 012's conversation retention policy locked, or with a ruling approving proposal P-021-01 recorded in the gate's additional_decisions. D107 is the gate's decision id, not that approval, and no other ruling filed through D112 gives it.",
+      "if": {
+        "required": ["approval_gates"],
+        "properties": {
+          "approval_gates": {
+            "type": "array",
+            "contains": {
+              "type": "object",
+              "properties": { "id": { "const": "OG021-03" }, "state": { "const": "approved" } },
+              "required": ["id", "state"]
+            }
+          }
+        }
+      },
+      "then": {
+        "anyOf": [
+          {
+            "properties": {
+              "approval_gates": {
+                "type": "array",
+                "contains": {
+                  "type": "object",
+                  "properties": {
+                    "id": { "const": "OG021-03" },
+                    "additional_decisions": {
+                      "type": "array",
+                      "contains": {
+                        "type": "object",
+                        "properties": {
+                          "id": { "not": { "$ref": "#/$defs/filedWithoutGateRuling" } }
+                        },
+                        "required": ["id"]
+                      }
+                    }
+                  },
+                  "required": ["id", "additional_decisions"]
+                }
+              }
+            }
+          },
+          {
+            "properties": {
+              "dependency_locks": {
+                "type": "array",
+                "contains": { "$ref": "#/$defs/feature012RetentionLock" }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "approval_gates": {
+            "type": "array",
+            "contains": {
+              "type": "object",
+              "properties": { "id": { "const": "OG021-01" }, "state": { "const": "approved" } },
+              "required": ["id", "state"]
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "lanes": {
+            "type": "object",
+            "properties": {
+              "provider": { "type": "object", "properties": { "mode": { "const": "live" } } }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "lanes": {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "type": "object",
+                "properties": { "mode": { "const": "disabled" }, "dispatch_count": { "const": 0 } }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

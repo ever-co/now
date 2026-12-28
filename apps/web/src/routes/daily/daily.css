@@ -1,0 +1,138 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Moved out of app.css (Feature 025) to hold the 32 KB inline ceiling: these rules match nothing
+   another page renders, and serve.mjs inlines a route-level sheet just the same. */
+
+/* ── The daily calendar (`~/daily/calendar`): one month, the same place on /daily and every day
+   page. A day with a board is a filled tile, today a ringed one and the day shown below a solid
+   fill, so none is told by colour alone; a day with no board is a bare muted number. Every track is
+   a seventh of a fixed-layout table capped at 22rem, so a month is never wider than its canvas —
+   about 40px wide and 32px tall a day at 320px, never under the 24px target. */
+.daily .board-head {
+  margin-bottom: var(--space-3);
+}
+.cal {
+  max-width: 22rem;
+  margin: 0 0 var(--space-5);
+}
+.cal-bar {
+  display: grid;
+  grid-template-columns: 2rem 1fr 2rem;
+  align-items: center;
+  margin-bottom: var(--space-1);
+}
+.cal-month {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  text-align: center;
+}
+.cal-step {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 2rem;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-lg);
+  color: var(--muted);
+  text-decoration: none;
+}
+a.cal-step {
+  color: var(--fg);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+a.cal-step:hover {
+  box-shadow: inset 0 0 0 1px var(--line-hover);
+}
+.cal-grid {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 2px;
+}
+.cal-grid th {
+  padding-bottom: var(--space-1);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--muted);
+  text-align: center;
+}
+.cal-grid abbr {
+  text-decoration: none;
+}
+.cal-grid td {
+  height: 2rem;
+  padding: 0;
+  text-align: center;
+  font-size: var(--text-sm);
+}
+.cal-none {
+  color: var(--muted);
+}
+.cal .day-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 2rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--fg);
+  font-weight: 600;
+  text-decoration: none;
+}
+.cal .day-link:hover {
+  box-shadow: inset 0 0 0 1px var(--line-hover);
+}
+.cal .day-open,
+.cal .day-open:hover {
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--brand);
+}
+/* The day whose board is under the calendar: `--signal`, the token kept for what is current. */
+.cal .day-link[aria-current="date"] {
+  background: var(--signal);
+  color: var(--signal-ink);
+}
+.cal .day-open[aria-current="date"] {
+  box-shadow:
+    inset 0 0 0 2px var(--brand),
+    inset 0 0 0 4px var(--bg);
+}
+.cal-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+.cal-key::before {
+  content: "";
+  display: inline-block;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-right: 6px;
+  vertical-align: -2px;
+  border-radius: 3px;
+}
+.cal-key-board::before {
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--line-hover);
+}
+.cal-key-open::before {
+  box-shadow: inset 0 0 0 2px var(--brand);
+}
+.cal-key-selected::before {
+  background: var(--signal);
+}
+.cal-note {
+  margin: var(--space-1) 0 0;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+/* The one line of fine print over a day's board (`.fineprint`, app.css): the paid-or-earned
+   disclosure and the day's state. A sentence, so it takes the reading measure. */
+.day-intro {
+  max-width: var(--measure);
+  margin: 0 0 var(--space-4);
+}

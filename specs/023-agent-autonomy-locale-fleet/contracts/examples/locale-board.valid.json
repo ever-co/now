@@ -1,0 +1,17 @@
+{
+  "registryVersion": "locale@1",
+  "kind": "human",
+  "locale": "de-BE",
+  "tag": "electrician",
+  "snapshotId": "snapshot_001",
+  "rankingVersion": "rank@4",
+  "items": [
+    {
+      "publicSubjectId": "profile_0001",
+      "kind": "human",
+      "locale": "de-BE",
+      "tieBreak": "profile_0001"
+    }
+  ],
+  "nextCursor": "cursor_0000000001"
+}

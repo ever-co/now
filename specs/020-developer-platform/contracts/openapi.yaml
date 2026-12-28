@@ -1,0 +1,1423 @@
+openapi: 3.1.0
+info:
+  title: Ever Now Developer Platform Contract
+  version: 0.1.0-draft
+  summary: Protocol-management surface generated from the canonical action registry
+  description: >-
+    Draft Feature 020 composition source. Domain operations are added by their owning feature
+    definitions and every operation projects one exact Feature 011 manifest generation. Public
+    generation excludes every x-ever-now-visibility console-private operation; the internal browser
+    document composes those operations only with Feature 007's route inventory and dedicated
+    same-origin server. Approval-gated or dependency-unregistered surfaces remain unmounted.
+  x-ever-now-dependency-contracts: [Feature007, Feature010, Feature011, Feature012, Feature018, Feature019]
+  x-ever-now-public-generation-rule: exclude-console-private-and-require-feature011-generation-lock
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: https://now.ever.co
+    description: Production (approval gate before launch)
+  - url: https://now-sandbox.ever.co
+    description: Physically isolated public sandbox (approval gate before launch)
+tags:
+  - name: Contracts
+    description: Generated registry and protocol contracts.
+  - name: Credentials
+    description: Console-authorized developer credentials.
+  - name: Webhooks
+    description: External committed-fact delivery endpoints.
+  - name: Confirmations
+    description: Single-use server-side purchase confirmation exchange.
+  - name: Sandbox
+    description: Caller-scoped deterministic sandbox controls.
+  - name: MCP
+    description: Streamable HTTP transport for generated tools.
+security:
+  - bearerAuth: []
+paths:
+  /v1/contracts/openapi:
+    get:
+      tags: [Contracts]
+      operationId: getOpenApiContract
+      x-ever-now-action: { action_id: developer.contract.openapi.read, contract_version_source: feature011-manifest, manifest_digest_source: feature011-manifest, side_effect_class: read, required_scopes_source: feature011-manifest, idempotency_source: feature011-manifest, owner_feature: "020" }
+      x-ever-now-visibility: public
+      x-ever-now-examples: { positive: F020-OAS-getOpenApiContract-positive, negative: F020-OAS-getOpenApiContract-negative-406 }
+      summary: Download the exact deployed OpenAPI document
+      description: Returns the generated artifact and exposes its digest as an ETag.
+      security: []
+      responses:
+        "200":
+          description: Exact deployed OpenAPI document.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/yaml:
+              schema: { type: string }
+        "406": { $ref: "#/components/responses/ValidationProblem" }
+        "500": { $ref: "#/components/responses/InternalProblem" }
+  /v1/actions:
+    get:
+      tags: [Contracts]
+      operationId: listPublicActions
+      x-ever-now-action: { action_id: developer.action_projection.list, contract_version_source: feature011-manifest, manifest_digest_source: feature011-manifest, side_effect_class: read, required_scopes_source: feature011-manifest, idempotency_source: feature011-manifest, owner_feature: "020" }
+      x-ever-now-visibility: public
+      x-ever-now-examples: { positive: F020-OAS-listPublicActions-positive, negative: F020-OAS-listPublicActions-negative-401 }
+      summary: List registry actions visible to the caller
+      description: Filters by effective authority without revealing hidden staff actions.
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Deterministic page of action declarations.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/ActionSummary" }
+                  next_cursor: { type: string, minLength: 16, maxLength: 2048 }
+        "401": { $ref: "#/components/responses/AuthProblem" }
+        "429": { $ref: "#/components/responses/RateProblem" }
+        "500": { $ref: "#/components/responses/InternalProblem" }
+  /v1/receipts/{receipt_id}:
+    get:
+      tags: [Contracts]
+      operationId: getActionReceipt
+      x-ever-now-action: { action_id: developer.action_run.read, contract_version_source: feature011-manifest, manifest_digest_source: feature011-manifest, side_effect_class: read, required_scopes_source: feature011-manifest, idempotency_source: feature011-manifest, owner_feature: "020" }
+      x-ever-now-visibility: public
+      x-ever-now-examples: { positive: F020-OAS-getActionRun-positive, negative: F020-OAS-getActionRun-negative-404 }
+      summary: Read an authorized Feature 011 action-run projection
+      description: Compatibility path name only; it rereads Feature 011 ActionRun truth and has no Feature 020 receipt store.
+      parameters:
+        - $ref: "#/components/parameters/ReceiptId"
+      responses:
+        "200":
+          description: Authorized Feature 011 ActionRun projection.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ActionRunProjection" }
+              examples:
+                positive: { $ref: "#/components/examples/ActionRunCompleted" }
+        "401": { $ref: "#/components/responses/AuthProblem" }
+        "403": { $ref: "#/components/responses/ForbiddenProblem" }
+        "404": { $ref: "#/components/responses/NotFoundProblem" }
+        "429": { $ref: "#/components/responses/RateProblem" }
+        "500": { $ref: "#/components/responses/InternalProblem" }
+  /v1/developer/credentials:
+    get:
+      tags: [Credentials]
+      operationId: listDeveloperCredentials
+      x-ever-now-action: { action_id: developer.credential.list, contract_version_source: feature011-manifest, manifest_digest_source: feature011-manifest, side_effect_class: read, required_scopes_source: feature011-manifest, idempotency_source: feature011-manifest, owner_feature: "020" }
+      x-ever-now-visibility: console-private
+      x-ever-now-examples: { positive: F020-OAS-listDeveloperCredentials-positive, negative: F020-OAS-listDeveloperCredentials-negative-403 }
+      summary: List secret-free credential metadata
+      description: Console/session authority only; never returns a verifier or secret.
+      security:
+        - consoleSession: []
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Credential metadata page.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Credential" }
+                  next_cursor: { type: string, minLength: 16, maxLength: 2048 }
+        "401": { $ref: "#/components/responses/AuthProblem" }
+        "403": { $ref: "#/components/responses/ForbiddenProblem" }
+        "429": { $ref: "#/components/responses/RateProblem" }
+        "500": { $ref: "#/components/responses/InternalProblem" }
+    post:
+      tags: [Credentials]
+      operationId: createDeveloperCredential
+      x-ever-now-action: { action_id: developer.credential.create, contract_version_source: feature011-manifest, manifest_digest_source: feature011-manifest, side_effect_class: authority_write, required_scopes_source: feature011-manifest, idempotency_source: feature011-manifest, owner_feature: "020" }
+      x-ever-now-visibility: console-private
+      x-ever-now-examples: { positive: F020-OAS-createDeveloperCredential-positive-secret-once, negative: F020-OAS-createDeveloperCredential-negative-self-widen }
+      summary: Create a scoped credential
+      description: Approval-gated console action; secret material is returned exactly once.
+      security:
+        - consoleSession: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateCredentialRequest" }
+      responses:
+        "201":
+          description: Credential and one-time plaintext secret.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/PrivateNoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssuedCredential" }
+              examples:
+                positive: { $ref: "#/components/examples/IssuedCredentialOnce" }
+        "400": { $ref: "#/components/responses/ValidationProblem" }
+        "401": { $ref: "#/components/responses/AuthProblem" }
+        "403": { $ref: "#/components/responses/ForbiddenProblem" }
+        "409": { $ref: "#/components/responses/ConflictProblem" }
+        "422": { $ref: "#/components/responses/PolicyProblem" }
+        "429": { $ref: "#/components/responses/RateProblem" }
+        "500": { $ref: "#/components/responses/InternalProblem" }
+  /v1/developer/credentials/{credential_id}/rotate:
+    post:
+      tags: [Credentials]
+      operationId: rotateDeveloperCredential
+      x-ever-now-action: { action_id: developer.credential.rotate, contract_version_source: feature011-manifest, manifest_digest_source: feature011-manifest, side_effect_class: authority_write, required_scopes_source: feature011-manifest, idempotency_source: feature011-manifest, owner_feature: "020" }
+      x-ever-now-visibility: console-private
+      x-ever-now-examples: { positive: F020-OAS-rotateDeveloperCredential-positive-secret-once, negative: F020-OAS-rotateDeveloperCredential-negative-stale }
+      summary: Begin bounded credential rotation
+      description: Returns the replacement secret once and records the overlap deadline.
+      security:
+        - consoleSession: []
+      parameters:
+        - $ref: "#/components/parameters/CredentialId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "200":
+          description: Replacement generation and one-time secret.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/PrivateNoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssuedCredential" }
+              examples:
+                positive: { $ref: "#/components/examples/IssuedCredentialOnce" }
+        "401": { $ref: "#/components/responses/AuthProblem" }
+        "403": { $ref: "#/components/responses/ForbiddenProblem" }
+        "404": { $ref: "#/components/responses/NotFoundProblem" }
+        "409": { $ref: "#/components/responses/ConflictProblem" }
+        "412": { $ref: "#/components/responses/PreconditionProblem" }
+        "429": { $ref: "#/components/responses/RateProblem" }
+        "500": { $ref: "#/components/responses/InternalProblem" }
+  /v1/developer/credentials/{credential_id}/revoke:
+    post:
+      tags: [Credentials]
+      operationId: revokeDeveloperCredential
+      x-ever-now-action: { action_id: developer.credential.revoke, contract_version_source: feature011-manifest, manifest_digest_source: feature011-manifest, side_effect_class: authority_write, required_scopes_source: feature011-manifest, idempotency_source: feature011-manifest, owner_feature: "020" }
+      x-ever-now-visibility: console-private
+      x-ever-now-examples: { positive: F020-OAS-revokeDeveloperCredential-positive-action-run, negative: F020-OAS-revokeDeveloperCredential-negative-unauthorized }
+      summary: Authoritatively revoke a credential generation
+      description: Revocation wins all actions not beyond the Feature 011 commit boundary.
+      security:
+        - consoleSession: []
+      parameters:
+        - $ref: "#/components/parameters/CredentialId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason_code]
+              properties:
+                reason_code: { type: string, minLength: 2, maxLength: 64 }
+      responses:
+        "200":
+          description: Revoked credential metadata and Feature 011 action-run projection.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [credential, action_run]
+                properties:
+                  credential: { $ref: "#/components/schemas/Credential" }
+                  action_run: { $ref: "#/components/schemas/ActionRunProjection" }
+        "401": { $ref: "#/components/responses/AuthProblem" }
+        "403": { $ref: "#/components/responses/ForbiddenProblem" }
+        "404": { $ref: "#/components/responses/NotFoundProblem" }
+        "412": { $ref: "#/components/responses/PreconditionProblem" }
+        "429": { $ref: "#/components/responses/RateProblem" }
+        "500": { $ref: "#/components/responses/InternalProblem" }
+  /v1/developer/credentials/{credential_id}/scopes:
+    put:
+      tags: [Credentials]
+      operationId: replaceDeveloperCredentialScopes
+      x-ever-now-action: { action_id: developer.credential.scopes_replace, contract_version_source: feature011-manifest, manifest_digest_source: feature011-manifest, side_effect_class: authority_write, required_scopes_source: feature011-manifest, idempotency_source: feature011-manifest, owner_feature: "020" }
+      x-ever-now-visibility: console-private
+      x-ever-now-examples: { positive: F020-OAS-replaceDeveloperCredentialScopes-positive-action-run, negative: F020-OAS-replaceDeveloperCredentialScopes-negative-self-widen }
+      summary: Replace a credential's exact scope set
+      description: Console/session authority only; the target credential cannot authorize its own widening.
+      security:
+        - consoleSession: []
+      parameters:
+        - $ref: "#/components/parameters/CredentialId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/IfMatch"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [scopes, reason_code]
+              properties:
+                scopes: { type: array, minItems: 1, uniqueItems: true, items: { type: string } }
+                reason_code: { type: string, minLength: 2, maxLength: 64 }
+      responses:
+        "200":
+          description: Updated secret-free credential metadata and Feature 011 action-run projection.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [credential, action_run]
+                properties:
+                  credential: { $ref: "#/components/schemas/Credential" }
+                  action_run: { $ref: "#/components/schemas/ActionRunProjection" }
+        "401": { $ref: "#/components/responses/AuthProblem" }
+        "403": { $ref: "#/components/responses/ForbiddenProblem" }
+        "404": { $ref: "#/components/responses/NotFoundProblem" }
+        "409": { $ref: "#/components/responses/ConflictProblem" }
+        "412": { $ref: "#/components/responses/PreconditionProblem" }
+        "422": { $ref: "#/components/responses/PolicyProblem" }
+        "429": { $ref: "#/components/responses/RateProblem" }
+        "500": { $ref: "#/components/responses/InternalProblem" }
+  /v1/developer/webhook-endpoints:
+    get:
+      tags: [Webhooks]
+      operationId: listWebhookEndpoints
+      x-ever-now-action: { action_id: developer.webhook_endpoint.list, contract_version_source: feature011-manifest, manifest_digest_source: feature011-manifest, side_effect_class: read, required_scopes_source: feature011-manifest, idempotency_source: feature011-manifest, owner_feature: "020" }
+      x-ever-now-visibility: console-private
+      x-ever-now-examples: { positive: F020-OAS-listWebhookEndpoints-positive-secret-omitted, negative: F020-OAS-listWebhookEndpoints-negative-403 }
+      summary: List secret-free webhook endpoint metadata
+      description: Console/session authority only; signing secrets are never returned again.
+      security:
+        - consoleSession: []
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Deterministic page of owned endpoints.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/WebhookEndpoint" }
+                  next_cursor: { type: string, minLength: 16, maxLength: 2048 }
+        "401": { $ref: "#/components/responses/AuthProblem" }
+        "403": { $ref: "#/components/responses/ForbiddenProblem" }
+        "429": { $ref: "#/components/responses/RateProblem" }
+        "500": { $ref: "#/components/responses/InternalProblem" }
+    post:
+      tags: [Webhooks]
+      operationId: createWebhookEndpoint
+      x-ever-now-action: { action_id: developer.webhook_endpoint.create, contract_version_source: feature011-manifest, manifest_digest_source: feature011-manifest, side_effect_class: authority_write, required_scopes_source: feature011-manifest, idempotency_source: feature011-manifest, owner_feature: "020" }
+      x-ever-now-visibility: console-private
+      x-ever-now-examples: { positive: F020-OAS-createWebhookEndpoint-positive-secret-once, negative: F020-OAS-createWebhookEndpoint-negative-ssrf }
+      summary: Register a pending external webhook endpoint
+      description: Console-only action; activation requires network validation and signed challenge.
+      security:
+        - consoleSession: []
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateWebhookEndpointRequest" }
+      responses:
+        "201":
+          description: Pending endpoint and one-time signing secret.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/PrivateNoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssuedWebhookEndpoint" }
+              examples:
+                positive: { $ref: "#/components/examples/IssuedWebhookSecretOnce" }
+        "400": { $ref: "#/components/responses/ValidationProblem" }
+        "401": { $ref: "#/components/responses/AuthProblem" }
+        "403": { $ref: "#/components/responses/ForbiddenProblem" }
+        "409": { $ref: "#/components/responses/ConflictProblem" }
+        "422": { $ref: "#/components/responses/PolicyProblem" }
+        "429": { $ref: "#/components/responses/RateProblem" }
+        "500": { $ref: "#/components/responses/InternalProblem" }
+  /v1/developer/webhook-endpoints/{endpoint_id}/verify:
+    post:
+      tags: [Webhooks]
+      operationId: verifyWebhookEndpoint
+      x-ever-now-action: { action_id: developer.webhook_endpoint.verify, contract_version_source: feature011-manifest, manifest_digest_source: feature011-manifest, side_effect_class: authority_write, required_scopes_source: feature011-manifest, idempotency_source: feature011-manifest, owner_feature: "020" }
+      x-ever-now-visibility: console-private
+      x-ever-now-examples: { positive: F020-OAS-verifyWebhookEndpoint-positive-action-run, negative: F020-OAS-verifyWebhookEndpoint-negative-ambiguous }
+      summary: Perform network-policy and signed challenge verification
+      description: Fails closed on ambiguous delivery, redirect or any disallowed DNS answer.
+      security:
+        - consoleSession: []
+      parameters:
+        - $ref: "#/components/parameters/EndpointId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Activated endpoint plus Feature 011 action-run projection.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [endpoint, action_run]
+                properties:
+                  endpoint: { $ref: "#/components/schemas/WebhookEndpoint" }
+                  action_run: { $ref: "#/components/schemas/ActionRunProjection" }
+        "401": { $ref: "#/components/responses/AuthProblem" }
+        "403": { $ref: "#/components/responses/ForbiddenProblem" }
+        "404": { $ref: "#/components/responses/NotFoundProblem" }
+        "409": { $ref: "#/components/responses/ConflictProblem" }
+        "422": { $ref: "#/components/responses/PolicyProblem" }
+        "429": { $ref: "#/components/responses/RateProblem" }
+        "502": { $ref: "#/components/responses/DependencyProblem" }
+        "500": { $ref: "#/components/responses/InternalProblem" }
+  /v1/developer/webhook-endpoints/{endpoint_id}/rotate-secret:
+    post:
+      tags: [Webhooks]
+      operationId: rotateWebhookSecret
+      x-ever-now-action: { action_id: developer.webhook_endpoint.rotate_secret, contract_version_source: feature011-manifest, manifest_digest_source: feature011-manifest, side_effect_class: authority_write, required_scopes_source: feature011-manifest, idempotency_source: feature011-manifest, owner_feature: "020" }
+      x-ever-now-visibility: console-private
+      x-ever-now-examples: { positive: F020-OAS-rotateWebhookSecret-positive-secret-once, negative: F020-OAS-rotateWebhookSecret-negative-stale }
+      summary: Rotate an endpoint signing secret with bounded overlap
+      description: Returns the new secret exactly once and retains immutable attempt history.
+      security:
+        - consoleSession: []
+      parameters:
+        - $ref: "#/components/parameters/EndpointId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "200":
+          description: Endpoint plus one-time new secret.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/PrivateNoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IssuedWebhookEndpoint" }
+              examples:
+                positive: { $ref: "#/components/examples/IssuedWebhookSecretOnce" }
+        "401": { $ref: "#/components/responses/AuthProblem" }
+        "403": { $ref: "#/components/responses/ForbiddenProblem" }
+        "404": { $ref: "#/components/responses/NotFoundProblem" }
+        "412": { $ref: "#/components/responses/PreconditionProblem" }
+        "429": { $ref: "#/components/responses/RateProblem" }
+        "500": { $ref: "#/components/responses/InternalProblem" }
+  /v1/developer/webhook-endpoints/{endpoint_id}/deliveries/{event_id}/replay:
+    post:
+      tags: [Webhooks]
+      operationId: replayWebhookEvent
+      x-ever-now-action: { action_id: developer.webhook_delivery.replay, contract_version_source: feature011-manifest, manifest_digest_source: feature011-manifest, side_effect_class: non_money_write, required_scopes_source: feature011-manifest, idempotency_source: feature011-manifest, owner_feature: "020" }
+      x-ever-now-visibility: console-private
+      x-ever-now-examples: { positive: F020-OAS-replayWebhookEvent-positive-action-run, negative: F020-OAS-replayWebhookEvent-negative-not-dlq }
+      summary: Replay one authorized dead-lettered event
+      description: Reuses the committed event identity and starts a new delivery generation.
+      security:
+        - consoleSession: []
+      parameters:
+        - $ref: "#/components/parameters/EndpointId"
+        - $ref: "#/components/parameters/EventId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: Replay accepted with Feature 011 action-run projection.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ActionRunProjection" }
+        "401": { $ref: "#/components/responses/AuthProblem" }
+        "403": { $ref: "#/components/responses/ForbiddenProblem" }
+        "404": { $ref: "#/components/responses/NotFoundProblem" }
+        "409": { $ref: "#/components/responses/ConflictProblem" }
+        "410": { $ref: "#/components/responses/GoneProblem" }
+        "429": { $ref: "#/components/responses/RateProblem" }
+        "500": { $ref: "#/components/responses/InternalProblem" }
+  /v1/developer/webhook-endpoints/{endpoint_id}/disable:
+    post:
+      tags: [Webhooks]
+      operationId: disableWebhookEndpoint
+      x-ever-now-action: { action_id: developer.webhook_endpoint.disable, contract_version_source: feature011-manifest, manifest_digest_source: feature011-manifest, side_effect_class: authority_write, required_scopes_source: feature011-manifest, idempotency_source: feature011-manifest, owner_feature: "020" }
+      x-ever-now-visibility: console-private
+      x-ever-now-examples: { positive: F020-OAS-disableWebhookEndpoint-positive-action-run, negative: F020-OAS-disableWebhookEndpoint-negative-stale }
+      summary: Disable new delivery acquisition without deleting history
+      description: Preserves endpoint, attempts and DLQ records and records leased-at-disable disposition.
+      security:
+        - consoleSession: []
+      parameters:
+        - $ref: "#/components/parameters/EndpointId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "200":
+          description: Disabled endpoint and Feature 011 action-run projection.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [endpoint, action_run]
+                properties:
+                  endpoint: { $ref: "#/components/schemas/WebhookEndpoint" }
+                  action_run: { $ref: "#/components/schemas/ActionRunProjection" }
+        "401": { $ref: "#/components/responses/AuthProblem" }
+        "403": { $ref: "#/components/responses/ForbiddenProblem" }
+        "404": { $ref: "#/components/responses/NotFoundProblem" }
+        "412": { $ref: "#/components/responses/PreconditionProblem" }
+        "429": { $ref: "#/components/responses/RateProblem" }
+        "500": { $ref: "#/components/responses/InternalProblem" }
+  /v1/developer/webhook-endpoints/{endpoint_id}/deliveries:
+    get:
+      tags: [Webhooks]
+      operationId: listWebhookDeliveries
+      x-ever-now-action: { action_id: developer.webhook_delivery.list, contract_version_source: feature011-manifest, manifest_digest_source: feature011-manifest, side_effect_class: read, required_scopes_source: feature011-manifest, idempotency_source: feature011-manifest, owner_feature: "020" }
+      x-ever-now-visibility: console-private
+      x-ever-now-examples: { positive: F020-OAS-listWebhookDeliveries-positive, negative: F020-OAS-listWebhookDeliveries-negative-404 }
+      summary: Inspect safe delivery and terminal-attempt evidence
+      description: Returns no raw secret and no response body unless the approved retention policy permits it.
+      security:
+        - consoleSession: []
+      parameters:
+        - $ref: "#/components/parameters/EndpointId"
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Deterministic safe delivery-attempt page.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/WebhookDelivery" }
+                  next_cursor: { type: string, minLength: 16, maxLength: 2048 }
+        "401": { $ref: "#/components/responses/AuthProblem" }
+        "403": { $ref: "#/components/responses/ForbiddenProblem" }
+        "404": { $ref: "#/components/responses/NotFoundProblem" }
+        "429": { $ref: "#/components/responses/RateProblem" }
+        "500": { $ref: "#/components/responses/InternalProblem" }
+  /v1/webhook-event-types:
+    get:
+      tags: [Webhooks]
+      operationId: listWebhookEventTypes
+      x-ever-now-action: { action_id: developer.webhook_event_type.list, contract_version_source: feature011-manifest, manifest_digest_source: feature011-manifest, side_effect_class: read, required_scopes_source: feature011-manifest, idempotency_source: feature011-manifest, owner_feature: "020" }
+      x-ever-now-visibility: public
+      x-ever-now-examples: { positive: F020-OAS-listWebhookEventTypes-positive, negative: F020-OAS-listWebhookEventTypes-negative-digest-drift }
+      summary: List versioned external event types visible to the caller
+      description: Generated from domain-owned event declarations and least-data projections.
+      responses:
+        "200":
+          description: Event catalogue.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/EventType" }
+        "401": { $ref: "#/components/responses/AuthProblem" }
+        "429": { $ref: "#/components/responses/RateProblem" }
+        "500": { $ref: "#/components/responses/InternalProblem" }
+  /v1/confirmations/{token}:
+    get:
+      tags: [Confirmations]
+      operationId: exchangePaymentConfirmation
+      x-ever-now-action: { action_id: developer.payment_confirmation.exchange, contract_version_source: feature011-manifest, manifest_digest_source: feature011-manifest, side_effect_class: non_money_write, required_scopes_source: feature011-manifest, idempotency_source: feature011-server-single-use-continuation, owner_feature: "020" }
+      x-ever-now-visibility: public
+      x-ever-now-examples: { positive: F020-OAS-exchangePaymentConfirmation-positive-historic-truth, negative: F020-OAS-exchangePaymentConfirmation-negative-compensation }
+      summary: Atomically exchange a single-use payment confirmation
+      description: >-
+        Reauthorizes the current developer credential/account, atomically consumes a 15-minute token,
+        and rereads exact historic Feature 010 provider/application/ledger, Feature 011 ActionRun and
+        Feature 012 legal-receipt truth. Browser return state never confirms payment.
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema: { type: string, pattern: "^cfrm_[A-Za-z0-9_-]{32,128}$" }
+      responses:
+        "200":
+          description: Authoritative purchase confirmation.
+          headers:
+            Cache-Control:
+              schema: { type: string, const: "private, no-store" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PaymentConfirmation" }
+              examples:
+                positive: { $ref: "#/components/examples/PaymentConfirmationApplied" }
+        "401": { $ref: "#/components/responses/AuthProblem" }
+        "404": { $ref: "#/components/responses/NotFoundProblem" }
+        "409": { $ref: "#/components/responses/ConflictProblem" }
+        "410": { $ref: "#/components/responses/GoneProblem" }
+        "422": { $ref: "#/components/responses/PolicyProblem" }
+        "429": { $ref: "#/components/responses/RateProblem" }
+        "502": { $ref: "#/components/responses/DependencyProblem" }
+        "500": { $ref: "#/components/responses/InternalProblem" }
+  /v1/sandbox/scenarios/{scenario_id}:load:
+    post:
+      tags: [Sandbox]
+      operationId: loadSandboxScenario
+      x-ever-now-action: { action_id: developer.sandbox.scenario_load, contract_version_source: feature011-manifest, manifest_digest_source: feature011-manifest, side_effect_class: non_money_write, required_scopes_source: feature011-manifest, idempotency_source: feature011-manifest, owner_feature: "020" }
+      x-ever-now-visibility: public
+      x-ever-now-examples: { positive: F020-OAS-loadSandboxScenario-positive-action-run, negative: F020-OAS-loadSandboxScenario-negative-cross-account }
+      summary: Load an approved deterministic scenario
+      description: Sandbox credentials only; affects only the caller account generation.
+      parameters:
+        - name: scenario_id
+          in: path
+          required: true
+          schema: { type: string, pattern: "^[a-z][a-z0-9-]{1,63}$" }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: Scenario load accepted.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ActionRunProjection" }
+        "401": { $ref: "#/components/responses/AuthProblem" }
+        "403": { $ref: "#/components/responses/ForbiddenProblem" }
+        "404": { $ref: "#/components/responses/NotFoundProblem" }
+        "409": { $ref: "#/components/responses/ConflictProblem" }
+        "429": { $ref: "#/components/responses/RateProblem" }
+        "500": { $ref: "#/components/responses/InternalProblem" }
+  /v1/sandbox/scenarios:
+    get:
+      tags: [Sandbox]
+      operationId: listSandboxScenarios
+      x-ever-now-action: { action_id: developer.sandbox.scenario_list, contract_version_source: feature011-manifest, manifest_digest_source: feature011-manifest, side_effect_class: read, required_scopes_source: feature011-manifest, idempotency_source: feature011-manifest, owner_feature: "020" }
+      x-ever-now-visibility: public
+      x-ever-now-examples: { positive: F020-OAS-listSandboxScenarios-positive, negative: F020-OAS-listSandboxScenarios-negative-wrong-environment }
+      summary: List approved deterministic sandbox scenarios
+      description: Returns truthful simulation limitations and required sandbox scopes.
+      responses:
+        "200":
+          description: Available scenario catalogue.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/SandboxScenario" }
+        "401": { $ref: "#/components/responses/AuthProblem" }
+        "403": { $ref: "#/components/responses/ForbiddenProblem" }
+        "429": { $ref: "#/components/responses/RateProblem" }
+        "500": { $ref: "#/components/responses/InternalProblem" }
+  /v1/sandbox:reset:
+    post:
+      tags: [Sandbox]
+      operationId: resetSandboxAccount
+      x-ever-now-action: { action_id: developer.sandbox.reset, contract_version_source: feature011-manifest, manifest_digest_source: feature011-manifest, side_effect_class: non_money_write, required_scopes_source: feature011-manifest, idempotency_source: feature011-manifest, owner_feature: "020" }
+      x-ever-now-visibility: public
+      x-ever-now-examples: { positive: F020-OAS-resetSandboxAccount-positive-action-run, negative: F020-OAS-resetSandboxAccount-negative-stale-generation }
+      summary: Fence and reset only the caller sandbox account
+      description: Increments account generation so stale in-flight work terminates.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/IfMatch"
+      responses:
+        "202":
+          description: Reset accepted with Feature 011 action-run projection.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ActionRunProjection" }
+        "401": { $ref: "#/components/responses/AuthProblem" }
+        "403": { $ref: "#/components/responses/ForbiddenProblem" }
+        "409": { $ref: "#/components/responses/ConflictProblem" }
+        "412": { $ref: "#/components/responses/PreconditionProblem" }
+        "429": { $ref: "#/components/responses/RateProblem" }
+        "500": { $ref: "#/components/responses/InternalProblem" }
+  /.well-known/oauth-authorization-server:
+    get:
+      tags: [Credentials]
+      operationId: getOAuthAuthorizationServerMetadata
+      x-ever-now-action: { action_id: developer.oauth.authorization_metadata_read, contract_version_source: feature011-manifest, manifest_digest_source: feature011-manifest, side_effect_class: read, required_scopes_source: feature011-manifest, idempotency_source: feature011-manifest, owner_feature: "020" }
+      x-ever-now-visibility: public
+      x-ever-now-examples: { positive: F020-OAS-getOAuthAuthorizationServerMetadata-positive, negative: F020-OAS-getOAuthAuthorizationServerMetadata-negative-406 }
+      summary: Discover the environment-bound OAuth authorization server
+      description: Publishes issuer, endpoints, PKCE and grant capabilities for the current environment.
+      security: []
+      responses:
+        "200":
+          description: RFC 8414-compatible authorization server metadata.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OAuthAuthorizationServerMetadata" }
+        "406": { $ref: "#/components/responses/ValidationProblem" }
+        "500": { $ref: "#/components/responses/InternalProblem" }
+  /.well-known/oauth-protected-resource:
+    get:
+      tags: [Credentials]
+      operationId: getOAuthProtectedResourceMetadata
+      x-ever-now-action: { action_id: developer.oauth.resource_metadata_read, contract_version_source: feature011-manifest, manifest_digest_source: feature011-manifest, side_effect_class: read, required_scopes_source: feature011-manifest, idempotency_source: feature011-manifest, owner_feature: "020" }
+      x-ever-now-visibility: public
+      x-ever-now-examples: { positive: F020-OAS-getOAuthProtectedResourceMetadata-positive, negative: F020-OAS-getOAuthProtectedResourceMetadata-negative-406 }
+      summary: Discover the environment-bound Ever Now resource server
+      description: Identifies the resource audience and its trusted authorization server.
+      security: []
+      responses:
+        "200":
+          description: OAuth protected-resource metadata.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OAuthProtectedResourceMetadata" }
+        "406": { $ref: "#/components/responses/ValidationProblem" }
+        "500": { $ref: "#/components/responses/InternalProblem" }
+  /oauth/authorize:
+    get:
+      tags: [Credentials]
+      operationId: authorizeOAuthClient
+      x-ever-now-action: { action_id: developer.oauth.authorize, contract_version_source: feature011-manifest, manifest_digest_source: feature011-manifest, side_effect_class: authority_write, required_scopes_source: feature011-manifest, idempotency_source: feature011-manifest, owner_feature: "020" }
+      x-ever-now-visibility: console-private
+      x-ever-now-examples: { positive: F020-OAS-authorizeOAuthClient-positive, negative: F020-OAS-authorizeOAuthClient-negative-pkce }
+      summary: Authorize an exact client redirect and scope set
+      description: Browser session action; authorization code flow requires PKCE S256.
+      security:
+        - consoleSession: []
+      parameters:
+        - name: response_type
+          in: query
+          required: true
+          schema: { type: string, const: code }
+        - name: client_id
+          in: query
+          required: true
+          schema: { type: string, minLength: 8, maxLength: 128 }
+        - name: redirect_uri
+          in: query
+          required: true
+          schema: { type: string, format: uri }
+        - name: code_challenge
+          in: query
+          required: true
+          schema: { type: string, minLength: 43, maxLength: 128 }
+        - name: code_challenge_method
+          in: query
+          required: true
+          schema: { type: string, const: S256 }
+        - name: state
+          in: query
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 512 }
+        - name: scope
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 1024 }
+      responses:
+        "200":
+          description: First-party authorization confirmation page when explicit user approval is required.
+          content:
+            text/html:
+              schema: { type: string }
+        "302":
+          description: Exact registered redirect carrying code and caller state.
+          headers:
+            Location:
+              required: true
+              schema: { type: string, format: uri }
+        "400": { $ref: "#/components/responses/ValidationProblem" }
+        "401": { $ref: "#/components/responses/AuthProblem" }
+        "403": { $ref: "#/components/responses/ForbiddenProblem" }
+        "422": { $ref: "#/components/responses/PolicyProblem" }
+        "429": { $ref: "#/components/responses/RateProblem" }
+        "500": { $ref: "#/components/responses/InternalProblem" }
+  /oauth/token:
+    post:
+      tags: [Credentials]
+      operationId: exchangeOAuthToken
+      x-ever-now-action: { action_id: developer.oauth.token_exchange, contract_version_source: feature011-manifest, manifest_digest_source: feature011-manifest, side_effect_class: non_money_write, required_scopes_source: feature011-manifest, idempotency_source: feature011-manifest, owner_feature: "020" }
+      x-ever-now-visibility: public
+      x-ever-now-examples: { positive: F020-OAS-exchangeOAuthToken-positive-secret-once, negative: F020-OAS-exchangeOAuthToken-negative-reuse }
+      summary: Exchange a bound authorization code or rotate a refresh token
+      description: Validates issuer/client/audience/environment and rejects PKCE downgrade or refresh reuse.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema: { $ref: "#/components/schemas/OAuthTokenRequest" }
+      responses:
+        "200":
+          description: Short-lived audience-bound access token and rotated refresh token where approved.
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OAuthTokenResponse" }
+              examples:
+                positive: { $ref: "#/components/examples/OAuthTokenOnce" }
+        "400": { $ref: "#/components/responses/ValidationProblem" }
+        "401": { $ref: "#/components/responses/AuthProblem" }
+        "403": { $ref: "#/components/responses/ForbiddenProblem" }
+        "429": { $ref: "#/components/responses/RateProblem" }
+        "500": { $ref: "#/components/responses/InternalProblem" }
+  /mcp:
+    post:
+      tags: [MCP]
+      operationId: invokeMcpStreamableHttp
+      x-ever-now-action: { action_id_source: request-tool-feature011-manifest, contract_version_source: request-tool-feature011-manifest, manifest_digest_source: request-tool-feature011-manifest, side_effect_class_source: request-tool-feature011-manifest, required_scopes_source: request-tool-feature011-manifest, idempotency_source: request-tool-feature011-manifest, owner_feature: "020" }
+      x-ever-now-transport-multiplexer: true
+      x-ever-now-visibility: public
+      x-ever-now-examples: { positive: F020-MCP-tools-call-valid, negative: F020-MCP-header-body-mismatch }
+      summary: Invoke the pinned MCP Streamable HTTP transport
+      description: >-
+        Pinned 2026-07-28 protocol envelope. Mcp-Method is required on every request; Mcp-Name is
+        additionally required for tools/call, resources/read and prompts/get. The exchange verifier
+        compares headers with JSON-RPC body before authority lookup or Feature 011 dispatch.
+      parameters:
+        - name: MCP-Protocol-Version
+          in: header
+          required: true
+          schema: { type: string, const: "2026-07-28" }
+        - name: Mcp-Method
+          in: header
+          required: true
+          schema:
+            type: string
+            enum: [server/discover, tools/list, tools/call, resources/list, resources/read, prompts/list, prompts/get, tasks/get, tasks/update, subscriptions/listen]
+        - name: Mcp-Name
+          in: header
+          required: false
+          description: Required exactly when the method is tools/call, resources/read or prompts/get and must equal body params.name.
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "./mcp-http-exchange.schema.json#/$defs/requestBody" }
+      responses:
+        "200":
+          description: Strict MCP JSON-RPC result/control response or negotiated stream.
+          content:
+            application/json:
+              schema: { $ref: "./mcp-http-exchange.schema.json#/$defs/resultBody" }
+            text/event-stream:
+              schema: { type: string }
+        "400": { $ref: "#/components/responses/ValidationProblem" }
+        "401": { $ref: "#/components/responses/AuthProblem" }
+        "403": { $ref: "#/components/responses/ForbiddenProblem" }
+        "429": { $ref: "#/components/responses/RateProblem" }
+        "500": { $ref: "#/components/responses/InternalProblem" }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: Ever Now credential or OAuth access token
+    consoleSession:
+      type: apiKey
+      in: cookie
+      name: __Host-ever_now_session
+      description: >-
+        Feature 007-owned opaque HttpOnly session. It is accepted only by the internal same-origin
+        browser document after Feature 007 raw-Origin, exact Content-Type and private/no-store checks;
+        it is never a Feature 020 Credential or public-client security scheme.
+  parameters:
+    Cursor:
+      name: cursor
+      in: query
+      schema: { type: string, minLength: 16, maxLength: 2048 }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 128 }
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      schema: { type: string, minLength: 3, maxLength: 128 }
+    ReceiptId:
+      name: receipt_id
+      in: path
+      required: true
+      schema: { type: string, pattern: "^rcpt_[0-9A-HJKMNP-TV-Z]{26}$" }
+    CredentialId:
+      name: credential_id
+      in: path
+      required: true
+      schema: { type: string, pattern: "^cred_[0-9A-HJKMNP-TV-Z]{26}$" }
+    EndpointId:
+      name: endpoint_id
+      in: path
+      required: true
+      schema: { type: string, pattern: "^whep_[0-9A-HJKMNP-TV-Z]{26}$" }
+    EventId:
+      name: event_id
+      in: path
+      required: true
+      schema: { type: string, pattern: "^evt_[0-9A-HJKMNP-TV-Z]{26}$" }
+  headers:
+    ETag:
+      schema: { type: string, pattern: '^"[A-Za-z0-9:_-]+"$' }
+    RetryAfter:
+      schema: { type: integer, minimum: 1 }
+    PrivateNoStore:
+      required: true
+      schema: { type: string, const: "private, no-store" }
+  schemas:
+    ActionSummary:
+      type: object
+      additionalProperties: false
+      required: [action_id, contract_version, manifest_digest, side_effect_class, operation_id]
+      properties:
+        action_id: { type: string }
+        contract_version: { type: integer, minimum: 1 }
+        manifest_digest: { type: string, pattern: "^sha256:[a-f0-9]{64}$" }
+        side_effect_class: { enum: [read, non_money_write, money_prepare, money_execute, authority_write, staff_write] }
+        operation_id: { type: string }
+        mcp_tool: { type: string }
+    ActionRunProjection:
+      type: object
+      additionalProperties: false
+      description: Exact safe transport projection of Feature 011 ActionRun; Feature 020 persists no parallel run or receipt.
+      required: [action_run_id, action_id, contract_version, status, outcome, provider_outcome, application_state, correlation_id, started_at, as_of_sequence, as_of_time]
+      properties:
+        action_run_id: { type: string, minLength: 1, maxLength: 128 }
+        action_id: { type: string, pattern: "^[a-z][a-z0-9]*(?:\\.[a-z][a-z0-9_]*)+$" }
+        contract_version: { type: integer, minimum: 1 }
+        status: { enum: [received, awaiting_legal, awaiting_approval, awaiting_external, resuming, committed, rejected, ambiguous, failed] }
+        outcome: { enum: [accepted, rejected, replay, conflict, pending, ambiguous, completed, failed] }
+        provider_outcome:
+          oneOf:
+            - { enum: [not_started, action_required, pending, succeeded, declined, failed, reversed, unknown] }
+            - { type: "null" }
+        application_state:
+          oneOf:
+            - { enum: [pending, not_required, applied, inadmissible, break_required, compensation_pending, compensated] }
+            - { type: "null" }
+        correlation_id: { type: string, minLength: 1, maxLength: 128 }
+        safe_result:
+          oneOf:
+            - type: object
+              additionalProperties: true
+            - type: "null"
+        problem:
+          oneOf:
+            - { $ref: "#/components/schemas/Problem" }
+            - { type: "null" }
+        continuation:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [continuation_id, kind, status]
+              properties:
+                continuation_id: { type: string, minLength: 1, maxLength: 128 }
+                kind: { enum: [legal, human_approval, payment, provider_truth, delivery, internal_due, reconciliation] }
+                status: { enum: [pending, leased, ready, resuming, reconciling_unknown, completed, expired, cancelled, exhausted, failed] }
+                not_before: { type: [string, "null"], format: date-time }
+                expires_at: { type: [string, "null"], format: date-time }
+            - type: "null"
+        started_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        completed_at: { type: [string, "null"], format: date-time }
+        as_of_sequence: { type: integer, minimum: 0 }
+        as_of_time: { type: string, format: date-time }
+    ActionReceipt:
+      deprecated: true
+      description: Compatibility schema name only; it is the Feature 011 ActionRun projection and creates no Feature 020 persistence.
+      allOf:
+        - { $ref: "#/components/schemas/ActionRunProjection" }
+    Credential:
+      type: object
+      additionalProperties: false
+      required: [credential_id, kind, environment, public_prefix, scopes, generation, status, created_at]
+      properties:
+        credential_id: { type: string, pattern: "^cred_[0-9A-HJKMNP-TV-Z]{26}$" }
+        kind: { enum: [api_key, oauth_access] }
+        environment: { enum: [production, sandbox] }
+        public_prefix: { type: string, pattern: "^ever_now_(live|test)_[A-Za-z0-9]{6,16}$" }
+        scopes: { type: array, minItems: 1, uniqueItems: true, items: { type: string } }
+        generation: { type: integer, minimum: 1 }
+        status: { enum: [active, rotating, retired, revoked, compromised] }
+        created_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+        revoked_at: { type: string, format: date-time }
+    CreateCredentialRequest:
+      type: object
+      additionalProperties: false
+      required: [kind, environment, scopes]
+      properties:
+        kind: { enum: [api_key, oauth_access] }
+        environment: { enum: [production, sandbox] }
+        scopes: { type: array, minItems: 1, uniqueItems: true, items: { type: string } }
+        expires_at: { type: string, format: date-time }
+    IssuedCredential:
+      type: object
+      additionalProperties: false
+      required: [credential, secret, action_run]
+      properties:
+        credential: { $ref: "#/components/schemas/Credential" }
+        secret: { type: string, readOnly: true, minLength: 32, description: Response-only plaintext returned once; never accepted by a request schema or persisted. }
+        action_run: { $ref: "#/components/schemas/ActionRunProjection" }
+    WebhookEndpoint:
+      type: object
+      additionalProperties: false
+      required: [endpoint_id, environment, url, event_types, status, version]
+      properties:
+        endpoint_id: { type: string, pattern: "^whep_[0-9A-HJKMNP-TV-Z]{26}$" }
+        environment: { enum: [production, sandbox] }
+        url: { type: string, format: uri, pattern: "^https://" }
+        event_types: { type: array, minItems: 1, uniqueItems: true, items: { type: string } }
+        status: { enum: [pending_verification, active, disabled, revoked] }
+        version: { type: integer, minimum: 1 }
+        verified_at: { type: string, format: date-time }
+        rotation_deadline: { type: string, format: date-time }
+    WebhookDelivery:
+      type: object
+      additionalProperties: false
+      required: [event_id, endpoint_id, status, attempt_count, last_attempt_at, terminal]
+      properties:
+        event_id: { type: string, pattern: "^evt_[0-9A-HJKMNP-TV-Z]{26}$" }
+        endpoint_id: { type: string, pattern: "^whep_[0-9A-HJKMNP-TV-Z]{26}$" }
+        status: { enum: [pending, leased, delivered, dead_letter, disabled] }
+        attempt_count: { type: integer, minimum: 0 }
+        last_attempt_at: { type: string, format: date-time }
+        terminal: { type: boolean }
+        safe_http_status: { type: integer, minimum: 100, maximum: 599 }
+        latency_ms: { type: integer, minimum: 0 }
+    EventType:
+      type: object
+      additionalProperties: false
+      required: [type, schema_version, owner_feature, data_schema_id]
+      properties:
+        type: { type: string, pattern: "^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)+$" }
+        schema_version: { type: integer, minimum: 1 }
+        owner_feature: { type: string, pattern: "^[0-9]{3}$" }
+        data_schema_id: { type: string, format: uri }
+    SandboxScenario:
+      type: object
+      additionalProperties: false
+      required: [scenario_id, version, deterministic, simulated_capabilities, limitations]
+      properties:
+        scenario_id: { type: string, pattern: "^[a-z][a-z0-9-]{1,63}$" }
+        version: { type: integer, minimum: 1 }
+        deterministic: { const: true }
+        simulated_capabilities: { type: array, uniqueItems: true, items: { type: string } }
+        limitations: { type: array, minItems: 1, uniqueItems: true, items: { type: string } }
+    OAuthAuthorizationServerMetadata:
+      type: object
+      additionalProperties: false
+      required: [issuer, authorization_endpoint, token_endpoint, response_types_supported, grant_types_supported, code_challenge_methods_supported, scopes_supported]
+      properties:
+        issuer: { type: string, format: uri }
+        authorization_endpoint: { type: string, format: uri }
+        token_endpoint: { type: string, format: uri }
+        response_types_supported: { type: array, contains: { const: code }, items: { type: string } }
+        grant_types_supported: { type: array, uniqueItems: true, items: { enum: [authorization_code, refresh_token] } }
+        code_challenge_methods_supported: { type: array, contains: { const: S256 }, items: { type: string } }
+        scopes_supported: { type: array, uniqueItems: true, items: { type: string } }
+    OAuthProtectedResourceMetadata:
+      type: object
+      additionalProperties: false
+      required: [resource, authorization_servers, scopes_supported, bearer_methods_supported]
+      properties:
+        resource: { type: string, format: uri }
+        authorization_servers: { type: array, minItems: 1, uniqueItems: true, items: { type: string, format: uri } }
+        scopes_supported: { type: array, uniqueItems: true, items: { type: string } }
+        bearer_methods_supported: { type: array, contains: { const: header }, items: { type: string } }
+    OAuthTokenRequest:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [grant_type, client_id, code, redirect_uri, code_verifier]
+          properties:
+            grant_type: { type: string, const: authorization_code }
+            client_id: { type: string, minLength: 8, maxLength: 128 }
+            code: { type: string, minLength: 32, maxLength: 512 }
+            redirect_uri: { type: string, format: uri }
+            code_verifier: { type: string, minLength: 43, maxLength: 128 }
+        - type: object
+          additionalProperties: false
+          required: [grant_type, client_id, refresh_token]
+          properties:
+            grant_type: { type: string, const: refresh_token }
+            client_id: { type: string, minLength: 8, maxLength: 128 }
+            refresh_token: { type: string, minLength: 32, maxLength: 512 }
+            scope: { type: string, minLength: 1, maxLength: 1024 }
+    OAuthTokenResponse:
+      type: object
+      additionalProperties: false
+      required: [access_token, token_type, expires_in, scope, action_run]
+      properties:
+        access_token: { type: string, readOnly: true, minLength: 32 }
+        token_type: { type: string, const: Bearer }
+        expires_in: { type: integer, minimum: 1 }
+        refresh_token: { type: string, readOnly: true, minLength: 32 }
+        scope: { type: string, minLength: 1, maxLength: 1024 }
+        action_run: { $ref: "#/components/schemas/ActionRunProjection" }
+    CreateWebhookEndpointRequest:
+      type: object
+      additionalProperties: false
+      required: [url, event_types, environment]
+      properties:
+        url: { type: string, format: uri, pattern: "^https://" }
+        event_types: { type: array, minItems: 1, uniqueItems: true, items: { type: string } }
+        environment: { enum: [production, sandbox] }
+    IssuedWebhookEndpoint:
+      type: object
+      additionalProperties: false
+      required: [endpoint, signing_secret, action_run]
+      properties:
+        endpoint: { $ref: "#/components/schemas/WebhookEndpoint" }
+        signing_secret: { type: string, readOnly: true, pattern: "^whsec_[A-Za-z0-9+/=]{32,128}$", description: Response-only plaintext returned once; later endpoint reads omit it. }
+        action_run: { $ref: "#/components/schemas/ActionRunProjection" }
+    PaymentConfirmation:
+      type: object
+      additionalProperties: false
+      required:
+        - ever_now_id
+        - seller_account_id
+        - seller_destination_id
+        - environment
+        - slot_start
+        - slot_end
+        - amount_minor
+        - currency
+        - status
+        - buyer_ref
+        - buyer_display_opt_in
+        - platform_entity
+        - purchase_payment
+        - action_run
+        - legal
+      properties:
+        ever_now_id: { type: string, minLength: 1, maxLength: 96 }
+        seller_account_id: { type: string, pattern: "^acct_[0-9A-HJKMNP-TV-Z]{26}$" }
+        seller_destination_id: { type: string, minLength: 1, maxLength: 128 }
+        environment: { enum: [production, sandbox] }
+        slot_start: { type: string, format: date-time }
+        slot_end: { type: string, format: date-time }
+        amount_minor: { type: integer, minimum: 0 }
+        currency: { type: string, pattern: "^[A-Z]{3}$" }
+        status: { enum: [paid, refunded, disputed] }
+        buyer_ref: { type: string, pattern: "^buyer_pair_[A-Za-z0-9_-]{22,96}$" }
+        buyer_display_opt_in: { type: boolean }
+        platform_entity: { type: string, minLength: 1, maxLength: 160 }
+        purchase_payment:
+          type: object
+          additionalProperties: false
+          required: [operation_id, provider_capture_id, provider_outcome, application_state, ledger_entry_ids]
+          properties:
+            operation_id: { type: string, minLength: 1, maxLength: 128 }
+            provider_capture_id: { type: string, minLength: 1, maxLength: 128 }
+            provider_outcome: { const: succeeded }
+            application_state: { const: applied }
+            ledger_entry_ids:
+              type: array
+              minItems: 1
+              uniqueItems: true
+              items: { type: string, minLength: 1, maxLength: 128 }
+        action_run:
+          allOf:
+            - { $ref: "#/components/schemas/ActionRunProjection" }
+            - type: object
+              properties:
+                status: { const: committed }
+                outcome: { enum: [accepted, completed, replay] }
+                provider_outcome: { const: succeeded }
+                application_state: { const: applied }
+        legal:
+          type: object
+          additionalProperties: false
+          required: [receipt_id, package_id, manifest_sha256, receipt_sha256]
+          properties:
+            receipt_id: { type: string, minLength: 1, maxLength: 128 }
+            package_id: { type: string, minLength: 1, maxLength: 128 }
+            manifest_sha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+            receipt_sha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+    Problem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code, request_id]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string, minLength: 1, maxLength: 160 }
+        status: { type: integer, minimum: 400, maximum: 599 }
+        detail: { type: string, maxLength: 512 }
+        instance: { type: string, format: uri-reference }
+        code: { type: string, pattern: "^[a-z][a-z0-9_]{1,63}$" }
+        request_id: { type: string, minLength: 8, maxLength: 96 }
+        stage: { enum: [validation, authentication, authorization, approval, cap, conflict, rate_limit, dependency, internal] }
+        retry_after_seconds: { type: integer, minimum: 1 }
+        field_errors:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [path, code]
+            properties:
+              path: { type: string, minLength: 1, maxLength: 256 }
+              code: { type: string, minLength: 1, maxLength: 64 }
+  examples:
+    ActionRunCompleted:
+      summary: Exact safe Feature 011 completed action-run projection
+      value:
+        action_run_id: arun_01J00000000000000000000000
+        action_id: developer.credential.revoke
+        contract_version: 1
+        status: committed
+        outcome: completed
+        provider_outcome: null
+        application_state: null
+        correlation_id: corr_01J0000000000000000000000
+        safe_result: { credential_id: cred_01J00000000000000000000000, status: revoked }
+        problem: null
+        continuation: null
+        started_at: "2026-08-31T12:00:00Z"
+        updated_at: "2026-08-31T12:00:01Z"
+        completed_at: "2026-08-31T12:00:01Z"
+        as_of_sequence: 42
+        as_of_time: "2026-08-31T12:00:01Z"
+    IssuedCredentialOnce:
+      summary: Response-only secret appears only at issuance
+      value:
+        credential:
+          credential_id: cred_01J00000000000000000000000
+          kind: api_key
+          environment: sandbox
+          public_prefix: ever_now_test_Ab12Cd34
+          scopes: [profile:read]
+          generation: 1
+          status: active
+          created_at: "2026-08-31T12:00:00Z"
+        secret: ever_now_test_response_only_secret_material_123456
+        action_run:
+          action_run_id: arun_01J00000000000000000000000
+          action_id: developer.credential.create
+          contract_version: 1
+          status: committed
+          outcome: completed
+          provider_outcome: null
+          application_state: null
+          correlation_id: corr_01J0000000000000000000000
+          safe_result: { credential_id: cred_01J00000000000000000000000 }
+          problem: null
+          continuation: null
+          started_at: "2026-08-31T12:00:00Z"
+          updated_at: "2026-08-31T12:00:01Z"
+          completed_at: "2026-08-31T12:00:01Z"
+          as_of_sequence: 43
+          as_of_time: "2026-08-31T12:00:01Z"
+    OAuthTokenOnce:
+      summary: Response-only OAuth tokens
+      value:
+        access_token: ever_now_oauth_response_only_access_token_1234567890
+        token_type: Bearer
+        expires_in: 900
+        refresh_token: ever_now_oauth_response_only_refresh_token_12345678
+        scope: profile:read
+        action_run:
+          action_run_id: arun_01J00000000000000000000000
+          action_id: developer.oauth.token_exchange
+          contract_version: 1
+          status: committed
+          outcome: completed
+          provider_outcome: null
+          application_state: null
+          correlation_id: corr_01J0000000000000000000000
+          safe_result: { token_family_status: active }
+          problem: null
+          continuation: null
+          started_at: "2026-08-31T12:00:00Z"
+          updated_at: "2026-08-31T12:00:01Z"
+          completed_at: "2026-08-31T12:00:01Z"
+          as_of_sequence: 46
+          as_of_time: "2026-08-31T12:00:01Z"
+    IssuedWebhookSecretOnce:
+      summary: Response-only webhook signing secret
+      value:
+        endpoint:
+          endpoint_id: whep_01J00000000000000000000000
+          environment: sandbox
+          url: https://receiver.example/hooks/ever_now
+          event_types: [developer.credential.updated]
+          status: pending_verification
+          version: 1
+        signing_secret: whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+        action_run:
+          action_run_id: arun_01J00000000000000000000000
+          action_id: developer.webhook_endpoint.create
+          contract_version: 1
+          status: committed
+          outcome: completed
+          provider_outcome: null
+          application_state: null
+          correlation_id: corr_01J0000000000000000000000
+          safe_result: { endpoint_id: whep_01J00000000000000000000000 }
+          problem: null
+          continuation: null
+          started_at: "2026-08-31T12:00:00Z"
+          updated_at: "2026-08-31T12:00:01Z"
+          completed_at: "2026-08-31T12:00:01Z"
+          as_of_sequence: 45
+          as_of_time: "2026-08-31T12:00:01Z"
+    PaymentConfirmationApplied:
+      summary: Historic provider/application/ledger/action/legal truth
+      value:
+        ever_now_id: ever_now_01J00000000000000000000000
+        seller_account_id: acct_01J00000000000000000000000
+        seller_destination_id: dest_01J00000000000000000000000
+        environment: production
+        slot_start: "2026-09-01T10:00:00Z"
+        slot_end: "2026-09-01T10:30:00Z"
+        amount_minor: 10500
+        currency: USD
+        status: paid
+        buyer_ref: buyer_pair_01J00000000000000000000000
+        buyer_display_opt_in: false
+        platform_entity: Ever Technologies LTD
+        purchase_payment:
+          operation_id: op_01J000000000000000000000000
+          provider_capture_id: cap_01J00000000000000000000000
+          provider_outcome: succeeded
+          application_state: applied
+          ledger_entry_ids: [led_01J00000000000000000000000]
+        action_run:
+          action_run_id: arun_01J00000000000000000000000
+          action_id: slot.purchase
+          contract_version: 1
+          status: committed
+          outcome: completed
+          provider_outcome: succeeded
+          application_state: applied
+          correlation_id: corr_01J0000000000000000000000
+          safe_result: { ever_now_id: ever_now_01J00000000000000000000000 }
+          problem: null
+          continuation: null
+          started_at: "2026-08-31T12:00:00Z"
+          updated_at: "2026-08-31T12:00:02Z"
+          completed_at: "2026-08-31T12:00:02Z"
+          as_of_sequence: 44
+          as_of_time: "2026-08-31T12:00:02Z"
+        legal:
+          receipt_id: lrct_01J00000000000000000000000
+          package_id: lpkg_01J00000000000000000000000
+          manifest_sha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          receipt_sha256: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+    SafeProblem:
+      summary: Safe typed negative response
+      value:
+        type: https://now.ever.co/problems/dependency-ambiguous
+        title: Authoritative result is not available
+        status: 502
+        code: dependency_ambiguous
+        request_id: req_01J000000000000000000000000
+        stage: dependency
+  responses:
+    ValidationProblem:
+      description: Request syntax or validation failed.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            negative: { $ref: "#/components/examples/SafeProblem" }
+    AuthProblem:
+      description: Credential missing or invalid.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            negative: { $ref: "#/components/examples/SafeProblem" }
+    ForbiddenProblem:
+      description: Effective authority or scope denies the action.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            negative: { $ref: "#/components/examples/SafeProblem" }
+    NotFoundProblem:
+      description: Authorized resource is not found.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            negative: { $ref: "#/components/examples/SafeProblem" }
+    ConflictProblem:
+      description: Idempotency, lifecycle or domain conflict.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            negative: { $ref: "#/components/examples/SafeProblem" }
+    GoneProblem:
+      description: Token or retained event is terminally unavailable.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            negative: { $ref: "#/components/examples/SafeProblem" }
+    PreconditionProblem:
+      description: Resource version precondition failed.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            negative: { $ref: "#/components/examples/SafeProblem" }
+    PolicyProblem:
+      description: Request is valid but violates configured policy.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            negative: { $ref: "#/components/examples/SafeProblem" }
+    RateProblem:
+      description: Effective principal/account quota was exceeded.
+      headers:
+        Retry-After: { $ref: "#/components/headers/RetryAfter" }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            negative: { $ref: "#/components/examples/SafeProblem" }
+    DependencyProblem:
+      description: External dependency failed or returned an ambiguous outcome.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            negative: { $ref: "#/components/examples/SafeProblem" }
+    InternalProblem:
+      description: Safe internal failure with request correlation only.
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          examples:
+            negative: { $ref: "#/components/examples/SafeProblem" }

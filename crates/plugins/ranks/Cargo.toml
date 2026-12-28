@@ -1,0 +1,29 @@
+[package]
+name = "ever-now-plugin-ranks"
+description = "Rank claims and the daily paid boards (spec 006, ruling D34)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ever-now-core = { workspace = true }
+ever-now-plugin-api = { workspace = true }
+async-trait = { workspace = true }
+rust_decimal = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+time = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+ever-now-db = { workspace = true }
+ever-now-plugin-host = { workspace = true }
+tokio = { workspace = true, features = ["rt", "macros", "rt-multi-thread"] }

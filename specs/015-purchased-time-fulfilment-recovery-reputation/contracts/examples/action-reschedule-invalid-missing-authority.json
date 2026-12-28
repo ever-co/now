@@ -1,0 +1,44 @@
+{
+  "action_run_id": "run:1",
+  "action": "slot.reschedule_accept",
+  "contract_version": 1,
+  "purchased_time_id": "pt:1",
+  "generation": 1,
+  "authority": {
+    "action_manifest_id": "slot.reschedule_accept",
+    "action_manifest_version": 1,
+    "authority_resolution_id": "auth:1",
+    "principal_id": "principal:1",
+    "principal_kind": "human",
+    "subject_id": "subject:1",
+    "credential_id": "credential:1",
+    "credential_kind": "human_session",
+    "credential_version": 1,
+    "invocation_surface": "web",
+    "buyer_party_id": "buyer:1",
+    "seller_party_id": "seller:1",
+    "acting_legal_role": "legal_seller",
+    "required_capability": "slot.reschedule.accept",
+    "resolved_at": "2026-08-31T10:00:00Z",
+    "frozen_digest_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "server_derived": true
+  },
+  "legal": {
+    "legal_authority_resolution_id": "legal:1",
+    "purchase_snapshot_id": "snapshot:1",
+    "controlling_package_id": "package:1",
+    "manifest_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "consent_receipt_id": "receipt:1",
+    "server_derived": true
+  },
+  "money": {
+    "execution_state": "terminal",
+    "provider_outcome_state": "succeeded",
+    "application_state": "applied",
+    "as_of": "2026-08-31T10:00:00Z",
+    "server_derived": true
+  },
+  "idempotency_claim_id": "idempotency:1",
+  "request_fingerprint_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "correlation_id": "correlation:1"
+}

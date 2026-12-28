@@ -1,0 +1,171 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * The manifesto's chrome — the shared Ever design's `.pg-mf` rules, on the market's tokens.
+ * A route-level stylesheet, like the dashboard's: these rules match nothing another page renders,
+ * and `app.css` has a 32 KB inline ceiling to hold. The tenets are simply visible — the Ever design page
+ * fades them in with a script; this page ships none.
+ */
+.pg-mf {
+  padding: 0 0 var(--space-8);
+  /* The manifesto's running text is a FOUR-STEP ladder on the shared Ever design, not one dimmed body
+     colour, and the port approximated it with `color-mix(--fg, --muted)` — which landed ~21-29
+     units brighter on every step and, in light mode, flat at 16-18:1. These are the Ever design's literals
+     on the dark side; the light side is derived to the SAME
+     measured ratio, since the Ever design has no light theme:
+       --prose-lead   #c2c2cb 11.19:1 on #0a0a0b   |  #3a3a43 11.25:1 on #fff
+       --prose-em     #d7d7df 13.83:1              |  #2c2c34 13.84:1
+       --prose-body   #b7b7c2  9.96:1              |  #42424d  9.91:1
+       --prose-close  #cacad3 12.16:1              |  #35353e 12.14:1
+     Route-scoped, not :root — nothing outside this page speaks this ladder, and app.css has an
+     inline ceiling to hold. */
+  --prose-lead: light-dark(#3a3a43, #c2c2cb);
+  --prose-em: light-dark(#2c2c34, #d7d7df);
+  --prose-body: light-dark(#42424d, #b7b7c2);
+  --prose-close: light-dark(#35353e, #cacad3);
+}
+.mf-wrap {
+  position: relative;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 0 var(--space-5);
+}
+.mf-kicker {
+  margin: 52px 0 20px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.26em;
+  color: var(--brand);
+}
+.mf-title {
+  margin: 0 0 30px;
+  font-family: var(--font-sans);
+  font-size: clamp(34px, 6.4vw, 62px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.04;
+}
+.grad {
+  background: var(--brand-grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.mf-lead p {
+  margin: 0 0 18px;
+  font-size: clamp(16px, 2vw, 19px);
+  /* was color-mix(in srgb, var(--fg) 82%, var(--muted)) — the approximation, kept on the record */
+  color: var(--prose-lead);
+  line-height: 1.6;
+}
+.mf-lead em {
+  /* was var(--fg): the Ever design's emphasis is a step BELOW the ink, not the ink itself */
+  color: var(--prose-em);
+  font-style: italic;
+}
+.mf-lead .mf-turn {
+  margin-top: 24px;
+  color: var(--fg);
+  font-size: clamp(17px, 2.1vw, 20px);
+  font-weight: 600;
+}
+.mf-belief {
+  margin: 56px 0 24px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.22em;
+  color: var(--muted);
+}
+.mf-tenets {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.mf-tenet {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+}
+.mf-n {
+  min-width: 40px;
+  padding-top: 1px;
+  font-family: var(--font-mono);
+  font-size: 19px;
+  font-weight: 700;
+  background: var(--brand-grad);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-decoration: none;
+}
+/* The numeral is the tenet's permalink (ruling 3, part 1): at rest it is the same gradient glyph
+   it was as decoration; under the pointer or focus it underlines in the brand colour, the way a
+   linked heading on the shared Ever design does. `text-decoration-color` is set explicitly because the
+   glyph's own colour is transparent — the gradient is painted through it — and an underline in
+   currentColor would be invisible. */
+.mf-n:hover,
+.mf-n:focus-visible {
+  text-decoration: underline;
+  text-decoration-color: var(--brand-hl);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.18em;
+}
+.mf-t {
+  font-size: clamp(16px, 1.9vw, 18.5px);
+  line-height: 1.6;
+  /* was color-mix(in srgb, var(--fg) 74%, var(--muted)) */
+  color: var(--prose-body);
+}
+/* The tenet title is an <h2> now — addressable, and in the page's outline — and it must stay the
+   run-in bold it was: every value the global heading rule sets is handed back to the sentence it
+   sits in. The scroll margin is the one the `#` headings carry (anchors.css), so a fragment link
+   stops below the sticky bar here too. */
+.mf-h {
+  display: inline;
+  margin: 0;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  letter-spacing: inherit;
+  text-wrap: inherit;
+  scroll-margin-top: calc(var(--head-h, 4rem) + var(--space-4));
+}
+.mf-t b,
+.mf-t .mf-h {
+  color: var(--fg);
+  font-weight: 600;
+}
+.mf-close {
+  position: relative;
+  max-width: 760px;
+  margin: 60px auto 0;
+  padding: 54px var(--space-5) 10px;
+  text-align: center;
+  border-top: 1px solid var(--line);
+}
+.mf-closeline {
+  max-width: 600px;
+  margin: 0 auto 30px;
+  font-size: clamp(17px, 2.2vw, 21px);
+  line-height: 1.55;
+  /* was color-mix(in srgb, var(--fg) 86%, var(--muted)) */
+  color: var(--prose-close);
+}
+.mf-closeline b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.mf-welcome {
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 15px;
+}
+.mf-cta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 30px;
+}

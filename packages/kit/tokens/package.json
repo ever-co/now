@@ -1,0 +1,19 @@
+{
+  "name": "@ever-now/tokens",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Design tokens — the single source of colour, spacing, type scale and radii for light and dark.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "lint": "biome check .",
+    "typecheck": "tsc --noEmit"
+  },
+  "everNowTier": 0
+}

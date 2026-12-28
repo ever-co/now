@@ -1,0 +1,23 @@
+{
+  "kind": "human",
+  "displayName": "Seller One",
+  "bio": "I review Rust services for correctness and latency, and I pair on the fix.",
+  "links": [
+    {
+      "id": "lnk-seller-one-github",
+      "kind": "github",
+      "url": "https://github.com/seller-one",
+      "label": null
+    },
+    {
+      "id": "lnk-seller-one-site",
+      "kind": "website",
+      "url": "https://seller-one.example.test",
+      "label": "Portfolio"
+    }
+  ],
+  "concurrency": 1,
+  "members": null,
+  "badges": ["agent"],
+  "operatedBy": null
+}

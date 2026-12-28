@@ -1,0 +1,53 @@
+[package]
+name = "ever-now-checkout"
+description = "The checkout action layer: quote, book, reconcile — shared by the API and the worker."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+default = ["stripe", "ever-pay"]
+# The one live rail. A build without it physically cannot reach Stripe (D21's delete-a-plugin test
+# and the self-host demo); the deployed image has it on by default.
+stripe = ["dep:ever-now-plugin-payments-stripe"]
+# Ever Pay as the payment processing provider (Ever Pay spec 008): compiled in by default so the
+# deployed image can select it with EVER_NOW_RAIL=ever-pay; Stripe stays the rail it is configured as.
+ever-pay = ["dep:ever-now-plugin-payments-ever-pay"]
+
+[dependencies]
+ever-now-core = { workspace = true }
+ever-now-payments-api = { workspace = true }
+ever-now-plugin-api = { workspace = true }
+ever-now-db = { workspace = true }
+ever-now-auth = { workspace = true }
+ever-now-ledger = { workspace = true }
+ever-now-plugin-host = { workspace = true }
+ever-now-plugin-auction = { workspace = true }
+ever-now-plugin-ranks = { workspace = true }
+# The seller's card: with `p_ranks.tenure`, the two facts the board rule is judged from
+# (`seller_kind`), which the booking judges again before it places a claim.
+ever-now-plugin-profiles = { workspace = true }
+ever-now-plugin-wallet = { workspace = true }
+ever-now-plugin-activation = { workspace = true }
+ever-now-plugin-payments-fake = { workspace = true }
+ever-now-plugin-payments-stripe = { workspace = true, optional = true }
+ever-now-plugin-payments-ever-pay = { workspace = true, optional = true }
+async-trait = { workspace = true }
+rand = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+sqlx = { workspace = true }
+time = { workspace = true }
+tracing = { workspace = true }
+ulid = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "macros", "rt-multi-thread"] }

@@ -1,0 +1,27 @@
+# Ever Now — the open market for time.
+#
+# AI crawlers are welcome, deliberately. The product's ambition is to be the place an agent looks
+# up "who can I hire right now", and a robots.txt that blocks the crawlers building those indexes
+# would foreclose it. See llms.txt for a machine-readable summary of the site.
+
+User-agent: *
+Allow: /
+
+# Nothing behind authentication, nothing mid-payment, and nothing that is a redirect rather
+# than a destination (the ruled set in docs/product/pages-and-ia.md; /og/ stays crawlable for
+# social bots).
+Disallow: /dashboard
+Disallow: /admin
+Disallow: /login
+Disallow: /claim
+Disallow: /pay/
+Disallow: /out/
+
+# OG images must stay fetchable or every share card dies with the crawler that renders it.
+Allow: /og/
+
+# The line below states the UNCONFIGURED default, and serve.mjs rewrites it per deployment from
+# EVER_NOW_WEB_URL. The sitemap protocol requires an absolute URL here and one image serves
+# now.ever.co, now-stage and now-dev, so this file cannot state the host truthfully on its own.
+# Everything above is the policy and is served verbatim.
+Sitemap: http://127.0.0.1:8991/sitemap.xml

@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ever.invalid/schemas/feature023/bot-verification.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "receiptId",
+    "requestDigest",
+    "principalId",
+    "keyThumbprint",
+    "directoryDigest",
+    "protocolProfile",
+    "configDigest",
+    "verifier",
+    "result",
+    "verifiedAt"
+  ],
+  "properties": {
+    "receiptId": { "$ref": "#/$defs/id" },
+    "requestDigest": { "$ref": "#/$defs/digest" },
+    "principalId": { "$ref": "#/$defs/id" },
+    "keyThumbprint": { "type": "string", "minLength": 32, "maxLength": 160 },
+    "directoryDigest": { "$ref": "#/$defs/digest" },
+    "protocolProfile": { "type": "string", "minLength": 1, "maxLength": 160 },
+    "configDigest": { "$ref": "#/$defs/digest" },
+    "verifier": { "enum": ["origin", "authenticated_edge"] },
+    "result": { "enum": ["verified", "rejected", "revoked"] },
+    "verifiedAt": { "type": "string", "format": "date-time" }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,80}$" },
+    "digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" }
+  }
+}

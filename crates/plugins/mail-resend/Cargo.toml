@@ -1,0 +1,41 @@
+[package]
+name = "ever-now-plugin-mail-resend"
+description = "Resend provider for the notifier contract (D13): drains mail_outbox and actually sends it."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ever-now-core = { workspace = true }
+ever-now-db = { workspace = true }
+ever-now-notifier-api = { workspace = true }
+ever-now-plugin-api = { workspace = true }
+async-trait = { workspace = true }
+# The SAME HTTP stack the Stripe rail already compiles in — hyper 1 over rustls with ring and the
+# webpki roots. A second client crate on top of it would be a second thing to audit for the one
+# request this plugin makes, and `deny.toml` exists precisely to keep the TLS surface at one.
+bytes = { workspace = true }
+http-body-util = { workspace = true }
+hyper = { workspace = true, features = ["client", "http1"] }
+hyper-rustls = { workspace = true }
+hyper-util = { workspace = true }
+rustls = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true, features = ["time"] }
+tracing = { workspace = true }
+
+[dev-dependencies]
+# The fake Resend the integration tests stand up: a loopback listener that records every request
+# and answers by script. axum is already the workspace's server, so it is not a second stack.
+axum = { workspace = true }
+time = { workspace = true }
+tokio = { workspace = true, features = ["rt", "macros", "rt-multi-thread", "net", "time", "sync"] }

@@ -1,0 +1,115 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * The prompt at the top of a page (~/ask/ask-box). Route-level: only the pages that open with a
+ * prompt carry it.
+ */
+.ask {
+  width: 100%;
+  max-width: 44rem;
+}
+/* Inside the app Ever SI is already beside the page; a second place to ask would be a riddle. */
+.shell:has(> .app-side) .ask {
+  display: none;
+}
+.ask-form {
+  position: relative;
+  text-align: left;
+}
+.ask-text {
+  display: block;
+  width: 100%;
+  min-height: 8.5rem;
+  max-height: 20rem;
+  padding: 1.1rem 1.25rem 3.5rem;
+  field-sizing: content;
+  resize: none;
+  border: 1px solid var(--line-strong);
+  border-radius: 1.5rem;
+  background: var(--surface);
+  color: var(--fg);
+  font: inherit;
+  line-height: 1.5;
+  box-shadow: var(--shadow-2);
+}
+:root:not([data-theme="light"]) .ask-text {
+  box-shadow: 0 24px 60px -24px rgb(0 0 0 / 0.8);
+}
+.ask-text::placeholder {
+  color: var(--muted);
+}
+.ask-bar {
+  position: absolute;
+  top: 5.65rem;
+  left: 1.25rem;
+  right: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+/* `field-sizing` lets the box grow with the words; the bar then has to follow its foot. */
+@supports (field-sizing: content) {
+  /* Doubled to outrank `.page-prose form`, which lays every form in prose out as a row. */
+  .ask-form.ask-form {
+    display: grid;
+    gap: 0;
+  }
+  .ask-text,
+  .ask-bar {
+    grid-area: 1 / 1;
+  }
+  .ask-bar {
+    position: static;
+    align-self: end;
+    padding: 0 0.75rem 0.75rem 1.25rem;
+  }
+}
+.ask-bar > * {
+  pointer-events: auto;
+}
+.ask-who {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.ask-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+/* A chip writes into the box, which takes a script. */
+html:not([data-js]) .ask-chips {
+  display: none;
+}
+.ask-chip {
+  min-height: 2rem;
+  padding: 0 0.85rem;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    color 0.15s,
+    border-color 0.15s;
+}
+.ask-chip:hover {
+  border-color: var(--line-control-hover);
+  color: var(--fg);
+}
+/* The one that is not another example: the primary button's fill. */
+.ask-chip-lead,
+.ask-chip-lead:hover {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.ask-chip-lead:hover {
+  background: light-dark(#000000, #ffffff);
+}

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ever-now:events:feedback.revealed:v1",
+  "title": "feedback.revealed v1",
+  "description": "A double-blind feedback pair was revealed — the shape published before spec 033.",
+  "type": "object",
+  "required": ["block", "seller", "buyer", "tag", "seller_rating_count", "seller_rating_sum"],
+  "properties": {
+    "block": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The feedback block — the sold slot's id."
+    },
+    "seller": {
+      "$ref": "#/$defs/handle"
+    },
+    "buyer": {
+      "$ref": "#/$defs/account"
+    },
+    "tag": {
+      "type": "string",
+      "description": "The sale's tag; empty until sales carry one."
+    },
+    "seller_rating_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "seller_rating_sum": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "$defs": {
+    "account": {
+      "type": "string",
+      "minLength": 1,
+      "description": "An account id (a ULID). Private: never on the public stream."
+    },
+    "handle": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A seller's public handle."
+    }
+  }
+}

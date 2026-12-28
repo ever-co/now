@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/feature019/notification-catalogue.schema.json",
+  "title": "Ever Now notification catalogue release",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "catalogue_version",
+    "catalogue_digest",
+    "scope_registry_digest",
+    "entries"
+  ],
+  "properties": {
+    "schema_version": { "const": "ever_now.notification-catalogue.v1" },
+    "catalogue_version": { "type": "string", "pattern": "^[1-9][0-9]*\\.[0-9]+\\.[0-9]+$" },
+    "catalogue_digest": { "$ref": "#/$defs/sha256" },
+    "scope_registry_digest": { "$ref": "#/$defs/sha256" },
+    "entries": {
+      "type": "array",
+      "minItems": 25,
+      "maxItems": 25,
+      "items": { "$ref": "#/$defs/entry" }
+    }
+  },
+  "$defs": {
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "entryId": { "type": "string", "pattern": "^N(?:[1-9]|1[0-9]|2[0-5])$" },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "version"],
+      "properties": {
+        "state": { "enum": ["ruled", "policy_pending", "not_applicable"] },
+        "version": { "type": ["string", "null"], "maxLength": 80 }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "state": { "const": "ruled" } }, "required": ["state"] },
+          "then": { "properties": { "version": { "type": "string", "minLength": 1 } } }
+        },
+        {
+          "if": {
+            "properties": { "state": { "enum": ["policy_pending", "not_applicable"] } },
+            "required": ["state"]
+          },
+          "then": { "properties": { "version": { "type": "null" } } }
+        }
+      ]
+    },
+    "channel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "required", "mutable"],
+      "properties": {
+        "name": { "enum": ["email", "in_app", "push"] },
+        "required": { "type": "boolean" },
+        "mutable": { "type": "boolean" }
+      }
+    },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "phase",
+        "launch_state",
+        "prerequisite",
+        "source_event",
+        "source_version",
+        "audience_resolver",
+        "urgency",
+        "legal_basis",
+        "channels",
+        "preference_policy",
+        "template_version",
+        "locale_policy",
+        "dedupe_version",
+        "retry_policy",
+        "data_class",
+        "deep_link_action",
+        "retention_policy"
+      ],
+      "properties": {
+        "id": { "$ref": "#/$defs/entryId" },
+        "phase": { "enum": ["mvp", "phase2", "phase3"] },
+        "launch_state": { "enum": ["enabled", "disabled_prerequisite", "disabled_policy"] },
+        "prerequisite": { "type": ["string", "null"], "maxLength": 200 },
+        "source_event": { "type": "string", "pattern": "^[a-z0-9_.]+$", "maxLength": 100 },
+        "source_version": { "type": "integer", "minimum": 1 },
+        "audience_resolver": { "type": "string", "pattern": "^[a-z0-9_.]+$", "maxLength": 100 },
+        "urgency": { "enum": ["critical", "time_sensitive", "transactional", "informational"] },
+        "legal_basis": { "$ref": "#/$defs/policy" },
+        "channels": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": { "$ref": "#/$defs/channel" }
+        },
+        "preference_policy": { "$ref": "#/$defs/policy" },
+        "template_version": { "type": "string", "pattern": "^[1-9][0-9]*$" },
+        "locale_policy": { "$ref": "#/$defs/policy" },
+        "dedupe_version": { "type": "integer", "minimum": 1 },
+        "retry_policy": { "type": "string", "pattern": "^[a-z0-9_.-]+$", "maxLength": 80 },
+        "data_class": {
+          "enum": ["identity", "money", "fulfilment", "moderation", "account", "growth"]
+        },
+        "deep_link_action": {
+          "type": ["string", "null"],
+          "pattern": "^[a-z0-9_.:-]+$",
+          "maxLength": 100
+        },
+        "retention_policy": { "$ref": "#/$defs/policy" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "launch_state": { "const": "enabled" } },
+            "required": ["launch_state"]
+          },
+          "then": {
+            "properties": {
+              "prerequisite": { "type": "null" },
+              "legal_basis": { "type": "object", "properties": { "state": { "const": "ruled" } } },
+              "preference_policy": {
+                "type": "object",
+                "properties": { "state": { "const": "ruled" } }
+              },
+              "locale_policy": {
+                "type": "object",
+                "properties": { "state": { "const": "ruled" } }
+              },
+              "retention_policy": {
+                "type": "object",
+                "properties": { "state": { "const": "ruled" } }
+              }
+            }
+          },
+          "else": { "properties": { "prerequisite": { "type": "string", "minLength": 1 } } }
+        }
+      ]
+    }
+  }
+}

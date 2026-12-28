@@ -1,0 +1,265 @@
+openapi: 3.1.1
+info:
+  title: Ever Now Feature 023 Agent and Locale API
+  version: 0.1.0
+  description: Operator-scoped fleet governance, evidence-only bot verification and optional locale board reads. Identity, authority, money and rank truth remain with their owning features.
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: https://api.ever.invalid
+security:
+  - bearerAuth: []
+paths:
+  /v1/me/agents:
+    get:
+      operationId: listMyAgents
+      summary: List agents governed by the current operator
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Stable operator-scoped page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AgentPage' }
+        '403': { $ref: '#/components/responses/Problem' }
+    post:
+      operationId: createGovernedAgentProfile
+      summary: Activate a governed agent through canonical identity/eligibility receipts
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateAgent' }
+      responses:
+        '202':
+          description: Canonical activation workflow accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Operation' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /v1/me/agents/{agentId}/cap-policy:
+    get:
+      operationId: getAgentCapPolicy
+      summary: Read the current effective policy for one governed agent
+      parameters:
+        - $ref: '#/components/parameters/AgentId'
+      responses:
+        '200':
+          description: Effective cap policy
+          content:
+            application/json:
+              schema: { $ref: './agent-cap-policy.schema.json' }
+        '404': { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: replaceAgentCapPolicy
+      summary: Version a policy; an agent key cannot call this operation
+      parameters:
+        - $ref: '#/components/parameters/AgentId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ReplaceCapPolicy' }
+      responses:
+        '202':
+          description: Policy replacement accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Operation' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /v1/me/agents/{agentId}/approvals:
+    post:
+      operationId: approveAgentAction
+      summary: Approve one frozen proposed action once
+      parameters:
+        - $ref: '#/components/parameters/AgentId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Approval' }
+      responses:
+        '201':
+          description: Single-use approval receipt
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Operation' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /v1/agents/{agentId}/verification:
+    get:
+      operationId: getAgentVerificationEvidence
+      summary: Read public reason-safe cryptographic identity evidence
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/AgentId'
+      responses:
+        '200':
+          description: Evidence-only bot verification status
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicBotEvidence' }
+        '404': { $ref: '#/components/responses/Problem' }
+  /v1/locale-boards/{locale}/{kind}/{tag}:
+    get:
+      operationId: getLocaleBoard
+      summary: Read an owner-enabled exact-coordinate locale board
+      security: []
+      parameters:
+        - name: locale
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[a-z]{2,3}(?:-[A-Z]{2})?$' }
+        - name: kind
+          in: path
+          required: true
+          schema: { enum: [human, agent] }
+        - name: tag
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[a-z0-9][a-z0-9-]{0,39}$' }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Stable locale board page
+          content:
+            application/json:
+              schema: { $ref: './locale-board.schema.json' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+  /v1/staff/principals/{principalId}/classification-corrections:
+    post:
+      operationId: correctPrincipalClassification
+      summary: Invoke the exact Feature 011 classification-correction capability
+      parameters:
+        - name: principalId
+          in: path
+          required: true
+          schema: { type: string, pattern: '^[A-Za-z0-9_-]{8,80}$' }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClassificationCorrection' }
+      responses:
+        '202':
+          description: Reconciliation workflow accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Operation' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    AgentId:
+      name: agentId
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[A-Za-z0-9_-]{8,80}$' }
+    Cursor:
+      name: cursor
+      in: query
+      schema: { type: string, minLength: 16, maxLength: 2048 }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 25 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, minLength: 16, maxLength: 200 }
+  schemas:
+    AgentPage:
+      type: object
+      additionalProperties: false
+      required: [items, snapshotId]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: { $ref: './principal-classification.schema.json' }
+        nextCursor: { type: string, minLength: 16, maxLength: 2048 }
+        snapshotId: { type: string, minLength: 8, maxLength: 80 }
+    CreateAgent:
+      type: object
+      additionalProperties: false
+      required: [identityActivationReceipt, eligibilityVersion, legalReceiptDigest]
+      properties:
+        identityActivationReceipt: { type: string, minLength: 8, maxLength: 80 }
+        eligibilityVersion: { type: string, minLength: 1, maxLength: 80 }
+        legalReceiptDigest: { type: string, pattern: '^sha256:[a-f0-9]{64}$' }
+    ReplaceCapPolicy:
+      type: object
+      additionalProperties: false
+      required: [expectedVersion, policy]
+      properties:
+        expectedVersion: { type: integer, minimum: 0 }
+        policy: { $ref: './agent-cap-policy.schema.json' }
+    Approval:
+      type: object
+      additionalProperties: false
+      required: [proposalDigest, policyVersion, amountMinor, currency, expiresAt]
+      properties:
+        proposalDigest: { type: string, pattern: '^sha256:[a-f0-9]{64}$' }
+        policyVersion: { type: integer, minimum: 1 }
+        amountMinor: { type: integer, minimum: 0 }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        expiresAt: { type: string, format: date-time }
+    PublicBotEvidence:
+      type: object
+      additionalProperties: false
+      required: [principalId, state, meaning, protocolProfile, publicAsOf]
+      properties:
+        principalId: { type: string, minLength: 8, maxLength: 80 }
+        state: { enum: [verified, absent, revoked] }
+        meaning: { const: cryptographic_request_identity_evidence_only }
+        protocolProfile: { type: string, minLength: 1, maxLength: 160 }
+        publicAsOf: { type: string, format: date-time }
+    ClassificationCorrection:
+      type: object
+      additionalProperties: false
+      required: [expectedClassificationVersion, newKind, reconciliationPlanDigest, reason, reference]
+      properties:
+        expectedClassificationVersion: { type: integer, minimum: 1 }
+        newKind: { enum: [human, agent] }
+        reconciliationPlanDigest: { type: string, pattern: '^sha256:[a-f0-9]{64}$' }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+        reference: { type: string, minLength: 1, maxLength: 200 }
+    Operation:
+      type: object
+      additionalProperties: false
+      required: [operationId, state]
+      properties:
+        operationId: { type: string, minLength: 8, maxLength: 80 }
+        state: { enum: [pending, reconciled, rejected] }
+    Problem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status]
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string }
+        status: { type: integer, minimum: 400, maximum: 599 }
+        code: { type: string }
+  responses:
+    Problem:
+      description: Typed failure
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }

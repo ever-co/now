@@ -1,0 +1,756 @@
+overlay: 1.0.0
+info:
+  title: Feature 012 legal publication and transaction-bound consent overlay
+  version: 1.0.0
+actions:
+  - target: $.info
+    description: Declare the universal legal guard and exact external JSON Schema contracts.
+    update:
+      x-ever-now-legal-guard-version: 1
+      x-ever-now-legal-ordering: consent_commit_before_provider_domain_ledger_outbox
+
+  - target: $.components.schemas
+    description: Add reusable legal contract schemas.
+    update:
+      LegalActionContext:
+        $ref: ./legal-action-context.schema.json
+      LegalPackageManifest:
+        $ref: ./legal-package-manifest.schema.json
+      ConsentReceipt:
+        $ref: ./consent-receipt.schema.json
+      HistoricVerificationReport:
+        $ref: ./historic-verification-report.schema.json
+      ConsentReceiptView:
+        type: object
+        additionalProperties: false
+        required: [schema_version, receipt_id, package_id, manifest_sha256, documents, acts, action_class, side_effect_class, action_fingerprint_sha256, platform_entity, market_scope_id, locale, committed_at, receipt_sha256]
+        properties:
+          schema_version:
+            type: integer
+            const: 1
+          receipt_id:
+            type: string
+            pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+          package_id:
+            type: string
+            pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+          manifest_sha256:
+            type: string
+            pattern: ^[0-9a-f]{64}$
+          documents:
+            type: array
+            minItems: 4
+            items:
+              type: object
+              additionalProperties: false
+              required: [kind, version_id, revision, locale, sha256]
+              properties:
+                kind:
+                  enum: [terms, privacy, acceptable_use, refund_cancellation]
+                version_id:
+                  type: string
+                  pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+                revision:
+                  type: string
+                  maxLength: 64
+                locale:
+                  type: string
+                  maxLength: 35
+                sha256:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+          acts:
+            type: array
+            minItems: 1
+            items:
+              type: object
+              additionalProperties: false
+              required: [id, kind, response, recorded_at]
+              properties:
+                id:
+                  type: string
+                  maxLength: 96
+                kind:
+                  type: string
+                  maxLength: 64
+                response:
+                  oneOf:
+                    - type: boolean
+                    - type: string
+                      maxLength: 160
+                recorded_at:
+                  type: string
+                  format: date-time
+          action_class:
+            type: string
+            maxLength: 96
+          side_effect_class:
+            enum: [read, non_money_write, money_prepare, money_execute, authority_write, staff_write]
+          action_fingerprint_sha256:
+            type: string
+            pattern: ^[0-9a-f]{64}$
+          platform_entity:
+            type: string
+            maxLength: 64
+          market_scope_id:
+            type: string
+            pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+          locale:
+            type: string
+            maxLength: 35
+          money:
+            type: object
+            additionalProperties: false
+            required: [amount_minor, currency, fee_minor, rail]
+            properties:
+              amount_minor:
+                type: integer
+                minimum: 0
+              currency:
+                type: string
+                pattern: ^[A-Z]{3}$
+              fee_minor:
+                type: integer
+                minimum: 0
+              rail:
+                type: string
+                pattern: ^[a-z0-9][a-z0-9-]*$
+          post_slot:
+            type: object
+            description: Owner-visible immutable post-slot consequence and policy snapshot; restricted evidence is omitted.
+            additionalProperties: false
+            required: [slot_id, end_at, response_window_policy_id, response_window_policy_version, response_deadline, silence_outcome, timely_refusal_outcome, seller_contest_outcome, refund_amount_minor, refund_fee_treatment, appeal_policy_id, appeal_policy_version, refund_terms_sha256]
+            properties:
+              slot_id:
+                type: string
+                maxLength: 128
+              end_at:
+                type: string
+                format: date-time
+              response_window_policy_id:
+                type: string
+                pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+              response_window_policy_version:
+                type: string
+                maxLength: 64
+              response_deadline:
+                type: string
+                format: date-time
+              silence_outcome:
+                const: auto_release_to_seller
+              timely_refusal_outcome:
+                const: immediate_auto_refund_no_staff
+              seller_contest_outcome:
+                const: post_refund_staff_appeal
+              refund_amount_minor:
+                type: integer
+                minimum: 0
+              refund_fee_treatment:
+                enum: [refund_buyer_total, refund_principal_only, counsel_approved_other]
+              appeal_policy_id:
+                type: string
+                pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+              appeal_policy_version:
+                type: string
+                maxLength: 64
+              refund_terms_sha256:
+                type: string
+                pattern: ^[0-9a-f]{64}$
+          committed_at:
+            type: string
+            format: date-time
+          receipt_sha256:
+            type: string
+            pattern: ^[0-9a-f]{64}$
+      LegalPublicKey:
+        type: object
+        additionalProperties: false
+        required: [key_id, algorithm, public_key_base64url, valid_from, status, key_sha256]
+        properties:
+          key_id:
+            type: string
+            maxLength: 96
+          algorithm:
+            const: Ed25519
+          public_key_base64url:
+            type: string
+            pattern: ^[A-Za-z0-9_-]{43}$
+          valid_from:
+            type: string
+            format: date-time
+          valid_until:
+            type:
+              - string
+              - "null"
+            format: date-time
+          status:
+            enum: [active, retired, revoked, compromised]
+          status_effective_at:
+            type:
+              - string
+              - "null"
+            format: date-time
+          key_sha256:
+            type: string
+            pattern: ^[0-9a-f]{64}$
+      NeutralNotFound:
+        type: object
+        additionalProperties: false
+        required: [type, title, status]
+        properties:
+          type:
+            type: string
+            const: https://now.ever.co/problems/not-found
+          title:
+            type: string
+            const: Not found
+          status:
+            type: integer
+            const: 404
+      LegalAcceptanceSubmission:
+        type: object
+        additionalProperties: false
+        required:
+          - challenge_id
+          - action_fingerprint_sha256
+          - acts
+        properties:
+          challenge_id:
+            type: string
+            pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+          action_fingerprint_sha256:
+            type: string
+            pattern: ^[0-9a-f]{64}$
+          acts:
+            type: array
+            minItems: 1
+            items:
+              type: object
+              additionalProperties: false
+              required: [id, response]
+              properties:
+                id:
+                  type: string
+                  minLength: 1
+                  maxLength: 96
+                  pattern: ^[a-z][a-z0-9_.:-]*$
+                response:
+                  oneOf:
+                    - type: boolean
+                    - type: string
+                      minLength: 1
+                      maxLength: 160
+                evidence_ref:
+                  type:
+                    - string
+                    - "null"
+                  minLength: 1
+                  maxLength: 160
+      LegalChallenge:
+        type: object
+        additionalProperties: false
+        required:
+          - schema_version
+          - challenge_id
+          - package
+          - action_class
+          - side_effect_class
+          - action_fingerprint_sha256
+          - issued_at
+          - expires_at
+          - acts
+        properties:
+          schema_version:
+            type: integer
+            const: 1
+          challenge_id:
+            type: string
+            pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+          package:
+            $ref: ./legal-package-manifest.schema.json
+          action_class:
+            type: string
+            minLength: 1
+            maxLength: 96
+            pattern: ^[a-z][a-z0-9_.:-]*$
+          side_effect_class:
+            enum: [read, non_money_write, money_prepare, money_execute, authority_write, staff_write]
+          action_fingerprint_sha256:
+            type: string
+            pattern: ^[0-9a-f]{64}$
+          issued_at:
+            type: string
+            format: date-time
+          expires_at:
+            type: string
+            format: date-time
+          acts:
+            type: array
+            minItems: 1
+            items:
+              type: object
+              additionalProperties: false
+              required: [id, kind, copy_revision, copy_sha256, required, separate_control, default_value]
+              properties:
+                id:
+                  type: string
+                kind:
+                  type: string
+                copy_revision:
+                  type: string
+                copy_sha256:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+                required:
+                  type: boolean
+                separate_control:
+                  type: boolean
+                default_value:
+                  enum: [false, null]
+      LegalProblem:
+        type: object
+        additionalProperties: false
+        required: [type, title, status, code]
+        properties:
+          type:
+            type: string
+            format: uri
+          title:
+            type: string
+          status:
+            type: integer
+          code:
+            enum:
+              - legal_package_missing
+              - legal_package_ambiguous
+              - legal_package_withdrawn
+              - legal_challenge_required
+              - legal_challenge_stale
+              - legal_action_changed
+              - legal_act_missing
+              - legal_act_invalid
+              - legal_reconsent_required
+              - legal_age_ineligible
+              - legal_approval_required
+              - legal_policy_unapproved
+          challenge:
+            $ref: '#/components/schemas/LegalChallenge'
+
+  - target: $.components.securitySchemes
+    description: Add explicit receipt-owner authentication alternatives without exposing a receipt-existence oracle.
+    update:
+      EverNowSessionBearer:
+        type: http
+        scheme: bearer
+        bearerFormat: opaque
+      EverNowSessionCookie:
+        type: apiKey
+        in: cookie
+        name: __Host-ever_now_session
+
+  - target: $.paths
+    description: Add public legal resolution and immutable artifact retrieval.
+    update:
+      /v1/legal/resolve:
+        post:
+          operationId: resolveLegalPackage
+          summary: Resolve the one applicable legal package for a proposed action
+          description: The server recomputes all controlling facts. Client entity, market, package, and effective-time claims are preferences or rejected input, never authority.
+          x-ever-now-read-only-post: true
+          requestBody:
+            required: true
+            content:
+              application/json:
+                schema:
+                  type: object
+                  additionalProperties: false
+                  required: [action_class, idempotency_key, proposed_action]
+                  properties:
+                    action_class:
+                      type: string
+                      minLength: 1
+                      maxLength: 96
+                      pattern: ^[a-z][a-z0-9_.:-]*$
+                    idempotency_key:
+                      type: string
+                      minLength: 1
+                      maxLength: 128
+                    requested_locale:
+                      type: string
+                      minLength: 2
+                      maxLength: 35
+                    proposed_action:
+                      type: object
+                      description: Action-specific proposed facts. The server loads and canonicalizes trusted targets, identity, entity, market, and money.
+          responses:
+            '200':
+              description: Applicable action-bound challenge
+              content:
+                application/json:
+                  schema:
+                    $ref: '#/components/schemas/LegalChallenge'
+            '409':
+              description: No unique approved package applies
+              content:
+                application/problem+json:
+                  schema:
+                    $ref: '#/components/schemas/LegalProblem'
+            '429':
+              description: Neutral admission refusal with retry information
+      /v1/legal/packages/{package_id}:
+        get:
+          operationId: getLegalPackageVersion
+          summary: Retrieve one immutable signed legal package manifest
+          parameters:
+            - in: path
+              name: package_id
+              required: true
+              schema:
+                type: string
+                pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+          responses:
+            '200':
+              description: Exact package, including historic withdrawn packages
+              headers:
+                ETag:
+                  schema:
+                    type: string
+              content:
+                application/json:
+                  schema:
+                    $ref: '#/components/schemas/LegalPackageManifest'
+            '404':
+              description: Unknown package id
+      /v1/legal/documents/{version_id}:
+        get:
+          operationId: getLegalDocumentVersion
+          summary: Retrieve exact immutable canonical legal document bytes
+          parameters:
+            - in: path
+              name: version_id
+              required: true
+              schema:
+                type: string
+                pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+          responses:
+            '200':
+              description: Canonical bytes with digest, language, entity, version, and immutable cache headers
+            '404':
+              description: Unknown document version id
+      /v1/legal/keys/{key_id}:
+        get:
+          operationId: getHistoricLegalPublicationKey
+          summary: Retrieve an exact current or historic public verification key
+          parameters:
+            - in: path
+              name: key_id
+              required: true
+              schema:
+                type: string
+                minLength: 1
+                maxLength: 96
+          responses:
+            '200':
+              description: Public key and lifecycle status required for historical verification
+              content:
+                application/json:
+                  schema:
+                    $ref: '#/components/schemas/LegalPublicKey'
+            '404':
+              description: Unknown key id
+      /v1/legal/receipts/{receipt_id}:
+        get:
+          operationId: getMyLegalReceipt
+          summary: Retrieve an authorized actor's transaction-bound legal receipt
+          description: The authenticated receipt owner or a separately authorized audit capability may read only the redacted view. Unknown, unauthorized, and cross-principal ids return the same 404 body, headers, cache policy, and bounded timing class.
+          security:
+            - EverNowSessionBearer: []
+            - EverNowSessionCookie: []
+          x-ever-now-authorization: receipt-owner-or-versioned-audit-capability
+          parameters:
+            - in: path
+              name: receipt_id
+              required: true
+              schema:
+                type: string
+                pattern: ^[0-9A-HJKMNP-TV-Z]{26}$
+          responses:
+            '200':
+              description: Exact immutable receipt with restricted evidence omitted
+              headers:
+                Cache-Control:
+                  schema:
+                    type: string
+                    const: private, no-store
+              content:
+                application/json:
+                  schema:
+                    $ref: '#/components/schemas/ConsentReceiptView'
+            '404':
+              description: Neutral unknown-or-unauthorized receipt response
+              headers:
+                Cache-Control:
+                  schema:
+                    type: string
+                    const: private, no-store
+              content:
+                application/problem+json:
+                  schema:
+                    $ref: '#/components/schemas/NeutralNotFound'
+      /v1/slots/{id}/appeals:
+        post:
+          operationId: contestAutoRefund
+          summary: Open a seller staff appeal after an immediate buyer-refusal refund
+          description: The refund must already be durable. Opening an appeal never delays, cancels, or silently reverses it.
+          x-ever-now-legal-guard: required
+          requestBody:
+            required: true
+            content:
+              application/json:
+                schema:
+                  type: object
+                  additionalProperties: false
+                  required: [idempotency_key, reason_code, legal_acceptance]
+                  properties:
+                    idempotency_key:
+                      type: string
+                      minLength: 1
+                      maxLength: 128
+                    reason_code:
+                      type: string
+                      minLength: 1
+                      maxLength: 64
+                      pattern: ^[a-z][a-z0-9_]*$
+                    evidence_refs:
+                      type: array
+                      uniqueItems: true
+                      maxItems: 32
+                      items:
+                        type: string
+                        minLength: 1
+                        maxLength: 160
+                    legal_acceptance:
+                      $ref: '#/components/schemas/LegalAcceptanceSubmission'
+          responses:
+            '202':
+              description: Appeal opened after verified refund
+            '409':
+              description: Refund absent, challenge stale, or appeal policy unapproved
+              content:
+                application/problem+json:
+                  schema:
+                    $ref: '#/components/schemas/LegalProblem'
+      /v1/slots/{id}/appeals/{appeal_id}/decisions:
+        post:
+          operationId: decideSellerRefundAppeal
+          summary: Record a staff decision on an existing durable seller appeal
+          description: This is never a first-instance refund route. The referenced appeal and prior immediate buyer refund must already be durable. The decision can reject, uphold for non-money reputation correction, or escalate to a separately authorized remedy review; it cannot directly move or reverse money.
+          security:
+            - EverNowSessionBearer: []
+            - EverNowSessionCookie: []
+          x-ever-now-authorization: versioned-staff-appeal-decision-capability
+          x-ever-now-legal-guard: required
+          requestBody:
+            required: true
+            content:
+              application/json:
+                schema:
+                  type: object
+                  additionalProperties: false
+                  required: [idempotency_key, decision, reason_code, legal_acceptance]
+                  properties:
+                    idempotency_key:
+                      type: string
+                      minLength: 1
+                      maxLength: 128
+                    decision:
+                      enum: [appeal_rejected, appeal_upheld_non_money, remedy_review_required]
+                    reason_code:
+                      type: string
+                      pattern: ^[a-z][a-z0-9_]*$
+                      maxLength: 64
+                    legal_acceptance:
+                      $ref: '#/components/schemas/LegalAcceptanceSubmission'
+          responses:
+            '200':
+              description: Immutable appeal decision recorded; no direct money movement
+            '404':
+              description: Neutral unknown-or-unauthorized appeal
+              content:
+                application/problem+json:
+                  schema:
+                    $ref: '#/components/schemas/NeutralNotFound'
+            '409':
+              description: Refund/appeal absent, appeal already decided, or legal authority stale
+              content:
+                application/problem+json:
+                  schema:
+                    $ref: '#/components/schemas/LegalProblem'
+
+  - target: $.paths['/v1/auth/login'].post
+    description: Login-mail creation is identity relevant; rights-preserving classification governs whether an affirmative act applies.
+    update:
+      x-ever-now-legal-guard: required
+      responses:
+        '409':
+          $ref: '#/components/responses/LegalConsentRequired'
+
+  - target: $.paths['/v1/auth/login'].post.requestBody.content['application/json'].schema.properties
+    update:
+      legal_acceptance:
+        $ref: '#/components/schemas/LegalAcceptanceSubmission'
+
+  - target: $.paths['/v1/auth/verify'].post
+    update:
+      x-ever-now-legal-guard: required
+      responses:
+        '409':
+          $ref: '#/components/responses/LegalConsentRequired'
+
+  - target: $.paths['/v1/auth/verify'].post.requestBody.content['application/json'].schema.properties
+    update:
+      legal_acceptance:
+        $ref: '#/components/schemas/LegalAcceptanceSubmission'
+
+  - target: $.paths['/v1/auth/logout'].post
+    description: Logout is a rights-preserving mutation and must remain available without fresh commercial acceptance.
+    update:
+      x-ever-now-legal-guard: rights_preserving_no_commercial_acceptance
+
+  - target: $.paths['/v1/handles/claim'].post
+    update:
+      x-ever-now-legal-guard: required
+      responses:
+        '409':
+          $ref: '#/components/responses/LegalConsentRequired'
+
+  - target: $.paths['/v1/handles/claim'].post.requestBody.content['application/json'].schema.properties
+    update:
+      legal_acceptance:
+        $ref: '#/components/schemas/LegalAcceptanceSubmission'
+
+  - target: $.paths['/v1/my/profile'].put
+    update:
+      x-ever-now-legal-guard: required
+      responses:
+        '409':
+          $ref: '#/components/responses/LegalConsentRequired'
+
+  - target: $.paths['/v1/my/profile'].put.requestBody.content['application/json'].schema.properties
+    update:
+      legal_acceptance:
+        $ref: '#/components/schemas/LegalAcceptanceSubmission'
+
+  - target: $.paths['/v1/tags/{slug}/claims'].post
+    update:
+      x-ever-now-legal-guard: required
+      x-ever-now-effect-order: receipt_payment-operation_provider-success_domain-ledger-outbox
+      responses:
+        '409':
+          $ref: '#/components/responses/LegalConsentRequired'
+
+  - target: $.paths['/v1/tags/{slug}/claims'].post.requestBody.content['application/json'].schema.properties
+    update:
+      legal_acceptance:
+        $ref: '#/components/schemas/LegalAcceptanceSubmission'
+
+  - target: $.paths['/v1/sellers/{seller}/bids'].post
+    update:
+      x-ever-now-legal-guard: required
+      x-ever-now-effect-order: receipt_payment-operation_provider-success_domain-ledger-outbox
+      responses:
+        '409':
+          $ref: '#/components/responses/LegalConsentRequired'
+
+  - target: $.paths['/v1/sellers/{seller}/bids'].post.requestBody.content['application/json'].schema.properties
+    update:
+      legal_acceptance:
+        $ref: '#/components/schemas/LegalAcceptanceSubmission'
+
+  - target: $.paths['/v1/sellers/{seller}/listing'].put
+    update:
+      x-ever-now-legal-guard: required
+      responses:
+        '409':
+          $ref: '#/components/responses/LegalConsentRequired'
+
+  - target: $.paths['/v1/sellers/{seller}/listing'].put.requestBody.content['application/json'].schema.properties
+    update:
+      legal_acceptance:
+        $ref: '#/components/schemas/LegalAcceptanceSubmission'
+
+  - target: $.paths['/v1/sellers/{seller}/pause'].put
+    update:
+      x-ever-now-legal-guard: required
+      responses:
+        '409':
+          $ref: '#/components/responses/LegalConsentRequired'
+
+  - target: $.paths['/v1/sellers/{seller}/pause'].put.requestBody.content['application/json'].schema.properties
+    update:
+      legal_acceptance:
+        $ref: '#/components/schemas/LegalAcceptanceSubmission'
+
+  - target: $.paths['/v1/sellers/{seller}/floor'].put
+    update:
+      x-ever-now-legal-guard: required
+      responses:
+        '409':
+          $ref: '#/components/responses/LegalConsentRequired'
+
+  - target: $.paths['/v1/sellers/{seller}/floor'].put.requestBody.content['application/json'].schema.properties
+    update:
+      legal_acceptance:
+        $ref: '#/components/schemas/LegalAcceptanceSubmission'
+
+  - target: $.paths['/v1/slots/{id}/confirm'].post
+    update:
+      x-ever-now-legal-guard: required
+      x-ever-now-post-slot-boundary: end_at
+      responses:
+        '409':
+          $ref: '#/components/responses/LegalConsentRequired'
+
+  - target: $.paths['/v1/slots/{id}/confirm'].post.requestBody.content['application/json'].schema.properties
+    update:
+      legal_acceptance:
+        $ref: '#/components/schemas/LegalAcceptanceSubmission'
+
+  - target: $.paths['/v1/slots/{id}/dispute'].post
+    description: Feature 012/09:26 changes this semantic to an in-window immediate buyer-refusal auto-refund; it never freezes for staff.
+    update:
+      operationId: refusePurchasedTime
+      summary: Refuse delivery inside the approved post-slot window and immediately auto-refund
+      x-ever-now-legal-guard: required
+      x-ever-now-post-slot-boundary: end_at
+      x-ever-now-terminal-effect: immediate_auto_refund_no_staff
+      responses:
+        '409':
+          $ref: '#/components/responses/LegalConsentRequired'
+
+  - target: $.paths['/v1/slots/{id}/dispute'].post.requestBody.content['application/json'].schema.properties
+    update:
+      legal_acceptance:
+        $ref: '#/components/schemas/LegalAcceptanceSubmission'
+
+  - target: $.paths['/v1/slots/{id}/resolve'].post
+    description: Existing unrestricted manual resolution is retained only as a gated compatibility tombstone. It always returns 410 and performs no domain, money, ledger, outbox, reputation, or audit mutation. Staff decisions require a durable appeal and the dedicated decision route.
+    update:
+      operationId: legacyResolvePurchasedTimeDisabled
+      deprecated: true
+      x-ever-now-replacement: /v1/slots/{id}/appeals
+      x-ever-now-executable: false
+      x-ever-now-legal-guard: disabled_legacy_path
+      responses:
+        '410':
+          description: Disabled legacy first-instance resolution path; use seller appeal workflow
+
+  - target: $.components.responses
+    description: Add one structured legal challenge response shared by all covered mutation adapters.
+    update:
+      LegalConsentRequired:
+        description: The mutation did not run because a unique current package/act/eligibility requirement was not satisfied
+        content:
+          application/problem+json:
+            schema:
+              $ref: '#/components/schemas/LegalProblem'

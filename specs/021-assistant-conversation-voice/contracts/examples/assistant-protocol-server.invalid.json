@@ -1,0 +1,18 @@
+{
+  "protocol_version": 1,
+  "frame_id": "01K4D3H2F9Q7A6M5N4P3R2S1TV",
+  "connection_id": "01K4D3H2F9Q7A6M5N4P3R2S1TW",
+  "conversation_id": "01K4D3H2F9Q7A6M5N4P3R2S1TX",
+  "type": "tool.status",
+  "sequence": 8,
+  "ack_sequence": null,
+  "payload": {
+    "tool_call_id": "01K4D3H2F9Q7A6M5N4P3R2S1TY",
+    "action": "profile.get",
+    "registry_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "state": "succeeded",
+    "redacted_arguments": { "handle": "maria" },
+    "receipt_id": null,
+    "provider_secret": "must-never-be-a-frame"
+  }
+}

@@ -1,0 +1,132 @@
+{
+  "action_id": "fixture.read",
+  "contract_version": 1,
+  "title": "Read fixture",
+  "side_effect_class": "read",
+  "internal_only": false,
+  "surfaces": {
+    "web": { "mode": "execute" },
+    "rest": { "mode": "execute" },
+    "assistant": { "mode": "execute" },
+    "mcp": { "mode": "execute" },
+    "worker": { "mode": "forbidden" },
+    "admin": { "mode": "forbidden" }
+  },
+  "authority": {
+    "anonymous_allowed": false,
+    "principal_kinds": ["human", "agent"],
+    "credential_kinds": ["human_session", "operator_api_key", "delegated_agent"],
+    "subject_kinds": [],
+    "required_scopes": ["fixture.read"],
+    "target_bindings": [
+      {
+        "input_pointer": "",
+        "target_kind": "action",
+        "required": true,
+        "action_key_source": "manifest_action_key"
+      }
+    ],
+    "staff_capabilities": [],
+    "conditional_staff_capabilities": [],
+    "legal_roles": [],
+    "requires_operator_policy": true,
+    "requires_financial_mandate": false,
+    "feature007_reauthentication": "not_required"
+  },
+  "input_schema": {
+    "schema_id": "https://now.ever.co/schemas/fixtures/read-input-v1",
+    "schema_version": 1,
+    "schema": { "type": "object", "additionalProperties": false }
+  },
+  "result_schema": {
+    "schema_id": "https://now.ever.co/schemas/fixtures/read-result-v1",
+    "schema_version": 1,
+    "schema": { "type": "object", "additionalProperties": false }
+  },
+  "problems": [
+    {
+      "code": "forbidden",
+      "type_uri": "https://now.ever.co/problems/forbidden",
+      "http_status": 403,
+      "retry_class": "never"
+    }
+  ],
+  "handler": {
+    "owner_feature": "Feature 011",
+    "port": "ActionHandlerPort",
+    "operation": "readFixture"
+  },
+  "idempotency": {
+    "mode": "none",
+    "postures": {
+      "authenticated": {
+        "enabled": false,
+        "namespace": "not_applicable",
+        "key_source": "not_applicable"
+      },
+      "signed_out_acquisition": {
+        "enabled": false,
+        "namespace": "not_applicable",
+        "key_source": "not_applicable",
+        "dependency": "not_applicable"
+      }
+    },
+    "conflict_problem_code": "idempotency_conflict",
+    "stores_safe_result": true
+  },
+  "continuation": {
+    "supported": false,
+    "kinds": [],
+    "transfer_policy": "same_accountable_operator",
+    "retry": {
+      "mode": "not_applicable",
+      "policy_version_id": null,
+      "max_attempts": null,
+      "lease_seconds": null,
+      "ambiguity_timeout_seconds": null,
+      "backoff_seconds": [],
+      "unknown_outcome": "reconcile_without_blind_reinvoke"
+    }
+  },
+  "legal": {
+    "action_class": null,
+    "package_required": false,
+    "receipt_required": false,
+    "include_in_fingerprint": true
+  },
+  "audit": {
+    "executions": true,
+    "authenticated_denials": true,
+    "replays": false,
+    "append_only": true
+  },
+  "notification": {
+    "required_outcomes": [],
+    "recipient_roles": [],
+    "delivery_evidence": true,
+    "retry": {
+      "mode": "not_applicable",
+      "policy_version_id": null,
+      "max_attempts": null,
+      "lease_seconds": null,
+      "ambiguity_timeout_seconds": null,
+      "backoff_seconds": [],
+      "unknown_outcome": "reconcile_without_blind_reinvoke"
+    }
+  },
+  "projection": {
+    "enabled": true,
+    "schema_id": "https://now.ever.co/schemas/fixtures/read-projection-v1",
+    "schema_version": 1,
+    "audiences": ["actor"],
+    "transactional_outbox": true,
+    "mutation_forbidden": true,
+    "polling_fallback": "current_principal_action_run"
+  },
+  "canonicalization": {
+    "request_profile": "ever-now-action-request-jcs-v1",
+    "manifest_profile": "ever-now-action-manifest-jcs-v1",
+    "digest_algorithm": "sha-256-lowercase-hex",
+    "registry_order": "utf8-action-id-ascending-then-contract-version-numeric-ascending"
+  }
+}

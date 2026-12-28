@@ -1,0 +1,77 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * `/search`'s own sheet. The field, button, label, chip and badge come from `app.css`'s shared
+ * vocabulary (`.tag-filter`, `.tag-chip`, `.badge`); this lays them out for the one page that
+ * lists sellers and tags together, so the page does not borrow the tag index's sheet.
+ */
+.search-page .tag-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+.search-page .tag-filter input {
+  flex: 1 1 14rem;
+  min-width: 0;
+  max-width: 24rem;
+}
+.search-browse {
+  margin-top: var(--space-3);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.search-page ul.search-sellers,
+.search-page ul.search-tags,
+.search-page ul.search-seller-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.search-page ul.search-sellers {
+  flex-direction: column;
+  gap: 0;
+}
+.search-sellers > li {
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--line);
+}
+.search-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+}
+.search-name {
+  font-weight: 600;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.search-name:hover {
+  text-decoration: underline;
+}
+.search-handle {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+.search-page ul.search-seller-tags {
+  margin-top: var(--space-2);
+}
+.search-seller-tags .tag-chip {
+  min-height: 1.5rem;
+  padding: 0 var(--space-2);
+  font-size: var(--text-xs);
+}
+.search-count {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.search-more {
+  margin-top: var(--space-4);
+}

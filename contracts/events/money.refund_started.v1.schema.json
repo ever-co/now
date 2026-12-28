@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ever-now:events:money.refund_started:v1",
+  "title": "money.refund_started v1",
+  "description": "A refund was accepted by the rail and is on its way to the payer. Published on the payer's money topic.",
+  "type": "object",
+  "required": ["movement_key", "payer", "amount_minor", "currency"],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The version of the shape this body was written at — at least 1, so a body written at a later version (a strict superset) still validates against this one. Absent on rows written before versions existed; read a missing version as 1."
+    },
+    "movement_key": {
+      "type": "string",
+      "minLength": 1
+    },
+    "payer": {
+      "$ref": "#/$defs/account"
+    },
+    "amount_minor": {
+      "$ref": "#/$defs/minor"
+    },
+    "currency": {
+      "$ref": "#/$defs/currency"
+    }
+  },
+  "$defs": {
+    "currency": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 3,
+      "description": "ISO 4217 code of every amount beside it."
+    },
+    "minor": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "An amount in the currency's minor units (cents)."
+    },
+    "account": {
+      "type": "string",
+      "minLength": 1,
+      "description": "An account id (a ULID). Private: never on the public stream."
+    }
+  }
+}

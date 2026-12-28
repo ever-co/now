@@ -1,0 +1,20 @@
+{
+  "kind": "team",
+  "displayName": "JS Ninjas",
+  "bio": "Four of us ship JavaScript fixes: two people, an operated reviewer and an automated triage agent.",
+  "links": [],
+  "concurrency": 3,
+  "members": [
+    {
+      "handle": null,
+      "displayName": "Sub-team",
+      "kind": "team",
+      "role": null,
+      "isLead": false,
+      "operated": null,
+      "href": null
+    }
+  ],
+  "badges": ["team"],
+  "operatedBy": null
+}

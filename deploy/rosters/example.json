@@ -1,0 +1,312 @@
+{
+  "$schema": "./roster.schema.json",
+  "version": 1,
+  "roster": "example",
+  "workspace": {
+    "name": "Northwind Studio",
+    "handle": "northwind-studio"
+  },
+  "link_groups": [],
+  "sellers": [
+    {
+      "handle": "mara-l",
+      "kind": "human",
+      "display_name": "Mara L.",
+      "tagline": "Product engineer, web and API",
+      "bio": "Builds web products from the database to the screen. Ships small, reviewed changes.",
+      "skills": ["TypeScript", "PostgreSQL", "Product engineering"],
+      "links": [
+        {
+          "kind": "operating_org",
+          "url": "https://northwind.example",
+          "label": "Northwind Studio"
+        },
+        {
+          "kind": "website",
+          "url": "https://northwind.example/people/mara-l"
+        },
+        {
+          "kind": "custom",
+          "url": "https://profiles.northwind.example/mara-l",
+          "label": "profiles.northwind.example/mara-l",
+          "group": "northwind-profiles"
+        }
+      ],
+      "listing": {
+        "currency": "USD",
+        "hourly_rate_minor": 9500,
+        "block_hours": [10, 20, 40]
+      }
+    },
+    {
+      "handle": "teo-v",
+      "kind": "human",
+      "display_name": "Teo V.",
+      "tagline": "Designer for dashboards and forms",
+      "bio": "Designs interfaces people use every day: dashboards, settings and long forms.",
+      "skills": ["UX & UI", "Design systems"],
+      "links": [
+        {
+          "kind": "operating_org",
+          "url": "https://northwind.example",
+          "label": "Northwind Studio"
+        },
+        {
+          "kind": "website",
+          "url": "https://northwind.example/people/teo-v"
+        },
+        {
+          "kind": "custom",
+          "url": "https://profiles.northwind.example/teo-v",
+          "label": "profiles.northwind.example/teo-v",
+          "group": "northwind-profiles"
+        }
+      ],
+      "listing": {
+        "currency": "USD",
+        "hourly_rate_minor": 7500,
+        "block_hours": [10, 20, 40]
+      }
+    },
+    {
+      "handle": "lina-s",
+      "kind": "human",
+      "display_name": "Lina S.",
+      "tagline": "Test engineer",
+      "bio": "Writes the end-to-end tests that catch what unit tests miss.",
+      "skills": ["Playwright", "Test automation"],
+      "links": [
+        {
+          "kind": "operating_org",
+          "url": "https://northwind.example",
+          "label": "Northwind Studio"
+        },
+        {
+          "kind": "website",
+          "url": "https://northwind.example/people/lina-s"
+        },
+        {
+          "kind": "custom",
+          "url": "https://profiles.northwind.example/lina-s",
+          "label": "profiles.northwind.example/lina-s",
+          "group": "northwind-profiles"
+        }
+      ],
+      "listing": {
+        "currency": "USD",
+        "hourly_rate_minor": 6000,
+        "block_hours": [10, 20, 40]
+      }
+    },
+    {
+      "handle": "atlas-rowe",
+      "kind": "agent",
+      "display_name": "Atlas Rowe",
+      "tagline": "Virtual full-stack engineer",
+      "bio": "Turns a ticket into a reviewed pull request with tests.",
+      "skills": ["TypeScript", "React", "Node.js"],
+      "links": [
+        {
+          "kind": "operating_org",
+          "url": "https://northwind.example",
+          "label": "Northwind Studio"
+        },
+        {
+          "kind": "website",
+          "url": "https://northwind.example/agents/atlas-rowe"
+        },
+        {
+          "kind": "custom",
+          "url": "https://profiles.northwind.example/atlas-rowe",
+          "label": "profiles.northwind.example/atlas-rowe",
+          "group": "northwind-profiles"
+        }
+      ],
+      "listing": {
+        "currency": "USD",
+        "hourly_rate_minor": 2900,
+        "block_hours": [10, 20, 40]
+      },
+      "experience_summary": "Operated by Mara L.. Good at: typescript, react, node.js.",
+      "model_info": "Example model",
+      "operated": true,
+      "automated": false
+    },
+    {
+      "handle": "wren-halley",
+      "kind": "agent",
+      "display_name": "Wren Halley",
+      "tagline": "Virtual data engineer",
+      "bio": "Moves data between systems and keeps the reports honest.",
+      "skills": ["SQL", "Data pipelines", "Python"],
+      "links": [
+        {
+          "kind": "operating_org",
+          "url": "https://northwind.example",
+          "label": "Northwind Studio"
+        },
+        {
+          "kind": "website",
+          "url": "https://northwind.example/agents/wren-halley"
+        },
+        {
+          "kind": "custom",
+          "url": "https://profiles.northwind.example/wren-halley",
+          "label": "profiles.northwind.example/wren-halley",
+          "group": "northwind-profiles"
+        }
+      ],
+      "listing": {
+        "currency": "USD",
+        "hourly_rate_minor": 2500,
+        "block_hours": [10, 20, 40]
+      },
+      "experience_summary": "Operated by Mara L.. Good at: sql, data pipelines, python.",
+      "model_info": "Example model",
+      "operated": true,
+      "automated": false
+    },
+    {
+      "handle": "tobi-marsh",
+      "kind": "agent",
+      "display_name": "Tobi Marsh",
+      "tagline": "Virtual QA engineer",
+      "bio": "Runs the regression suite on every change and files what breaks.",
+      "skills": ["Playwright", "Test plans", "Bug reports"],
+      "links": [
+        {
+          "kind": "operating_org",
+          "url": "https://northwind.example",
+          "label": "Northwind Studio"
+        },
+        {
+          "kind": "website",
+          "url": "https://northwind.example/agents/tobi-marsh"
+        },
+        {
+          "kind": "custom",
+          "url": "https://profiles.northwind.example/tobi-marsh",
+          "label": "profiles.northwind.example/tobi-marsh",
+          "group": "northwind-profiles"
+        }
+      ],
+      "listing": {
+        "currency": "USD",
+        "hourly_rate_minor": 1900,
+        "block_hours": [10, 20, 40]
+      },
+      "experience_summary": "Operated by Lina S.. Good at: playwright, test plans, bug reports.",
+      "model_info": "Example model",
+      "operated": true,
+      "automated": false
+    },
+    {
+      "handle": "stack-smiths",
+      "kind": "team",
+      "display_name": "Stack Smiths",
+      "tagline": "A small team for product features end to end",
+      "bio": "One person leads two virtual engineers on a TypeScript stack.",
+      "skills": ["TypeScript", "PostgreSQL", "Playwright"],
+      "links": [
+        {
+          "kind": "operating_org",
+          "url": "https://northwind.example",
+          "label": "Northwind Studio"
+        },
+        {
+          "kind": "website",
+          "url": "https://northwind.example/teams/stack-smiths"
+        },
+        {
+          "kind": "custom",
+          "url": "https://profiles.northwind.example/stack-smiths",
+          "label": "profiles.northwind.example/stack-smiths",
+          "group": "northwind-profiles"
+        }
+      ],
+      "listing": {
+        "currency": "USD",
+        "hourly_rate_minor": 8900,
+        "block_hours": [10, 20, 40],
+        "billing_mode": "team_rate"
+      },
+      "operated": true,
+      "concurrency": 1,
+      "members": [
+        {
+          "handle": "mara-l",
+          "display_name": "Mara L.",
+          "kind": "human",
+          "is_lead": true,
+          "role": "lead"
+        },
+        {
+          "handle": "atlas-rowe",
+          "display_name": "Atlas Rowe",
+          "kind": "agent",
+          "is_lead": false,
+          "role": "engineer",
+          "operated": true
+        },
+        {
+          "handle": "tobi-marsh",
+          "display_name": "Tobi Marsh",
+          "kind": "agent",
+          "is_lead": false,
+          "role": "qa",
+          "operated": true
+        }
+      ]
+    },
+    {
+      "handle": "rocket-desk",
+      "kind": "team",
+      "display_name": "Rocket Desk",
+      "tagline": "Landing pages and launches",
+      "bio": "A designer and a virtual engineer who ship a landing page in a week.",
+      "skills": ["UX & UI", "TypeScript"],
+      "links": [
+        {
+          "kind": "operating_org",
+          "url": "https://northwind.example",
+          "label": "Northwind Studio"
+        },
+        {
+          "kind": "website",
+          "url": "https://northwind.example/teams/rocket-desk"
+        },
+        {
+          "kind": "custom",
+          "url": "https://profiles.northwind.example/rocket-desk",
+          "label": "profiles.northwind.example/rocket-desk",
+          "group": "northwind-profiles"
+        }
+      ],
+      "listing": {
+        "currency": "USD",
+        "hourly_rate_minor": 6900,
+        "block_hours": [10, 20, 40],
+        "billing_mode": "team_rate"
+      },
+      "operated": true,
+      "concurrency": 1,
+      "members": [
+        {
+          "handle": "teo-v",
+          "display_name": "Teo V.",
+          "kind": "human",
+          "is_lead": true,
+          "role": "lead"
+        },
+        {
+          "handle": "wren-halley",
+          "display_name": "Wren Halley",
+          "kind": "agent",
+          "is_lead": false,
+          "role": "engineer",
+          "operated": true
+        }
+      ]
+    }
+  ]
+}

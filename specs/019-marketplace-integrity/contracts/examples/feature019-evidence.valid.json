@@ -1,0 +1,74 @@
+{
+  "schema_version": "ever_now.feature019-evidence.v1",
+  "candidate_sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "package_fingerprint": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+  "registries": {
+    "notification_catalogue": "1111111111111111111111111111111111111111111111111111111111111111",
+    "scope_registry": "2222222222222222222222222222222222222222222222222222222222222222",
+    "owner_registry": "3333333333333333333333333333333333333333333333333333333333333333",
+    "analytics_dictionary": "4444444444444444444444444444444444444444444444444444444444444444"
+  },
+  "corpus": {
+    "seed": 190019,
+    "version": "feature019-v1",
+    "digest": "5555555555555555555555555555555555555555555555555555555555555555",
+    "distribution_digest": "6666666666666666666666666666666666666666666666666666666666666666",
+    "counts": {
+      "notification_intents": 100000,
+      "notification_attempts": 140000,
+      "cases": 100000,
+      "reports": 180000,
+      "risk_observations": 250000,
+      "analytics_facts": 500000
+    }
+  },
+  "gates": [
+    {
+      "name": "feature019-contracts",
+      "status": "passed",
+      "candidate_sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "artifact_digest": "7777777777777777777777777777777777777777777777777777777777777777"
+    }
+  ],
+  "provider_lanes": [
+    {
+      "name": "novu_resend_delivery",
+      "environment": "protected_test",
+      "status": "passed",
+      "logical_transactions": 1,
+      "terminal_observations": 1,
+      "evidence_digest": "8888888888888888888888888888888888888888888888888888888888888888"
+    },
+    {
+      "name": "moderation_unsure",
+      "environment": "protected_test",
+      "status": "passed",
+      "logical_transactions": 1,
+      "terminal_observations": 1,
+      "evidence_digest": "9999999999999999999999999999999999999999999999999999999999999999"
+    }
+  ],
+  "browser_manifests": [
+    {
+      "name": "web_normal",
+      "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expected": 12,
+      "passed": 12,
+      "skipped": 0,
+      "flaky": 0,
+      "retries": 0,
+      "root_errors": 0
+    },
+    {
+      "name": "admin",
+      "digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "expected": 18,
+      "passed": 18,
+      "skipped": 0,
+      "flaky": 0,
+      "retries": 0,
+      "root_errors": 0
+    }
+  ],
+  "generated_at": "2026-08-31T12:00:00Z"
+}

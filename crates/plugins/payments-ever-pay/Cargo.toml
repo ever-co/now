@@ -1,0 +1,41 @@
+[package]
+name = "ever-now-plugin-payments-ever-pay"
+description = "Ever Pay provider for the payments contract: a sold slot becomes a flow on the seller's own account."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ever-now-core = { workspace = true }
+ever-now-payments-api = { workspace = true }
+ever-now-plugin-api = { workspace = true }
+async-trait = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+time = { workspace = true }
+tracing = { workspace = true }
+ulid = { workspace = true }
+# Ever Pay's public HTTP API (ruling Q-14: Ever Now calls the API, never an embedded engine). The
+# workspace pin is rustls-only — no second TLS stack reaches the money path through this crate.
+reqwest = { workspace = true }
+# Only to wait out a short `Retry-After` inside a call.
+tokio = { workspace = true }
+# The plugin owns its schema (`p_payments_ever_pay`): the hold commitments, the flows opened for
+# sales, the refunds made against their charges, the delivery replay guard, the hosted sessions.
+sqlx = { workspace = true }
+# `Ever-Pay-Signature` is HMAC-SHA256 over `<t>.<body>`, compared in constant time.
+hmac = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+subtle = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "macros", "rt-multi-thread", "net", "io-util"] }
+ever-now-db = { workspace = true }

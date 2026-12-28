@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/profile-oauth-continuation-v1.json",
+  "title": "Feature 018 OAuth continuation binding v1",
+  "type": "object",
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "type": "object",
+        "properties": { "provider": { "const": "github" } },
+        "required": ["provider"]
+      },
+      "then": {
+        "type": "object",
+        "properties": {
+          "redirect_path": { "const": "/v1/link-verification/oauth/github/callback" }
+        }
+      },
+      "else": {
+        "type": "object",
+        "properties": {
+          "redirect_path": { "const": "/v1/link-verification/oauth/google/callback" }
+        }
+      }
+    }
+  ],
+  "required": [
+    "contract_version",
+    "state_digest",
+    "intent_id",
+    "action_run_id",
+    "seller_id",
+    "link_id",
+    "link_version",
+    "destination_fingerprint",
+    "provider",
+    "audience",
+    "nonce_digest",
+    "pkce_method",
+    "pkce_challenge",
+    "redirect_origin",
+    "redirect_path",
+    "verifier_key_id",
+    "issued_at",
+    "expires_at",
+    "consumed_at"
+  ],
+  "properties": {
+    "contract_version": { "const": "profile-oauth-continuation.v1" },
+    "state_digest": { "$ref": "#/$defs/Digest" },
+    "intent_id": { "$ref": "#/$defs/OpaqueId" },
+    "action_run_id": { "$ref": "#/$defs/OpaqueId" },
+    "seller_id": { "$ref": "#/$defs/OpaqueId" },
+    "link_id": { "$ref": "#/$defs/OpaqueId" },
+    "link_version": { "type": "integer", "minimum": 1 },
+    "destination_fingerprint": { "$ref": "#/$defs/Base64Digest" },
+    "provider": { "type": "string", "enum": ["github", "google"] },
+    "audience": { "const": "f018_profiles" },
+    "nonce_digest": { "$ref": "#/$defs/Digest" },
+    "pkce_method": { "const": "S256" },
+    "pkce_challenge": { "$ref": "#/$defs/Base64Digest" },
+    "redirect_origin": { "const": "https://now.ever.co" },
+    "redirect_path": {
+      "type": "string",
+      "enum": [
+        "/v1/link-verification/oauth/github/callback",
+        "/v1/link-verification/oauth/google/callback"
+      ]
+    },
+    "verifier_key_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9._:-]+$"
+    },
+    "issued_at": { "type": "string", "format": "date-time" },
+    "expires_at": { "type": "string", "format": "date-time" },
+    "consumed_at": {
+      "oneOf": [{ "type": "null" }, { "type": "string", "format": "date-time" }]
+    }
+  },
+  "$defs": {
+    "Digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "Base64Digest": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$" },
+    "OpaqueId": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    }
+  }
+}

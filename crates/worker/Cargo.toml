@@ -1,0 +1,52 @@
+[package]
+name = "ever-now-worker"
+description = "The job and outbox-dispatcher binary."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[features]
+default = ["stripe", "ever-pay"]
+# Forwards to the checkout crate's feature of the same name. A build without it physically
+# cannot reach Stripe (the self-host demo, D21's delete-a-plugin test); the deployed image
+# has it on. Declared here so the composition root's cfg refusals are about THIS binary.
+stripe = ["ever-now-checkout/stripe"]
+# Forwards the same way: Ever Pay as the rail (EVER_NOW_RAIL=ever-pay), Ever Pay spec 008.
+ever-pay = ["ever-now-checkout/ever-pay"]
+
+[dependencies]
+ever-now-core = { workspace = true }
+ever-now-db = { workspace = true }
+ever-now-payments-api = { workspace = true }
+ever-now-plugin-api = { workspace = true }
+ever-now-plugin-auction = { workspace = true }
+ever-now-plugin-feedback = { workspace = true }
+ever-now-plugin-ranks = { workspace = true }
+# The ONLY payment provider linked into this binary. `payments-stripe` is deliberately absent:
+# a build that cannot reach a real rail cannot accidentally reach one.
+ever-now-plugin-payments-fake = { workspace = true }
+ever-now-checkout = { workspace = true }
+ever-now-plugin-host = { workspace = true }
+ever-now-plugin-notify = { workspace = true }
+ever-now-plugin-webhooks = { workspace = true }
+# Spec 041: the Gauzy connector's loop. The plugin and the client it writes through; the worker is
+# the composition root that hands the plugin slots read through the auction plugin's store.
+ever-now-plugin-gauzy = { workspace = true }
+async-trait = { workspace = true }
+ever-now-notifier-api = { workspace = true }
+ever-now-plugin-mail-resend = { workspace = true }
+reqwest = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+time = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "signal"] }
+tokio-util = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }

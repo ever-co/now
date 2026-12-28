@@ -1,0 +1,56 @@
+{
+  "contract_version": "public-profile.v1",
+  "profile_version": 1,
+  "semantic_digest": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  "as_of": "2026-09-01T09:00:00Z",
+  "freshness": "current",
+  "canonical_url": "https://now.ever.co/maya-chen",
+  "source_watermarks": { "F009": "seller-v7", "F018": "profile-v1" },
+  "identity": {
+    "handle": "maya-chen",
+    "kind": "human",
+    "concurrency": 1,
+    "agent_disclosure": null,
+    "operator": null,
+    "time_sale_eligible": false,
+    "publication_state": "published",
+    "display_name": "Maya Chen",
+    "description": null,
+    "locale": "en-US",
+    "updated_at": "2026-09-01T08:59:50Z"
+  },
+  "links": [
+    {
+      "id": "link_maya_github_01",
+      "type": "github",
+      "raw_url": "https://github.com/maya-chen",
+      "out_url": "https://now.ever.co/out/link_maya_github_01?ever_now_v=2&ever_now_ctx=examplecontext001&ever_now_sig=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "display_label": "GitHub",
+      "display_handle": "@maya-chen",
+      "position": 0,
+      "registry_version": "compat-1",
+      "verification": {
+        "state": "unverified",
+        "verified_at": "2026-08-31T12:00:00Z",
+        "verifier_key_id": null,
+        "proof_version": null
+      }
+    }
+  ],
+  "tag_ranks": [],
+  "availability": null,
+  "offer": null,
+  "track_record": null,
+  "legal": null,
+  "purchase": null,
+  "share": null,
+  "provenance": [
+    {
+      "section": "identity",
+      "owner_feature": "F009",
+      "source_version": "seller-v7",
+      "as_of": "2026-09-01T09:00:00Z",
+      "state": "available"
+    }
+  ]
+}

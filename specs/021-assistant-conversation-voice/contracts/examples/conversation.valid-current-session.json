@@ -1,0 +1,13 @@
+{
+  "id": "01K4D3H2F9Q7A6M5N4P3R2S1TV",
+  "scope_kind": "account",
+  "status": "active",
+  "title": null,
+  "history_available": false,
+  "next_sequence": 3,
+  "retention_policy_ref": null,
+  "created_at": "2026-08-31T09:00:00Z",
+  "updated_at": "2026-08-31T09:05:00Z",
+  "deleted_at": null,
+  "deletion_receipt_id": null
+}

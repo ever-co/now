@@ -1,0 +1,21 @@
+{
+  "contract_version": "profile-oauth-continuation.v1",
+  "state_digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "intent_id": "verify_intent_01",
+  "action_run_id": "action_run_verify_01",
+  "seller_id": "seller_maya_01",
+  "link_id": "link_maya_github_01",
+  "link_version": 3,
+  "destination_fingerprint": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
+  "provider": "github",
+  "audience": "f018_profiles",
+  "nonce_digest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "pkce_method": "S256",
+  "pkce_challenge": "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP",
+  "redirect_origin": "https://attacker.example",
+  "redirect_path": "/steal",
+  "verifier_key_id": "f018-link-verifier-key-2026-09",
+  "issued_at": "2026-09-01T09:00:00Z",
+  "expires_at": "2026-09-01T09:10:00Z",
+  "consumed_at": null
+}

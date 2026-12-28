@@ -1,0 +1,31 @@
+[package]
+name = "ever-now-realtime"
+description = "The hub: topics, bounded fan-out, the outbox dispatcher and SSE."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ever-now-core = { workspace = true }
+async-trait = { workspace = true }
+tokio-util = { workspace = true }
+tokio-stream = { workspace = true, features = ["sync"] }
+futures-core = "0.3"
+serde_json = { workspace = true }
+ulid = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "macros", "time"] }
+async-trait = { workspace = true }
+serde_json = { workspace = true }
+time = { workspace = true, features = ["macros"] }
+ulid = { workspace = true }

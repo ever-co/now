@@ -1,0 +1,1882 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ever.invalid/schemas/feature022/feature022-evidence.schema.json",
+  "title": "Feature 022 per-subsystem release evidence",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "feature",
+    "gitSha",
+    "packageFingerprint",
+    "schemaSetDigest",
+    "generatedAt",
+    "subsystems",
+    "lanes",
+    "knownBad"
+  ],
+  "properties": {
+    "feature": { "const": "022" },
+    "gitSha": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
+    "packageFingerprint": { "$ref": "#/$defs/digest" },
+    "schemaSetDigest": { "$ref": "#/$defs/digest" },
+    "generatedAt": { "type": "string", "format": "date-time" },
+    "subsystems": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["search", "seeds", "calendar", "overall", "referrals", "rail"],
+      "properties": {
+        "search": { "$ref": "#/$defs/searchSubsystem" },
+        "seeds": { "$ref": "#/$defs/seedsSubsystem" },
+        "calendar": { "$ref": "#/$defs/calendarSubsystem" },
+        "overall": { "$ref": "#/$defs/overallSubsystem" },
+        "referrals": { "$ref": "#/$defs/referralsSubsystem" },
+        "rail": { "$ref": "#/$defs/railSubsystem" }
+      }
+    },
+    "lanes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contracts",
+        "unit",
+        "db",
+        "search-100k",
+        "search-1m",
+        "seed-100k",
+        "calendar-100k",
+        "overall-100k",
+        "referral-100k",
+        "security-privacy",
+        "freebusy-provider",
+        "protected-real-rail",
+        "browser",
+        "accessibility",
+        "self-host",
+        "fault-restart-soak"
+      ],
+      "properties": {
+        "contracts": { "$ref": "#/$defs/lane" },
+        "unit": { "$ref": "#/$defs/lane" },
+        "db": { "$ref": "#/$defs/lane" },
+        "search-100k": { "$ref": "#/$defs/search100kLane" },
+        "search-1m": { "$ref": "#/$defs/search1mLane" },
+        "seed-100k": { "$ref": "#/$defs/seed100kLane" },
+        "calendar-100k": { "$ref": "#/$defs/calendar100kLane" },
+        "overall-100k": { "$ref": "#/$defs/overall100kLane" },
+        "referral-100k": { "$ref": "#/$defs/referral100kLane" },
+        "security-privacy": { "$ref": "#/$defs/lane" },
+        "freebusy-provider": { "$ref": "#/$defs/protectedLane" },
+        "protected-real-rail": { "$ref": "#/$defs/protectedLane" },
+        "browser": { "$ref": "#/$defs/lane" },
+        "accessibility": { "$ref": "#/$defs/lane" },
+        "self-host": { "$ref": "#/$defs/lane" },
+        "fault-restart-soak": { "$ref": "#/$defs/lane" }
+      }
+    },
+    "knownBad": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "private-seed-leak",
+        "public-figure-import",
+        "stale-tombstone",
+        "d88-reissue-inheritance",
+        "cursor-drift",
+        "oauth-state-replay",
+        "event-api-invocation",
+        "event-content-storage",
+        "wrong-best-tag-rank",
+        "referral-duplicate",
+        "self-referral",
+        "authority-substitution",
+        "private-no-store-leak",
+        "forged-rail",
+        "cross-rail-retry",
+        "personal-seed-gate-bypass",
+        "seed-purpose-substitution",
+        "seed-notice-ambiguity-duplicate",
+        "seed-suppression-rotation-bypass",
+        "seed-rank-activation-substitution",
+        "seed-rights-oracle-audit-bypass",
+        "seed-place-language-collision",
+        "facilitated-rail-outward-call",
+        "metered-or-unused-refund"
+      ],
+      "properties": {
+        "private-seed-leak": { "$ref": "#/$defs/knownBadResult" },
+        "public-figure-import": { "$ref": "#/$defs/knownBadResult" },
+        "stale-tombstone": { "$ref": "#/$defs/knownBadResult" },
+        "d88-reissue-inheritance": { "$ref": "#/$defs/knownBadResult" },
+        "cursor-drift": { "$ref": "#/$defs/knownBadResult" },
+        "oauth-state-replay": { "$ref": "#/$defs/knownBadResult" },
+        "event-api-invocation": { "$ref": "#/$defs/knownBadResult" },
+        "event-content-storage": { "$ref": "#/$defs/knownBadResult" },
+        "wrong-best-tag-rank": { "$ref": "#/$defs/knownBadResult" },
+        "referral-duplicate": { "$ref": "#/$defs/knownBadResult" },
+        "self-referral": { "$ref": "#/$defs/knownBadResult" },
+        "authority-substitution": { "$ref": "#/$defs/knownBadResult" },
+        "private-no-store-leak": { "$ref": "#/$defs/knownBadResult" },
+        "forged-rail": { "$ref": "#/$defs/knownBadResult" },
+        "cross-rail-retry": { "$ref": "#/$defs/knownBadResult" },
+        "personal-seed-gate-bypass": { "$ref": "#/$defs/knownBadResult" },
+        "seed-purpose-substitution": { "$ref": "#/$defs/knownBadResult" },
+        "seed-notice-ambiguity-duplicate": { "$ref": "#/$defs/knownBadResult" },
+        "seed-suppression-rotation-bypass": { "$ref": "#/$defs/knownBadResult" },
+        "seed-rank-activation-substitution": { "$ref": "#/$defs/knownBadResult" },
+        "seed-rights-oracle-audit-bypass": { "$ref": "#/$defs/knownBadResult" },
+        "seed-place-language-collision": { "$ref": "#/$defs/knownBadResult" },
+        "facilitated-rail-outward-call": { "$ref": "#/$defs/knownBadResult" },
+        "metered-or-unused-refund": { "$ref": "#/$defs/knownBadResult" }
+      }
+    }
+  },
+  "allOf": [
+    { "$ref": "#/$defs/searchEnabledLanes" },
+    { "$ref": "#/$defs/seedsEnabledLanes" },
+    { "$ref": "#/$defs/calendarEnabledLanes" },
+    { "$ref": "#/$defs/overallEnabledLanes" },
+    { "$ref": "#/$defs/referralsEnabledLanes" },
+    { "$ref": "#/$defs/railEnabledLanes" }
+  ],
+  "$defs": {
+    "digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" },
+    "dependencyRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["feature", "contractVersion", "packageDigest", "available"],
+      "properties": {
+        "feature": { "type": "string", "pattern": "^F[0-9]{3}$" },
+        "contractVersion": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "packageDigest": { "$ref": "#/$defs/digest" },
+        "available": { "type": "boolean" }
+      }
+    },
+    "approvalGateRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gate", "decisionId", "decisionDigest", "configDigest", "approved"],
+      "properties": {
+        "gate": { "type": "string", "pattern": "^OG022-0[1-8]$" },
+        "decisionId": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "decisionDigest": { "$ref": "#/$defs/digest" },
+        "configDigest": { "$ref": "#/$defs/digest" },
+        "approved": { "type": "boolean" }
+      }
+    },
+    "subsystem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "dependencySetDigest",
+        "configDigest",
+        "dependencyRefs",
+        "approvalGateRefs",
+        "failClosedArtifactDigest"
+      ],
+      "properties": {
+        "state": { "enum": ["blocked", "absent", "enabled"] },
+        "reasonCode": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]{2,99}$" },
+        "dependencySetDigest": { "$ref": "#/$defs/digest" },
+        "configDigest": { "$ref": "#/$defs/digest" },
+        "enabledConfigDigest": { "$ref": "#/$defs/digest" },
+        "dependencyRefs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/dependencyRef" },
+          "uniqueItems": true
+        },
+        "approvalGateRefs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": { "$ref": "#/$defs/approvalGateRef" },
+          "uniqueItems": true
+        },
+        "failClosedArtifactDigest": { "$ref": "#/$defs/digest" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": { "state": { "const": "enabled" } },
+            "required": ["state"]
+          },
+          "then": {
+            "type": "object",
+            "required": ["enabledConfigDigest"],
+            "properties": {
+              "enabledConfigDigest": { "$ref": "#/$defs/digest" },
+              "dependencyRefs": {
+                "type": "array",
+                "items": {
+                  "allOf": [
+                    { "$ref": "#/$defs/dependencyRef" },
+                    { "type": "object", "properties": { "available": { "const": true } } }
+                  ]
+                }
+              },
+              "approvalGateRefs": {
+                "type": "array",
+                "items": {
+                  "allOf": [
+                    { "$ref": "#/$defs/approvalGateRef" },
+                    { "type": "object", "properties": { "approved": { "const": true } } }
+                  ]
+                }
+              }
+            }
+          },
+          "else": {
+            "type": "object",
+            "required": ["reasonCode"],
+            "properties": {
+              "reasonCode": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]{2,99}$" }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "state": { "const": "absent" } },
+            "required": ["state"]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "dependencyRefs": {
+                "type": "array",
+                "contains": {
+                  "type": "object",
+                  "properties": { "available": { "const": false } },
+                  "required": ["available"]
+                },
+                "minContains": 1
+              }
+            }
+          },
+          "else": {
+            "if": {
+              "type": "object",
+              "properties": { "state": { "const": "blocked" } },
+              "required": ["state"]
+            },
+            "then": {
+              "type": "object",
+              "properties": {
+                "dependencyRefs": {
+                  "type": "array",
+                  "items": {
+                    "allOf": [
+                      { "$ref": "#/$defs/dependencyRef" },
+                      { "type": "object", "properties": { "available": { "const": true } } }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "f006BestTagRank": {
+      "type": "object",
+      "properties": {
+        "feature": { "const": "F006" },
+        "contractVersion": { "const": "F006-BEST-TAG-RANK-v1" }
+      },
+      "required": ["feature", "contractVersion"]
+    },
+    "f006PaidRankActivation": {
+      "type": "object",
+      "properties": {
+        "feature": { "const": "F006" },
+        "contractVersion": { "const": "F006-PAID-RANK-ACTIVATION-RECEIPT-v1" }
+      },
+      "required": ["feature", "contractVersion"]
+    },
+    "f007SeedRights": {
+      "type": "object",
+      "properties": {
+        "feature": { "const": "F007" },
+        "contractVersion": { "const": "F007-SEED-RIGHTS-CONTINUATION-v1" }
+      },
+      "required": ["feature", "contractVersion"]
+    },
+    "f009SeedEligibility": {
+      "type": "object",
+      "properties": {
+        "feature": { "const": "F009" },
+        "contractVersion": { "const": "F009-SEED-PUBLIC-ACTIVATION-ELIGIBILITY-v1" }
+      },
+      "required": ["feature", "contractVersion"]
+    },
+    "f010ReferralLedger": {
+      "type": "object",
+      "properties": {
+        "feature": { "const": "F010" },
+        "contractVersion": { "const": "F010-REFERRAL-LEDGER-v1" }
+      },
+      "required": ["feature", "contractVersion"]
+    },
+    "f010RailCapability": {
+      "type": "object",
+      "properties": {
+        "feature": { "const": "F010" },
+        "contractVersion": { "const": "F010-PAYMENT-RAIL-CAPABILITY-v2" }
+      },
+      "required": ["feature", "contractVersion"]
+    },
+    "f011Actions": {
+      "type": "object",
+      "properties": {
+        "feature": { "const": "F011" },
+        "contractVersion": { "const": "F011-F022-ACTIONS-v1" }
+      },
+      "required": ["feature", "contractVersion"]
+    },
+    "f012SeedLegalRights": {
+      "type": "object",
+      "properties": {
+        "feature": { "const": "F012" },
+        "contractVersion": { "const": "F012-SEED-LEGAL-RIGHTS-v1" }
+      },
+      "required": ["feature", "contractVersion"]
+    },
+    "f015PurchasedTime": {
+      "type": "object",
+      "properties": {
+        "feature": { "const": "F015" },
+        "contractVersion": { "const": "F015-PURCHASED-TIME-v1" }
+      },
+      "required": ["feature", "contractVersion"]
+    },
+    "f016PublicD88": {
+      "type": "object",
+      "properties": {
+        "feature": { "const": "F016" },
+        "contractVersion": { "const": "F016-PUBLIC-DISCOVERY-D88-v1" }
+      },
+      "required": ["feature", "contractVersion"]
+    },
+    "f018BusyConsumer": {
+      "type": "object",
+      "properties": {
+        "feature": { "const": "F018" },
+        "contractVersion": { "const": "F018-NORMALIZED-BUSY-CONSUMER-v1" }
+      },
+      "required": ["feature", "contractVersion"]
+    },
+    "f019NotificationDelivery": {
+      "type": "object",
+      "properties": {
+        "feature": { "const": "F019" },
+        "contractVersion": { "const": "F019-NOTIFICATION-DELIVERY-RECEIPT-v1" }
+      },
+      "required": ["feature", "contractVersion"]
+    },
+    "f020SurfaceRegistry": {
+      "type": "object",
+      "properties": {
+        "feature": { "const": "F020" },
+        "contractVersion": { "const": "F020-ACTION-SURFACE-REGISTRY-v1" }
+      },
+      "required": ["feature", "contractVersion"]
+    },
+    "gate01": {
+      "type": "object",
+      "properties": { "gate": { "const": "OG022-01" } },
+      "required": ["gate"]
+    },
+    "gate02": {
+      "type": "object",
+      "properties": { "gate": { "const": "OG022-02" } },
+      "required": ["gate"]
+    },
+    "gate03": {
+      "type": "object",
+      "properties": { "gate": { "const": "OG022-03" } },
+      "required": ["gate"]
+    },
+    "gate04": {
+      "type": "object",
+      "properties": { "gate": { "const": "OG022-04" } },
+      "required": ["gate"]
+    },
+    "gate05": {
+      "type": "object",
+      "properties": { "gate": { "const": "OG022-05" } },
+      "required": ["gate"]
+    },
+    "gate06": {
+      "type": "object",
+      "properties": { "gate": { "const": "OG022-06" } },
+      "required": ["gate"]
+    },
+    "gate07": {
+      "type": "object",
+      "properties": { "gate": { "const": "OG022-07" } },
+      "required": ["gate"]
+    },
+    "gate08": {
+      "type": "object",
+      "properties": { "gate": { "const": "OG022-08" } },
+      "required": ["gate"]
+    },
+    "searchSubsystem": {
+      "allOf": [
+        { "$ref": "#/$defs/subsystem" },
+        {
+          "type": "object",
+          "properties": {
+            "dependencyRefs": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": {
+                "oneOf": [
+                  { "$ref": "#/$defs/f016PublicD88" },
+                  { "$ref": "#/$defs/f018BusyConsumer" },
+                  { "$ref": "#/$defs/f020SurfaceRegistry" }
+                ]
+              },
+              "contains": { "$ref": "#/$defs/f016PublicD88" },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            "approvalGateRefs": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": {
+                "oneOf": [
+                  { "$ref": "#/$defs/gate01" },
+                  { "$ref": "#/$defs/gate07" },
+                  { "$ref": "#/$defs/gate08" }
+                ]
+              },
+              "contains": { "$ref": "#/$defs/gate01" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          },
+          "required": ["dependencyRefs", "approvalGateRefs"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "dependencyRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/f018BusyConsumer" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "dependencyRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/f020SurfaceRegistry" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "approvalGateRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/gate07" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "approvalGateRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/gate08" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        }
+      ]
+    },
+    "seedsSubsystem": {
+      "allOf": [
+        { "$ref": "#/$defs/subsystem" },
+        {
+          "type": "object",
+          "properties": {
+            "dependencyRefs": {
+              "type": "array",
+              "minItems": 8,
+              "maxItems": 8,
+              "items": {
+                "oneOf": [
+                  { "$ref": "#/$defs/f006PaidRankActivation" },
+                  { "$ref": "#/$defs/f007SeedRights" },
+                  { "$ref": "#/$defs/f009SeedEligibility" },
+                  { "$ref": "#/$defs/f011Actions" },
+                  { "$ref": "#/$defs/f012SeedLegalRights" },
+                  { "$ref": "#/$defs/f016PublicD88" },
+                  { "$ref": "#/$defs/f019NotificationDelivery" },
+                  { "$ref": "#/$defs/f020SurfaceRegistry" }
+                ]
+              }
+            },
+            "approvalGateRefs": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": {
+                "oneOf": [
+                  { "$ref": "#/$defs/gate02" },
+                  { "$ref": "#/$defs/gate07" },
+                  { "$ref": "#/$defs/gate08" }
+                ]
+              }
+            }
+          },
+          "required": ["dependencyRefs", "approvalGateRefs"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "dependencyRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/f006PaidRankActivation" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "dependencyRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/f007SeedRights" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "dependencyRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/f009SeedEligibility" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "dependencyRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/f011Actions" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "dependencyRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/f012SeedLegalRights" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "dependencyRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/f016PublicD88" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "dependencyRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/f019NotificationDelivery" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "dependencyRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/f020SurfaceRegistry" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "approvalGateRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/gate02" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "approvalGateRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/gate07" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "approvalGateRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/gate08" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        }
+      ]
+    },
+    "calendarSubsystem": {
+      "allOf": [
+        { "$ref": "#/$defs/subsystem" },
+        {
+          "type": "object",
+          "properties": {
+            "dependencyRefs": {
+              "type": "array",
+              "minItems": 4,
+              "maxItems": 4,
+              "items": {
+                "oneOf": [
+                  { "$ref": "#/$defs/f011Actions" },
+                  { "$ref": "#/$defs/f015PurchasedTime" },
+                  { "$ref": "#/$defs/f018BusyConsumer" },
+                  { "$ref": "#/$defs/f020SurfaceRegistry" }
+                ]
+              }
+            },
+            "approvalGateRefs": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": {
+                "oneOf": [
+                  { "$ref": "#/$defs/gate03" },
+                  { "$ref": "#/$defs/gate07" },
+                  { "$ref": "#/$defs/gate08" }
+                ]
+              }
+            }
+          },
+          "required": ["dependencyRefs", "approvalGateRefs"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "dependencyRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/f011Actions" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "dependencyRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/f015PurchasedTime" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "dependencyRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/f018BusyConsumer" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "dependencyRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/f020SurfaceRegistry" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "approvalGateRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/gate03" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "approvalGateRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/gate07" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "approvalGateRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/gate08" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        }
+      ]
+    },
+    "overallSubsystem": {
+      "allOf": [
+        { "$ref": "#/$defs/subsystem" },
+        {
+          "type": "object",
+          "properties": {
+            "dependencyRefs": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": {
+                "oneOf": [
+                  { "$ref": "#/$defs/f006BestTagRank" },
+                  { "$ref": "#/$defs/f016PublicD88" },
+                  { "$ref": "#/$defs/f020SurfaceRegistry" }
+                ]
+              }
+            },
+            "approvalGateRefs": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": { "oneOf": [{ "$ref": "#/$defs/gate04" }, { "$ref": "#/$defs/gate08" }] }
+            }
+          },
+          "required": ["dependencyRefs", "approvalGateRefs"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "dependencyRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/f006BestTagRank" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "dependencyRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/f016PublicD88" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "dependencyRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/f020SurfaceRegistry" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "approvalGateRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/gate04" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "approvalGateRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/gate08" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        }
+      ]
+    },
+    "referralsSubsystem": {
+      "allOf": [
+        { "$ref": "#/$defs/subsystem" },
+        {
+          "type": "object",
+          "properties": {
+            "dependencyRefs": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": {
+                "oneOf": [
+                  { "$ref": "#/$defs/f010ReferralLedger" },
+                  { "$ref": "#/$defs/f011Actions" },
+                  { "$ref": "#/$defs/f020SurfaceRegistry" }
+                ]
+              }
+            },
+            "approvalGateRefs": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "items": {
+                "oneOf": [
+                  { "$ref": "#/$defs/gate05" },
+                  { "$ref": "#/$defs/gate07" },
+                  { "$ref": "#/$defs/gate08" }
+                ]
+              }
+            }
+          },
+          "required": ["dependencyRefs", "approvalGateRefs"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "dependencyRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/f010ReferralLedger" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "dependencyRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/f011Actions" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "dependencyRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/f020SurfaceRegistry" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "approvalGateRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/gate05" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "approvalGateRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/gate07" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "approvalGateRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/gate08" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        }
+      ]
+    },
+    "railSubsystem": {
+      "allOf": [
+        { "$ref": "#/$defs/subsystem" },
+        {
+          "type": "object",
+          "properties": {
+            "dependencyRefs": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "oneOf": [
+                  { "$ref": "#/$defs/f010RailCapability" },
+                  { "$ref": "#/$defs/f020SurfaceRegistry" }
+                ]
+              }
+            },
+            "approvalGateRefs": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": { "oneOf": [{ "$ref": "#/$defs/gate06" }, { "$ref": "#/$defs/gate08" }] }
+            }
+          },
+          "required": ["dependencyRefs", "approvalGateRefs"]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "dependencyRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/f010RailCapability" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "dependencyRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/f020SurfaceRegistry" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "approvalGateRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/gate06" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "approvalGateRefs": {
+              "type": "array",
+              "contains": { "$ref": "#/$defs/gate08" },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          }
+        }
+      ]
+    },
+    "passedLane": {
+      "type": "object",
+      "properties": { "status": { "const": "passed" } },
+      "required": ["status"]
+    },
+    "searchEnabledLanes": {
+      "if": {
+        "type": "object",
+        "properties": {
+          "subsystems": {
+            "type": "object",
+            "properties": {
+              "search": {
+                "type": "object",
+                "properties": { "state": { "const": "enabled" } },
+                "required": ["state"]
+              }
+            },
+            "required": ["search"]
+          }
+        },
+        "required": ["subsystems"]
+      },
+      "then": {
+        "type": "object",
+        "properties": {
+          "lanes": {
+            "type": "object",
+            "properties": {
+              "contracts": { "$ref": "#/$defs/passedLane" },
+              "unit": { "$ref": "#/$defs/passedLane" },
+              "db": { "$ref": "#/$defs/passedLane" },
+              "search-100k": { "$ref": "#/$defs/passedLane" },
+              "search-1m": { "$ref": "#/$defs/passedLane" },
+              "security-privacy": { "$ref": "#/$defs/passedLane" },
+              "browser": { "$ref": "#/$defs/passedLane" },
+              "accessibility": { "$ref": "#/$defs/passedLane" },
+              "self-host": { "$ref": "#/$defs/passedLane" },
+              "fault-restart-soak": { "$ref": "#/$defs/passedLane" }
+            },
+            "required": [
+              "contracts",
+              "unit",
+              "db",
+              "search-100k",
+              "search-1m",
+              "security-privacy",
+              "browser",
+              "accessibility",
+              "self-host",
+              "fault-restart-soak"
+            ]
+          }
+        },
+        "required": ["lanes"]
+      }
+    },
+    "seedsEnabledLanes": {
+      "if": {
+        "type": "object",
+        "properties": {
+          "subsystems": {
+            "type": "object",
+            "properties": {
+              "seeds": {
+                "type": "object",
+                "properties": { "state": { "const": "enabled" } },
+                "required": ["state"]
+              }
+            },
+            "required": ["seeds"]
+          }
+        },
+        "required": ["subsystems"]
+      },
+      "then": {
+        "type": "object",
+        "properties": {
+          "lanes": {
+            "type": "object",
+            "properties": {
+              "contracts": { "$ref": "#/$defs/passedLane" },
+              "unit": { "$ref": "#/$defs/passedLane" },
+              "db": { "$ref": "#/$defs/passedLane" },
+              "seed-100k": { "$ref": "#/$defs/passedLane" },
+              "security-privacy": { "$ref": "#/$defs/passedLane" },
+              "browser": { "$ref": "#/$defs/passedLane" },
+              "accessibility": { "$ref": "#/$defs/passedLane" },
+              "self-host": { "$ref": "#/$defs/passedLane" },
+              "fault-restart-soak": { "$ref": "#/$defs/passedLane" }
+            },
+            "required": [
+              "contracts",
+              "unit",
+              "db",
+              "seed-100k",
+              "security-privacy",
+              "browser",
+              "accessibility",
+              "self-host",
+              "fault-restart-soak"
+            ]
+          }
+        },
+        "required": ["lanes"]
+      }
+    },
+    "calendarEnabledLanes": {
+      "if": {
+        "type": "object",
+        "properties": {
+          "subsystems": {
+            "type": "object",
+            "properties": {
+              "calendar": {
+                "type": "object",
+                "properties": { "state": { "const": "enabled" } },
+                "required": ["state"]
+              }
+            },
+            "required": ["calendar"]
+          }
+        },
+        "required": ["subsystems"]
+      },
+      "then": {
+        "type": "object",
+        "properties": {
+          "lanes": {
+            "type": "object",
+            "properties": {
+              "contracts": { "$ref": "#/$defs/passedLane" },
+              "unit": { "$ref": "#/$defs/passedLane" },
+              "db": { "$ref": "#/$defs/passedLane" },
+              "calendar-100k": { "$ref": "#/$defs/passedLane" },
+              "freebusy-provider": { "$ref": "#/$defs/passedLane" },
+              "security-privacy": { "$ref": "#/$defs/passedLane" },
+              "browser": { "$ref": "#/$defs/passedLane" },
+              "accessibility": { "$ref": "#/$defs/passedLane" },
+              "self-host": { "$ref": "#/$defs/passedLane" },
+              "fault-restart-soak": { "$ref": "#/$defs/passedLane" }
+            },
+            "required": [
+              "contracts",
+              "unit",
+              "db",
+              "calendar-100k",
+              "freebusy-provider",
+              "security-privacy",
+              "browser",
+              "accessibility",
+              "self-host",
+              "fault-restart-soak"
+            ]
+          }
+        },
+        "required": ["lanes"]
+      }
+    },
+    "overallEnabledLanes": {
+      "if": {
+        "type": "object",
+        "properties": {
+          "subsystems": {
+            "type": "object",
+            "properties": {
+              "overall": {
+                "type": "object",
+                "properties": { "state": { "const": "enabled" } },
+                "required": ["state"]
+              }
+            },
+            "required": ["overall"]
+          }
+        },
+        "required": ["subsystems"]
+      },
+      "then": {
+        "type": "object",
+        "properties": {
+          "lanes": {
+            "type": "object",
+            "properties": {
+              "contracts": { "$ref": "#/$defs/passedLane" },
+              "unit": { "$ref": "#/$defs/passedLane" },
+              "db": { "$ref": "#/$defs/passedLane" },
+              "overall-100k": { "$ref": "#/$defs/passedLane" },
+              "security-privacy": { "$ref": "#/$defs/passedLane" },
+              "browser": { "$ref": "#/$defs/passedLane" },
+              "accessibility": { "$ref": "#/$defs/passedLane" },
+              "self-host": { "$ref": "#/$defs/passedLane" },
+              "fault-restart-soak": { "$ref": "#/$defs/passedLane" }
+            },
+            "required": [
+              "contracts",
+              "unit",
+              "db",
+              "overall-100k",
+              "security-privacy",
+              "browser",
+              "accessibility",
+              "self-host",
+              "fault-restart-soak"
+            ]
+          }
+        },
+        "required": ["lanes"]
+      }
+    },
+    "referralsEnabledLanes": {
+      "if": {
+        "type": "object",
+        "properties": {
+          "subsystems": {
+            "type": "object",
+            "properties": {
+              "referrals": {
+                "type": "object",
+                "properties": { "state": { "const": "enabled" } },
+                "required": ["state"]
+              }
+            },
+            "required": ["referrals"]
+          }
+        },
+        "required": ["subsystems"]
+      },
+      "then": {
+        "type": "object",
+        "properties": {
+          "lanes": {
+            "type": "object",
+            "properties": {
+              "contracts": { "$ref": "#/$defs/passedLane" },
+              "unit": { "$ref": "#/$defs/passedLane" },
+              "db": { "$ref": "#/$defs/passedLane" },
+              "referral-100k": { "$ref": "#/$defs/passedLane" },
+              "security-privacy": { "$ref": "#/$defs/passedLane" },
+              "browser": { "$ref": "#/$defs/passedLane" },
+              "accessibility": { "$ref": "#/$defs/passedLane" },
+              "self-host": { "$ref": "#/$defs/passedLane" },
+              "fault-restart-soak": { "$ref": "#/$defs/passedLane" }
+            },
+            "required": [
+              "contracts",
+              "unit",
+              "db",
+              "referral-100k",
+              "security-privacy",
+              "browser",
+              "accessibility",
+              "self-host",
+              "fault-restart-soak"
+            ]
+          }
+        },
+        "required": ["lanes"]
+      }
+    },
+    "railEnabledLanes": {
+      "if": {
+        "type": "object",
+        "properties": {
+          "subsystems": {
+            "type": "object",
+            "properties": {
+              "rail": {
+                "type": "object",
+                "properties": { "state": { "const": "enabled" } },
+                "required": ["state"]
+              }
+            },
+            "required": ["rail"]
+          }
+        },
+        "required": ["subsystems"]
+      },
+      "then": {
+        "type": "object",
+        "properties": {
+          "lanes": {
+            "type": "object",
+            "properties": {
+              "contracts": { "$ref": "#/$defs/passedLane" },
+              "unit": { "$ref": "#/$defs/passedLane" },
+              "db": { "$ref": "#/$defs/passedLane" },
+              "protected-real-rail": { "$ref": "#/$defs/passedLane" },
+              "security-privacy": { "$ref": "#/$defs/passedLane" },
+              "browser": { "$ref": "#/$defs/passedLane" },
+              "accessibility": { "$ref": "#/$defs/passedLane" },
+              "self-host": { "$ref": "#/$defs/passedLane" },
+              "fault-restart-soak": { "$ref": "#/$defs/passedLane" }
+            },
+            "required": [
+              "contracts",
+              "unit",
+              "db",
+              "protected-real-rail",
+              "security-privacy",
+              "browser",
+              "accessibility",
+              "self-host",
+              "fault-restart-soak"
+            ]
+          }
+        },
+        "required": ["lanes"]
+      }
+    },
+    "toolVersions": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 16,
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_.-]{0,39}$" },
+      "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 80 }
+    },
+    "corpusRelation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["relation", "count", "digest", "distribution"],
+      "properties": {
+        "relation": { "type": "string", "pattern": "^[a-z][a-z0-9_]{2,79}$" },
+        "count": { "type": "integer", "minimum": 1 },
+        "digest": { "$ref": "#/$defs/digest" },
+        "distribution": { "enum": ["power-law", "hot-partition", "adversarial"] }
+      }
+    },
+    "lane": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "command",
+        "startedAt",
+        "finishedAt",
+        "exitCode",
+        "environment",
+        "toolVersions",
+        "inputDigest",
+        "artifactDigests",
+        "externalMode"
+      ],
+      "properties": {
+        "status": { "enum": ["passed", "blocked", "not-applicable"] },
+        "command": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "finishedAt": { "type": "string", "format": "date-time" },
+        "exitCode": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "environment": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "toolVersions": { "$ref": "#/$defs/toolVersions" },
+        "inputDigest": { "$ref": "#/$defs/digest" },
+        "artifactDigests": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/digest" },
+          "uniqueItems": true
+        },
+        "externalMode": { "enum": ["none", "simulated", "protected"] },
+        "corpusManifest": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": { "$ref": "#/$defs/corpusRelation" }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": { "status": { "const": "passed" } },
+            "required": ["status"]
+          },
+          "then": {
+            "type": "object",
+            "properties": { "exitCode": { "type": "integer", "const": 0 } }
+          }
+        }
+      ]
+    },
+    "lane100k": {
+      "allOf": [
+        { "$ref": "#/$defs/lane" },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "status": { "const": "passed" } },
+            "required": ["status"]
+          },
+          "then": {
+            "type": "object",
+            "required": ["corpusManifest"],
+            "properties": {
+              "corpusManifest": {
+                "type": "array",
+                "minItems": 2,
+                "items": {
+                  "allOf": [
+                    { "$ref": "#/$defs/corpusRelation" },
+                    {
+                      "type": "object",
+                      "properties": { "count": { "type": "integer", "minimum": 100000 } }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "lane1m": {
+      "allOf": [
+        { "$ref": "#/$defs/lane" },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "status": { "const": "passed" } },
+            "required": ["status"]
+          },
+          "then": {
+            "type": "object",
+            "required": ["corpusManifest"],
+            "properties": {
+              "corpusManifest": {
+                "type": "array",
+                "minItems": 2,
+                "items": {
+                  "allOf": [
+                    { "$ref": "#/$defs/corpusRelation" },
+                    {
+                      "type": "object",
+                      "properties": { "count": { "type": "integer", "minimum": 1000000 } }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "protectedLane": {
+      "allOf": [
+        { "$ref": "#/$defs/lane" },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "status": { "const": "passed" } },
+            "required": ["status"]
+          },
+          "then": {
+            "type": "object",
+            "properties": { "externalMode": { "type": "string", "const": "protected" } }
+          }
+        }
+      ]
+    },
+    "searchDocumentRelation": {
+      "type": "object",
+      "properties": { "relation": { "const": "search_document" } },
+      "required": ["relation"]
+    },
+    "sourcePublicSubjectRelation": {
+      "type": "object",
+      "properties": { "relation": { "const": "source_public_subject" } },
+      "required": ["relation"]
+    },
+    "sourceEventRelation": {
+      "type": "object",
+      "properties": { "relation": { "const": "source_event" } },
+      "required": ["relation"]
+    },
+    "seedSubjectRelation": {
+      "type": "object",
+      "properties": { "relation": { "const": "seed_subject" } },
+      "required": ["relation"]
+    },
+    "seedCapabilityRelation": {
+      "type": "object",
+      "properties": { "relation": { "const": "seed_capability" } },
+      "required": ["relation"]
+    },
+    "seedNoticeRelation": {
+      "type": "object",
+      "properties": { "relation": { "const": "seed_notice_attempt" } },
+      "required": ["relation"]
+    },
+    "seedActivationRelation": {
+      "type": "object",
+      "properties": { "relation": { "const": "seed_activation_receipt" } },
+      "required": ["relation"]
+    },
+    "seedSuppressionRelation": {
+      "type": "object",
+      "properties": { "relation": { "const": "seed_suppression" } },
+      "required": ["relation"]
+    },
+    "seedRightsAuditRelation": {
+      "type": "object",
+      "properties": { "relation": { "const": "seed_rights_audit_link" } },
+      "required": ["relation"]
+    },
+    "calendarConnectionRelation": {
+      "type": "object",
+      "properties": { "relation": { "const": "calendar_connection" } },
+      "required": ["relation"]
+    },
+    "calendarPollLeaseRelation": {
+      "type": "object",
+      "properties": { "relation": { "const": "calendar_poll_lease" } },
+      "required": ["relation"]
+    },
+    "calendarBusyRelation": {
+      "type": "object",
+      "properties": { "relation": { "const": "calendar_busy_interval" } },
+      "required": ["relation"]
+    },
+    "overallSnapshotRelation": {
+      "type": "object",
+      "properties": { "relation": { "const": "overall_best_tag_snapshot" } },
+      "required": ["relation"]
+    },
+    "eligibleTagRankRelation": {
+      "type": "object",
+      "properties": { "relation": { "const": "eligible_tag_rank_source" } },
+      "required": ["relation"]
+    },
+    "referralAttributionRelation": {
+      "type": "object",
+      "properties": { "relation": { "const": "referral_attribution" } },
+      "required": ["relation"]
+    },
+    "referralReceiptLinkRelation": {
+      "type": "object",
+      "properties": { "relation": { "const": "referral_credit_link" } },
+      "required": ["relation"]
+    },
+    "search100kLane": {
+      "allOf": [
+        { "$ref": "#/$defs/lane100k" },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "status": { "const": "passed" } },
+            "required": ["status"]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "corpusManifest": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 3,
+                "items": {
+                  "oneOf": [
+                    { "$ref": "#/$defs/searchDocumentRelation" },
+                    { "$ref": "#/$defs/sourcePublicSubjectRelation" },
+                    { "$ref": "#/$defs/sourceEventRelation" }
+                  ]
+                },
+                "allOf": [
+                  {
+                    "contains": { "$ref": "#/$defs/searchDocumentRelation" },
+                    "minContains": 1,
+                    "maxContains": 1
+                  },
+                  {
+                    "contains": { "$ref": "#/$defs/sourcePublicSubjectRelation" },
+                    "minContains": 1,
+                    "maxContains": 1
+                  },
+                  {
+                    "contains": { "$ref": "#/$defs/sourceEventRelation" },
+                    "minContains": 1,
+                    "maxContains": 1
+                  }
+                ]
+              }
+            },
+            "required": ["corpusManifest"]
+          }
+        }
+      ]
+    },
+    "search1mLane": {
+      "allOf": [
+        { "$ref": "#/$defs/lane1m" },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "status": { "const": "passed" } },
+            "required": ["status"]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "corpusManifest": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 3,
+                "items": {
+                  "oneOf": [
+                    { "$ref": "#/$defs/searchDocumentRelation" },
+                    { "$ref": "#/$defs/sourcePublicSubjectRelation" },
+                    { "$ref": "#/$defs/sourceEventRelation" }
+                  ]
+                },
+                "allOf": [
+                  {
+                    "contains": { "$ref": "#/$defs/searchDocumentRelation" },
+                    "minContains": 1,
+                    "maxContains": 1
+                  },
+                  {
+                    "contains": { "$ref": "#/$defs/sourcePublicSubjectRelation" },
+                    "minContains": 1,
+                    "maxContains": 1
+                  },
+                  {
+                    "contains": { "$ref": "#/$defs/sourceEventRelation" },
+                    "minContains": 1,
+                    "maxContains": 1
+                  }
+                ]
+              }
+            },
+            "required": ["corpusManifest"]
+          }
+        }
+      ]
+    },
+    "seed100kLane": {
+      "allOf": [
+        { "$ref": "#/$defs/lane100k" },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "status": { "const": "passed" } },
+            "required": ["status"]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "corpusManifest": {
+                "type": "array",
+                "minItems": 6,
+                "maxItems": 6,
+                "items": {
+                  "oneOf": [
+                    { "$ref": "#/$defs/seedSubjectRelation" },
+                    { "$ref": "#/$defs/seedCapabilityRelation" },
+                    { "$ref": "#/$defs/seedNoticeRelation" },
+                    { "$ref": "#/$defs/seedActivationRelation" },
+                    { "$ref": "#/$defs/seedSuppressionRelation" },
+                    { "$ref": "#/$defs/seedRightsAuditRelation" }
+                  ]
+                },
+                "allOf": [
+                  {
+                    "contains": { "$ref": "#/$defs/seedSubjectRelation" },
+                    "minContains": 1,
+                    "maxContains": 1
+                  },
+                  {
+                    "contains": { "$ref": "#/$defs/seedCapabilityRelation" },
+                    "minContains": 1,
+                    "maxContains": 1
+                  },
+                  {
+                    "contains": { "$ref": "#/$defs/seedNoticeRelation" },
+                    "minContains": 1,
+                    "maxContains": 1
+                  },
+                  {
+                    "contains": { "$ref": "#/$defs/seedActivationRelation" },
+                    "minContains": 1,
+                    "maxContains": 1
+                  },
+                  {
+                    "contains": { "$ref": "#/$defs/seedSuppressionRelation" },
+                    "minContains": 1,
+                    "maxContains": 1
+                  },
+                  {
+                    "contains": { "$ref": "#/$defs/seedRightsAuditRelation" },
+                    "minContains": 1,
+                    "maxContains": 1
+                  }
+                ]
+              }
+            },
+            "required": ["corpusManifest"]
+          }
+        }
+      ]
+    },
+    "calendar100kLane": {
+      "allOf": [
+        { "$ref": "#/$defs/lane100k" },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "status": { "const": "passed" } },
+            "required": ["status"]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "corpusManifest": {
+                "type": "array",
+                "minItems": 3,
+                "maxItems": 3,
+                "items": {
+                  "oneOf": [
+                    { "$ref": "#/$defs/calendarConnectionRelation" },
+                    { "$ref": "#/$defs/calendarPollLeaseRelation" },
+                    { "$ref": "#/$defs/calendarBusyRelation" }
+                  ]
+                },
+                "allOf": [
+                  {
+                    "contains": { "$ref": "#/$defs/calendarConnectionRelation" },
+                    "minContains": 1,
+                    "maxContains": 1
+                  },
+                  {
+                    "contains": { "$ref": "#/$defs/calendarPollLeaseRelation" },
+                    "minContains": 1,
+                    "maxContains": 1
+                  },
+                  {
+                    "contains": { "$ref": "#/$defs/calendarBusyRelation" },
+                    "minContains": 1,
+                    "maxContains": 1
+                  }
+                ]
+              }
+            },
+            "required": ["corpusManifest"]
+          }
+        }
+      ]
+    },
+    "overall100kLane": {
+      "allOf": [
+        { "$ref": "#/$defs/lane100k" },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "status": { "const": "passed" } },
+            "required": ["status"]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "corpusManifest": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "oneOf": [
+                    { "$ref": "#/$defs/overallSnapshotRelation" },
+                    { "$ref": "#/$defs/eligibleTagRankRelation" }
+                  ]
+                },
+                "allOf": [
+                  {
+                    "contains": { "$ref": "#/$defs/overallSnapshotRelation" },
+                    "minContains": 1,
+                    "maxContains": 1
+                  },
+                  {
+                    "contains": { "$ref": "#/$defs/eligibleTagRankRelation" },
+                    "minContains": 1,
+                    "maxContains": 1
+                  }
+                ]
+              }
+            },
+            "required": ["corpusManifest"]
+          }
+        }
+      ]
+    },
+    "referral100kLane": {
+      "allOf": [
+        { "$ref": "#/$defs/lane100k" },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "status": { "const": "passed" } },
+            "required": ["status"]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "corpusManifest": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "oneOf": [
+                    { "$ref": "#/$defs/referralAttributionRelation" },
+                    { "$ref": "#/$defs/referralReceiptLinkRelation" }
+                  ]
+                },
+                "allOf": [
+                  {
+                    "contains": { "$ref": "#/$defs/referralAttributionRelation" },
+                    "minContains": 1,
+                    "maxContains": 1
+                  },
+                  {
+                    "contains": { "$ref": "#/$defs/referralReceiptLinkRelation" },
+                    "minContains": 1,
+                    "maxContains": 1
+                  }
+                ]
+              }
+            },
+            "required": ["corpusManifest"]
+          }
+        }
+      ]
+    },
+    "knownBadResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["command", "expectedFailure", "exitCode", "artifactDigest", "gateTurnedRed"],
+      "properties": {
+        "command": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "expectedFailure": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "exitCode": { "type": "integer", "minimum": 1, "maximum": 255 },
+        "artifactDigest": { "$ref": "#/$defs/digest" },
+        "gateTurnedRed": { "const": true }
+      }
+    }
+  }
+}

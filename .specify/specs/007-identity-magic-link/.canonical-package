@@ -1,0 +1,3 @@
+Feature 007 canonical package marker. The generated-legacy validator treats the
+root specs/ package as authoritative, requires the same relative file set, and
+permits only its declared canonical-to-legacy repository-link depth projection.

@@ -1,0 +1,30 @@
+# Build-context hygiene for deploy/docker/*/Dockerfile — both build from the repository ROOT, so
+# this one file governs what the daemon receives for either image. Everything excluded is one of:
+# regenerated inside the image (target, node_modules, dist), machine-local (.git, caches, agent
+# state, .env), or not a build input at all (the design corpus, the checkers, the test suites).
+# A directory left off this list is sent on every build; `.cache` alone was 73 MB.
+.git
+.github
+target
+**/node_modules
+**/dist
+**/.output
+**/.vinxi
+**/.turbo
+**/test-results
+**/playwright-report
+**/coverage
+.cache
+.claude
+.specify
+.env
+.env.*
+!.env.example
+docs
+specs
+tests
+tools
+# …except the one tool an image build runs: the third-party notices generator (spec 035 FR-012),
+# executed inside the Dockerfiles against the exact tree each image ships.
+!tools/gen-third-party-notices.mjs
+*.log

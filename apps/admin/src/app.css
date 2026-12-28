@@ -1,0 +1,472 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * The desk's stylesheet — hand-written, on the same tokens as `apps/web/src/app.css`.
+ *
+ * The tokens are copied deliberately rather than imported: the two apps are separate builds with
+ * separate Dockerfiles and no shared package yet, and a cross-app import would couple the admin's
+ * build to a file the public site's performance work owns. When `@ever-now/ui` exists,
+ * both move into it. Until then the values below are the same values, and the comment is the link.
+ *
+ * One deliberate departure: this desk is denser than the public site. Every page is a table
+ * somebody scans, so the type is a step smaller and the rows are tighter. Nothing here is measured
+ * against a Lighthouse budget — there is no cold visitor and no crawler to serve.
+ */
+
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --fg: #14171a;
+  --muted: #5b6470;
+  --line: #e6e9ec;
+  --accent: #0b5fff;
+  --accent-ink: #ffffff;
+  /* The desk's own three: a hold, a refusal, a clean state. Both themes are contrast-checked
+     against --bg for text and against --fg for the borders. */
+  --warn: #8a5300;
+  --warn-bg: #fff6e5;
+  --danger: #a11212;
+  --danger-bg: #fdeceb;
+  --good: #14622f;
+  --good-bg: #e9f6ed;
+  --radius: 8px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+}
+
+:root.dark {
+  --bg: #0e1116;
+  --fg: #e8eaed;
+  --muted: #9aa4b2;
+  --line: #232830;
+  --accent: #6ea8ff;
+  --accent-ink: #0f1115;
+  --warn: #f2b755;
+  --warn-bg: #2b2313;
+  --danger: #ff8f88;
+  --danger-bg: #2c1615;
+  --good: #78d69a;
+  --good-bg: #12251a;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+/* ── Shell ──────────────────────────────────────────────────────────────── */
+
+.skip-link {
+  position: absolute;
+  top: 0.4rem;
+  left: 0.75rem;
+  z-index: 10;
+  transform: translateY(-300%);
+  padding: 0.35rem 0.8rem;
+  background: var(--bg);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
+  text-decoration: none;
+}
+.skip-link:focus {
+  transform: none;
+}
+
+.site-head {
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+.site-nav {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 0 1rem;
+  min-height: 3rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.brand {
+  color: var(--fg);
+  text-decoration: none;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+/* The origin, stated in the header. Two Ever Now tabs open side by side are otherwise one careless
+   click apart, and one of them can suspend an account. */
+.brand-mark {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--accent-ink);
+  background: var(--accent);
+  padding: 0.1rem 0.4rem;
+  border-radius: 4px;
+  margin-left: 0.45rem;
+  vertical-align: 2px;
+}
+.site-nav a:not(.brand) {
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 0.9rem;
+}
+.site-nav a:hover {
+  color: var(--fg);
+  text-decoration: underline;
+}
+.site-nav a:focus-visible,
+.skip-link:focus-visible,
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.nav-session {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+main {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 4rem;
+}
+main.narrow {
+  max-width: 38rem;
+}
+
+h1 {
+  font-size: 1.4rem;
+  margin: 0 0 0.35rem;
+  letter-spacing: -0.01em;
+}
+h2 {
+  font-size: 1.05rem;
+  margin: 2rem 0 0.5rem;
+}
+h3 {
+  font-size: 0.95rem;
+  margin: 1.4rem 0 0.4rem;
+}
+.lede {
+  color: var(--muted);
+  margin: 0 0 1.4rem;
+  max-width: 60ch;
+}
+
+/* ── Banners: the desk's one voice for "read this before you act" ────────── */
+
+.banner {
+  border: 1px solid var(--line);
+  border-left-width: 4px;
+  border-radius: var(--radius);
+  padding: 0.7rem 0.9rem;
+  margin: 0 0 1.1rem;
+  font-size: 0.9rem;
+}
+.banner p {
+  margin: 0.35rem 0 0;
+}
+.banner p:first-child {
+  margin-top: 0;
+}
+.banner.warn {
+  border-left-color: var(--warn);
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+.banner.danger {
+  border-left-color: var(--danger);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+.banner.good {
+  border-left-color: var(--good);
+  background: var(--good-bg);
+  color: var(--good);
+}
+.banner.plain {
+  border-left-color: var(--muted);
+  color: var(--muted);
+}
+/* The banner that never varies: no appeal outcome moves money. It reads the same on every appeal
+   surface, which is the point — a rule stated differently in two places is two rules. */
+.banner strong {
+  font-weight: 600;
+}
+
+/* ── Tables ─────────────────────────────────────────────────────────────── */
+
+.table-wrap {
+  /* Wide rows scroll INSIDE their own box; the page body never scrolls sideways. */
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.88rem;
+}
+th,
+td {
+  text-align: left;
+  padding: 0.5rem 0.7rem;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+th {
+  font-weight: 600;
+  color: var(--muted);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-family: var(--mono);
+}
+td.mono,
+.mono {
+  font-family: var(--mono);
+  font-size: 0.85em;
+}
+tr.overdue td:first-child {
+  box-shadow: inset 3px 0 0 var(--danger);
+}
+
+/* ── Content under review: shown verbatim, and marked as not-ours ────────── */
+
+.verbatim {
+  font-family: var(--mono);
+  font-size: 0.88rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: var(--warn-bg);
+  border: 1px dashed var(--warn);
+  border-radius: var(--radius);
+  padding: 0.8rem;
+  margin: 0.4rem 0 1rem;
+  /* Never rendered as markup, never linkified. Held content is content nobody has cleared, and a
+     reviewer must see exactly the bytes that were submitted — including the ones that would have
+     been swallowed by an HTML renderer. */
+}
+
+/* ── Forms and actions ──────────────────────────────────────────────────── */
+
+.field {
+  display: block;
+  margin: 0 0 0.9rem;
+}
+.field > span {
+  display: block;
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin-bottom: 0.2rem;
+}
+input[type="text"],
+input[type="email"],
+input[type="search"],
+input[type="datetime-local"],
+select,
+textarea {
+  width: 100%;
+  max-width: 34rem;
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 0.4rem 0.55rem;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+textarea {
+  min-height: 4.5rem;
+  resize: vertical;
+}
+button {
+  font: inherit;
+  font-size: 0.88rem;
+  padding: 0.4rem 0.85rem;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--fg);
+  cursor: pointer;
+}
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+button.danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+button[disabled] {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: flex-start;
+  margin: 0.6rem 0;
+}
+/* THE one reason. Every disabled control on this desk is followed by exactly one of these, and it
+   is real text rather than a `title` — a tooltip is invisible to a screen reader user, to a
+   keyboard user, and to anyone who did not think to hover. */
+.reason {
+  display: block;
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin: 0.15rem 0 0;
+  max-width: 52ch;
+}
+
+.row-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: flex-end;
+  margin: 0 0 1rem;
+}
+.row-form .field {
+  margin: 0;
+}
+.row-form input,
+.row-form select {
+  max-width: 18rem;
+}
+
+/* ── Small pieces ───────────────────────────────────────────────────────── */
+
+.pill {
+  display: inline-block;
+  font-size: 0.75rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.pill.warn {
+  border-color: var(--warn);
+  color: var(--warn);
+  background: var(--warn-bg);
+}
+.pill.danger {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-bg);
+}
+.pill.good {
+  border-color: var(--good);
+  color: var(--good);
+  background: var(--good-bg);
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.8rem;
+  margin: 0 0 1.4rem;
+}
+.card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.8rem 0.9rem;
+}
+.card .n {
+  font-size: 1.6rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  display: block;
+  line-height: 1.2;
+}
+.card .k {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.card a {
+  color: var(--accent);
+}
+
+dl.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0 0 1.2rem;
+  font-size: 0.9rem;
+}
+dl.facts dt {
+  color: var(--muted);
+}
+dl.facts dd {
+  margin: 0;
+}
+
+.empty {
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  padding: 1.1rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.empty strong {
+  color: var(--fg);
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.site-foot {
+  border-top: 1px solid var(--line);
+  margin-top: 3rem;
+  padding: 1rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+a {
+  color: var(--accent);
+}
+
+code {
+  font-family: var(--mono);
+  font-size: 0.88em;
+}

@@ -1,0 +1,6 @@
+# now-admin.ever.co is the staff desk (D26). Nothing here is a search result, and every page is
+# behind a session anyway — but a crawler that never reaches a login page is a crawler that never
+# indexes its URL either. `serve.mjs` sets `X-Robots-Tag: noindex, nofollow` on every response as
+# well, because a crawler is not obliged to read this file first.
+User-agent: *
+Disallow: /

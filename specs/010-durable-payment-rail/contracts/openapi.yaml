@@ -1,0 +1,818 @@
+openapi: 3.1.0
+info:
+  title: Ever Now Durable Payment-Rail Operations API
+  version: 1.0.0-draft
+  description: >-
+    Additive owner-status, provider-notification and conditional finance-operations contract for
+    durable payment-rail execution. Domain checkout APIs create operations through closed server
+    application services; this contract deliberately exposes no arbitrary money-movement endpoint.
+    This Draft does not authorize implementation or live-money enablement.
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+servers:
+  - url: https://now.ever.co
+    description: Production-shaped API origin; environment hostnames vary.
+tags:
+  - name: Payment operations
+    description: Authenticated owner-safe status and inspection resume.
+  - name: Provider notifications
+    description: Adapter-owned exact-raw-body delivery; the notification is a hint, not final truth.
+  - name: Finance reconciliation
+    description: Conditional OQ-PR-07 capability-gated reports and actions.
+security:
+  - sessionBearer: []
+  - forwardedSession: []
+paths:
+  /v1/payment-operations/{operation_id}:
+    get:
+      tags: [Payment operations]
+      operationId: getPaymentOperation
+      summary: Read an authorized actor/operator-safe operation status
+      description: >-
+        Returns rail-neutral state to the direct actor or accountable operator. A caller outside
+        that relation receives the same 404 shape as an unknown id. Only the accountable operator
+        may receive a hosted action URL; an agent actor receives operator_action_required with no
+        URL. Provider object ids, statuses, credentials and raw payloads are never returned.
+      parameters:
+        - $ref: '#/components/parameters/OperationId'
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Current owner-safe operation state.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentOperation'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/payment-operations/{operation_id}/resume:
+    post:
+      tags: [Payment operations]
+      operationId: resumePaymentOperationInspection
+      summary: Request authoritative inspection after hosted customer action
+      description: >-
+        Authenticates the operation owner and queues or reuses an exact provider-object inspection.
+        Browser query parameters, provider references and claimed result states are not accepted.
+        Repeated calls do not repeat a financial movement and may return the existing inspection.
+      parameters:
+        - $ref: '#/components/parameters/OperationId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Exact replay or an already-current operation.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayedTrue'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentOperation'
+        '202':
+          description: An authoritative inspection was durably queued.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayedFalse'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentOperation'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /p/payments-stripe/{platform_entity}/notifications:
+    post:
+      tags: [Provider notifications]
+      operationId: receiveStripeNotification
+      summary: Verify and durably receive one raw Stripe notification
+      description: >-
+        This adapter-owned route selects the configured entity secret, verifies Stripe-Signature
+        against the exact unparsed request bytes, inserts a deduplicated receipt before acknowledgement
+        and queues authoritative object inspection. Event type or payload state is never applied as
+        final money truth. Raw-body retention follows OQ-PR-04.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/PlatformEntity'
+        - $ref: '#/components/parameters/StripeSignature'
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: string
+              format: binary
+              description: Exact raw request bytes; no JSON middleware may transform them before verification.
+      responses:
+        '200':
+          description: A previously verified provider event was already durably received.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationAcknowledgement'
+        '202':
+          description: Verification passed and the receipt/inspection request committed.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationAcknowledgement'
+        '400':
+          $ref: '#/components/responses/InvalidNotification'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/finance/payment-breaks:
+    get:
+      tags: [Finance reconciliation]
+      operationId: listPaymentBreaks
+      summary: List sanitized payment breaks
+      description: >-
+        Conditional on OQ-PR-07 and the finance_reconcile capability. Results contain safe Ever Now
+        correlation only, never provider payloads, provider object ids or credentials.
+      x-approval-decision: OQ-PR-07
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/BreakState'
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Cursor-paginated safe payment breaks.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentBreakPage'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/finance/payment-breaks/{break_id}/retry:
+    post:
+      tags: [Finance reconciliation]
+      operationId: retryPaymentBreakInspection
+      summary: Request one audited retry or inspection for a break
+      description: >-
+        Conditional on OQ-PR-07 and finance_reconcile. This queues only an exact retry or provider
+        inspection allowed by the operation state machine; it cannot force success, edit a ledger
+        fact or create an arbitrary compensation. The actor, rationale and expected break version
+        are committed before dispatch.
+      x-approval-decision: OQ-PR-07
+      parameters:
+        - $ref: '#/components/parameters/BreakId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RetryBreakRequest'
+      responses:
+        '202':
+          description: The audited retry/inspection request committed.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentBreak'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/finance/payment-reconciliation-runs:
+    post:
+      tags: [Finance reconciliation]
+      operationId: createPaymentReconciliationRun
+      summary: Queue one bounded reconciliation run
+      description: >-
+        Conditional on OQ-PR-07 and finance_reconcile. The server validates the configured rail,
+        entity and bounded interval, records actor/rationale, and queues one exact run. It never
+        accepts credentials, provider payloads or ledger adjustments.
+      x-approval-decision: OQ-PR-07
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReconciliationRun'
+      responses:
+        '200':
+          description: Exact idempotent replay of an existing run request.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReconciliationRun'
+        '202':
+          description: A bounded reconciliation run was durably queued.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReconciliationRun'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/finance/payment-reconciliation-runs/{run_id}:
+    get:
+      tags: [Finance reconciliation]
+      operationId: getPaymentReconciliationRun
+      summary: Read one sanitized reconciliation run
+      description: Conditional on OQ-PR-07 and finance_reconcile.
+      x-approval-decision: OQ-PR-07
+      parameters:
+        - $ref: '#/components/parameters/RunId'
+        - $ref: '#/components/parameters/RequestId'
+      responses:
+        '200':
+          description: Current run state and safe aggregate counts.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReconciliationRun'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+components:
+  securitySchemes:
+    sessionBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: EverNowSession
+    forwardedSession:
+      type: apiKey
+      in: header
+      name: X-Ever-Now-Session
+  parameters:
+    OperationId:
+      name: operation_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Ulid'
+    BreakId:
+      name: break_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Ulid'
+    RunId:
+      name: run_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/Ulid'
+    PlatformEntity:
+      name: platform_entity
+      in: path
+      required: true
+      description: Configured non-secret Ever Now entity key; it selects an entity-scoped adapter secret.
+      schema:
+        type: string
+        pattern: '^[a-z][a-z0-9_-]{1,62}$'
+    StripeSignature:
+      name: Stripe-Signature
+      in: header
+      required: true
+      description: Adapter signature header; verified against exact raw request bytes and never persisted/logged.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 4096
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Opaque caller key scoped to the authenticated principal and operation; never logged raw.
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 255
+    RequestId:
+      name: X-Request-Id
+      in: header
+      required: false
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 512
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 50
+    BreakState:
+      name: state
+      in: query
+      required: false
+      schema:
+        $ref: '#/components/schemas/BreakState'
+  headers:
+    NoStore:
+      description: Private money status must not be cached.
+      schema:
+        type: string
+        const: 'private, no-store'
+    IdempotencyReplayedTrue:
+      description: The exact prior request was replayed.
+      schema:
+        type: string
+        const: 'true'
+    IdempotencyReplayedFalse:
+      description: A new request was accepted.
+      schema:
+        type: string
+        const: 'false'
+    RetryAfter:
+      description: Seconds until another request is allowed.
+      schema:
+        type: integer
+        minimum: 1
+  schemas:
+    Ulid:
+      type: string
+      pattern: '^[0-9A-HJKMNP-TV-Z]{26}$'
+      examples: [01J6MR7Q8CYG1J2Z3K4M5N6P7Q]
+    Money:
+      type: object
+      additionalProperties: false
+      required: [amount_minor, currency]
+      properties:
+        amount_minor:
+          type: integer
+          format: int64
+          minimum: 0
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+      examples:
+        - amount_minor: 2500
+          currency: USD
+    OperationKind:
+      type: string
+      enum:
+        - setup_instrument
+        - onboard_payee
+        - authorize
+        - capture
+        - release
+        - refund
+        - transfer
+        - payout
+        - reverse_transfer
+        - inspect
+        - alternative_refund
+    OperationState:
+      type: string
+      enum:
+        - requested
+        - executing
+        - action_required
+        - provider_pending
+        - retry_wait
+        - ambiguous
+        - succeeded
+        - declined
+        - permanent_failure
+        - failed
+        - break_required
+        - money_moved_compensation_pending
+        - compensated
+    ProviderOutcomeState:
+      type: string
+      enum: [not_started, action_required, pending, succeeded, declined, failed, reversed, unknown]
+    ApplicationState:
+      type: string
+      enum: [pending, not_required, applied, inadmissible, break_required, compensation_pending, compensated]
+    HostedAction:
+      type: object
+      additionalProperties: false
+      required: [url, expires_at]
+      properties:
+        url:
+          type: string
+          format: uri
+          description: Transient authenticated-operator action URL; never returned to an agent actor, logged or placed in telemetry.
+        expires_at:
+          type: string
+          format: date-time
+    PaymentOperation:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - kind
+        - state
+        - provider_outcome
+        - application_state
+        - domain_subject_type
+        - domain_subject_id
+        - created_at
+        - updated_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Ulid'
+        kind:
+          $ref: '#/components/schemas/OperationKind'
+        state:
+          $ref: '#/components/schemas/OperationState'
+        provider_outcome:
+          $ref: '#/components/schemas/ProviderOutcomeState'
+        application_state:
+          $ref: '#/components/schemas/ApplicationState'
+        amount:
+          description: Present for money movement kinds; null/absent for setup_instrument/onboard_payee.
+          oneOf:
+            - $ref: '#/components/schemas/Money'
+            - type: 'null'
+        domain_subject_type:
+          type: string
+          enum:
+            - instrument_binding
+            - payee_onboarding
+            - seller_activation
+            - rank_claim
+            - auction_bid
+            - slot
+            - transfer_tranche
+            - payout_withdrawal
+            - refund_case
+        domain_subject_id:
+          $ref: '#/components/schemas/Ulid'
+        safe_result_code:
+          type: [string, 'null']
+          maxLength: 64
+        safe_failure_code:
+          type: [string, 'null']
+          maxLength: 64
+        action:
+          oneOf:
+            - $ref: '#/components/schemas/HostedAction'
+            - type: 'null'
+        next_check_at:
+          type: [string, 'null']
+          format: date-time
+        authorization_capture_before:
+          description: Provider-authoritative delayed-capture deadline; present only for an inspected authorization and never inferred from a fixed network window.
+          oneOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        terminal_at:
+          type: [string, 'null']
+          format: date-time
+        disclosure:
+          description: Frozen D35/D50 quality/no-warranty copy identity for a purchase; absent for non-purchase operations.
+          oneOf:
+            - $ref: '#/components/schemas/PurchaseDisclosure'
+            - type: 'null'
+    PurchaseDisclosure:
+      type: object
+      additionalProperties: false
+      required: [version, source]
+      properties:
+        version:
+          type: string
+          minLength: 1
+          maxLength: 64
+        source:
+          type: string
+          minLength: 1
+          maxLength: 256
+    NotificationAcknowledgement:
+      type: object
+      additionalProperties: false
+      description: HTTP receipt acknowledgement only; persisted processing_status has a distinct lifecycle.
+      required: [disposition]
+      properties:
+        disposition:
+          type: string
+          enum: [accepted, duplicate]
+    BreakState:
+      type: string
+      enum: [open, investigating, compensating, resolved]
+    BreakSeverity:
+      type: string
+      enum: [warning, critical]
+    PaymentBreak:
+      type: object
+      additionalProperties: false
+      required: [id, kind, severity, state, safe_summary, version, opened_at]
+      properties:
+        id:
+          $ref: '#/components/schemas/Ulid'
+        kind:
+          type: string
+          maxLength: 64
+        severity:
+          $ref: '#/components/schemas/BreakSeverity'
+        state:
+          $ref: '#/components/schemas/BreakState'
+        safe_summary:
+          type: string
+          maxLength: 500
+        operation_id:
+          oneOf:
+            - $ref: '#/components/schemas/Ulid'
+            - type: 'null'
+        reconciliation_run_id:
+          oneOf:
+            - $ref: '#/components/schemas/Ulid'
+            - type: 'null'
+        version:
+          type: integer
+          minimum: 1
+        opened_at:
+          type: string
+          format: date-time
+        resolved_at:
+          type: [string, 'null']
+          format: date-time
+    PaymentBreakPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/PaymentBreak'
+        next_cursor:
+          type: [string, 'null']
+          maxLength: 512
+    RetryBreakRequest:
+      type: object
+      additionalProperties: false
+      required: [expected_version, rationale]
+      properties:
+        expected_version:
+          type: integer
+          minimum: 1
+        rationale:
+          type: string
+          minLength: 10
+          maxLength: 1000
+    ReconciliationType:
+      type: string
+      enum: [operation, event, object, balance]
+    CreateReconciliationRun:
+      type: object
+      additionalProperties: false
+      required: [rail, platform_entity, reconciliation_type, rationale]
+      properties:
+        rail:
+          type: string
+          pattern: '^[a-z][a-z0-9_-]{1,62}$'
+        platform_entity:
+          type: string
+          pattern: '^[a-z][a-z0-9_-]{1,62}$'
+        reconciliation_type:
+          $ref: '#/components/schemas/ReconciliationType'
+        from_time:
+          type: [string, 'null']
+          format: date-time
+        to_time:
+          type: [string, 'null']
+          format: date-time
+        rationale:
+          type: string
+          minLength: 10
+          maxLength: 1000
+    ReconciliationRun:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - reconciliation_type
+        - state
+        - scanned_count
+        - difference_count
+        - break_count
+        - created_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Ulid'
+        reconciliation_type:
+          $ref: '#/components/schemas/ReconciliationType'
+        state:
+          type: string
+          enum: [queued, running, succeeded, failed]
+        scanned_count:
+          type: integer
+          minimum: 0
+        difference_count:
+          type: integer
+          minimum: 0
+        break_count:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: [string, 'null']
+          format: date-time
+    Problem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
+        code:
+          type: string
+          maxLength: 64
+        correlation_id:
+          type: string
+          minLength: 8
+          maxLength: 128
+  responses:
+    Unauthenticated:
+      description: Authentication is required.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Forbidden:
+      description: Required finance capability is absent; no hidden-resource detail is returned.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotFound:
+      description: Resource is absent or not visible to the caller.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Conflict:
+      description: Idempotency key, immutable request, state or expected version conflicts.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unprocessable:
+      description: The bounded requested action is invalid for the current operation or policy.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    InvalidNotification:
+      description: Signature, timestamp, raw-body verification or entity selection failed.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    PayloadTooLarge:
+      description: Raw notification exceeds the configured safe maximum.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    RateLimited:
+      description: Request rate limit exceeded.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+        Retry-After:
+          $ref: '#/components/headers/RetryAfter'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unavailable:
+      description: The operation was not durably accepted or the required adapter is unavailable.
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'

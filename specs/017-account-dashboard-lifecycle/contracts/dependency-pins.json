@@ -1,0 +1,76 @@
+{
+  "schema_version": "ever-now-feature017-dependency-pins-v1",
+  "captured_at": "2026-08-31T15:20:46+02:00",
+  "origin_main": "5111999fa76765512072d9ba9e27e5e98c485e31",
+  "implementation_ready": false,
+  "dependencies": {
+    "007": {
+      "head": "7121281abe3a923a497d1f215c07d566dcbb7a12",
+      "contract_path": ".specify/specs/007-identity-magic-link/contracts/openapi.yaml",
+      "contract_sha256": "e9f973c6d16c81acb3ec46852089bea923b5ae9e7189ec1c83e69186eb58c54a",
+      "publication_state": "committed_clean"
+    },
+    "009": {
+      "head": "4ee5628d864dea67efe89c0c62ff6268c3ebc6be",
+      "contract_path": "specs/009-seller-activation/contracts/openapi.yaml",
+      "contract_sha256": "0d77f71cba347d80d40617d1ef7c9262569e20b29cedd21adfc1655f4f32385d",
+      "publication_state": "committed_clean"
+    },
+    "010": {
+      "head": "89f5d4ab96505e685fc348515e7feaa076f3e86f",
+      "contract_path": "specs/010-durable-payment-rail/contracts/openapi.yaml",
+      "contract_sha256": "9c171dfdd53702192e82bac2f38fa3337f956e11ddc1ad1696a3704061fefa20",
+      "publication_state": "committed_clean"
+    },
+    "011": {
+      "head": "d676e1d59664ff017e28b00761e9a054b2633727",
+      "contract_path": "specs/011-shared-action-authority/contracts/openapi.yaml",
+      "contract_sha256": "2230e58897b8e4bbe8de68b6e9d1d37e413a480fcd42ea143d609c6300a2a1f0",
+      "publication_state": "committed_clean",
+      "supporting_contracts": [
+        {
+          "contract_path": "specs/011-shared-action-authority/contracts/action-contract.schema.json",
+          "contract_sha256": "06f7b864b12b85eea9959e64a583e1d48cbc434574aa6a80df9b632a5a571dec"
+        }
+      ]
+    },
+    "012": {
+      "head": "87ccaecf67dc24777bc3d4968e792ba3c83f1ec0",
+      "contract_path": "specs/012-legal-publication-consent/contracts/openapi-overlay.yaml",
+      "contract_sha256": "ed73e015fa7c9724bfb0bca2470a0fcfed76eca250001e11f81373b1c7271d7d",
+      "publication_state": "committed_clean",
+      "supporting_contracts": [
+        {
+          "contract_path": "specs/012-legal-publication-consent/contracts/legal-package-manifest.schema.json",
+          "contract_sha256": "7e7893cee8b7313282a8ef88bb69cd8d499f13dc95b0373e6073bdd7c40d32ca"
+        }
+      ]
+    },
+    "015": {
+      "head": "0908f20a725ae6fc1fbbf5a6c52b3732f859dbbf",
+      "contract_path": "specs/015-purchased-time-fulfilment-recovery-reputation/contracts/openapi-overlay.yaml",
+      "contract_sha256": "973466e0b2f87d80f9ff1dafe56688136c85c258d9d9b44cfd926b7f2269ebc2",
+      "publication_state": "committed_clean"
+    },
+    "018": {
+      "head": "4716d88abea31cfb52eff4c586334da4f666f5f5",
+      "contract_path": "specs/018-public-profile-availability-sharing/contracts/openapi.yaml",
+      "contract_sha256": "b01ac7a2803f1554cca8b41d57ce6cbe7c268313084c84fb897315efa0fb7b86",
+      "publication_state": "untracked_draft"
+    },
+    "019": {
+      "head": "30ae613d83a6272e69aa9fffe349bc73054992ac",
+      "contract_path": "specs/019-marketplace-integrity/contracts/openapi.yaml",
+      "contract_sha256": "a0d8440d2cd61948ba7094ef94edb63f9dd00430dc4953ccf4bc4e7714b7e4f5",
+      "publication_state": "committed_clean"
+    }
+  },
+  "blocking_interfaces": [
+    "feature007_reauthentication",
+    "feature010_withdrawal_admission",
+    "feature007_retired_handle_release_port",
+    "feature012_retention_policy",
+    "feature015_d87_evidence_contract",
+    "feature018_committed_contract"
+  ]
+}

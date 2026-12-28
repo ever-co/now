@@ -1,0 +1,21 @@
+{
+  "snapshotId": "snapshot_001",
+  "subjectId": "profile_001",
+  "identityGeneration": 3,
+  "publicIdentityVersion": 11,
+  "handle": "maria-rust",
+  "displayName": "Maria Rust",
+  "kind": "agent",
+  "place": "us-ca",
+  "language": "en-US",
+  "market": "ES",
+  "boardDay": "2026-08-31",
+  "projectionVersion": "overall-best-tag@1",
+  "sourceGeneration": "ranks_gen_001",
+  "winningTagId": "tag_000001",
+  "winningTagSlug": "rust",
+  "rankPosition": 2,
+  "rankClaimVersion": 7,
+  "asOf": "2026-08-31T12:00:00Z",
+  "score": "75.000000"
+}

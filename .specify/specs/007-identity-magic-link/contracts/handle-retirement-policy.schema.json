@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/007/handle-retirement-policy.schema.json",
+  "title": "Feature 007 D88 handle retirement boundary",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "policy_id",
+    "retired_public_status",
+    "retired_public_body",
+    "retired_release_dependency",
+    "retired_release_default",
+    "reserved_release",
+    "reissue_inherits"
+  ],
+  "properties": {
+    "policy_id": { "const": "feature007-handle-retirement-d88-v1" },
+    "retired_public_status": { "const": 410 },
+    "retired_public_body": { "const": "reason-free" },
+    "retired_release_dependency": { "const": "Feature011-distinct-audited-staff-capability" },
+    "retired_release_default": { "const": "blocked" },
+    "reserved_release": { "const": "unauthorized" },
+    "reissue_inherits": {
+      "type": "array",
+      "maxItems": 0
+    }
+  }
+}

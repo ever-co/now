@@ -1,0 +1,20 @@
+{
+  "contract_id": "F010-IDENTITY-CONTINUATION-PORT-v1",
+  "caller": "Feature007-private-capability-v1",
+  "operations": ["getIdentityBoundActionStatus", "resumeIdentityBoundAction"],
+  "request_fields": [
+    "identity_continuation_id",
+    "authority_binding_sha256",
+    "authority_expires_at"
+  ],
+  "downstream_fields": [
+    "identity_continuation_id",
+    "action_intent_id",
+    "action_id",
+    "contract_version",
+    "internally_derived_key"
+  ],
+  "browser_statuses": ["unavailable", "pending", "completed", "action_required"],
+  "current_t075_usable": false,
+  "failure_when_absent": "feature_dependency_unavailable"
+}

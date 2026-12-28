@@ -1,0 +1,965 @@
+openapi: 3.1.0
+info:
+  title: Ever Now Public Profile API
+  version: 0.1.0-draft
+  description: >-
+    Additive contract for the existing Ever Now profile, owner edit, outbound redirect,
+    and share boundaries. Third-party verification runtime belongs to the isolated
+    Feature-018 link-verifier plugin;
+    MCP/assistant transport belongs to Feature 020.
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: https://now.ever.co
+    description: Canonical public origin
+tags:
+  - name: Profiles
+    description: Canonical public profile snapshots.
+  - name: Profile management
+    description: Versioned authorized seller mutations.
+  - name: Link verification
+    description: Profile-side verification intents and bound Feature-018 link-verifier results.
+  - name: Outbound links
+    description: Destination-bound signed redirects.
+  - name: Sharing
+    description: Content-addressed share manifests.
+x-feature007-authority-contract:
+  rawMultiplicity: >-
+    Inspect physical Authorization and x-ever-now-session instances before framework
+    normalization. Accept exactly one canonical credential shape; duplicates,
+    folded/comma values, or both shapes fail 400 credential_ambiguous before lookup.
+  bearerGrammar: ASCII-case-insensitive Bearer, exactly one SP, then 64 lowercase hexadecimal bytes.
+  forwardedGrammar: x-ever-now-session is exactly 64 lowercase hexadecimal bytes with no whitespace.
+  browserPosture: >-
+    Deployed browsers hold __Host-ever_now_session only. The same-origin web server applies
+    Feature 007 Origin and exact Content-Type admission before forwarding one
+    x-ever-now-session; the API never parses the browser cookie directly.
+x-feature018-dependency-contract:
+  schema: ./dependency-lock.schema.json
+  failClosed: >-
+    A route or response section is active only when its exact owner capability is
+    compatible. The reviewed F011 profile actions, F012 D89 act, F015 public
+    aggregate, F019 moderation/analytics, and F024 portable card are blocked.
+paths:
+  /v1/profiles/{handle}:
+    get:
+      tags: [Profiles]
+      summary: Read one canonical public profile snapshot
+      operationId: getPublicProfile
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Handle'
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: One immutable-at-version public profile snapshot.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Vary:
+              $ref: '#/components/headers/VaryAccept'
+            X-Ever-Now-Profile-Version:
+              $ref: '#/components/headers/ProfileVersion'
+          content:
+            application/json:
+              schema:
+                $ref: './public-profile.schema.json'
+        '304':
+          description: The supplied ETag identifies the current representation.
+        '404':
+          $ref: '#/components/responses/PublicProfileNotFound'
+        '410':
+          $ref: '#/components/responses/Gone'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/my/profile:
+    put:
+      tags: [Profile management]
+      summary: Update the sole unambiguously controlled seller profile
+      description: >-
+        Compatibility adapter for the confirmed route. It resolves exactly one seller
+        through Feature 011 or returns seller_selection_required. It is dormant until
+        F011 publishes the exact action manifest; current route existence is not authority.
+        New clients use the seller-scoped route.
+      operationId: replaceMyUnambiguousProfile
+      deprecated: true
+      x-ever-now-action:
+        action_id: profile.replace
+        contract_version: 1
+        side_effect_class: non_money_write
+        registration_state: blocked_missing_feature011_manifest
+        manifest_digest: null
+        surface: rest
+      security:
+        - forwardedWebSession: []
+        - bearerSession: []
+      parameters:
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './profile-command.schema.json#/$defs/ProfileInput'
+      responses:
+        '200':
+          $ref: '#/components/responses/LegacyOwnerProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '422':
+          $ref: '#/components/responses/InvalidInput'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/my/seller-identities/{seller_id}/profile:
+    put:
+      tags: [Profile management]
+      summary: Replace one explicitly selected seller profile
+      operationId: replaceSellerProfile
+      x-ever-now-action:
+        action_id: profile.replace
+        contract_version: 1
+        side_effect_class: non_money_write
+        registration_state: blocked_missing_feature011_manifest
+        manifest_digest: null
+        surface: rest
+      security:
+        - forwardedWebSession: []
+        - bearerSession: []
+      parameters:
+        - $ref: '#/components/parameters/SellerId'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './profile-command.schema.json#/$defs/ProfileInput'
+      responses:
+        '200':
+          $ref: '#/components/responses/OwnerProfileMutation'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '422':
+          $ref: '#/components/responses/InvalidInput'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/my/seller-identities/{seller_id}/link-verification-intents:
+    post:
+      tags: [Link verification]
+      summary: Create a bound one-time link verification intent
+      operationId: createLinkVerificationIntent
+      x-ever-now-action:
+        action_id: profile.link_verification.begin
+        contract_version: 1
+        side_effect_class: non_money_write
+        registration_state: blocked_missing_feature011_manifest
+        manifest_digest: null
+        surface: rest
+      security:
+        - forwardedWebSession: []
+        - bearerSession: []
+      parameters:
+        - $ref: '#/components/parameters/SellerId'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [link_id, method, registry_version]
+              properties:
+                link_id:
+                  $ref: '#/components/schemas/OpaqueId'
+                method:
+                  type: string
+                  minLength: 1
+                  maxLength: 32
+                  pattern: '^[a-z][a-z0-9_]*$'
+                registry_version:
+                  type: string
+                  minLength: 1
+                  maxLength: 32
+      responses:
+        '202':
+          $ref: '#/components/responses/ActionRun'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '422':
+          $ref: '#/components/responses/InvalidInput'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/my/seller-identities/{seller_id}/links/{link_id}/verification:
+    delete:
+      tags: [Link verification]
+      summary: Revoke the current verification for one link
+      operationId: revokeLinkVerification
+      x-ever-now-action:
+        action_id: profile.link_verification.revoke
+        contract_version: 1
+        side_effect_class: non_money_write
+        registration_state: blocked_missing_feature011_manifest
+        manifest_digest: null
+        surface: rest
+      security:
+        - forwardedWebSession: []
+        - bearerSession: []
+      parameters:
+        - $ref: '#/components/parameters/SellerId'
+        - $ref: '#/components/parameters/LinkId'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  enum: [seller_request]
+      responses:
+        '200':
+          $ref: '#/components/responses/OwnerProfileMutation'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/link-verification/oauth/{provider}/callback:
+    get:
+      tags: [Link verification]
+      summary: Finish a D58 OAuth proof through the in-process link-verifier port
+      description: >-
+        Browser callback for GitHub or Google/YouTube. The opaque state binds the
+        current seller/link/intent/PKCE verifier and exact post-flow destination;
+        the route accepts exactly one of code or error and never accepts a caller URL.
+      operationId: finishLinkVerificationOauth
+      x-ever-now-action-continuation:
+        action_id: profile.link_verification.begin
+        contract_version: 1
+        registration_state: blocked_missing_feature011_manifest
+        authority: opaque_state_bound_existing_action_run
+        creates_new_action: false
+        binding_schema: ./oauth-continuation.schema.json
+      x-ever-now-query-contract:
+        rule: exactly_one_of_code_or_error
+        schema:
+          oneOf:
+            - type: object
+              additionalProperties: false
+              required: [state, code]
+              properties:
+                state: { type: string, minLength: 32, maxLength: 1024, pattern: '^[A-Za-z0-9._~-]+$' }
+                code: { type: string, minLength: 1, maxLength: 2048 }
+            - type: object
+              additionalProperties: false
+              required: [state, error]
+              properties:
+                state: { type: string, minLength: 32, maxLength: 1024, pattern: '^[A-Za-z0-9._~-]+$' }
+                error: { type: string, minLength: 1, maxLength: 128 }
+      security: []
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [github, google]
+        - name: state
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 32
+            maxLength: 1024
+            pattern: '^[A-Za-z0-9._~-]+$'
+        - name: code
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 2048
+        - name: error
+          in: query
+          required: false
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 128
+      responses:
+        '303':
+          description: Verification result was applied idempotently to the existing action run and the browser returns to the inventoried dashboard route.
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+                pattern: '^https://now\\.ever\\.co/dashboard(?:[?#].*)?$'
+            Cache-Control:
+              schema:
+                type: string
+                const: private, no-store
+        '400':
+          $ref: '#/components/responses/PrivateInvalidInput'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/PrivateInvalidInput'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /out/{id}:
+    get:
+      tags: [Outbound links]
+      summary: Follow a destination-bound signed profile link
+      operationId: followProfileLink
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/OutLinkId'
+        - name: ever_now_v
+          in: query
+          required: true
+          schema:
+            type: integer
+            enum: [2]
+        - name: ever_now_ctx
+          in: query
+          required: true
+          description: Opaque bounded context containing no buyer identity.
+          schema:
+            type: string
+            minLength: 16
+            maxLength: 1024
+            pattern: '^[A-Za-z0-9_-]+$'
+        - name: ever_now_sig
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_-]{43}$'
+      responses:
+        '302':
+          description: Redirect to the stored eligible destination with server-issued signed attribution.
+          headers:
+            Location:
+              description: Safe stored destination with server-issued `ever_now_*` parameters.
+              required: true
+              schema:
+                type: string
+                format: uri
+                pattern: '^https://'
+            Cache-Control:
+              description: Always `no-store`.
+              required: true
+              schema:
+                type: string
+                const: no-store
+            Pragma:
+              description: Legacy cache prevention.
+              required: true
+              schema:
+                type: string
+                const: no-cache
+            X-Robots-Tag:
+              description: Redirects are never indexed or followed by crawlers.
+              required: true
+              schema:
+                type: string
+                const: noindex, nofollow
+        '400':
+          $ref: '#/components/responses/OutboundSyntaxInvalid'
+        '404':
+          $ref: '#/components/responses/OutboundContextInvalid'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /v1/profiles/{handle}/share-manifest:
+    get:
+      tags: [Sharing]
+      summary: Read a content-addressed share manifest for one profile version
+      operationId: getProfileShareManifest
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Handle'
+        - name: version
+          in: query
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        - name: digest
+          in: query
+          required: true
+          description: Semantic digest of the complete imported-owner fact set; profile version alone is insufficient.
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9_-]{43}$'
+      responses:
+        '200':
+          description: Public renderer inputs and asset digests for the exact profile version.
+          headers:
+            Cache-Control:
+              schema: { type: string, const: 'public, max-age=31536000, immutable' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShareManifest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /og/{name}:
+    get:
+      tags: [Sharing]
+      summary: Read the current profile OG image through the existing compatibility route
+      operationId: getCurrentProfileOgImage
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/OgName'
+      responses:
+        '200':
+          description: PNG rendered from one current canonical snapshot.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              schema: { type: string, const: 'public, max-age=0, must-revalidate' }
+            X-Content-Type-Options:
+              schema: { type: string, const: nosniff }
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /badge/{name}:
+    get:
+      tags: [Sharing]
+      summary: Read the current seller badge through the existing compatibility route
+      operationId: getCurrentProfileBadge
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/BadgeName'
+      responses:
+        '200':
+          description: Inert accessible SVG rendered from one current canonical snapshot.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              schema: { type: string, const: 'public, max-age=0, must-revalidate' }
+            X-Content-Type-Options:
+              schema: { type: string, const: nosniff }
+          content:
+            image/svg+xml:
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /og/{handle}/{digest}.png:
+    get:
+      tags: [Sharing]
+      summary: Read an exact-version content-addressed profile OG image
+      operationId: getProfileOgImageByDigest
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Handle'
+        - $ref: '#/components/parameters/Digest'
+      responses:
+        '200':
+          description: Immutable PNG whose input digest matches the path.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              schema: { type: string, const: 'public, max-age=31536000, immutable' }
+            X-Content-Type-Options:
+              schema: { type: string, const: nosniff }
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+  /badge/{handle}/{digest}.svg:
+    get:
+      tags: [Sharing]
+      summary: Read an exact-version content-addressed accessible seller badge
+      operationId: getProfileBadgeByDigest
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/Handle'
+        - $ref: '#/components/parameters/Digest'
+      responses:
+        '200':
+          description: Immutable inert SVG whose input digest matches the path.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            Cache-Control:
+              schema: { type: string, const: 'public, max-age=31536000, immutable' }
+            X-Content-Type-Options:
+              schema: { type: string, const: nosniff }
+            Content-Security-Policy:
+              schema: { type: string, const: "default-src 'none'; style-src 'unsafe-inline'; sandbox" }
+          content:
+            image/svg+xml:
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+components:
+  securitySchemes:
+    forwardedWebSession:
+      type: apiKey
+      in: header
+      name: x-ever-now-session
+      description: Exact Feature 007 web-server forwarding credential after browser cookie/Origin/Content-Type admission.
+    bearerSession:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque-session-token
+      description: Exact Feature 007 canonical bearer session; Feature 011 resolves seller/action authority after admission.
+  parameters:
+    Handle:
+      name: handle
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 3
+        maxLength: 30
+        pattern: '^[a-z](?:[a-z0-9]|-(?!-)){1,28}[a-z0-9]$'
+    SellerId:
+      name: seller_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/OpaqueId'
+    LinkId:
+      name: link_id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/OpaqueId'
+    OutLinkId:
+      name: id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/OpaqueId'
+    OgName:
+      name: name
+      in: path
+      required: true
+      description: Existing route spelling containing the canonical handle and `.png` suffix.
+      schema:
+        type: string
+        pattern: '^[a-z](?:[a-z0-9]|-(?!-)){1,28}[a-z0-9]\.png$'
+    BadgeName:
+      name: name
+      in: path
+      required: true
+      description: Existing route spelling containing the canonical handle and `.svg` suffix.
+      schema:
+        type: string
+        pattern: '^[a-z](?:[a-z0-9]|-(?!-)){1,28}[a-z0-9]\.svg$'
+    Digest:
+      name: digest
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^[A-Za-z0-9_-]{43}$'
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: Strong ETag for the expected profile version.
+      schema:
+        type: string
+        minLength: 3
+        maxLength: 128
+    IfNoneMatch:
+      name: If-None-Match
+      in: header
+      required: false
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 128
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 128
+        pattern: '^[A-Za-z0-9._:-]+$'
+  headers:
+    ETag:
+      description: Strong validator bound to profile contract version and semantic digest.
+      schema:
+        type: string
+    ProfileVersion:
+      description: Monotonic public profile version represented by the response.
+      schema:
+        type: integer
+        minimum: 1
+    VaryAccept:
+      description: Media negotiation varies by Accept.
+      schema:
+        type: string
+        const: Accept
+  schemas:
+    OpaqueId:
+      type: string
+      minLength: 8
+      maxLength: 128
+      pattern: '^[A-Za-z0-9_-]+$'
+    Feature011ActionRun:
+      $ref: './feature011-action-run.schema.json'
+    Problem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        code:
+          type: string
+          minLength: 3
+          maxLength: 64
+          pattern: '^[a-z][a-z0-9_]*$'
+        detail:
+          type: string
+          maxLength: 500
+        correlation_id:
+          type: string
+          maxLength: 128
+    PublicProfileNotFoundProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          const: https://now.ever.co/problems/profile-not-found
+        title:
+          type: string
+          const: Profile not found
+        status:
+          type: integer
+          const: 404
+        code:
+          type: string
+          const: profile_not_found
+    PublicProfileGoneProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          const: https://now.ever.co/problems/profile-gone
+        title:
+          type: string
+          const: Profile no longer available
+        status:
+          type: integer
+          const: 410
+        code:
+          type: string
+          const: profile_gone
+    OutboundContextInvalidProblem:
+      type: object
+      additionalProperties: false
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, const: https://now.ever.co/problems/outbound-context-invalid }
+        title: { type: string, const: Link unavailable }
+        status: { type: integer, const: 404 }
+        code: { type: string, const: outbound_context_invalid }
+    ShareManifest:
+      type: object
+      additionalProperties: false
+      required: [contract_version, snapshot_contract_version, profile_version, semantic_digest, source_watermarks, renderer_version, og_url, badge_url, inputs_digest, subset_declarations]
+      properties:
+        contract_version:
+          const: profile-share-manifest.v1
+        snapshot_contract_version:
+          const: public-profile.v1
+        profile_version:
+          type: integer
+          minimum: 1
+        semantic_digest:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{43}$'
+        renderer_version:
+          type: string
+          minLength: 1
+          maxLength: 64
+        og_url:
+          type: string
+          format: uri
+        badge_url:
+          type: string
+          format: uri
+        inputs_digest:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{43}$'
+        source_watermarks:
+          type: object
+          minProperties: 1
+          maxProperties: 24
+          propertyNames: { pattern: '^F[0-9]{3}$' }
+          additionalProperties: { type: string, minLength: 1, maxLength: 128 }
+        subset_declarations:
+          type: array
+          minItems: 2
+          maxItems: 8
+          items:
+            type: object
+            additionalProperties: false
+            required: [asset, included_sections, excluded_sections]
+            properties:
+              asset: { type: string, enum: [og_png, badge_svg, share_kit] }
+              included_sections:
+                type: array
+                uniqueItems: true
+                items: { type: string, enum: [identity, links, availability, offer, ranks, legal, share] }
+              excluded_sections:
+                type: array
+                uniqueItems: true
+                items: { type: string, enum: [identity, links, availability, offer, ranks, track_record, legal, share, purchase] }
+  responses:
+    ActionRun:
+      description: Exact Feature 011 action-run projection; any profile result is inside `safe_result` and no local mutation status exists.
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: private, no-store
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Feature011ActionRun'
+    OwnerProfileMutation:
+      $ref: '#/components/responses/ActionRun'
+    LegacyOwnerProfile:
+      $ref: '#/components/responses/ActionRun'
+    Unauthorized:
+      description: No current eligible credential.
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: private, no-store
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Forbidden:
+      description: Credential lacks authority for the selected seller or action.
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: private, no-store
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotFound:
+      description: No eligible public resource exists at this boundary.
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: private, no-store
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    PublicProfileNotFound:
+      description: No eligible public profile is disclosed; reserved, malformed, unheld, and private states share this exact reason-free response.
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: no-store
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/PublicProfileNotFoundProblem'
+    Gone:
+      description: The handle previously identified a public profile and is retired; the response is reason-free and supplies no canonical or prior-holder fact.
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: no-store
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/PublicProfileGoneProblem'
+    Conflict:
+      description: Idempotency, seller selection, or current-state conflict.
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: private, no-store
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    PreconditionFailed:
+      description: The supplied expected profile version is stale.
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: private, no-store
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    InvalidInput:
+      description: Bounded syntax or semantic validation failed before mutation/redirect.
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: private, no-store
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    RateLimited:
+      description: Approved abuse budget was exceeded without creating an existence oracle.
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: private, no-store
+        Retry-After:
+          description: Delay before retry when known.
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unavailable:
+      description: An authoritative dependency is unavailable; clients must not invent an empty profile.
+      headers:
+        Cache-Control:
+          schema:
+            type: string
+            const: private, no-store
+        Retry-After:
+          description: Delay before retry when known.
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    PrivateInvalidInput:
+      $ref: '#/components/responses/InvalidInput'
+    OutboundSyntaxInvalid:
+      description: Bounded syntax failed before any link lookup; this response says nothing about existence.
+      headers:
+        Cache-Control:
+          schema: { type: string, const: no-store }
+        X-Robots-Tag:
+          schema: { type: string, const: 'noindex, nofollow' }
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    OutboundContextInvalid:
+      description: Generic response for every semantic invalidity after syntax parsing, including unknown id and bad signature.
+      headers:
+        Cache-Control:
+          schema: { type: string, const: no-store }
+        X-Robots-Tag:
+          schema: { type: string, const: 'noindex, nofollow' }
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/OutboundContextInvalidProblem'

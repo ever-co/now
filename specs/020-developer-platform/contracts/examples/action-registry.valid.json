@@ -1,0 +1,43 @@
+{
+  "projection_version": "1.0.0",
+  "projection_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "feature011_registry_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "feature011_schema_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "source_sha": "4716d88abea31cfb52eff4c586334da4f666f5f5",
+  "actions": [
+    {
+      "action_id": "profile.get_public",
+      "contract_version": 1,
+      "manifest_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "side_effect_class": "read",
+      "feature011_action_schema_id": "https://now.ever.co/schemas/action-contract/v1",
+      "feature011_action_run_schema_id": "https://now.ever.co/schemas/action-run/v1",
+      "transport": {
+        "rest": {
+          "mode": "read_only",
+          "feature011_surface": "rest",
+          "authoritative_manifest_match": true,
+          "name": "getPublicProfile"
+        },
+        "mcp": {
+          "mode": "read_only",
+          "feature011_surface": "mcp",
+          "authoritative_manifest_match": true,
+          "name": "get_profile"
+        },
+        "sdk": {
+          "mode": "read_only",
+          "feature011_surface": "rest",
+          "authoritative_manifest_match": true,
+          "name": "getPublicProfile"
+        },
+        "cli": {
+          "mode": "forbidden",
+          "feature011_surface": "rest",
+          "authoritative_manifest_match": true,
+          "omission_reason": "The authoritative Feature 011 manifest forbids this transport projection."
+        }
+      }
+    }
+  ]
+}

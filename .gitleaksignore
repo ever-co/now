@@ -1,0 +1,41 @@
+# gitleaks findings reviewed for spec 035 FR-010 (a) — every one a false positive.
+# A fingerprint is commit:file:rule:line; none of these lines holds a secret value. Add a line
+# here only after the same review: a real
+# secret is ROTATED first (spec 035 FR-010 (a)), never only listed or deleted from history.
+
+# stripe-access-token — `sk_test_` placeholders of 11 lowercase characters in Rust unit tests (a
+# real key is ~100 characters); the rail is configured from the environment, never from source.
+2f162cd17d4a936e72ad3594983db0a5d717548a:crates/plugins/payments-stripe/src/lib.rs:stripe-access-token:207
+639d783b0dc9a74c21f5479f0f18042714ab10c9:crates/plugins/payments-stripe/src/rail.rs:stripe-access-token:747
+fde906a6fb21635d230037d97434716691edce04:crates/plugins/payments-stripe/src/lib.rs:stripe-access-token:161
+fde906a6fb21635d230037d97434716691edce04:crates/plugins/payments-stripe/src/rail.rs:stripe-access-token:499
+
+# generic-api-key on `whsec_` — webhook-signing TEST VECTORS: the Standard Webhooks specification`s
+# published worked example, and two conformance-fixture secrets that are base64 of a readable phrase.
+344fa2e15a527fb80cbfb5a9594a366f3fb93d9e:crates/plugins/webhooks/src/sign.rs:generic-api-key:111
+344fa2e15a527fb80cbfb5a9594a366f3fb93d9e:crates/plugins/webhooks/src/sign.rs:generic-api-key:128
+6afd36482b2dd2b767d991f8ac15439ffd225164:contracts/developer/sdk-conformance.json:generic-api-key:16
+6afd36482b2dd2b767d991f8ac15439ffd225164:contracts/developer/sdk-conformance.json:generic-api-key:24
+6afd36482b2dd2b767d991f8ac15439ffd225164:contracts/developer/sdk-conformance.json:generic-api-key:8
+
+# generic-api-key on non-secrets — idempotency keys in fixtures, git SHAs and contract digests in
+# spec contracts, schema field names and task prose that the entropy rule mistakes for keys.
+3fd3618f3aa3fd2799cb656264ea74ecc49ab896:specs/021-assistant-conversation-voice/contracts/examples/assistant-protocol.invalid-inline-attachment.json:generic-api-key:10
+3fd3618f3aa3fd2799cb656264ea74ecc49ab896:specs/021-assistant-conversation-voice/contracts/examples/assistant-protocol.valid-attachment-ids.json:generic-api-key:10
+440d0226122e6be4743f2bb580f0b5f810df9993:specs/021-assistant-conversation-voice/contracts/validate-contracts.cjs:generic-api-key:585
+44bd35e67328e548429b0202d805e9cf42b0d59b:specs/021-assistant-conversation-voice/contracts/examples/assistant-protocol.valid.json:generic-api-key:10
+587c5a3c99dc006217a04c939051821fdcd62619:specs/016-public-marketplace-discovery/tasks.md:generic-api-key:85
+622538ba355df9df43d922504e724fcda887d44d:.specify/specs/007-identity-magic-link/contracts/migration-owner-trust.schema.json:generic-api-key:7
+622538ba355df9df43d922504e724fcda887d44d:.specify/specs/007-identity-magic-link/contracts/retention-policy.schema.json:generic-api-key:32
+622538ba355df9df43d922504e724fcda887d44d:.specify/specs/007-identity-magic-link/tasks.md:generic-api-key:35
+7121281abe3a923a497d1f215c07d566dcbb7a12:specs/007-identity-magic-link/contracts/migration-owner-trust.schema.json:generic-api-key:7
+7121281abe3a923a497d1f215c07d566dcbb7a12:specs/007-identity-magic-link/contracts/retention-policy.schema.json:generic-api-key:32
+7121281abe3a923a497d1f215c07d566dcbb7a12:specs/007-identity-magic-link/tasks.md:generic-api-key:42
+89f5d4ab96505e685fc348515e7feaa076f3e86f:specs/010-durable-payment-rail/tools/validate-trace.mjs:generic-api-key:456
+941c218d0186f1361c029c67049e95702693d180:crates/api/tests/checkout_required.rs:generic-api-key:78
+b5469ebd133660ba9c863654a3bad89d1d55aebd:specs/009-seller-activation/plan.md:generic-api-key:78
+bc34d52cb4111dee0dc5dffdcb45dc8a786da033:specs/021-assistant-conversation-voice/contracts/openapi.yaml:generic-api-key:72
+bc34d52cb4111dee0dc5dffdcb45dc8a786da033:specs/021-assistant-conversation-voice/contracts/openapi.yaml:generic-api-key:74
+bc34d52cb4111dee0dc5dffdcb45dc8a786da033:specs/021-assistant-conversation-voice/contracts/openapi.yaml:generic-api-key:76
+be4cc5a56145e9b41007739deb060bdbfda8687f:specs/010-durable-payment-rail/tools/validate-trace.mjs:generic-api-key:397
+f488ca79ffd19743a5374fa1392275cba4be8813:specs/011-shared-action-authority/tasks.md:generic-api-key:78

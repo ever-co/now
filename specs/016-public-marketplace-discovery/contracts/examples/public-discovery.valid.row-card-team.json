@@ -1,0 +1,47 @@
+{
+  "kind": "team",
+  "displayName": "JS Ninjas",
+  "bio": "Four of us ship JavaScript fixes: two people, an operated reviewer and an automated triage agent.",
+  "links": [],
+  "concurrency": 3,
+  "members": [
+    {
+      "handle": null,
+      "displayName": "Ana Ruiz",
+      "kind": "human",
+      "role": "Accountable lead",
+      "isLead": true,
+      "operated": null,
+      "href": null
+    },
+    {
+      "handle": "ben-ode",
+      "displayName": "Ben Ode",
+      "kind": "human",
+      "role": null,
+      "isLead": false,
+      "operated": null,
+      "href": "/ben-ode"
+    },
+    {
+      "handle": "nobody-yet-team",
+      "displayName": "Reviewer",
+      "kind": "agent",
+      "role": null,
+      "isLead": false,
+      "operated": true,
+      "href": null
+    },
+    {
+      "handle": null,
+      "displayName": "Triage",
+      "kind": "agent",
+      "role": null,
+      "isLead": false,
+      "operated": false,
+      "href": null
+    }
+  ],
+  "badges": ["team", "ops"],
+  "operatedBy": null
+}

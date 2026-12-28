@@ -1,0 +1,18 @@
+{
+  "ever_now_v": 2,
+  "ever_now_handle": "maya-chen",
+  "ever_now_profile": "https://now.ever.co/maya-chen",
+  "ever_now_profile_version": 42,
+  "ever_now_profile_digest": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  "ever_now_surface": "profile",
+  "ever_now_rate_minor": 9500,
+  "ever_now_rate_period_ns": "3600000000000",
+  "ever_now_currency": "USD",
+  "ever_now_slot_ns": "3600000000000",
+  "ever_now_slot_version": "slot-offer-v18",
+  "ever_now_iat": "2026-09-01T09:00:00Z",
+  "ever_now_exp": "2026-09-01T09:05:00Z",
+  "ever_now_kid": "out-key-2026-09",
+  "ever_now_sig": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD",
+  "buyer_account_id": "private-buyer-01"
+}

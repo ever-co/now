@@ -1,0 +1,9 @@
+{
+  "version": "v1",
+  "component": "buy-button",
+  "publicSubjectId": "profile_0001",
+  "canonicalHref": "https://ever.invalid/alice/bid",
+  "theme": "auto",
+  "locale": "en-US",
+  "partnerRef": "partner_01"
+}

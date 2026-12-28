@@ -1,0 +1,10 @@
+{
+  "schema_version": "ever-now-feature017-evidence-mutation-v1",
+  "base": "./lifecycle-evidence.valid.json",
+  "mutation": { "op": "replace", "path": "/security/appeal_upload_surfaces", "value": 1 },
+  "expected": {
+    "validator": "json_schema",
+    "valid": false,
+    "rule": "d87_forbids_every_launch_upload_surface"
+  }
+}

@@ -1,0 +1,98 @@
+{
+  "version": "ever-now-action-canonical-vectors-v1",
+  "algorithm": "RFC8785-JCS-UTF8",
+  "digest": "sha-256-lowercase-hex",
+  "vectors": [
+    {
+      "id": "request-nested-key-order-v1",
+      "profile": "ever-now-action-request-jcs-v1",
+      "input": {
+        "contract_version": 1,
+        "input": {
+          "target_id": "slot_01",
+          "currency": "USD",
+          "amount_minor": 1200
+        },
+        "action_id": "fixture.commit_money"
+      },
+      "canonical_utf8_hex": "7b22616374696f6e5f6964223a22666978747572652e636f6d6d69745f6d6f6e6579222c22636f6e74726163745f76657273696f6e223a312c22696e707574223a7b22616d6f756e745f6d696e6f72223a313230302c2263757272656e6379223a22555344222c227461726765745f6964223a22736c6f745f3031227d7d",
+      "canonical_utf8_length": 126,
+      "sha256": "849346686341b3a07e254f8b0135ba95b67abeea9fd8ff4f4a2843ba2456998a"
+    },
+    {
+      "id": "manifest-unicode-key-order-v1",
+      "profile": "jcs-utf8-ordering-primitive-v1",
+      "input": {
+        "title": "Café",
+        "surfaces": {
+          "rest": "execute",
+          "web": "forbidden"
+        },
+        "contract_version": 10,
+        "action_id": "fixture.read"
+      },
+      "canonical_utf8_hex": "7b22616374696f6e5f6964223a22666978747572652e72656164222c22636f6e74726163745f76657273696f6e223a31302c227375726661636573223a7b2272657374223a2265786563757465222c22776562223a22666f7262696464656e227d2c227469746c65223a22436166c3a9227d",
+      "canonical_utf8_length": 114,
+      "sha256": "f5f35465efc181896beef8ca029f7904c9d26b844217c2902f35e35d9acfe77a"
+    },
+    {
+      "id": "manifest-schema-valid-full-v1",
+      "profile": "ever-now-action-manifest-jcs-v1",
+      "input_file": "manifest-read-valid.json",
+      "input_schema": "../action-contract.schema.json",
+      "canonical_utf8_length": 2964,
+      "sha256": "65ca2554e6e087e016cd5692849af86b46185d16201d39ea1d20b6aed7e13d2d"
+    },
+    {
+      "id": "registry-utf8-action-then-numeric-version-v1",
+      "profile": "ever-now-action-manifest-jcs-v1-registry",
+      "input_unsorted": [
+        {
+          "action_id": "fixture.z",
+          "contract_version": 2,
+          "manifest_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        },
+        {
+          "action_id": "fixture.a",
+          "contract_version": 10,
+          "manifest_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "action_id": "fixture.a",
+          "contract_version": 2,
+          "manifest_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      ],
+      "canonical_utf8_hex": "5b7b22616374696f6e5f6964223a22666978747572652e61222c22636f6e74726163745f76657273696f6e223a322c226d616e69666573745f736861323536223a2262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262227d2c7b22616374696f6e5f6964223a22666978747572652e61222c22636f6e74726163745f76657273696f6e223a31302c226d616e69666573745f736861323536223a2261616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161227d2c7b22616374696f6e5f6964223a22666978747572652e7a222c22636f6e74726163745f76657273696f6e223a322c226d616e69666573745f736861323536223a2266666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666227d5d",
+      "canonical_utf8_length": 398,
+      "sha256": "ae838e5864620d122aac2511d5096702bfa996b099ab8a54962de9cdb68827f4"
+    }
+  ],
+  "reject_vectors": [
+    {
+      "id": "duplicate-key-before-parse",
+      "source_utf8_hex": "7b2261223a312c2261223a327d",
+      "problem": "canonical_input_invalid"
+    },
+    {
+      "id": "lone-surrogate",
+      "source_utf8_hex": "7b2278223a225c7564383030227d",
+      "problem": "canonical_input_invalid"
+    },
+    {
+      "id": "non-finite-after-number-parse",
+      "source_utf8_hex": "7b2278223a31653939397d",
+      "problem": "canonical_input_invalid"
+    },
+    {
+      "id": "invalid-utf8-overlong",
+      "source_utf8_hex": "7b2278223a22c0af227d",
+      "problem": "canonical_input_invalid"
+    },
+    {
+      "id": "schema-unknown-field",
+      "source_utf8_hex": "7b22616374696f6e5f6964223a22666978747572652e72656164222c22636f6e74726163745f76657273696f6e223a312c22756e6b6e6f776e223a747275657d",
+      "problem": "action_input_invalid"
+    }
+  ]
+}

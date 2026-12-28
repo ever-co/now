@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ever.invalid/schemas/feature022/seed-notice-delivery.schema.json",
+  "title": "Idempotent provider-confirmed seed notice delivery receipt",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contractId",
+    "semanticVersion",
+    "packageDigest",
+    "receiptId",
+    "scopeId",
+    "seedId",
+    "logicalNoticeId",
+    "workflowKind",
+    "legalBasisVersion",
+    "templateVersion",
+    "policyVersion",
+    "dedupeKeyDigest",
+    "idempotencyKeyDigest",
+    "providerOperationId",
+    "providerAttemptId",
+    "deliveryState",
+    "providerReceiptId",
+    "confirmedAt",
+    "observedAt"
+  ],
+  "properties": {
+    "contractId": { "const": "F019-NOTIFICATION-DELIVERY-RECEIPT-v1" },
+    "semanticVersion": { "type": "string", "pattern": "^[1-9][0-9]*\\.[0-9]+\\.[0-9]+$" },
+    "packageDigest": { "$ref": "#/$defs/digest" },
+    "receiptId": { "$ref": "#/$defs/id" },
+    "scopeId": { "$ref": "#/$defs/id" },
+    "seedId": { "$ref": "#/$defs/id" },
+    "logicalNoticeId": { "$ref": "#/$defs/id" },
+    "workflowKind": { "const": "article14_notice" },
+    "legalBasisVersion": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "templateVersion": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "policyVersion": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "dedupeKeyDigest": { "$ref": "#/$defs/digest" },
+    "idempotencyKeyDigest": { "$ref": "#/$defs/digest" },
+    "providerOperationId": { "$ref": "#/$defs/id" },
+    "providerAttemptId": { "$ref": "#/$defs/id" },
+    "deliveryState": { "enum": ["confirmed", "ambiguous", "failed"] },
+    "providerReceiptId": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9_-]{8,80}$" },
+    "confirmedAt": { "type": ["string", "null"], "format": "date-time" },
+    "observedAt": { "type": "string", "format": "date-time" }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "deliveryState": { "const": "confirmed" } },
+        "required": ["deliveryState"]
+      },
+      "then": {
+        "properties": {
+          "providerReceiptId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,80}$" },
+          "confirmedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "else": {
+        "properties": {
+          "providerReceiptId": { "type": "null" },
+          "confirmedAt": { "type": "null" }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,80}$" },
+    "digest": { "type": "string", "pattern": "^sha256:[a-f0-9]{64}$" }
+  }
+}

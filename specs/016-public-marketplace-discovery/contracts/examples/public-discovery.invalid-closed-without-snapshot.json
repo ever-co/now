@@ -1,0 +1,25 @@
+{
+  "kind": "board",
+  "coordinate": {
+    "span": "daily",
+    "day": "2026-08-30",
+    "market": "human"
+  },
+  "projection": {
+    "contract_version": "016.v1",
+    "snapshot_version": "board:closed:1",
+    "as_of": "2026-08-31T00:00:00Z",
+    "source_watermark": "outbox:10",
+    "state": "closed",
+    "degraded_reasons": []
+  },
+  "links": {
+    "self": "/daily/2026-08-30",
+    "canonical": "https://now.ever.co/daily/2026-08-30"
+  },
+  "basis": "paid_rank",
+  "entries": [],
+  "total_entries": 0,
+  "next_cursor": null,
+  "closed_snapshot": null
+}

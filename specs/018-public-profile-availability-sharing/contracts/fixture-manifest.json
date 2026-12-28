@@ -1,0 +1,213 @@
+{
+  "contract_version": "feature018-fixture-manifest.v1",
+  "suites": [
+    {
+      "schema": "public-profile.schema.json",
+      "passes": ["public-profile.valid.json", "public-profile.valid-agent.json"],
+      "fails": [
+        {
+          "file": "public-profile.invalid-buyer-identity.json",
+          "error": {
+            "instance_path": "",
+            "keyword": "additionalProperties",
+            "parameter": "additionalProperty",
+            "value": "buyer_handle"
+          }
+        },
+        {
+          "file": "public-profile.invalid-unverified-evidence.json",
+          "error": {
+            "instance_path": "/links/0/verification",
+            "keyword": "additionalProperties",
+            "parameter": "additionalProperty",
+            "value": "verified_at"
+          }
+        },
+        {
+          "file": "public-profile.invalid-agent-operator.json",
+          "error": {
+            "instance_path": "/identity/operator",
+            "keyword": "type",
+            "parameter": "type",
+            "value": "object"
+          }
+        }
+      ]
+    },
+    {
+      "schema": "public-profile.schema.json",
+      "fragment": "#/$defs/Offer",
+      "passes": ["offer.valid-block.json"],
+      "fails": [
+        {
+          "file": "offer.invalid-pricing-mode.json",
+          "error": {
+            "instance_path": "",
+            "keyword": "additionalProperties",
+            "parameter": "additionalProperty",
+            "value": "pricing_mode"
+          }
+        }
+      ]
+    },
+    {
+      "schema": "profile-command.schema.json",
+      "passes": [
+        "profile-command.valid-replace.json",
+        "profile-command.valid-verification-result.json",
+        "profile-command.valid-verification-revocation.json"
+      ],
+      "fails": [
+        {
+          "file": "profile-command.invalid-provider-secret.json",
+          "error": {
+            "instance_path": "",
+            "keyword": "additionalProperties",
+            "parameter": "additionalProperty",
+            "value": "raw_access_token"
+          }
+        },
+        {
+          "file": "profile-command.invalid-verification-binding.json",
+          "error": {
+            "instance_path": "",
+            "keyword": "required",
+            "parameter": "missingProperty",
+            "value": "destination_fingerprint"
+          }
+        },
+        {
+          "file": "profile-command.invalid-unavailable-ranges.json",
+          "error": {
+            "instance_path": "/profile/schedule/date_overrides/0/ranges",
+            "keyword": "maxItems",
+            "parameter": "limit",
+            "value": 0
+          }
+        },
+        {
+          "file": "profile-command.invalid-upload.json",
+          "error": {
+            "instance_path": "/profile",
+            "keyword": "additionalProperties",
+            "parameter": "additionalProperty",
+            "value": "upload"
+          }
+        }
+      ]
+    },
+    {
+      "schema": "outbound-attribution.schema.json",
+      "passes": ["outbound-attribution.valid.json"],
+      "fails": [
+        {
+          "file": "outbound-attribution.invalid-visitor-id.json",
+          "error": {
+            "instance_path": "",
+            "keyword": "additionalProperties",
+            "parameter": "additionalProperty",
+            "value": "buyer_account_id"
+          }
+        },
+        {
+          "file": "outbound-attribution.invalid-unsigned.json",
+          "error": {
+            "instance_path": "",
+            "keyword": "required",
+            "parameter": "missingProperty",
+            "value": "ever_now_sig"
+          }
+        }
+      ]
+    },
+    {
+      "schema": "profile-event.schema.json",
+      "passes": ["profile-event.valid.json"],
+      "fails": [
+        {
+          "file": "profile-event.invalid-private-payload.json",
+          "error": {
+            "instance_path": "",
+            "keyword": "additionalProperties",
+            "parameter": "additionalProperty",
+            "value": "buyer_id"
+          }
+        },
+        {
+          "file": "profile-event.invalid-empty-sections.json",
+          "error": {
+            "instance_path": "/changed_sections",
+            "keyword": "minItems",
+            "parameter": "limit",
+            "value": 1
+          }
+        }
+      ]
+    },
+    {
+      "schema": "oauth-continuation.schema.json",
+      "passes": ["oauth-continuation.valid.json"],
+      "fails": [
+        {
+          "file": "oauth-continuation.invalid-open-redirect.json",
+          "error": {
+            "instance_path": "/redirect_origin",
+            "keyword": "const",
+            "parameter": "allowedValue",
+            "value": "https://now.ever.co"
+          }
+        }
+      ]
+    },
+    {
+      "schema": "feature011-action-run.schema.json",
+      "passes": ["feature011-action-run.valid.json"],
+      "fails": [
+        {
+          "file": "feature011-action-run.invalid-local-status.json",
+          "error": {
+            "instance_path": "/status",
+            "keyword": "enum",
+            "parameter": "allowedValues",
+            "value": [
+              "received",
+              "awaiting_legal",
+              "awaiting_approval",
+              "awaiting_external",
+              "resuming",
+              "committed",
+              "rejected",
+              "ambiguous",
+              "failed"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "schema": "dependency-lock.schema.json",
+      "passes": ["dependency-lock.valid.json"],
+      "fails": [
+        {
+          "file": "dependency-lock.invalid-enabled-blocker.json",
+          "error": {
+            "instance_path": "/capabilities/5/surface_enabled",
+            "keyword": "const",
+            "parameter": "allowedValue",
+            "value": false
+          }
+        }
+      ]
+    },
+    {
+      "schema": "feature018-evidence.schema.json",
+      "passes": ["feature018-evidence.valid.json"],
+      "fails": []
+    },
+    {
+      "schema": "feature018-known-bad.schema.json",
+      "passes": ["feature018-evidence.known-bad.json"],
+      "fails": []
+    }
+  ]
+}

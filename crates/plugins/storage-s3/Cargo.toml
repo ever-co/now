@@ -1,0 +1,45 @@
+[package]
+name = "ever-now-plugin-storage-s3"
+description = "S3-compatible provider for the storage contract."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ever-now-storage-api = { workspace = true }
+async-trait = { workspace = true }
+# The SAME HTTP stack the Stripe rail and the mail provider already compile in — hyper 1 over
+# rustls with ring and the webpki roots. An S3 client crate would bring a second one: `aws-sdk-s3`
+# arrives with the smithy runtime, `object_store` with reqwest. `deny.toml` exists to keep the TLS
+# surface at one, and `GET`/`PUT` on single objects does not justify widening it.
+bytes = { workspace = true }
+http-body-util = { workspace = true }
+hyper = { workspace = true, features = ["client", "http1"] }
+hyper-rustls = { workspace = true }
+hyper-util = { workspace = true }
+rustls = { workspace = true }
+# SigV4 is a chain of HMAC-SHA256 applications over a canonical string. These three are already in
+# the tree for the Stripe webhook verifier, which is the same shape of problem.
+hex = { workspace = true }
+hmac = { workspace = true }
+sha2 = { workspace = true }
+time = { workspace = true }
+tokio = { workspace = true, features = ["time"] }
+
+[dev-dependencies]
+# The contract test creates its own bucket through the S3 API, signing the request with this
+# crate's own `sigv4` module and a bare hyper client — so bucket lifecycle, which belongs to the
+# operator, does not become a method on `S3Store` whose only caller is a test.
+bytes = { workspace = true }
+http-body-util = { workspace = true }
+hyper = { workspace = true, features = ["client", "http1"] }
+hyper-util = { workspace = true }
+time = { workspace = true }
+tokio = { workspace = true, features = ["rt", "macros", "rt-multi-thread", "time"] }

@@ -1,0 +1,22 @@
+{
+  "action_run_id": "action_run_profile_01",
+  "action_id": "profile.replace",
+  "contract_version": 1,
+  "status": "committed",
+  "outcome": "completed",
+  "provider_outcome": null,
+  "application_state": null,
+  "correlation_id": "correlation_profile_01",
+  "safe_result": {
+    "result_type": "profile_mutation",
+    "profile_version": 43,
+    "semantic_digest": "EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEE"
+  },
+  "problem": null,
+  "continuation": null,
+  "started_at": "2026-09-01T09:00:00Z",
+  "updated_at": "2026-09-01T09:00:01Z",
+  "completed_at": "2026-09-01T09:00:01Z",
+  "as_of_sequence": 4,
+  "as_of_time": "2026-09-01T09:00:01Z"
+}

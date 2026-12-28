@@ -1,0 +1,40 @@
+{
+  "name": "ever-now",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "packageManager": "pnpm@10.34.5",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "typecheck": "turbo run typecheck",
+    "build": "turbo run build",
+    "test": "turbo run test",
+    "check:d89-absence": "node tools/check-feature024-d89.mjs",
+    "test:d89-absence": "node --test tests/architecture/feature024-d89.test.mjs",
+    "test:feature024:evidence": "node --test tests/release/feature024-evidence.test.mjs",
+    "collect:feature024:d89": "node tools/collect-feature024-d89.mjs",
+    "verify:feature024:d89": "node --test tests/architecture/feature024-d89.test.mjs tests/release/feature024-evidence.test.mjs && node tools/check-feature024-d89.mjs",
+    "verify:feature024:d89-evidence": "node tools/collect-feature024-d89.mjs && node tools/check-feature024-evidence.mjs --only d89-absence",
+    "verify:feature024:evidence": "node tools/check-feature024-evidence.mjs",
+    "verify:feature018:contracts": "node specs/018-public-profile-availability-sharing/contracts/verify-contracts.mjs",
+    "verify:feature018:evidence": "node specs/018-public-profile-availability-sharing/contracts/verify-release-evidence.mjs specs/018-public-profile-availability-sharing/contracts/examples/feature018-evidence.valid.json --sha aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa --dependency-lock specs/018-public-profile-availability-sharing/contracts/examples/dependency-lock.valid.json --self-test",
+    "contracts:016": "node specs/016-public-marketplace-discovery/contracts/validate-contracts.cjs",
+    "contracts:016:self-test": "node specs/016-public-marketplace-discovery/contracts/validate-contracts.cjs --self-test",
+    "verify:feature021:contracts": "node specs/021-assistant-conversation-voice/contracts/validate-contracts.cjs --self-test && node specs/021-assistant-conversation-voice/contracts/validate-contracts.cjs",
+    "verify:feature015:appeal-evidence": "node specs/015-purchased-time-fulfilment-recovery-reputation/contracts/verify-appeal-evidence.mjs --self-test && node specs/015-purchased-time-fulfilment-recovery-reputation/contracts/verify-appeal-evidence.mjs",
+    "verify:feature010:trace": "node specs/010-durable-payment-rail/tools/validate-trace.mjs"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.5.11",
+    "ajv": "^8.21.0",
+    "ajv-formats": "^3.0.1",
+    "chrome-launcher": "1.2.1",
+    "lighthouse": "13.4.1",
+    "turbo": "2.10.12",
+    "typescript": "5.9.3"
+  }
+}

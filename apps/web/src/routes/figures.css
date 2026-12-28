@@ -1,0 +1,135 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/**
+ * The FIGURE TILE: a big number with its label under it, and the grid the tiles sit in.
+ *
+ * Three surfaces render it — `/stats` (eight tiles), `/about` (the live counter strip) and the
+ * dashboard's summary — and they share one set of rules deliberately: the number that says how
+ * much has been sold should not be drawn one way on the page that reports it and another on the
+ * page that celebrates it.
+ *
+ * KEPT OUT OF `app.css`. `app.css` is inlined into every HTML response only while it fits under
+ * a 32 KB ceiling, and past it EVERY page waits on a render-blocking stylesheet request before
+ * first paint, including the twenty-odd
+ * that have no figure on them at all. A component on three routes is a component three routes
+ * load, not one the whole market carries.
+ *
+ * Nothing was rewritten on the way over — a size fix that also changed a rule would be a
+ * behaviour change wearing a measurement's clothes. Route stylesheets are linked AFTER `app.css`,
+ * so the shared component rules these override (`.card`, `.kicker`) still lose to them, and the
+ * board's own `.board-counters .counter-value` still out-specifies `.counter-value` here however
+ * the two sheets are ordered.
+ */
+/* ── /stats and /about: figures ──────────────────────────────────────────────── */
+.stat-methodology,
+.counter-note {
+  color: var(--muted);
+  max-width: var(--measure);
+}
+/* The /stats grid lives inside a positioned wrapper so the patcher’s "showing values as of …"
+   note can float OVER the tiles. Inserted in normal flow it would shove all eight of them down —
+   a layout shift caused by the very notice that says the numbers stopped moving. Same shape, and
+   same reason, as `.board-live > .stale-note`. */
+.stats-live {
+  position: relative;
+}
+.stats-live > .stale-note {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  margin: 0;
+  z-index: 2;
+}
+/* THE FLOOR IS THE WIDEST FIGURE, not a round number.
+
+   10.5rem gave a 168 px tile, 134 px of it inside the padding, and `.stat-value` is
+   `--text-2xl` serif with `overflow: visible` — so a figure wider than that did not ellipsise or
+   wrap, it PAINTED OVER THE TILE BESIDE IT. Measured on `/dashboard` at 1440 and at 1280, both
+   themes: the canvas is 648 px there (the app's frame beside it), auto-fit packed three 175 px
+   tiles into it, and `$7,500.00` needed 175 px in a 141 px box — the number's right edge landed
+   at x 909 while its own tile ended at 892 and the NEXT tile began at 904.
+
+   13.5rem is 216 px, 182 px of content, which holds today's figures with room over. It is a
+   FLOOR and not a width — `1fr` still spends everything the row has — so the widest surfaces are
+   untouched and the change is entirely in the cramped ones. Both columns of this table were
+   measured in one run, on the same pages, with develop's floor forced back on by an injected
+   `!important` rule so nothing but the floor differed:
+
+          surface        develop            this sheet
+     1440 /dashboard     3 x 175px  ✗       2 x 269px  ok
+     1440 /stats         3 x 216px          3 x 216px       unchanged
+     1280 /dashboard     3 x 175px  ✗       2 x 269px  ok
+     1280 /stats         3 x 216px          3 x 216px       unchanged
+     1024 /dashboard     1 x 334px          1 x 334px       unchanged
+     1024 /stats         3 x 211px          2 x 322px
+      768 /dashboard     3 x 215px          2 x 329px
+      768 /stats         3 x 216px          3 x 216px       unchanged
+      390 both           1 x 358px          1 x 358px       unchanged
+
+   The two rows marked ✗ are the ones where `$7,500.00` measured 175 px inside a 141 px box. The
+   two unmarked rows that still change — /stats at 1024 and /dashboard at 768 — are the price:
+   three columns become two on a canvas where a third column was only ever 211-215 px, which is
+   under the 216 px a figure of that size needs. Nothing that fitted before stops fitting. */
+.stats-grid,
+.counter-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13.5rem, 1fr));
+  gap: var(--space-3);
+  margin: var(--space-5) 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+/* One tile per row on a phone: two 173px tiles cannot hold a value like $17,884,700 at 2xl, and a
+   number that breaks mid-way is worse than a taller page (e2e/phone-layout.spec.ts, /stats). */
+@media (max-width: 40em) {
+  .stats-grid,
+  .counter-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stat-value,
+  .counter-value {
+    min-width: 0;
+  }
+}
+/* The same relief, asked of the CANVAS instead of the viewport — the orphaned half of the rule
+   above.
+
+   The media query cannot see the surface these tiles are actually drawn on. The dashboard's
+   canvas is 648 px at a 1440 px viewport and 432 px at 1024 px, because the app's
+   frame is spent before the panel gets any width — so a `/dashboard` tile is as cramped
+   at 1440 as a `/stats` tile is on a phone, and `max-width: 40em` fires on neither.
+
+   `.canvas` already declares `container-type: inline-size; container-name: canvas` (app.css), and
+   `/` and `/tag/{slug}` already band their boards off it. 27rem is where two tiles at the floor
+   above stop fitting side by side (2 x 216 px + the 12 px gap = 444 px), so below it there is one
+   column, which is the same answer the phone rule gives for the same reason. */
+@container canvas (max-width: 27rem) {
+  .stats-grid,
+  .counter-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stat-value,
+  .counter-value {
+    min-width: 0;
+  }
+}
+.stat-tile,
+.counter-strip .counter {
+  padding: var(--space-4);
+}
+.stat-value,
+.counter-value {
+  display: block;
+  font-family: var(--font-serif);
+  font-size: var(--text-2xl);
+  font-weight: 600;
+  line-height: 1.1;
+}
+.stat-label,
+.counter-label {
+  display: block;
+  margin-top: var(--space-2);
+}
+.counter-strip-block {
+  margin: var(--space-7) 0 0;
+}

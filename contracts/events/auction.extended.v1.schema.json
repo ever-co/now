@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ever-now:events:auction.extended:v1",
+  "title": "auction.extended v1",
+  "description": "A bid inside the quiet period moved the auction's close.",
+  "type": "object",
+  "required": ["auction", "seller", "previous_close", "scheduled_close", "hard_cap"],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The version of the shape this body was written at — at least 1, so a body written at a later version (a strict superset) still validates against this one. Absent on rows written before versions existed; read a missing version as 1."
+    },
+    "auction": {
+      "type": "string",
+      "minLength": 1
+    },
+    "seller": {
+      "$ref": "#/$defs/handle"
+    },
+    "previous_close": {
+      "$ref": "#/$defs/datetime"
+    },
+    "scheduled_close": {
+      "$ref": "#/$defs/datetime"
+    },
+    "hard_cap": {
+      "$ref": "#/$defs/datetime",
+      "description": "The close can never pass this."
+    }
+  },
+  "$defs": {
+    "datetime": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "handle": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A seller's public handle."
+    }
+  }
+}

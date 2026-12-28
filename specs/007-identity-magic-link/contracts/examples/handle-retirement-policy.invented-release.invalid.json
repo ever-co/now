@@ -1,0 +1,9 @@
+{
+  "policy_id": "feature007-handle-retirement-d88-v1",
+  "retired_public_status": 410,
+  "retired_public_body": "retired for policy violation",
+  "retired_release_dependency": "Feature007-claim-route",
+  "retired_release_default": "allowed",
+  "reserved_release": "staff-can-release",
+  "reissue_inherits": ["rank", "sales"]
+}

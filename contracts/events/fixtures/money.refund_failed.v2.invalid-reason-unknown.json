@@ -1,0 +1,13 @@
+{
+  "amount_minor": 6300,
+  "buyer": "01M67GCNYG91CFC68S7X0JFTWB",
+  "currency": "USD",
+  "minutes_refunded": null,
+  "movement_key": "money.refund_committed|auction:bid:k44484300x7:capture:01M67GCNZTJFHM4KGQ4H106ZWX:buyer-cancel-refund",
+  "payer": "01M67GCNYG91CFC68S7X0JFTWB",
+  "reason": "outbid",
+  "sale": "bid:k44484300x7:capture",
+  "schema_version": 2,
+  "seller": "cagent914245000x2",
+  "slot_id": "01M67GCNZTJFHM4KGQ4H106ZWX"
+}

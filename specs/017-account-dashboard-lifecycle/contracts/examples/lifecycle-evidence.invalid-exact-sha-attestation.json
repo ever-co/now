@@ -1,0 +1,14 @@
+{
+  "schema_version": "ever-now-feature017-evidence-mutation-v1",
+  "base": "./lifecycle-evidence.valid.json",
+  "mutation": {
+    "op": "replace",
+    "path": "/ci/subject_sha_verification/attestation_sha256",
+    "value": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  },
+  "expected": {
+    "validator": "semantic_verifier",
+    "valid": false,
+    "rule": "github_run_head_must_equal_document_git_sha"
+  }
+}

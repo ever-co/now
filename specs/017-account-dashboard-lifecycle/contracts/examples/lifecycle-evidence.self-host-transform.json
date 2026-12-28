@@ -1,0 +1,35 @@
+{
+  "schema_version": "ever-now-feature017-evidence-mutation-v1",
+  "base": "./lifecycle-evidence.valid.json",
+  "mutation": {
+    "op": "replace",
+    "path": "/provider_posture",
+    "value": {
+      "mode": "no_enabled_external_effects",
+      "enabled_effects": [],
+      "effects": [
+        {
+          "effect_id": "payout.not_applicable",
+          "corridor": "self-host",
+          "rail": "not_applicable",
+          "posture": "disabled",
+          "enabled": false,
+          "outcome": "disabled",
+          "payment_operation_id": null,
+          "correlation_id": null,
+          "paired_control_id": null,
+          "dispatcher_path_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "provider_receipt_sha256": null,
+          "outward_call_count": 0,
+          "refusal_code": null,
+          "evidence_sha256": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef"
+        }
+      ]
+    }
+  },
+  "expected": {
+    "validator": "json_schema",
+    "valid": true,
+    "rule": "self_host_requires_no_enabled_effects"
+  }
+}

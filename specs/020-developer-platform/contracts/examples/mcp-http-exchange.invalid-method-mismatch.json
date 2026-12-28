@@ -1,0 +1,16 @@
+{
+  "headers": {
+    "content-type": "application/json",
+    "mcp-protocol-version": "2026-07-28",
+    "mcp-method": "tools/list"
+  },
+  "body": {
+    "jsonrpc": "2.0",
+    "id": "req-1",
+    "method": "tools/call",
+    "params": {
+      "name": "get_profile",
+      "arguments": {}
+    }
+  }
+}

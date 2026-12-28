@@ -1,0 +1,808 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/feature017/lifecycle-evidence-v2.json",
+  "title": "Ever Now account lifecycle exact-SHA evidence v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "git_sha",
+    "generated_at",
+    "dependency_pins_sha256",
+    "dependency_readiness",
+    "decisions",
+    "contracts",
+    "corpus",
+    "performance",
+    "database",
+    "browser",
+    "provider_posture",
+    "security",
+    "ci"
+  ],
+  "properties": {
+    "schema_version": { "const": "ever-now-feature017-evidence-v2" },
+    "git_sha": { "$ref": "#/$defs/gitSha" },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "dependency_pins_sha256": { "$ref": "#/$defs/sha256" },
+    "dependency_readiness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["implementation_ready", "blocking_interfaces", "verified_against_pin_digest"],
+      "properties": {
+        "implementation_ready": { "type": "boolean", "const": true },
+        "blocking_interfaces": { "type": "array", "maxItems": 0 },
+        "verified_against_pin_digest": { "type": "boolean", "const": true }
+      }
+    },
+    "decisions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "D77",
+        "D87",
+        "D88",
+        "GATE-017-01",
+        "GATE-017-02",
+        "GATE-017-03",
+        "GATE-017-04",
+        "GATE-017-05",
+        "GATE-017-06",
+        "GATE-017-07",
+        "GATE-017-08"
+      ],
+      "properties": {
+        "D77": { "$ref": "#/$defs/ruledDecision" },
+        "D87": { "$ref": "#/$defs/ruledDecision" },
+        "D88": { "$ref": "#/$defs/ruledDecision" },
+        "GATE-017-01": { "$ref": "#/$defs/ruledDecision" },
+        "GATE-017-02": { "$ref": "#/$defs/ruledDecision" },
+        "GATE-017-03": { "$ref": "#/$defs/ruledDecision" },
+        "GATE-017-04": { "$ref": "#/$defs/ruledDecision" },
+        "GATE-017-05": { "$ref": "#/$defs/ruledDecision" },
+        "GATE-017-06": { "$ref": "#/$defs/ruledDecision" },
+        "GATE-017-07": { "$ref": "#/$defs/ruledDecision" },
+        "GATE-017-08": { "$ref": "#/$defs/ruledDecision" }
+      }
+    },
+    "contracts": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 100,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/digest" }
+    },
+    "corpus": { "$ref": "#/$defs/corpus" },
+    "performance": { "$ref": "#/$defs/performance" },
+    "database": { "$ref": "#/$defs/database" },
+    "browser": { "$ref": "#/$defs/browser" },
+    "provider_posture": { "$ref": "#/$defs/providerPosture" },
+    "security": { "$ref": "#/$defs/security" },
+    "ci": { "$ref": "#/$defs/ci" }
+  },
+  "$defs": {
+    "gitSha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "ulid": { "type": "string", "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$" },
+    "ruledDecision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "digest"],
+      "properties": { "status": { "const": "ruled" }, "digest": { "$ref": "#/$defs/sha256" } }
+    },
+    "digest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256"],
+      "properties": {
+        "path": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "sha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "corpus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seed", "version", "digest", "counts", "distribution"],
+      "properties": {
+        "seed": { "type": "integer", "minimum": 0 },
+        "version": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "digest": { "$ref": "#/$defs/sha256" },
+        "counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "accounts",
+            "attention_items",
+            "sales",
+            "purchases",
+            "payment_operations",
+            "fulfilment_cases",
+            "notification_deliveries",
+            "action_records",
+            "lifecycle_operations",
+            "export_rows"
+          ],
+          "properties": {
+            "accounts": { "type": "integer", "minimum": 100000 },
+            "attention_items": { "type": "integer", "minimum": 100000 },
+            "sales": { "type": "integer", "minimum": 100000 },
+            "purchases": { "type": "integer", "minimum": 100000 },
+            "payment_operations": { "type": "integer", "minimum": 100000 },
+            "fulfilment_cases": { "type": "integer", "minimum": 100000 },
+            "notification_deliveries": { "type": "integer", "minimum": 100000 },
+            "action_records": { "type": "integer", "minimum": 100000 },
+            "lifecycle_operations": { "type": "integer", "minimum": 100000 },
+            "export_rows": { "type": "integer", "minimum": 100000 }
+          }
+        },
+        "distribution": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "active_accounts",
+            "multi_seller_accounts",
+            "money_ambiguity_accounts",
+            "delegated_operator_accounts",
+            "legal_hold_accounts",
+            "self_host_accounts"
+          ],
+          "properties": {
+            "active_accounts": { "type": "integer", "minimum": 1, "maximum": 100000 },
+            "multi_seller_accounts": { "type": "integer", "minimum": 1, "maximum": 100000 },
+            "money_ambiguity_accounts": { "type": "integer", "minimum": 1, "maximum": 100000 },
+            "delegated_operator_accounts": { "type": "integer", "minimum": 1, "maximum": 100000 },
+            "legal_hold_accounts": { "type": "integer", "minimum": 1, "maximum": 100000 },
+            "self_host_accounts": { "type": "integer", "minimum": 1, "maximum": 100000 }
+          }
+        }
+      }
+    },
+    "performance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["policy_version", "policy_digest", "measurements"],
+      "properties": {
+        "policy_version": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "policy_digest": { "$ref": "#/$defs/sha256" },
+        "measurements": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "overview",
+            "attention",
+            "activity",
+            "sales",
+            "purchases",
+            "wallet",
+            "export"
+          ],
+          "properties": {
+            "overview": { "$ref": "#/$defs/performanceMeasurement" },
+            "attention": { "$ref": "#/$defs/performanceMeasurement" },
+            "activity": { "$ref": "#/$defs/performanceMeasurement" },
+            "sales": { "$ref": "#/$defs/performanceMeasurement" },
+            "purchases": { "$ref": "#/$defs/performanceMeasurement" },
+            "wallet": { "$ref": "#/$defs/performanceMeasurement" },
+            "export": { "$ref": "#/$defs/performanceMeasurement" }
+          }
+        }
+      }
+    },
+    "performanceMeasurement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "p95_ms",
+        "p95_budget_ms",
+        "p99_ms",
+        "p99_budget_ms",
+        "rows_read_max",
+        "buffers_max",
+        "payload_bytes_max",
+        "query_plan_sha256",
+        "within_budget"
+      ],
+      "properties": {
+        "p95_ms": { "type": "number", "minimum": 0 },
+        "p95_budget_ms": { "type": "number", "exclusiveMinimum": 0 },
+        "p99_ms": { "type": "number", "minimum": 0 },
+        "p99_budget_ms": { "type": "number", "exclusiveMinimum": 0 },
+        "rows_read_max": { "type": "integer", "minimum": 0 },
+        "buffers_max": { "type": "integer", "minimum": 0 },
+        "payload_bytes_max": { "type": "integer", "minimum": 0 },
+        "query_plan_sha256": { "$ref": "#/$defs/sha256" },
+        "within_budget": { "const": true }
+      }
+    },
+    "database": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "plans",
+        "cross_account_zero",
+        "unbounded_scans_zero",
+        "n_plus_one_zero",
+        "provider_calls_during_reads_zero"
+      ],
+      "properties": {
+        "plans": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "overview",
+            "attention",
+            "activity",
+            "sales",
+            "purchases",
+            "wallet",
+            "export"
+          ],
+          "properties": {
+            "overview": { "$ref": "#/$defs/digest" },
+            "attention": { "$ref": "#/$defs/digest" },
+            "activity": { "$ref": "#/$defs/digest" },
+            "sales": { "$ref": "#/$defs/digest" },
+            "purchases": { "$ref": "#/$defs/digest" },
+            "wallet": { "$ref": "#/$defs/digest" },
+            "export": { "$ref": "#/$defs/digest" }
+          }
+        },
+        "cross_account_zero": { "const": true },
+        "unbounded_scans_zero": { "const": true },
+        "n_plus_one_zero": { "const": true },
+        "provider_calls_during_reads_zero": { "const": true }
+      }
+    },
+    "browser": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "manifest_sha256",
+        "journey_manifest",
+        "compatibility",
+        "launch_auth",
+        "accessibility_min"
+      ],
+      "properties": {
+        "manifest_sha256": { "$ref": "#/$defs/sha256" },
+        "journey_manifest": {
+          "type": "array",
+          "minItems": 10,
+          "maxItems": 10,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/journeyDefinition" },
+          "allOf": [
+            {
+              "contains": { "$ref": "#/$defs/journeyOverview" },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": { "$ref": "#/$defs/journeyMultiSeller" },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            { "contains": { "$ref": "#/$defs/journeyMoney" }, "minContains": 1, "maxContains": 1 },
+            {
+              "contains": { "$ref": "#/$defs/journeyWithdrawal" },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": { "$ref": "#/$defs/journeyOperator" },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": { "$ref": "#/$defs/journeyLifecycle" },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": { "$ref": "#/$defs/journeyMultitab" },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": { "$ref": "#/$defs/journeySelfHost" },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            { "contains": { "$ref": "#/$defs/journeyD87" }, "minContains": 1, "maxContains": 1 },
+            { "contains": { "$ref": "#/$defs/journeyD88" }, "minContains": 1, "maxContains": 1 }
+          ]
+        },
+        "compatibility": { "$ref": "#/$defs/browserRun" },
+        "launch_auth": { "$ref": "#/$defs/browserRun" },
+        "accessibility_min": { "const": 100 }
+      }
+    },
+    "journeyDefinition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["journey_id", "actor_class"],
+      "properties": {
+        "journey_id": { "type": "string", "pattern": "^F017-[A-Z0-9_-]{3,64}$" },
+        "actor_class": {
+          "enum": [
+            "human_buyer",
+            "human_seller",
+            "multi_seller_operator",
+            "delegated_agent",
+            "self_host_operator"
+          ]
+        }
+      }
+    },
+    "journeyOverview": {
+      "type": "object",
+      "required": ["journey_id", "actor_class"],
+      "properties": {
+        "journey_id": { "const": "F017-OVERVIEW" },
+        "actor_class": { "const": "human_buyer" }
+      }
+    },
+    "journeyMultiSeller": {
+      "type": "object",
+      "required": ["journey_id", "actor_class"],
+      "properties": {
+        "journey_id": { "const": "F017-MULTI_SELLER" },
+        "actor_class": { "const": "multi_seller_operator" }
+      }
+    },
+    "journeyMoney": {
+      "type": "object",
+      "required": ["journey_id", "actor_class"],
+      "properties": {
+        "journey_id": { "const": "F017-MONEY" },
+        "actor_class": { "const": "human_seller" }
+      }
+    },
+    "journeyWithdrawal": {
+      "type": "object",
+      "required": ["journey_id", "actor_class"],
+      "properties": {
+        "journey_id": { "const": "F017-WITHDRAWAL" },
+        "actor_class": { "const": "human_seller" }
+      }
+    },
+    "journeyOperator": {
+      "type": "object",
+      "required": ["journey_id", "actor_class"],
+      "properties": {
+        "journey_id": { "const": "F017-OPERATOR" },
+        "actor_class": { "const": "delegated_agent" }
+      }
+    },
+    "journeyLifecycle": {
+      "type": "object",
+      "required": ["journey_id", "actor_class"],
+      "properties": {
+        "journey_id": { "const": "F017-LIFECYCLE" },
+        "actor_class": { "const": "human_seller" }
+      }
+    },
+    "journeyMultitab": {
+      "type": "object",
+      "required": ["journey_id", "actor_class"],
+      "properties": {
+        "journey_id": { "const": "F017-MULTITAB" },
+        "actor_class": { "const": "human_buyer" }
+      }
+    },
+    "journeySelfHost": {
+      "type": "object",
+      "required": ["journey_id", "actor_class"],
+      "properties": {
+        "journey_id": { "const": "F017-SELF_HOST" },
+        "actor_class": { "const": "self_host_operator" }
+      }
+    },
+    "journeyD87": {
+      "type": "object",
+      "required": ["journey_id", "actor_class"],
+      "properties": {
+        "journey_id": { "const": "F017-D87_EVIDENCE" },
+        "actor_class": { "const": "human_seller" }
+      }
+    },
+    "journeyD88": {
+      "type": "object",
+      "required": ["journey_id", "actor_class"],
+      "properties": {
+        "journey_id": { "const": "F017-D88_HANDLES" },
+        "actor_class": { "const": "human_seller" }
+      }
+    },
+    "browserRun": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "results",
+        "exact_manifest_match",
+        "duplicates",
+        "skipped",
+        "filtered",
+        "missing",
+        "interrupted"
+      ],
+      "properties": {
+        "results": {
+          "type": "array",
+          "minItems": 10,
+          "maxItems": 10,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/journeyResult" },
+          "allOf": [
+            {
+              "contains": { "$ref": "#/$defs/journeyOverview" },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": { "$ref": "#/$defs/journeyMultiSeller" },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            { "contains": { "$ref": "#/$defs/journeyMoney" }, "minContains": 1, "maxContains": 1 },
+            {
+              "contains": { "$ref": "#/$defs/journeyWithdrawal" },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": { "$ref": "#/$defs/journeyOperator" },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": { "$ref": "#/$defs/journeyLifecycle" },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": { "$ref": "#/$defs/journeyMultitab" },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": { "$ref": "#/$defs/journeySelfHost" },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            { "contains": { "$ref": "#/$defs/journeyD87" }, "minContains": 1, "maxContains": 1 },
+            { "contains": { "$ref": "#/$defs/journeyD88" }, "minContains": 1, "maxContains": 1 }
+          ]
+        },
+        "exact_manifest_match": { "const": true },
+        "duplicates": { "const": 0 },
+        "skipped": { "const": 0 },
+        "filtered": { "const": 0 },
+        "missing": { "const": 0 },
+        "interrupted": { "const": 0 }
+      }
+    },
+    "journeyResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "journey_id",
+        "actor_class",
+        "status",
+        "started_at",
+        "completed_at",
+        "result_sha256"
+      ],
+      "properties": {
+        "journey_id": { "type": "string", "pattern": "^F017-[A-Z0-9_-]{3,64}$" },
+        "actor_class": {
+          "enum": [
+            "human_buyer",
+            "human_seller",
+            "multi_seller_operator",
+            "delegated_agent",
+            "self_host_operator"
+          ]
+        },
+        "status": { "const": "passed" },
+        "started_at": { "type": "string", "format": "date-time" },
+        "completed_at": { "type": "string", "format": "date-time" },
+        "result_sha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "providerPosture": {
+      "oneOf": [
+        { "$ref": "#/$defs/noEnabledProviderPosture" },
+        { "$ref": "#/$defs/enabledProviderPosture" }
+      ]
+    },
+    "noEnabledProviderPosture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "enabled_effects", "effects"],
+      "properties": {
+        "mode": { "const": "no_enabled_external_effects" },
+        "enabled_effects": { "type": "array", "maxItems": 0 },
+        "effects": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "items": {
+            "allOf": [
+              { "$ref": "#/$defs/providerEffect" },
+              {
+                "type": "object",
+                "properties": {
+                  "rail": { "const": "not_applicable" },
+                  "posture": { "const": "disabled" },
+                  "enabled": { "const": false },
+                  "outcome": { "const": "disabled" },
+                  "payment_operation_id": { "type": "null" },
+                  "correlation_id": { "type": "null" },
+                  "paired_control_id": { "type": "null" },
+                  "provider_receipt_sha256": { "type": "null" },
+                  "outward_call_count": { "const": 0 },
+                  "refusal_code": { "type": "null" }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "enabledProviderPosture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "enabled_effects", "effects"],
+      "properties": {
+        "mode": { "const": "enabled_external_effects" },
+        "enabled_effects": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 32,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,95}$" }
+        },
+        "effects": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 64,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/providerEffect" },
+          "allOf": [
+            {
+              "contains": {
+                "type": "object",
+                "properties": {
+                  "rail": { "const": "stripe_connect_express" },
+                  "posture": { "const": "protected_real" },
+                  "enabled": { "const": true },
+                  "outcome": { "const": "provider_confirmed" },
+                  "outward_call_count": { "const": 1 }
+                },
+                "required": ["rail", "posture", "enabled", "outcome", "outward_call_count"]
+              },
+              "minContains": 1
+            },
+            {
+              "contains": {
+                "type": "object",
+                "properties": {
+                  "rail": { "const": "facilitated" },
+                  "posture": { "const": "protected_real" },
+                  "enabled": { "const": false },
+                  "outcome": { "const": "permanently_refused" },
+                  "outward_call_count": { "const": 0 },
+                  "refusal_code": { "const": "facilitated_mode_permanently_refused" }
+                },
+                "required": [
+                  "rail",
+                  "posture",
+                  "enabled",
+                  "outcome",
+                  "outward_call_count",
+                  "refusal_code"
+                ]
+              },
+              "minContains": 1
+            }
+          ]
+        }
+      }
+    },
+    "providerEffect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "effect_id",
+        "corridor",
+        "rail",
+        "posture",
+        "enabled",
+        "outcome",
+        "payment_operation_id",
+        "correlation_id",
+        "paired_control_id",
+        "dispatcher_path_sha256",
+        "provider_receipt_sha256",
+        "outward_call_count",
+        "refusal_code",
+        "evidence_sha256"
+      ],
+      "properties": {
+        "effect_id": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,95}$" },
+        "corridor": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$" },
+        "rail": { "enum": ["stripe_connect_express", "facilitated", "not_applicable"] },
+        "posture": { "enum": ["disabled", "fake", "protected_real"] },
+        "enabled": { "type": "boolean" },
+        "outcome": { "enum": ["provider_confirmed", "permanently_refused", "disabled"] },
+        "payment_operation_id": { "anyOf": [{ "$ref": "#/$defs/ulid" }, { "type": "null" }] },
+        "correlation_id": { "type": ["string", "null"], "minLength": 1, "maxLength": 160 },
+        "paired_control_id": { "type": ["string", "null"], "minLength": 1, "maxLength": 160 },
+        "dispatcher_path_sha256": { "$ref": "#/$defs/sha256" },
+        "provider_receipt_sha256": { "anyOf": [{ "$ref": "#/$defs/sha256" }, { "type": "null" }] },
+        "outward_call_count": { "type": "integer", "minimum": 0, "maximum": 1 },
+        "refusal_code": { "type": ["string", "null"], "maxLength": 96 },
+        "evidence_sha256": { "$ref": "#/$defs/sha256" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": { "rail": { "const": "stripe_connect_express" } },
+            "required": ["rail"]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "posture": { "const": "protected_real" },
+              "enabled": { "const": true },
+              "outcome": { "const": "provider_confirmed" },
+              "payment_operation_id": { "$ref": "#/$defs/ulid" },
+              "correlation_id": { "type": "string", "minLength": 1 },
+              "paired_control_id": { "type": "string", "minLength": 1 },
+              "provider_receipt_sha256": { "$ref": "#/$defs/sha256" },
+              "outward_call_count": { "const": 1 },
+              "refusal_code": { "type": "null" }
+            }
+          }
+        },
+        {
+          "if": {
+            "type": "object",
+            "properties": { "rail": { "const": "facilitated" } },
+            "required": ["rail"]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "posture": { "const": "protected_real" },
+              "enabled": { "const": false },
+              "outcome": { "const": "permanently_refused" },
+              "payment_operation_id": { "$ref": "#/$defs/ulid" },
+              "correlation_id": { "type": "string", "minLength": 1 },
+              "paired_control_id": { "type": "string", "minLength": 1 },
+              "provider_receipt_sha256": { "type": "null" },
+              "outward_call_count": { "const": 0 },
+              "refusal_code": { "const": "facilitated_mode_permanently_refused" }
+            }
+          }
+        }
+      ]
+    },
+    "security": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "secret_findings",
+        "provider_locator_findings",
+        "cross_account_mutations",
+        "body_authority_mutations",
+        "leak_control_detected",
+        "appeal_upload_surfaces",
+        "appeal_urls_preserved_as_given",
+        "appeal_link_label",
+        "retired_public_reason_fields",
+        "retired_sitemap_entries",
+        "automatic_release_paths",
+        "suspension_implies_release",
+        "retired_release_action_id",
+        "retired_release_capability",
+        "retired_release_dependency",
+        "reissue_inherited_rows",
+        "d87_d88_controls_sha256"
+      ],
+      "properties": {
+        "secret_findings": { "const": 0 },
+        "provider_locator_findings": { "const": 0 },
+        "cross_account_mutations": { "const": 0 },
+        "body_authority_mutations": { "const": 0 },
+        "leak_control_detected": { "const": true },
+        "appeal_upload_surfaces": { "const": 0 },
+        "appeal_urls_preserved_as_given": { "const": true },
+        "appeal_link_label": { "const": "unverified_seller_assertion" },
+        "retired_public_reason_fields": { "const": 0 },
+        "retired_sitemap_entries": { "const": 0 },
+        "automatic_release_paths": { "const": 0 },
+        "suspension_implies_release": { "const": false },
+        "retired_release_action_id": { "const": "identity.handle.release_retired@1" },
+        "retired_release_capability": { "const": "staff.handle_retired.release" },
+        "retired_release_dependency": { "const": "published_reciprocal_contract_verified" },
+        "reissue_inherited_rows": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "identity",
+            "history",
+            "feedback",
+            "rank",
+            "sales",
+            "private_references",
+            "source_watermarks",
+            "cache_metadata"
+          ],
+          "properties": {
+            "identity": { "const": 0 },
+            "history": { "const": 0 },
+            "feedback": { "const": 0 },
+            "rank": { "const": 0 },
+            "sales": { "const": 0 },
+            "private_references": { "const": 0 },
+            "source_watermarks": { "const": 0 },
+            "cache_metadata": { "const": 0 }
+          }
+        },
+        "d87_d88_controls_sha256": { "$ref": "#/$defs/sha256" }
+      }
+    },
+    "ci": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["run_id", "workflow_ref", "subject_sha_verification", "jobs"],
+      "properties": {
+        "run_id": { "type": "integer", "minimum": 1 },
+        "workflow_ref": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "subject_sha_verification": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "passed", "attestation_sha256"],
+          "properties": {
+            "method": { "const": "github_api_run_head_equals_document_git_sha" },
+            "passed": { "const": true },
+            "attestation_sha256": { "$ref": "#/$defs/sha256" }
+          }
+        },
+        "jobs": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "gates",
+            "performance",
+            "end_to_end",
+            "end_to_end_launch",
+            "protected_provider",
+            "self_host"
+          ],
+          "properties": {
+            "gates": { "$ref": "#/$defs/ciJob" },
+            "performance": { "$ref": "#/$defs/ciJob" },
+            "end_to_end": { "$ref": "#/$defs/ciJob" },
+            "end_to_end_launch": { "$ref": "#/$defs/ciJob" },
+            "protected_provider": { "$ref": "#/$defs/ciJob" },
+            "self_host": { "$ref": "#/$defs/ciJob" }
+          }
+        }
+      }
+    },
+    "ciJob": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "conclusion", "artifact_sha256"],
+      "properties": {
+        "status": { "const": "completed" },
+        "conclusion": { "const": "success" },
+        "artifact_sha256": { "$ref": "#/$defs/sha256" }
+      }
+    }
+  }
+}

@@ -1,0 +1,204 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Moved out of app.css (Feature 025) to hold the 32 KB inline ceiling: these rules match nothing
+   another page renders, and serve.mjs inlines a route-level sheet just the same. */
+
+/* ── /tags ────────────────────────────────────────────────────────────────────── */
+.tag-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+.tag-filter input {
+  min-width: 14rem;
+  flex: 1 1 14rem;
+  max-width: 24rem;
+}
+.tag-filter-clear {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.tags-scope {
+  margin: var(--space-2) 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+/* The page's fine print (`.fineprint`, app.css) under the busiest list: the scope line, the paid
+   ordering's disclosure and the way to search. Sentences, so they take the reading measure; the
+   scope line's own size gives way to the fine print's. */
+.tags-page .fineprint {
+  max-width: var(--measure);
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-xs);
+}
+.tag-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+/* The header the boards have: a figure with no label on it is decoration. It shares the row grid,
+   so header and rows cannot drift apart, and it supplies the strong rule above the list, which the
+   list does not draw on its own top edge. Tag, then the shown market's four figures: Ranks claimed,
+   Ranks paid, Time sold, Earned. The figure tracks are `minmax(width, min-content)`: a figure
+   wider than a fixed track would overflow onto its neighbour, so a track grows to its widest
+   unbreakable figure and the NAME column gives way instead; `min-content` rather than `auto`,
+   because `auto` would also grow each track to its header label's unwrapped width and squeeze
+   the name to nothing on a tablet. A header label wraps to two lines instead. */
+.tag-cols,
+.tag-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(4, minmax(4.5rem, min-content));
+  gap: var(--space-3);
+  align-items: center;
+  padding: 0 var(--space-3);
+}
+.tag-cols {
+  min-height: 2rem;
+  padding-block: var(--space-1);
+  margin-top: var(--space-3);
+  border-bottom: 1px solid var(--line-strong);
+  line-height: 1.25;
+}
+.tag-cols .right {
+  text-align: right;
+}
+.tag-row {
+  height: 2.75rem;
+  border-bottom: 1px solid var(--line);
+  /* A row's hidden phrase is positioned, and without this the browser places every one of them
+     against the whole page. Layout still runs on every row, unlike with `content-visibility`. */
+  contain: layout style;
+}
+.tag-row:hover {
+  background: var(--surface);
+}
+.tag-name {
+  color: var(--fg);
+  font-weight: 600;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tag-name:hover {
+  text-decoration: underline;
+}
+.tag-claims,
+.tag-sold,
+.tag-earned {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  text-align: right;
+  white-space: nowrap;
+}
+.tag-paid {
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+/* A narrow canvas (a phone, or a tablet beside the sidebar): the tag name takes its own line and
+   the four figures share the one under it, in four equal tracks, so nothing pushes the page
+   sideways at 320px. The buyer's page only: the seller's framing drops columns instead
+   (`sell/tags.css`). The header follows the same shape, its labels a size down to fit a track. */
+@container canvas (max-width: 36rem) {
+  .tags-page:not(.seller-tags) .tag-cols,
+  .tags-page:not(.seller-tags) .tag-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2px var(--space-2);
+    padding: var(--space-1) var(--space-2);
+  }
+  .tags-page:not(.seller-tags) .tag-row {
+    height: 3.75rem;
+  }
+  .tags-page:not(.seller-tags) .tag-cols {
+    letter-spacing: 0.02em;
+    font-size: 0.6875rem;
+  }
+  .tags-page:not(.seller-tags) .tag-name,
+  .tags-page:not(.seller-tags) .tag-col-tag {
+    grid-column: 1 / -1;
+  }
+}
+.tag-grid-block {
+  margin-top: var(--space-7);
+}
+.tag-grid-block h2 {
+  margin: 0;
+}
+/* No `content-visibility` here: it skipped layout on a hundred tap targets and axe correctly
+   reported every one as zero-sized. The page size carries the cost instead. */
+.tag-grid {
+  display: grid;
+  /* 9rem, not 11: an 11rem minimum resolves to exactly ONE column inside a 390 px phone, which
+     turns the A–Z grid into a hundred full-width rows a thumb has to scroll past. Two columns
+     fit, and a tag chip is a short name and a count — it does not need 176 px to be legible. */
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: var(--space-2);
+  list-style: none;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+}
+.tag-grid > li {
+  min-width: 0;
+  contain: layout style;
+}
+.tag-chip {
+  /* Block-level flex, not the chip base's inline-flex: an inline box sizes to its content and
+     walks straight out of its 175px grid cell on a phone; a block fills the cell and lets the
+     name ellipsize. */
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  min-height: 2.25rem;
+  border-radius: var(--radius);
+  /* A grid track is at least its content's min width unless the item says otherwise — and a
+     nowrap tag name would widen the track past the phone (found by e2e/phone-layout.spec.ts). */
+  min-width: 0;
+}
+.tag-chip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.tag-chip-count {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.tag-pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+  font-size: var(--text-sm);
+}
+.tag-mint {
+  margin-top: var(--space-7);
+  padding: var(--space-4) var(--space-5);
+}
+.tag-mint h2 {
+  margin: 0 0 var(--space-2);
+}
+.tag-mint p {
+  margin: 0;
+  color: var(--muted);
+  max-width: var(--measure);
+}
+.tag-mint .tag-filter input {
+  max-width: 18rem;
+}
+/* The claim door on /sell — the same sheet as the mint block under it. .card gives the paper,
+   not the padding (otherwise the content sits flush against the border). */
+.claim-door {
+  margin-top: var(--space-6);
+  padding: var(--space-4) var(--space-5);
+}
+.claim-door h2 {
+  margin: 0 0 var(--space-2);
+}
+.claim-door p {
+  margin: 0 0 var(--space-3);
+  color: var(--muted);
+  max-width: var(--measure);
+}

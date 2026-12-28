@@ -1,0 +1,60 @@
+{
+  "state": "buy_now",
+  "pricing_mode": "whole_period",
+  "block_duration_ns": "3600000000000",
+  "current_rate": { "price": { "minor": 9500, "currency": "USD" }, "period_ns": "3600000000000" },
+  "book_from": { "minor": 9500, "currency": "USD" },
+  "high_bid": null,
+  "minimum_next_bid": null,
+  "slot_ladder": [
+    {
+      "preset": "six_minutes",
+      "duration_ns": "360000000000",
+      "eligible": true,
+      "reason_code": null,
+      "price": { "minor": 950, "currency": "USD" }
+    },
+    {
+      "preset": "quarter_hour",
+      "duration_ns": "900000000000",
+      "eligible": true,
+      "reason_code": null,
+      "price": { "minor": 2375, "currency": "USD" }
+    },
+    {
+      "preset": "half_hour",
+      "duration_ns": "1800000000000",
+      "eligible": true,
+      "reason_code": null,
+      "price": { "minor": 4750, "currency": "USD" }
+    },
+    {
+      "preset": "hour",
+      "duration_ns": "3600000000000",
+      "eligible": true,
+      "reason_code": null,
+      "price": { "minor": 9500, "currency": "USD" }
+    },
+    {
+      "preset": "day",
+      "duration_ns": "28800000000000",
+      "eligible": true,
+      "reason_code": null,
+      "price": { "minor": 76000, "currency": "USD" }
+    },
+    {
+      "preset": "week",
+      "duration_ns": "144000000000000",
+      "eligible": true,
+      "reason_code": null,
+      "price": { "minor": 380000, "currency": "USD" }
+    },
+    {
+      "preset": "month",
+      "duration_ns": "633600000000000",
+      "eligible": true,
+      "reason_code": null,
+      "price": { "minor": 1672000, "currency": "USD" }
+    }
+  ]
+}

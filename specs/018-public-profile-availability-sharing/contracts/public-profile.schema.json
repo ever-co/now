@@ -1,0 +1,770 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/public-profile-v1.json",
+  "title": "Ever Now Public Profile Snapshot v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract_version",
+    "profile_version",
+    "semantic_digest",
+    "as_of",
+    "freshness",
+    "canonical_url",
+    "source_watermarks",
+    "identity",
+    "links",
+    "tag_ranks",
+    "availability",
+    "offer",
+    "track_record",
+    "legal",
+    "purchase",
+    "share",
+    "provenance"
+  ],
+  "properties": {
+    "contract_version": { "const": "public-profile.v1" },
+    "profile_version": { "type": "integer", "minimum": 1 },
+    "semantic_digest": { "$ref": "#/$defs/Digest" },
+    "as_of": { "type": "string", "format": "date-time" },
+    "freshness": { "type": "string", "enum": ["current", "degraded"] },
+    "canonical_url": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://now\\.ever\\.co/[a-z](?:[a-z0-9]|-(?!-)){1,28}[a-z0-9]$"
+    },
+    "source_watermarks": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 24,
+      "propertyNames": { "pattern": "^F[0-9]{3}$" },
+      "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 128 }
+    },
+    "identity": { "$ref": "#/$defs/Identity" },
+    "links": {
+      "type": "array",
+      "maxItems": 8,
+      "items": { "$ref": "#/$defs/PublicLink" }
+    },
+    "tag_ranks": {
+      "oneOf": [{ "type": "null" }, { "type": "array", "items": { "$ref": "#/$defs/TagRankFact" } }]
+    },
+    "availability": {
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/Availability" }]
+    },
+    "offer": {
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/Offer" }]
+    },
+    "track_record": {
+      "type": "null",
+      "description": "Fail-closed until Feature 015 publishes an exact reciprocal public aggregate schema and Feature 019/GATE-018-007 permits display."
+    },
+    "legal": {
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/LegalDisclosureSet" }]
+    },
+    "purchase": {
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/PurchaseAction" }]
+    },
+    "share": {
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/ShareAssets" }]
+    },
+    "provenance": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": { "$ref": "#/$defs/Provenance" }
+    }
+  },
+  "$defs": {
+    "Digest": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$"
+    },
+    "HexDigest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "Ulid": {
+      "type": "string",
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+    },
+    "OpaqueId": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "Handle": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 30,
+      "pattern": "^[a-z](?:[a-z0-9]|-(?!-)){1,28}[a-z0-9]$"
+    },
+    "Money": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["minor", "currency"],
+      "properties": {
+        "minor": { "type": "integer", "minimum": 0 },
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" }
+      }
+    },
+    "Rate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["price", "period_ns"],
+      "properties": {
+        "price": { "$ref": "#/$defs/Money" },
+        "period_ns": { "type": "string", "pattern": "^[1-9][0-9]{0,20}$" }
+      }
+    },
+    "Identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "handle",
+        "kind",
+        "concurrency",
+        "agent_disclosure",
+        "operator",
+        "time_sale_eligible",
+        "publication_state",
+        "display_name",
+        "description",
+        "locale",
+        "updated_at"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": { "kind": { "const": "human" } },
+            "required": ["kind"]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "concurrency": { "const": 1 },
+              "agent_disclosure": { "type": "null" },
+              "operator": { "type": "null" }
+            }
+          },
+          "else": {
+            "type": "object",
+            "properties": {
+              "agent_disclosure": { "type": "string", "minLength": 1, "maxLength": 300 },
+              "operator": { "$ref": "#/$defs/PublicOperatorDisclosure" }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "handle": { "$ref": "#/$defs/Handle" },
+        "kind": { "type": "string", "enum": ["human", "agent"] },
+        "concurrency": { "type": "integer", "minimum": 1 },
+        "agent_disclosure": {
+          "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 1, "maxLength": 300 }]
+        },
+        "operator": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/PublicOperatorDisclosure" }]
+        },
+        "time_sale_eligible": { "type": "boolean" },
+        "publication_state": {
+          "const": "published",
+          "description": "Additional public moderation states require an exact Feature 019 contract."
+        },
+        "display_name": {
+          "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 1, "maxLength": 60 }]
+        },
+        "description": {
+          "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 1, "maxLength": 1000 }]
+        },
+        "locale": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 35,
+              "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$"
+            }
+          ]
+        },
+        "updated_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "PublicOperatorDisclosure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "public_ref", "accountability"],
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "public_ref": {
+          "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 1, "maxLength": 256 }]
+        },
+        "accountability": { "const": "operated_by_accountable_party" }
+      }
+    },
+    "VerificationUnverified": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state"],
+      "properties": { "state": { "const": "unverified" } }
+    },
+    "VerificationVerified": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "verified_at", "verifier_key_id", "proof_version"],
+      "properties": {
+        "state": { "const": "verified" },
+        "verified_at": { "type": "string", "format": "date-time" },
+        "verifier_key_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "proof_version": { "type": "string", "minLength": 1, "maxLength": 32 }
+      }
+    },
+    "PublicLink": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "type",
+        "raw_url",
+        "out_url",
+        "display_label",
+        "display_handle",
+        "position",
+        "registry_version",
+        "verification"
+      ],
+      "properties": {
+        "id": { "$ref": "#/$defs/OpaqueId" },
+        "type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "raw_url": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 2048,
+          "pattern": "^https?://"
+        },
+        "out_url": {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 4096,
+          "pattern": "^https://now\\.ever\\.co/out/"
+        },
+        "display_label": {
+          "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 1, "maxLength": 60 }]
+        },
+        "display_handle": {
+          "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 1, "maxLength": 80 }]
+        },
+        "position": { "type": "integer", "minimum": 0, "maximum": 7 },
+        "registry_version": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "verification": {
+          "oneOf": [
+            { "$ref": "#/$defs/VerificationUnverified" },
+            { "$ref": "#/$defs/VerificationVerified" }
+          ]
+        }
+      }
+    },
+    "TagRankFact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tag_id",
+        "tag_slug",
+        "period",
+        "day",
+        "seller_kind",
+        "locale",
+        "position",
+        "paid_rank",
+        "source_version",
+        "as_of"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": { "period": { "const": "current_day" } },
+            "required": ["period"]
+          },
+          "then": {
+            "type": "object",
+            "properties": { "day": { "type": "string", "format": "date" } }
+          },
+          "else": { "type": "object", "properties": { "day": { "type": "null" } } }
+        }
+      ],
+      "properties": {
+        "tag_id": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/OpaqueId" }]
+        },
+        "tag_slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        },
+        "period": { "type": "string", "enum": ["current_day", "all_time"] },
+        "day": {
+          "oneOf": [{ "type": "null" }, { "type": "string", "format": "date" }]
+        },
+        "seller_kind": { "type": "string", "enum": ["human", "agent"] },
+        "locale": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 35,
+              "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$"
+            }
+          ]
+        },
+        "position": { "type": "integer", "minimum": 1 },
+        "paid_rank": { "$ref": "#/$defs/Money" },
+        "source_version": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "as_of": { "type": "string", "format": "date-time" }
+      }
+    },
+    "TimeRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start_local", "end_local"],
+      "properties": {
+        "start_local": { "type": "string", "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$" },
+        "end_local": { "type": "string", "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$" }
+      }
+    },
+    "WeeklyRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["weekday", "start_local", "end_local"],
+      "properties": {
+        "weekday": { "type": "integer", "minimum": 1, "maximum": 7 },
+        "start_local": { "type": "string", "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$" },
+        "end_local": { "type": "string", "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$" }
+      }
+    },
+    "Schedule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "timezone",
+        "fold_resolution",
+        "weekly_ranges",
+        "date_overrides",
+        "lead_time_ns"
+      ],
+      "properties": {
+        "timezone": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z_+-]+(?:/[A-Za-z0-9_+.-]+)*$"
+        },
+        "fold_resolution": { "type": "string", "enum": ["earlier", "later"] },
+        "weekly_ranges": { "type": "array", "items": { "$ref": "#/$defs/WeeklyRange" } },
+        "date_overrides": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["date", "unavailable", "ranges"],
+            "allOf": [
+              {
+                "if": {
+                  "type": "object",
+                  "properties": { "unavailable": { "const": true } },
+                  "required": ["unavailable"]
+                },
+                "then": {
+                  "type": "object",
+                  "properties": { "ranges": { "type": "array", "maxItems": 0 } }
+                },
+                "else": {
+                  "type": "object",
+                  "properties": { "ranges": { "type": "array", "minItems": 1 } }
+                }
+              }
+            ],
+            "properties": {
+              "date": { "type": "string", "format": "date" },
+              "unavailable": { "type": "boolean" },
+              "ranges": { "type": "array", "items": { "$ref": "#/$defs/TimeRange" } }
+            }
+          }
+        },
+        "lead_time_ns": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,20})$" }
+      }
+    },
+    "Availability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "schedule",
+        "next_slot_start",
+        "next_slot_end",
+        "slot_commitment_version"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": { "state": { "const": "available" } },
+            "required": ["state"]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "next_slot_start": { "type": "string", "format": "date-time" },
+              "next_slot_end": { "type": "string", "format": "date-time" },
+              "slot_commitment_version": { "type": "string", "minLength": 1, "maxLength": 128 }
+            }
+          },
+          "else": {
+            "type": "object",
+            "properties": {
+              "next_slot_start": { "type": "null" },
+              "next_slot_end": { "type": "null" },
+              "slot_commitment_version": { "type": "null" }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "state": { "type": "string", "enum": ["available", "busy", "paused", "unavailable"] },
+        "schedule": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/Schedule" }]
+        },
+        "next_slot_start": {
+          "oneOf": [{ "type": "null" }, { "type": "string", "format": "date-time" }]
+        },
+        "next_slot_end": {
+          "oneOf": [{ "type": "null" }, { "type": "string", "format": "date-time" }]
+        },
+        "slot_commitment_version": {
+          "oneOf": [{ "type": "null" }, { "type": "string", "minLength": 1, "maxLength": 128 }]
+        }
+      }
+    },
+    "Offer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "block_duration_ns",
+        "current_rate",
+        "book_from",
+        "high_bid",
+        "minimum_next_bid",
+        "slot_ladder"
+      ],
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": ["buy_now", "auction", "listed_unavailable", "paused"]
+        },
+        "block_duration_ns": { "type": "string", "pattern": "^[1-9][0-9]{0,20}$" },
+        "current_rate": { "$ref": "#/$defs/Rate" },
+        "book_from": { "$ref": "#/$defs/Money" },
+        "high_bid": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/Money" }]
+        },
+        "minimum_next_bid": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/Money" }]
+        },
+        "slot_ladder": {
+          "type": "array",
+          "minItems": 7,
+          "maxItems": 7,
+          "items": { "$ref": "#/$defs/SlotLadderEntry" },
+          "allOf": [
+            {
+              "contains": {
+                "type": "object",
+                "properties": {
+                  "preset": { "const": "six_minutes" },
+                  "duration_ns": { "const": "360000000000" }
+                },
+                "required": ["preset", "duration_ns"]
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "type": "object",
+                "properties": {
+                  "preset": { "const": "quarter_hour" },
+                  "duration_ns": { "const": "900000000000" }
+                },
+                "required": ["preset", "duration_ns"]
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "type": "object",
+                "properties": {
+                  "preset": { "const": "half_hour" },
+                  "duration_ns": { "const": "1800000000000" }
+                },
+                "required": ["preset", "duration_ns"]
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "type": "object",
+                "properties": {
+                  "preset": { "const": "hour" },
+                  "duration_ns": { "const": "3600000000000" }
+                },
+                "required": ["preset", "duration_ns"]
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "type": "object",
+                "properties": {
+                  "preset": { "const": "day" },
+                  "duration_ns": { "const": "28800000000000" }
+                },
+                "required": ["preset", "duration_ns"]
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "type": "object",
+                "properties": {
+                  "preset": { "const": "week" },
+                  "duration_ns": { "const": "144000000000000" }
+                },
+                "required": ["preset", "duration_ns"]
+              },
+              "minContains": 1,
+              "maxContains": 1
+            },
+            {
+              "contains": {
+                "type": "object",
+                "properties": {
+                  "preset": { "const": "month" },
+                  "duration_ns": { "const": "633600000000000" }
+                },
+                "required": ["preset", "duration_ns"]
+              },
+              "minContains": 1,
+              "maxContains": 1
+            }
+          ]
+        }
+      }
+    },
+    "SlotLadderEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["preset", "duration_ns", "eligible", "reason_code", "price"],
+      "allOf": [
+        {
+          "if": {
+            "type": "object",
+            "properties": { "eligible": { "const": true } },
+            "required": ["eligible"]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "reason_code": { "type": "null" },
+              "price": { "$ref": "#/$defs/Money" }
+            }
+          },
+          "else": {
+            "type": "object",
+            "properties": {
+              "reason_code": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[a-z][a-z0-9_]*$"
+              },
+              "price": { "type": "null" }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "preset": {
+          "type": "string",
+          "enum": ["six_minutes", "quarter_hour", "half_hour", "hour", "day", "week", "month"]
+        },
+        "duration_ns": { "type": "string", "pattern": "^[1-9][0-9]{0,20}$" },
+        "eligible": { "type": "boolean" },
+        "reason_code": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-z][a-z0-9_]*$" }
+          ]
+        },
+        "price": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/Money" }]
+        }
+      }
+    },
+    "LegalActDisclosure": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["action_class", "act_id", "act_kind", "copy_revision", "copy_sha256", "text"],
+      "properties": {
+        "action_class": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "pattern": "^[a-z][a-z0-9_.:-]*$"
+        },
+        "act_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "pattern": "^[a-z][a-z0-9_.:-]*$"
+        },
+        "act_kind": {
+          "type": "string",
+          "enum": [
+            "terms_acceptance",
+            "policy_acknowledgement",
+            "explicit_consent",
+            "withdrawal_waiver",
+            "disclosure_seen"
+          ]
+        },
+        "copy_revision": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "copy_sha256": { "$ref": "#/$defs/HexDigest" },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1000 }
+      }
+    },
+    "LegalDisclosureSet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["package_id", "package_revision", "manifest_sha256", "locale", "acts"],
+      "properties": {
+        "package_id": { "$ref": "#/$defs/Ulid" },
+        "package_revision": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "manifest_sha256": { "$ref": "#/$defs/HexDigest" },
+        "locale": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 35,
+          "pattern": "^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*$"
+        },
+        "acts": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/LegalActDisclosure" }
+        }
+      }
+    },
+    "PurchaseAction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "href",
+        "action_id",
+        "action_contract_version",
+        "action_manifest_sha256",
+        "slot_start",
+        "slot_end",
+        "slot_commitment_version",
+        "block_duration_ns",
+        "block_price",
+        "sale_unit",
+        "legal"
+      ],
+      "properties": {
+        "href": { "type": "string", "format": "uri", "pattern": "^https://now\\.ever\\.co/" },
+        "action_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "pattern": "^[a-z][a-z0-9_.:-]*$"
+        },
+        "action_contract_version": { "type": "integer", "minimum": 1 },
+        "action_manifest_sha256": { "$ref": "#/$defs/HexDigest" },
+        "slot_start": { "type": "string", "format": "date-time" },
+        "slot_end": { "type": "string", "format": "date-time" },
+        "slot_commitment_version": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "block_duration_ns": { "type": "string", "pattern": "^[1-9][0-9]{0,20}$" },
+        "block_price": { "$ref": "#/$defs/Money" },
+        "sale_unit": { "const": "block" },
+        "legal": { "$ref": "#/$defs/LegalDisclosureSet" }
+      }
+    },
+    "ShareAssets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["markdown_url", "og_url", "badge_url", "manifest_url"],
+      "properties": {
+        "markdown_url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://now\\.ever\\.co/"
+        },
+        "og_url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://now\\.ever\\.co/og/[a-z0-9-]+/[A-Za-z0-9_-]{43}\\.png$"
+        },
+        "badge_url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://now\\.ever\\.co/badge/[a-z0-9-]+/[A-Za-z0-9_-]{43}\\.svg$"
+        },
+        "manifest_url": {
+          "type": "string",
+          "format": "uri",
+          "pattern": "^https://now\\.ever\\.co/v1/profiles/[a-z0-9-]+/share-manifest\\?"
+        }
+      }
+    },
+    "Provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["section", "owner_feature", "source_version", "as_of", "state"],
+      "properties": {
+        "section": {
+          "type": "string",
+          "enum": [
+            "identity",
+            "links",
+            "availability",
+            "offer",
+            "ranks",
+            "track_record",
+            "legal",
+            "share"
+          ]
+        },
+        "owner_feature": { "type": "string", "pattern": "^F[0-9]{3}$" },
+        "source_version": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "as_of": { "type": "string", "format": "date-time" },
+        "state": { "type": "string", "enum": ["available", "unavailable", "degraded"] }
+      }
+    }
+  }
+}

@@ -1,0 +1,43 @@
+[package]
+name = "ever-now-plugin-payments-stripe"
+description = "Stripe provider for the payments contract."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+ever-now-core = { workspace = true }
+ever-now-payments-api = { workspace = true }
+ever-now-plugin-api = { workspace = true }
+async-trait = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+time = { workspace = true }
+tracing = { workspace = true }
+# The plugin owns its schema (`p_payments_stripe`): payer and payee mappings, delivery replay
+# guard, hosted-session mapping. Same reason the auction plugin links sqlx.
+sqlx = { workspace = true }
+# The notification verifier: HMAC-SHA256 over the raw body, constant-time compare.
+hmac = { workspace = true }
+sha2 = { workspace = true }
+hex = { workspace = true }
+# Ruling D67: the release candidate, pinned exact in the workspace manifest, and used ONLY here —
+# no stripe type may appear in any public signature of this crate.
+async-stripe = { workspace = true }
+async-stripe-core = { workspace = true }
+async-stripe-connect = { workspace = true }
+async-stripe-checkout = { workspace = true }
+async-stripe-shared = { workspace = true }
+async-stripe-types = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt", "macros", "rt-multi-thread"] }
+ulid = { workspace = true }
+ever-now-db = { workspace = true }

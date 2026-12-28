@@ -1,0 +1,139 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * The Ever design's background treatment, on the
+ * four marketing pages only — `/sell`, `/pricing`, `/manifesto`, `/start`. Boards keep the flat
+ * `--bg`: a dotted grid behind 25 live rows is noise, and the patcher's CLS budget is 0.
+ *
+ * One fixed layer at z-index -1 — behind everything in flow, above the root background — so the
+ * pages need no stacking-context bookkeeping of their own. No `filter: blur` (the Ever design's own note:
+ * Chromium clips blurred layers at tile boundaries on tall pages); the softness is in the stops.
+ * The grid is dark-on-light in the light theme, light-on-dark in the dark one.
+ */
+/* The Ever design's marketing CTA: 50px
+ * tall, 15px label, 10px radius, and a 1px lift under the pointer. The market's `.btn` is a 36px
+ * FORM control — right on a bid sheet, undersized as the one thing a manifesto asks you to do — so
+ * this is a modifier ADDED beside it, never a redefinition: `class="btn btn-cta btn-primary"`. It
+ * lives here because only the marketing routes render it and app.css is inlined into every
+ * response under a 32 KB ceiling.
+ *
+ * Not applied to `.claim-form button` / `.bid-submit` (36px is pinned for forms) nor to
+ * /pricing's closing CTAs (they are `.chip` by the ui-shell ruling). The global
+ * `prefers-reduced-motion` block in app.css already flattens every transition and transform below.
+ */
+.btn-cta {
+  min-height: 3.125rem;
+  padding: 0 20px;
+  font-size: 15px;
+  border-radius: var(--radius-md);
+  transition:
+    transform 0.14s,
+    color 0.2s,
+    background 0.2s,
+    border-color 0.2s,
+    box-shadow 0.25s;
+}
+.btn-cta:hover {
+  transform: translateY(-1px);
+}
+/* The Ever design's `.btn-primary:hover{background:#fff}` — the ink fill goes one step PAST --accent on hover,
+   which in this palette is the paper colour of the opposite theme. */
+.btn-cta.btn-primary:hover {
+  background: light-dark(#000000, #ffffff);
+  border-color: light-dark(#000000, #ffffff);
+  box-shadow: 0 14px 36px -12px color-mix(in srgb, var(--brand) 60%, transparent);
+}
+/* The Ever design's ghost: ink text on a hairline with a faint fill — NOT the market's `.btn-quiet`, which is
+   a borderless tertiary control. At CTA scale the quiet button had no edge at all beside the
+   primary, so the pair read as one button and a label. */
+.btn-cta.btn-quiet {
+  padding: 0 20px;
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 2%, transparent);
+  border-color: var(--line);
+}
+.btn-cta.btn-quiet:hover {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 3%, transparent);
+  border-color: var(--line-hover);
+  box-shadow: 0 12px 32px -14px rgb(0 0 0 / 0.55);
+}
+/* The dots-overflow rule. Not `inset: -2px`, which makes the element run from x=-2 to x=docWidth+2 at
+   every width measured (1440, 1280, 1024, 768, 390) on /sell, /pricing, /manifesto and /start —
+   4px wider than its own viewport, and the only overflow on the site outside the deliberately
+   scrollable legal tables. Nothing was unreachable, because the layer is fixed and z-index -1, so
+   the document never gained a horizontal scrollbar; it was still an element outside the canvas on
+   five marketing surfaces, which is the rule the responsive gate now asserts.
+
+   `inset: 0` puts the layer exactly on the viewport. `overflow: hidden` is the half that matters:
+   the two aurora blobs below are 760x640 and 700x580, positioned at `left: 0` / `right: -2%` and
+   animated with a 72px translate, so on a 390px phone they extended far past the edge on their own
+   account. They were never VISIBLE out there — `mask-image` fades the layer out well inside the
+   viewport — so clipping them changes no pixel and removes the overflow. Measured after the change
+   rather than reasoned about: see e2e/responsive-a11y.spec.ts. */
+.dots {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    radial-gradient(
+      820px 520px at 50% -8%,
+      color-mix(in srgb, var(--brand) 16%, transparent),
+      transparent 60%
+    ),
+    radial-gradient(light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.05)) 1px, transparent 1.4px);
+  background-size:
+    100% 100%,
+    28px 28px;
+  -webkit-mask-image: radial-gradient(1100px 700px at 50% 18%, #000, transparent 78%);
+  mask-image: radial-gradient(1100px 700px at 50% 18%, #000, transparent 78%);
+}
+.dots::before,
+.dots::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  opacity: 0.5;
+  animation: aurora-drift 24s ease-in-out infinite alternate;
+}
+.dots::before {
+  width: 760px;
+  height: 640px;
+  left: 0;
+  top: -10%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--brand) 26%, transparent),
+    color-mix(in srgb, var(--brand) 10%, transparent) 55%,
+    transparent 100%
+  );
+}
+.dots::after {
+  width: 700px;
+  height: 580px;
+  right: -2%;
+  top: 2%;
+  animation-duration: 32s;
+  animation-delay: -9s;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, #22d3ee 20%, transparent),
+    color-mix(in srgb, #22d3ee 8%, transparent) 55%,
+    transparent 100%
+  );
+}
+@keyframes aurora-drift {
+  from {
+    transform: translate3d(-40px, -12px, 0) scale(1);
+  }
+  to {
+    transform: translate3d(72px, 56px, 0) scale(1.2);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dots::before,
+  .dots::after {
+    animation: none;
+  }
+}

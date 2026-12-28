@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/discovery-event.schema.json",
+  "title": "Feature 016 data in the exact Feature 004 core Event envelope",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "seq", "topic", "type", "ts", "data"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$" },
+    "seq": { "type": "integer", "minimum": 1 },
+    "topic": { "type": "string", "minLength": 1, "maxLength": 256, "pattern": "^[^\\s?#]+$" },
+    "type": {
+      "type": "string",
+      "enum": [
+        "discovery.snapshot.advanced",
+        "discovery.snapshot.invalidated",
+        "discovery.archive.expunged"
+      ]
+    },
+    "ts": { "type": "string", "format": "date-time" },
+    "data": { "$ref": "#/$defs/Data" }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "type": { "const": "discovery.archive.expunged" } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": {
+          "data": {
+            "allOf": [
+              { "$ref": "#/$defs/Data" },
+              {
+                "type": "object",
+                "properties": {
+                  "resource_kind": { "const": "board" },
+                  "refetch": { "const": true }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "Data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract_version",
+        "resource_kind",
+        "resource_key",
+        "coordinate",
+        "from_watermark",
+        "to_watermark",
+        "refetch"
+      ],
+      "properties": {
+        "contract_version": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "resource_kind": {
+          "type": "string",
+          "enum": ["board", "tag_index", "day_index", "stats", "activity"]
+        },
+        "resource_key": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "coordinate": {
+          "oneOf": [
+            { "$ref": "public-discovery.schema.json#/$defs/Coordinate" },
+            { "type": "null" }
+          ]
+        },
+        "from_watermark": { "type": ["string", "null"], "minLength": 1, "maxLength": 256 },
+        "to_watermark": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "refetch": { "type": "boolean" }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "resource_kind": { "enum": ["board", "tag_index", "day_index"] } },
+            "required": ["resource_kind"]
+          },
+          "then": {
+            "properties": {
+              "coordinate": { "$ref": "public-discovery.schema.json#/$defs/Coordinate" }
+            }
+          },
+          "else": { "properties": { "coordinate": { "type": "null" } } }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,727 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/ever-now-retention-policy-v1.json",
+  "title": "ever-now-retention-policy-v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "generation",
+    "previous_policy_sha256",
+    "policy_id",
+    "issued_at",
+    "link_ttl_seconds",
+    "request_binding_epoch_ttl_seconds",
+    "request_binding_min_useful_seconds",
+    "request_binding_cookie_terminal_policy",
+    "intent_max_ttl_seconds",
+    "session_ttl_seconds",
+    "admission_event_retention_seconds",
+    "expired_token_retention_seconds",
+    "identity_continuation_terminal_pii_retention_seconds",
+    "identity_continuation_action_intent_ttl_seconds",
+    "identity_continuation_resume_capability_ttl_seconds",
+    "revoked_session_retention_seconds",
+    "credential_ciphertext_retention_seconds",
+    "maildrop_retention_seconds",
+    "outbox_retention_seconds",
+    "attempt_retention_seconds",
+    "backup_media_max_age_seconds",
+    "backup_media_destruction_method",
+    "backup_media_destruction_evidence_method",
+    "backup_media_destruction_verifier_kind",
+    "backup_media_destruction_verifier_identity_sha256",
+    "provider_region",
+    "provider_environment_sha256",
+    "provider_workflow_id",
+    "provider_integration",
+    "provider_channels",
+    "provider_roles",
+    "provider_request_deadline_seconds",
+    "minimum_useful_post_acceptance_seconds",
+    "provider_max_http_invocations_per_attempt",
+    "provider_retry_backoff_schedule_seconds",
+    "provider_reconciliation_horizon_seconds",
+    "provider_attempt_horizon_seconds",
+    "provider_api_request_retention_seconds",
+    "provider_idempotency_retention_seconds",
+    "provider_subscriber_retention_seconds",
+    "provider_transaction_retention_seconds",
+    "provider_notification_retention_seconds",
+    "provider_message_content_retention_seconds",
+    "provider_activity_event_retention_seconds",
+    "provider_content_max_age_seconds",
+    "provider_activity_max_age_seconds",
+    "provider_deletion_mode",
+    "provider_deletion_evidence_method",
+    "provider_deletion_classes",
+    "provider_deletion_proof_profile",
+    "provider_deletion_verifier_kind",
+    "provider_deletion_verifier_identity_sha256",
+    "maximum_retained_key_count",
+    "approval_key_id",
+    "approval_key_sha256",
+    "signature_b64u"
+  ],
+  "properties": {
+    "version": { "const": "ever-now-retention-policy-v1" },
+    "generation": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+    "previous_policy_sha256": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/sha256" }] },
+    "policy_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "issued_at": { "$ref": "#/$defs/instant" },
+    "link_ttl_seconds": { "$ref": "#/$defs/duration" },
+    "request_binding_epoch_ttl_seconds": { "$ref": "#/$defs/duration" },
+    "request_binding_min_useful_seconds": { "$ref": "#/$defs/duration" },
+    "request_binding_cookie_terminal_policy": {
+      "const": "retain-on-cancel-or-transient-clear-on-consume-or-db-terminal-expiry"
+    },
+    "intent_max_ttl_seconds": { "$ref": "#/$defs/duration" },
+    "session_ttl_seconds": { "$ref": "#/$defs/duration" },
+    "admission_event_retention_seconds": { "$ref": "#/$defs/duration" },
+    "expired_token_retention_seconds": { "$ref": "#/$defs/duration" },
+    "identity_continuation_terminal_pii_retention_seconds": { "$ref": "#/$defs/duration" },
+    "identity_continuation_action_intent_ttl_seconds": { "$ref": "#/$defs/duration" },
+    "identity_continuation_resume_capability_ttl_seconds": { "$ref": "#/$defs/duration" },
+    "revoked_session_retention_seconds": { "$ref": "#/$defs/duration" },
+    "credential_ciphertext_retention_seconds": { "$ref": "#/$defs/duration" },
+    "maildrop_retention_seconds": { "$ref": "#/$defs/duration" },
+    "outbox_retention_seconds": { "$ref": "#/$defs/duration" },
+    "attempt_retention_seconds": { "$ref": "#/$defs/duration" },
+    "backup_media_max_age_seconds": { "$ref": "#/$defs/duration" },
+    "backup_media_destruction_method": {
+      "enum": [
+        "cryptographic-erasure",
+        "verified-object-deletion",
+        "provider-expiration-with-proof"
+      ]
+    },
+    "backup_media_destruction_evidence_method": {
+      "enum": [
+        "signed-redacted-receipt",
+        "api-redacted-status-plus-timestamp",
+        "provider-expiry-attestation"
+      ]
+    },
+    "backup_media_destruction_verifier_kind": {
+      "enum": ["detached-ed25519", "authenticated-api", "provider-attestation"]
+    },
+    "backup_media_destruction_verifier_identity_sha256": { "$ref": "#/$defs/sha256" },
+    "provider_region": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "provider_environment_sha256": { "$ref": "#/$defs/sha256" },
+    "provider_workflow_id": { "const": "auth-magic-link-v1" },
+    "provider_integration": { "const": "resend" },
+    "provider_channels": {
+      "type": "array",
+      "prefixItems": [{ "const": "email" }],
+      "items": false,
+      "minItems": 1,
+      "maxItems": 1
+    },
+    "provider_roles": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["runtime_delivery", "audit_controller"],
+      "properties": {
+        "runtime_delivery": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["role_sha256", "capabilities"],
+          "properties": {
+            "role_sha256": { "$ref": "#/$defs/sha256" },
+            "capabilities": { "const": ["read-redacted-status", "trigger-workflow"] }
+          }
+        },
+        "audit_controller": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["role_sha256", "capabilities"],
+          "properties": {
+            "role_sha256": { "$ref": "#/$defs/sha256" },
+            "capabilities": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 4,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "read-redacted-status",
+                  "delete-subscriber",
+                  "delete-notification",
+                  "delete-message"
+                ]
+              },
+              "contains": { "const": "read-redacted-status" }
+            }
+          }
+        }
+      }
+    },
+    "provider_request_deadline_seconds": { "type": "integer", "minimum": 1, "maximum": 300 },
+    "minimum_useful_post_acceptance_seconds": { "type": "integer", "minimum": 1, "maximum": 86400 },
+    "provider_max_http_invocations_per_attempt": { "type": "integer", "minimum": 1, "maximum": 16 },
+    "provider_retry_backoff_schedule_seconds": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 15,
+      "items": { "type": "integer", "minimum": 0, "maximum": 86400 }
+    },
+    "provider_reconciliation_horizon_seconds": { "$ref": "#/$defs/duration" },
+    "provider_attempt_horizon_seconds": { "$ref": "#/$defs/duration" },
+    "provider_api_request_retention_seconds": { "$ref": "#/$defs/duration" },
+    "provider_idempotency_retention_seconds": { "$ref": "#/$defs/duration" },
+    "provider_subscriber_retention_seconds": { "$ref": "#/$defs/duration" },
+    "provider_transaction_retention_seconds": { "$ref": "#/$defs/duration" },
+    "provider_notification_retention_seconds": { "$ref": "#/$defs/duration" },
+    "provider_message_content_retention_seconds": { "$ref": "#/$defs/duration" },
+    "provider_activity_event_retention_seconds": { "$ref": "#/$defs/duration" },
+    "provider_content_max_age_seconds": { "$ref": "#/$defs/duration" },
+    "provider_activity_max_age_seconds": { "$ref": "#/$defs/duration" },
+    "provider_deletion_mode": { "enum": ["api-delete", "ttl-auto-purge", "api-delete-plus-ttl"] },
+    "provider_deletion_evidence_method": {
+      "enum": [
+        "signed-redacted-receipt",
+        "api-redacted-status-plus-timestamp",
+        "provider-expiry-attestation"
+      ]
+    },
+    "provider_deletion_classes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "api_request",
+        "idempotency",
+        "subscriber",
+        "transaction",
+        "notification",
+        "message_content",
+        "activity_event"
+      ],
+      "properties": {
+        "api_request": {
+          "allOf": [
+            { "$ref": "#/$defs/providerDeletionClass" },
+            { "type": "object", "properties": { "object_class": { "const": "api_request" } } }
+          ]
+        },
+        "idempotency": {
+          "allOf": [
+            { "$ref": "#/$defs/providerDeletionClass" },
+            { "type": "object", "properties": { "object_class": { "const": "idempotency" } } }
+          ]
+        },
+        "subscriber": {
+          "allOf": [
+            { "$ref": "#/$defs/providerDeletionClass" },
+            { "type": "object", "properties": { "object_class": { "const": "subscriber" } } }
+          ]
+        },
+        "transaction": {
+          "allOf": [
+            { "$ref": "#/$defs/providerDeletionClass" },
+            { "type": "object", "properties": { "object_class": { "const": "transaction" } } }
+          ]
+        },
+        "notification": {
+          "allOf": [
+            { "$ref": "#/$defs/providerDeletionClass" },
+            { "type": "object", "properties": { "object_class": { "const": "notification" } } }
+          ]
+        },
+        "message_content": {
+          "allOf": [
+            { "$ref": "#/$defs/providerDeletionClass" },
+            { "type": "object", "properties": { "object_class": { "const": "message_content" } } }
+          ]
+        },
+        "activity_event": {
+          "allOf": [
+            { "$ref": "#/$defs/providerDeletionClass" },
+            { "type": "object", "properties": { "object_class": { "const": "activity_event" } } }
+          ]
+        }
+      }
+    },
+    "provider_deletion_proof_profile": { "const": "ever-now-provider-deletion-proof-v1" },
+    "provider_deletion_verifier_kind": {
+      "enum": ["detached-ed25519", "authenticated-api", "provider-attestation"]
+    },
+    "provider_deletion_verifier_identity_sha256": { "$ref": "#/$defs/sha256" },
+    "maximum_retained_key_count": { "type": "integer", "minimum": 2, "maximum": 32 },
+    "approval_key_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "approval_key_sha256": { "$ref": "#/$defs/sha256" },
+    "signature_b64u": { "type": "string", "pattern": "^[A-Za-z0-9_-]{85}[AQgw]$" }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "provider_deletion_mode": { "enum": ["api-delete", "api-delete-plus-ttl"] }
+        },
+        "required": ["provider_deletion_mode"]
+      },
+      "then": {
+        "properties": {
+          "provider_roles": {
+            "type": "object",
+            "properties": {
+              "audit_controller": {
+                "type": "object",
+                "properties": {
+                  "capabilities": {
+                    "const": [
+                      "delete-message",
+                      "delete-notification",
+                      "delete-subscriber",
+                      "read-redacted-status"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "provider_deletion_mode": { "const": "ttl-auto-purge" } },
+        "required": ["provider_deletion_mode"]
+      },
+      "then": {
+        "properties": {
+          "provider_deletion_evidence_method": { "const": "provider-expiry-attestation" },
+          "provider_roles": {
+            "type": "object",
+            "properties": {
+              "audit_controller": {
+                "type": "object",
+                "properties": { "capabilities": { "const": ["read-redacted-status"] } }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "provider_deletion_mode": { "const": "api-delete" } },
+        "required": ["provider_deletion_mode"]
+      },
+      "then": {
+        "properties": {
+          "provider_deletion_evidence_method": {
+            "enum": ["signed-redacted-receipt", "api-redacted-status-plus-timestamp"]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "backup_media_destruction_evidence_method": { "const": "signed-redacted-receipt" }
+        },
+        "required": ["backup_media_destruction_evidence_method"]
+      },
+      "then": {
+        "properties": { "backup_media_destruction_verifier_kind": { "const": "detached-ed25519" } }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "backup_media_destruction_evidence_method": {
+            "const": "api-redacted-status-plus-timestamp"
+          }
+        },
+        "required": ["backup_media_destruction_evidence_method"]
+      },
+      "then": {
+        "properties": { "backup_media_destruction_verifier_kind": { "const": "authenticated-api" } }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "backup_media_destruction_evidence_method": { "const": "provider-expiry-attestation" }
+        },
+        "required": ["backup_media_destruction_evidence_method"]
+      },
+      "then": {
+        "properties": {
+          "backup_media_destruction_verifier_kind": { "const": "provider-attestation" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "provider_deletion_evidence_method": { "const": "signed-redacted-receipt" }
+        },
+        "required": ["provider_deletion_evidence_method"]
+      },
+      "then": {
+        "properties": { "provider_deletion_verifier_kind": { "const": "detached-ed25519" } }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "provider_deletion_evidence_method": { "const": "api-redacted-status-plus-timestamp" }
+        },
+        "required": ["provider_deletion_evidence_method"]
+      },
+      "then": {
+        "properties": { "provider_deletion_verifier_kind": { "const": "authenticated-api" } }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "provider_deletion_evidence_method": { "const": "provider-expiry-attestation" }
+        },
+        "required": ["provider_deletion_evidence_method"]
+      },
+      "then": {
+        "properties": { "provider_deletion_verifier_kind": { "const": "provider-attestation" } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "provider_deletion_mode": { "const": "api-delete" } },
+        "required": ["provider_deletion_mode"]
+      },
+      "then": { "properties": { "provider_deletion_classes": { "$ref": "#/$defs/allApiDelete" } } }
+    },
+    {
+      "if": {
+        "properties": { "provider_deletion_mode": { "const": "ttl-auto-purge" } },
+        "required": ["provider_deletion_mode"]
+      },
+      "then": {
+        "properties": { "provider_deletion_classes": { "$ref": "#/$defs/allTtlAutoPurge" } }
+      }
+    },
+    {
+      "if": {
+        "properties": { "provider_deletion_mode": { "const": "api-delete-plus-ttl" } },
+        "required": ["provider_deletion_mode"]
+      },
+      "then": {
+        "properties": { "provider_deletion_classes": { "$ref": "#/$defs/allApiDeletePlusTtl" } }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "provider_deletion_evidence_method": { "const": "signed-redacted-receipt" }
+        },
+        "required": ["provider_deletion_evidence_method"]
+      },
+      "then": {
+        "properties": {
+          "provider_deletion_classes": { "$ref": "#/$defs/allSignedRedactedReceipt" }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "provider_deletion_evidence_method": { "const": "api-redacted-status-plus-timestamp" }
+        },
+        "required": ["provider_deletion_evidence_method"]
+      },
+      "then": {
+        "properties": { "provider_deletion_classes": { "$ref": "#/$defs/allApiRedactedStatus" } }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "provider_deletion_evidence_method": { "const": "provider-expiry-attestation" }
+        },
+        "required": ["provider_deletion_evidence_method"]
+      },
+      "then": {
+        "properties": {
+          "provider_deletion_classes": { "$ref": "#/$defs/allProviderExpiryAttestation" }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "instant": {
+      "type": "string",
+      "$comment": "EXACTLY six fractional digits, and a Rust writer will not produce them by accident. time's well_known::Rfc3339 TRIMS trailing zeros — it emits .08389Z for 83,890 microseconds — so a generator formatting with it satisfies this pattern about nine times in ten and is rejected the tenth. The failure is intermittent and reads as a schema problem rather than a formatter one. Format the fraction yourself, or assert against this pattern in the generator's own tests with a value whose last microsecond digit is zero.",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-([0-2][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]\\.[0-9]{6}Z$"
+    },
+    "duration": { "type": "integer", "minimum": 1, "maximum": 31536000 },
+    "providerDeletionClass": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "object_class",
+        "expiry_anchor",
+        "maximum_age_seconds",
+        "deletion_mode",
+        "evidence_method"
+      ],
+      "properties": {
+        "object_class": {
+          "enum": [
+            "api_request",
+            "idempotency",
+            "subscriber",
+            "transaction",
+            "notification",
+            "message_content",
+            "activity_event"
+          ]
+        },
+        "expiry_anchor": {
+          "enum": ["provider_created_at", "provider_terminal_at", "last_required_reconciliation_at"]
+        },
+        "maximum_age_seconds": { "$ref": "#/$defs/duration" },
+        "deletion_mode": { "enum": ["api-delete", "ttl-auto-purge", "api-delete-plus-ttl"] },
+        "evidence_method": {
+          "enum": [
+            "signed-redacted-receipt",
+            "api-redacted-status-plus-timestamp",
+            "provider-expiry-attestation"
+          ]
+        }
+      }
+    },
+    "allApiDelete": { "type": "object", "$ref": "#/$defs/providerDeletionClassesApiDelete" },
+    "allTtlAutoPurge": { "type": "object", "$ref": "#/$defs/providerDeletionClassesTtlAutoPurge" },
+    "allApiDeletePlusTtl": {
+      "type": "object",
+      "$ref": "#/$defs/providerDeletionClassesApiDeletePlusTtl"
+    },
+    "allSignedRedactedReceipt": {
+      "type": "object",
+      "$ref": "#/$defs/providerDeletionClassesSignedReceipt"
+    },
+    "allApiRedactedStatus": {
+      "type": "object",
+      "$ref": "#/$defs/providerDeletionClassesApiStatus"
+    },
+    "allProviderExpiryAttestation": {
+      "type": "object",
+      "$ref": "#/$defs/providerDeletionClassesExpiryAttestation"
+    },
+    "providerDeletionClassesApiDelete": {
+      "type": "object",
+      "properties": {
+        "api_request": {
+          "type": "object",
+          "properties": { "deletion_mode": { "const": "api-delete" } }
+        },
+        "idempotency": {
+          "type": "object",
+          "properties": { "deletion_mode": { "const": "api-delete" } }
+        },
+        "subscriber": {
+          "type": "object",
+          "properties": { "deletion_mode": { "const": "api-delete" } }
+        },
+        "transaction": {
+          "type": "object",
+          "properties": { "deletion_mode": { "const": "api-delete" } }
+        },
+        "notification": {
+          "type": "object",
+          "properties": { "deletion_mode": { "const": "api-delete" } }
+        },
+        "message_content": {
+          "type": "object",
+          "properties": { "deletion_mode": { "const": "api-delete" } }
+        },
+        "activity_event": {
+          "type": "object",
+          "properties": { "deletion_mode": { "const": "api-delete" } }
+        }
+      }
+    },
+    "providerDeletionClassesTtlAutoPurge": {
+      "type": "object",
+      "properties": {
+        "api_request": {
+          "type": "object",
+          "properties": { "deletion_mode": { "const": "ttl-auto-purge" } }
+        },
+        "idempotency": {
+          "type": "object",
+          "properties": { "deletion_mode": { "const": "ttl-auto-purge" } }
+        },
+        "subscriber": {
+          "type": "object",
+          "properties": { "deletion_mode": { "const": "ttl-auto-purge" } }
+        },
+        "transaction": {
+          "type": "object",
+          "properties": { "deletion_mode": { "const": "ttl-auto-purge" } }
+        },
+        "notification": {
+          "type": "object",
+          "properties": { "deletion_mode": { "const": "ttl-auto-purge" } }
+        },
+        "message_content": {
+          "type": "object",
+          "properties": { "deletion_mode": { "const": "ttl-auto-purge" } }
+        },
+        "activity_event": {
+          "type": "object",
+          "properties": { "deletion_mode": { "const": "ttl-auto-purge" } }
+        }
+      }
+    },
+    "providerDeletionClassesApiDeletePlusTtl": {
+      "type": "object",
+      "properties": {
+        "api_request": {
+          "type": "object",
+          "properties": { "deletion_mode": { "const": "api-delete-plus-ttl" } }
+        },
+        "idempotency": {
+          "type": "object",
+          "properties": { "deletion_mode": { "const": "api-delete-plus-ttl" } }
+        },
+        "subscriber": {
+          "type": "object",
+          "properties": { "deletion_mode": { "const": "api-delete-plus-ttl" } }
+        },
+        "transaction": {
+          "type": "object",
+          "properties": { "deletion_mode": { "const": "api-delete-plus-ttl" } }
+        },
+        "notification": {
+          "type": "object",
+          "properties": { "deletion_mode": { "const": "api-delete-plus-ttl" } }
+        },
+        "message_content": {
+          "type": "object",
+          "properties": { "deletion_mode": { "const": "api-delete-plus-ttl" } }
+        },
+        "activity_event": {
+          "type": "object",
+          "properties": { "deletion_mode": { "const": "api-delete-plus-ttl" } }
+        }
+      }
+    },
+    "providerDeletionClassesSignedReceipt": {
+      "type": "object",
+      "properties": {
+        "api_request": {
+          "type": "object",
+          "properties": { "evidence_method": { "const": "signed-redacted-receipt" } }
+        },
+        "idempotency": {
+          "type": "object",
+          "properties": { "evidence_method": { "const": "signed-redacted-receipt" } }
+        },
+        "subscriber": {
+          "type": "object",
+          "properties": { "evidence_method": { "const": "signed-redacted-receipt" } }
+        },
+        "transaction": {
+          "type": "object",
+          "properties": { "evidence_method": { "const": "signed-redacted-receipt" } }
+        },
+        "notification": {
+          "type": "object",
+          "properties": { "evidence_method": { "const": "signed-redacted-receipt" } }
+        },
+        "message_content": {
+          "type": "object",
+          "properties": { "evidence_method": { "const": "signed-redacted-receipt" } }
+        },
+        "activity_event": {
+          "type": "object",
+          "properties": { "evidence_method": { "const": "signed-redacted-receipt" } }
+        }
+      }
+    },
+    "providerDeletionClassesApiStatus": {
+      "type": "object",
+      "properties": {
+        "api_request": {
+          "type": "object",
+          "properties": { "evidence_method": { "const": "api-redacted-status-plus-timestamp" } }
+        },
+        "idempotency": {
+          "type": "object",
+          "properties": { "evidence_method": { "const": "api-redacted-status-plus-timestamp" } }
+        },
+        "subscriber": {
+          "type": "object",
+          "properties": { "evidence_method": { "const": "api-redacted-status-plus-timestamp" } }
+        },
+        "transaction": {
+          "type": "object",
+          "properties": { "evidence_method": { "const": "api-redacted-status-plus-timestamp" } }
+        },
+        "notification": {
+          "type": "object",
+          "properties": { "evidence_method": { "const": "api-redacted-status-plus-timestamp" } }
+        },
+        "message_content": {
+          "type": "object",
+          "properties": { "evidence_method": { "const": "api-redacted-status-plus-timestamp" } }
+        },
+        "activity_event": {
+          "type": "object",
+          "properties": { "evidence_method": { "const": "api-redacted-status-plus-timestamp" } }
+        }
+      }
+    },
+    "providerDeletionClassesExpiryAttestation": {
+      "type": "object",
+      "properties": {
+        "api_request": {
+          "type": "object",
+          "properties": { "evidence_method": { "const": "provider-expiry-attestation" } }
+        },
+        "idempotency": {
+          "type": "object",
+          "properties": { "evidence_method": { "const": "provider-expiry-attestation" } }
+        },
+        "subscriber": {
+          "type": "object",
+          "properties": { "evidence_method": { "const": "provider-expiry-attestation" } }
+        },
+        "transaction": {
+          "type": "object",
+          "properties": { "evidence_method": { "const": "provider-expiry-attestation" } }
+        },
+        "notification": {
+          "type": "object",
+          "properties": { "evidence_method": { "const": "provider-expiry-attestation" } }
+        },
+        "message_content": {
+          "type": "object",
+          "properties": { "evidence_method": { "const": "provider-expiry-attestation" } }
+        },
+        "activity_event": {
+          "type": "object",
+          "properties": { "evidence_method": { "const": "provider-expiry-attestation" } }
+        }
+      }
+    }
+  }
+}

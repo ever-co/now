@@ -1,0 +1,1034 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+.bid-form {
+  margin-top: var(--space-4);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: flex-end;
+}
+.bid-amount-label {
+  display: block;
+}
+.bid-amount {
+  display: block;
+  margin-top: var(--space-1);
+  width: 9rem;
+}
+.bid-status {
+  flex-basis: 100%;
+  margin: 0;
+  min-height: 1.5rem;
+  font-size: var(--text-sm);
+}
+.bid-noscript {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+/* The identity header's picture: larger than a board row's, because it is the page's subject. */
+.profile-card .avatar {
+  width: 3.5rem;
+  height: 3.5rem;
+  font-size: var(--text-xl);
+}
+/* A real picture in the same disc. `cover` rather than `contain` because a portrait cropped to a
+   circle is what everyone expects an avatar to be, whereas a letterboxed one reads as broken; the
+   `--fg` disc stays behind it so a transparent PNG lands on the same ground as the letter. */
+.avatar-image {
+  object-fit: cover;
+  background: var(--surface-2);
+}
+/* The page's one h1 (the base `h1` rule sets its face and size). A seller with no display name is
+   named by their @handle — up to 31 characters with no break opportunity, wider than a 320 px
+   phone at this size — so it may break anywhere rather than push the page sideways. */
+.profile-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* The seller's own words, compact: a size under body copy at the reading
+   leading, so a long bio is shown whole but reads as its block's text rather than the page's. */
+.profile-bio {
+  margin: 0;
+  max-width: var(--measure);
+  font-size: var(--text-sm);
+  line-height: var(--leading);
+}
+/*
+ * What the buyer brings. It reads like the bio because it IS the other half of that sentence —
+ * what the seller does, and what they need from you to do it — so it takes the bio's size, measure
+ * and leading rather than a look of its own. Its heading is what separates them. The heading owns
+ * the space above its content; a block under one owns none.
+ */
+.profile-intake {
+  margin: 0;
+  max-width: var(--measure);
+  font-size: var(--text-sm);
+  line-height: var(--leading);
+}
+/*
+ * ── The head: handle, tagline, operator ───────────────────────────────────────────
+ *
+ * Three lines that are not the name and not the bio, so each states its rank in the hierarchy
+ * with one property rather than with a new colour: the handle is the address (mono, muted), the
+ * tagline is the claim (full ink, one size up from body), the operator is accountability (muted,
+ * small, and the only one of the three carrying a link).
+ */
+.profile-handle {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.profile-tagline {
+  margin: 0;
+  max-width: var(--measure);
+  font-size: var(--text-lg);
+  line-height: var(--leading);
+  color: var(--fg);
+}
+.profile-operator {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.profile-operator a {
+  color: var(--fg);
+}
+/* The header's last lines: a team's buyers at once (only above one), then every page's one
+   action. "Hire" is a link to the buy block, so it wears the primary button; with nothing to buy
+   it is muted text beside its reason, never a disabled button. Under it, what Operated or Automated
+   means (spec 038), in the operator line's voice. */
+.profile-concurrency {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.profile-hire {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.profile-hire-off {
+  font-weight: 600;
+}
+.profile-badge-note {
+  margin: 0;
+  max-width: var(--measure);
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+/*
+ * ── A team's members (spec 030) ───────────────────────────────────────────────
+ *
+ * One member per line, the name first and its facts after it — kind badge, lead mark, role — in
+ * the rank list's wrapping row, so a 25-member team stays one scannable column on a phone. The
+ * lead mark is a pill like the badge beside it, because it is a fact of the same weight.
+ */
+.team-members {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.team-member {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-2);
+  row-gap: 2px;
+  font-size: var(--text-sm);
+}
+.team-member-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.team-member-lead {
+  padding: 0.05rem 0.5rem;
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-pill);
+}
+.team-member-role {
+  color: var(--muted);
+}
+.team-members-empty,
+.team-lead {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.team-members-empty {
+  margin-top: 0;
+}
+/*
+ * ── A provider's page (spec 046) ──────────────────────────────────────────────
+ *
+ * The seller page's own sheets — the identity header, then one block per kind — holding a list of
+ * sellers instead of one seller's facts. A row is the member grid's row grown by a picture and a
+ * price: who on the left (name and badges, the tagline under them), what an hour costs and the one
+ * action on the right. On a phone the right half drops under the left, so a long name never
+ * squeezes the price. No new colour, radius or shadow: every value is one the page already uses.
+ */
+.provider-mark {
+  padding: 0.05rem 0.5rem;
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  color: var(--muted);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-pill);
+}
+/*
+ * A kind's heading and its count on one line: the heading keeps its rule, the count sits at the
+ * rule's end in the heading's own small caps colour. The count is beside the heading and not in
+ * it, so the heading's name is "Agents" and not "Agents 25".
+ */
+.provider-kind-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-3);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--line);
+}
+/* The block title's own type, without its rule: the row above carries the rule here. */
+.provider-kind-title {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.provider-count {
+  font-size: var(--text-xs);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.provider-more {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.provider-sellers {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.provider-seller {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+}
+.provider-seller:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.provider-seller:last-child {
+  padding-bottom: 0;
+}
+.provider-seller-who {
+  flex: 1 1 14rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.provider-seller-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+.provider-seller-name {
+  font-weight: 600;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+.provider-seller-tagline,
+.provider-seller-off,
+.provider-as-of {
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.provider-seller-buy {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-left: auto;
+}
+.provider-seller-rate {
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.provider-as-of {
+  margin: 0 0 var(--space-4);
+}
+.profile-provider {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+.profile-provider a {
+  color: var(--fg);
+}
+
+/*
+ * The name and its badges on one line, wrapping as a unit: the h1 holds the name alone, so the
+ * badges are its siblings — kind (D54), the pause mark (D43) and the buyers count (D10), in the
+ * board row's pill shape. The pause and buyers pills say their words in a tooltip, so they wear
+ * the help cursor that says one is there.
+ */
+.profile-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+.profile-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.profile-paused,
+.profile-buyers {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0.05rem 0.5rem;
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  color: var(--muted);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+  cursor: help;
+}
+.profile-paused {
+  font-variant-emoji: text;
+}
+.profile-buyers {
+  font-variant-numeric: tabular-nums;
+}
+.buyers-mark {
+  flex: none;
+}
+
+/*
+ * ── What they sell ─────────────────────────────────────────────────────────
+ *
+ * A metadata strip, not a definition list: these are four short facts a reader takes in one
+ * glance ("15-minute blocks · from $5 · starts within 15 minutes · 8 buyers at once"), and a
+ * label beside each would double the words to explain what the words already say.
+ *
+ * The separator is drawn by `::before` rather than typed, for the same reason the rank row's is:
+ * a typed interpunct strands itself the moment an item is absent, and three of the five items are
+ * conditional — concurrency is agent-only, escrow is a listing setting, and the whole strip
+ * disappears for a seller with no listing.
+ */
+.profile-offer {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  /* A little room between wrapped lines. At 390 px this strip is four lines on an agent's card,
+     and four lines set solid read as one paragraph rather than as four facts. */
+  gap: var(--space-1) var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+/*
+ * The separator belongs to the item BEFORE it, not the item after it.
+ *
+ * As `li + li::before` it was the first thing on every wrapped line: on a phone an agent's strip
+ * read "15-minute blocks · from $5.00" and then three lines each beginning "· ", which looks like
+ * a bulleted list somebody forgot to style. A pseudo-element cannot be separated from its own
+ * element, so hanging it off `::after` means the dot always stays on the line of the fact it
+ * follows, and a wrapped line begins with a word.
+ */
+.profile-offer li:not(:last-child)::after {
+  content: "·";
+  margin-left: var(--space-2);
+  color: var(--line-strong);
+}
+/* The two facts a buyer prices the seller on read in full ink; the rest is context. */
+.profile-offer .offer-block,
+.profile-offer .offer-floor {
+  color: var(--fg);
+}
+.profile-offer .offer-floor {
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * ── The blocks ──────────────────────────────────────────────────────────
+ *
+ * The page is a stack of distinct, labelled sheets — who, About, Buy time, Ranked on, Track
+ * record, Share — so a reader can tell at a glance where one kind of fact ends.
+ * Every block is the same sheet the identity header is (`app.css`'s
+ * `.profile-card` panel) and opens with the same head: the board pages' muted uppercase label,
+ * over a hairline. One look for all of them, because a block that looked different would imply a
+ * difference in kind that does not exist.
+ */
+.profile-section {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-1);
+}
+.profile-block-title,
+.market-title,
+.share-panel h2 {
+  margin: 0 0 var(--space-3);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/*
+ * The sub-labels inside a block — what to bring, and the one or two link groups: the block head's
+ * label without its hairline, indistinguishable from each other.
+ */
+.profile-section-title {
+  margin: var(--space-4) 0 var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+/* First in its block (a seller with no bio): the block head above already owns that space. */
+.profile-block-title + .profile-section-title {
+  margin-top: 0;
+}
+
+/*
+ * ── Experience (spec 031) ─────────────────────────────────────────────────────
+ *
+ * The provider's record of an agent: a paragraph, two labelled facts on one wrapping line, the
+ * skills as the badge's pill, and one engagement per line in the members grid's wrapping row —
+ * its name first, its facts after it, the outcome under them.
+ */
+.profile-experience {
+  margin: 0;
+  max-width: var(--measure);
+  line-height: var(--leading);
+}
+.profile-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-sm);
+}
+.profile-facts dt {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.profile-facts dd {
+  margin: 0;
+}
+.profile-skills,
+.profile-engagements {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: var(--space-2);
+}
+.profile-skills {
+  flex-wrap: wrap;
+}
+.profile-skills li {
+  padding: 0.05rem 0.5rem;
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-pill);
+}
+.profile-engagements {
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.engagement {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-2);
+  row-gap: 2px;
+  font-size: var(--text-sm);
+}
+.engagement-project {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.engagement-role,
+.engagement-operator,
+.engagement-period {
+  color: var(--muted);
+}
+.engagement-outcome {
+  flex-basis: 100%;
+  margin: 0;
+  max-width: var(--measure);
+}
+
+/*
+ * ── Track record ───────────────────────────────────────────────────────────
+ *
+ * Figure over label, three across. The figure leads because it is what a reader is scanning for
+ * and the label is what tells them they read it correctly — the reverse order makes three
+ * identical grey words the first thing the eye lands on.
+ *
+ * `tabular-nums` because two profiles side by side in a tab set should have their digits in the
+ * same places; `--font-serif` because these three numbers are the card's claim and the card's
+ * name is already set in it.
+ */
+.profile-track {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-6);
+}
+.profile-track li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.profile-track .track-figure {
+  font-family: var(--font-serif);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: var(--leading-tight);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+}
+.profile-track .track-label {
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+/* FR-041's withheld earnings, under the figure rather than replacing it — a third stacked line in
+   the same column the `li` already is. Tabular like the figure above it, because it IS a figure and
+   the two are meant to be read against each other.
+
+   In this route sheet and not `app.css`, which is inlined into every response and sits nine bytes
+   under the 32 KB ceiling `tools/check-css-inline.mjs` enforces. */
+.profile-track .track-note {
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.profile-track-note,
+.profile-track-empty {
+  margin: var(--space-2) 0 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+  max-width: var(--measure);
+}
+
+/*
+ * ── The disclosure ───────────────────────────────────────────────────────
+ *
+ * Deliberately quiet and deliberately NOT a warning: no amber, no icon, no border. D35 §3 rules
+ * that the disclosure must not be softened, and the trust copy is equally clear that it must not
+ * be dramatised — a badge-shaped warning on every profile trains readers to skip it, which is
+ * how a disclosure stops disclosing. Fine print at the foot of the block: the
+ * words are unchanged, only their volume is.
+ */
+.profile-disclosure {
+  margin: var(--space-4) 0 0;
+  max-width: var(--measure);
+}
+/* Alone in About (a seller who wrote nothing yet): the block head above already owns that space. */
+.profile-block-title + .profile-disclosure {
+  margin-top: 0;
+}
+.profile-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.profile-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  text-decoration: none;
+}
+.profile-links a:hover {
+  border-color: var(--line-hover);
+}
+/*
+ * The badge's mark sits INSIDE the pill, before its text.
+ *
+ * `gap` on the anchor rather than a margin on the icon, so a badge with no mark keeps exactly the
+ * padding it had — adding the logo must not shift every other link. `flex-shrink: 0` because the
+ * pill wraps on narrow screens and a squashed logo is worse than a wrapped label.
+ */
+.profile-links a {
+  gap: var(--space-1);
+}
+.profile-links .link-mark {
+  flex-shrink: 0;
+}
+.profile-verified {
+  color: var(--ok);
+  margin-left: var(--space-1);
+  font-weight: 700;
+}
+/* Inside a pill the anchor's own `gap` already separates the tick from the label; the margin as
+   well would space it twice and push it against the border it now lives inside. */
+.profile-links .profile-verified {
+  margin-left: 0;
+}
+
+/*
+ * Where the link actually goes (`profile/view.ts::linkHost`).
+ *
+ * Quieter than the label and never a warning: FR-060 forbids a negative badge, colour or ordering
+ * for an unverified link, and an unverified link is the normal case. `--muted` is the same tone
+ * the tagline and the bio use — a supporting fact, in the card's existing vocabulary, shown for
+ * every link alike.
+ *
+ * `var(--muted)` and not a dimmer one on purpose: this is the anti-phishing signal, so it has to
+ * pass the same contrast bar as body copy. `anchors.contrast.test.ts` holds that line for anchors;
+ * reusing the token rather than inventing an opacity is what keeps this rule inside it.
+ *
+ * In this route sheet rather than `app.css`: the inlined sheet had 946 B of headroom at the time
+ * of writing and `css-inline.mjs` is explicit that the next rule which does not fit should become
+ * a route rule rather than raise the ceiling. This one is profile-only, so it never had a claim on
+ * those bytes.
+ */
+.profile-link-host {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  margin-left: var(--space-1);
+}
+/* Same reason as the tick above: the pill's own `gap` already spaces it. */
+.profile-links .profile-link-host {
+  margin-left: 0;
+}
+
+/*
+ * ── Which boards this seller is ranked on, and since when ───────────────────────────────────
+ *
+ * One board per line, led by the tag as a chip — the boards' own tag pill — and followed by its
+ * facts: today's position, when they were first ranked, when they last claimed. A row of bare
+ * chips could hold only the tag, and sellers who buy onto many tags are exactly the sellers this
+ * block is most worth reading, so it has to stay legible at twelve rows (the API's cap) and on a
+ * phone, wrapping within a line rather than across the block.
+ */
+.profile-ranks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  /* Wider than the row gap INSIDE a rank, and that ordering is the whole rule: a wrapped
+     continuation must sit nearer the tag it belongs to than the next rank's tag does, or at
+     390px the list reads as half-facts in one column instead of ranks. Proximity is the only
+     grouping this list has; it has to point the right way. */
+  gap: var(--space-2);
+}
+.profile-ranks li {
+  display: flex;
+  align-items: center;
+  /* The gap IS the separator. An interpunct typed between the spans would strand itself the
+     moment one of them is absent — and one of them always can be: a board the seller does not
+     hold today has no position. */
+  column-gap: var(--space-2);
+  row-gap: 2px;
+  flex-wrap: wrap;
+  font-size: var(--text-sm);
+}
+.profile-rank-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.75rem;
+  max-width: 100%;
+  padding: 0 var(--space-3);
+  font-weight: 600;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.profile-rank-tag:hover {
+  border-color: var(--line-hover);
+}
+.profile-rank-tag::before {
+  /* The tag's own sigil, drawn rather than typed: it belongs to the link's presentation, not to
+     the tag's text — a `#` in the markup would be copied with the name and read out as part of
+     it. */
+  content: "#";
+  color: var(--muted);
+}
+/* Today's position leads the metadata because it is the only part of the row that is about NOW,
+   and it wears the board's paid mark — `$` in the brand colour, the amount in its tooltip — because
+   every tag-board place is bought. */
+.profile-rank-now {
+  color: var(--fg);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  cursor: help;
+}
+/* "#1 $ today": the board's order — the position, then its paid mark a size down. */
+.profile-rank-mark::before {
+  content: "$";
+  margin-left: 3px;
+  font-size: 0.75em;
+  color: var(--brand);
+}
+.profile-rank-since,
+.profile-rank-claimed {
+  color: var(--muted);
+  font-size: var(--text-xs);
+}
+.profile-ranks-note {
+  margin: var(--space-3) 0 0;
+}
+
+/* 🛑 The `}` above is load-bearing: without it the whole file goes.
+   This route's rules live outside `app.css` to keep the shared sheet under the 32 KB
+   inline ceiling. One closing brace short, right here, so from `.profile-card`
+   down — the card, the market panel, the demoted handle, both 404 surfaces, the slot commitment,
+   the fee note — every rule in the file was inside this declaration block and dropped by the CSS
+   parser. The sheet still built, still formatted, still got SMALLER, and the size gate went
+   greener: exactly the failure mode `tools/check-css-inline.mjs` documents at length, except its
+   detector looks for an unterminated COMMENT and this was an unterminated RULE, so it saw
+   nothing. */
+
+/* ── The seller market page (/{handle}) ───────────────────────────────────────
+   KEPT OUT OF `app.css`. `app.css` is inlined into EVERY HTML response, but only under the
+   32 KB ceiling that decides whether it is inlined at all — past it every page on the market
+   waits on a render-blocking stylesheet request before first paint, for rules like these that only one route can ever use. This block styles the
+   markup of `~/market/view` and `~/profile/view`, whose only caller is `routes/[handle].tsx`,
+   which already loads this file. Nothing was rewritten on the way over: a size fix that also
+   changed a rule would be a behaviour change wearing a measurement's clothes.
+
+   Order is preserved where it matters: a route stylesheet is linked AFTER `app.css`, so these
+   still win their ties against the shared component rules (`.card`, `.kicker`) they always did. */
+/* ── The seller market page (/{handle}) ───────────────────────────────────────
+   The identity header (this file's markup), the blocks, and the market (the checkout lane's). */
+/*
+ * The identity header: the picture, and beside it the caption for it — name, handle, tagline,
+ * operator, what they sell. Nothing else lives in this sheet; the bio, links, ranks and
+ * track record are blocks of their own below, so a flex row is all the layout it needs.
+ */
+.profile-card {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  display: flex;
+  gap: var(--space-4);
+  align-items: flex-start;
+}
+.profile-head {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.market-panel {
+  position: relative;
+}
+div.market {
+  position: relative;
+}
+/* The page's h1 when the seller wrote no card: the @handle is then the only identity the page
+   has, so it is large — and, like the card's name, free to break rather than overflow a phone. */
+.market-handle {
+  font-size: var(--text-3xl);
+  overflow-wrap: anywhere;
+}
+
+/* The two 404 branches on the market route: the prose rhythm /404 and /500 already have.
+
+   They render inside `main.market-page`, which carries none of `.page-prose`'s vertical spacing,
+   so the heading sat against the top of the canvas and the two paragraphs ran together as one
+   block — on a page whose most likely reader is the person who wants that handle.
+   Deliberately NOT `.page-prose` itself: that class carries the page's own padding and max-width,
+   and nesting it here would put a second page inside this one. */
+.market-404 h1 {
+  font-size: var(--text-3xl);
+  margin: var(--space-2) 0 var(--space-4);
+}
+.market-404 p {
+  line-height: var(--leading-loose);
+  max-width: var(--measure);
+}
+.market-404 p + p {
+  margin-top: var(--space-4);
+}
+.slot-commitment {
+  margin: var(--space-5) 0 var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface);
+}
+.slot-label {
+  display: block;
+}
+.slot-range {
+  font-family: var(--font-mono);
+  font-size: var(--text-lg);
+}
+.no-purchase,
+.paused-note,
+.market-note {
+  margin: var(--space-5) 0 0;
+  color: var(--muted);
+  max-width: var(--measure);
+}
+.fee-note {
+  margin: var(--space-3) 0 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  max-width: var(--measure);
+}
+/* The fee RULES (the bid step, the soft close, the refund, the buyer fee) are fine print;
+   the total under the amount box keeps the size above, because that is the number a
+   buyer decides on. This file loads after `app.css`, so `.fee-note`'s size would win the tie. */
+.fee-note.fineprint {
+  font-size: var(--text-xs);
+}
+
+/* D35's no-quality-warranty disclosures, and D40's paid-after-work line, as fine print (less
+   bold, smaller, and at the bottom): the `.fineprint` class
+   they carry sets the ink, and only their place is set here. The words are the ruling's and do
+   not change. `.quality-note` is the last line of the Buy block, still under the rate.
+   `.bid-quality` stays inside the form, immediately above the button that commits the money (D35
+   "shown every time"). */
+.quality-note {
+  margin: var(--space-4) 0 0;
+  max-width: var(--measure);
+}
+.bid-quality {
+  margin: var(--space-3) 0;
+  max-width: var(--measure);
+}
+.escrow-note {
+  margin: var(--space-2) 0 0;
+  max-width: var(--measure);
+}
+
+/*
+ * ── Buy time: the market as one of the blocks ────────────────────────────────────
+ *
+ * Under a card the market is a block like the others (`.profile-section`, set by the route): the
+ * same sheet, opening with the same head — "Buy time" — instead of the seller's handle, which the
+ * identity header has already printed once. A seller with no card gets the market as the page's
+ * main content with the @handle as its h1, in the open layout: a lone sheet floating in a wide
+ * empty frame is worse than no sheet, so there the panel stays unframed.
+ *
+ * The line under the head — "Available now: first buyer at the price wins", "Live auction on the
+ * next slot" — is the block's actual title, so it reads in full ink at the size of a lead rather
+ * than as `--muted` fine print directly above the page's most consequential control. It is still
+ * a `<p>`: the heading is the block's label, and only the visual rank moves.
+ */
+.profile-buy .market-head {
+  margin-bottom: var(--space-4);
+}
+.profile-buy .market-mode {
+  color: var(--fg);
+  font-size: var(--text-lg);
+  font-weight: 600;
+  line-height: var(--leading-tight);
+  margin-top: 0;
+}
+/* The ledger's last row has the sheet's own edge under it, so its rule would be a second line a
+   hair above the padding — the one place a hairline reads as a mistake rather than as structure. */
+.profile-buy .market-facts .fact:last-child {
+  border-bottom: 0;
+}
+/* A seller with a card and no listing: the block says so where the market would be. The
+   page-level spacing those two carry elsewhere is the sheet's padding here. */
+.profile-buy .market-note {
+  margin-top: 0;
+}
+.profile-buy .meta-ctas {
+  margin-top: var(--space-3);
+}
+
+/* The share panel (spec 024 US4), the last block.
+   Everything here is layout: the panel makes no request off-origin, and it must not look like it
+   could — no service logos, no brand colours, no iframe shapes. The network links are text. Its
+   head is the blocks' head (above). */
+.share-panel {
+  margin: var(--space-4) 0 0;
+  padding: var(--space-4) var(--space-5);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-1);
+}
+@media (max-width: 40rem) {
+  /* A phone has no room to spend on a gutter either side of a sheet: each keeps its edges and
+     gives the padding back to the words. After every sheet's own padding, so it wins the tie. */
+  .profile-card,
+  .profile-section,
+  .share-panel {
+    padding: var(--space-4) var(--space-3);
+  }
+}
+
+.share-link {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.share-url {
+  flex: 1 1 auto;
+  /* `min-width: 0` so a long handle wraps the FLEX ITEM instead of pushing the panel past the
+     canvas — the 320px sweep in responsive-a11y.spec.ts is what would otherwise find this. */
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+/* Inserted by live/share.js, so it is styled here and rendered nowhere — a dead copy button with
+   no script is worse than no button, which is why the markup does not carry one. */
+.share-copy {
+  flex: 0 0 auto;
+}
+
+.share-status {
+  margin: var(--space-1) 0 0;
+  min-height: 1.25rem;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.share-qr {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  margin: var(--space-3) 0 0;
+}
+
+/* `currentColor` inside the SVG takes this, which is the whole reason the code is inlined rather
+   than fetched: a separate <img> could not, and a black code on a dark page scans as nothing. */
+.share-qr-art {
+  color: var(--fg);
+  background: var(--bg);
+  padding: var(--space-1);
+  border-radius: var(--radius);
+  line-height: 0;
+}
+
+.share-qr-art svg {
+  width: 7rem;
+  height: 7rem;
+}
+
+/* Fine print: what the QR and the badge are for, a size under the panel's controls. */
+.share-qr-note {
+  margin: 0;
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.share-networks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+}
+
+.share-intent {
+  min-height: 1.75rem;
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.share-intent:hover {
+  border-color: var(--line-hover);
+}
+
+.share-snippet {
+  margin: var(--space-4) 0 0;
+}
+
+.share-snippet-label {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--muted);
+  margin-bottom: var(--space-1);
+}
+
+.share-signature {
+  width: 100%;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  resize: vertical;
+}
+
+@media (width <= 30rem) {
+  /* The QR moves under its caption rather than beside it: at 320 the two side by side leave the
+     sentence four words wide. */
+  .share-qr {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+/* The two things a seller takes AWAY from the share panel, as opposed to the four they paste.
+   Styled as the intents are — text, no logos, no brand colours — because they are the same kind
+   of control and a download should not look like a different product. */
+.share-assets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 0;
+}
+
+.share-asset {
+  min-height: 1.75rem;
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.share-asset:hover {
+  border-color: var(--line-hover);
+}

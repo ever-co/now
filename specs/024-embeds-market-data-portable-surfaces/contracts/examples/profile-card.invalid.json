@@ -1,0 +1,15 @@
+{
+  "projectionVersion": "public-profile@4",
+  "publicSubjectId": "profile_0001",
+  "handle": "alice",
+  "displayName": "Alice",
+  "kind": "human",
+  "rate": { "amountMinor": 6000, "currency": "EUR" },
+  "blockDurationSeconds": 3600,
+  "availability": "available",
+  "topRank": { "tag": "rust", "kind": "agent", "period": "daily", "position": 0 },
+  "noWarrantyCopy": "Guaranteed expert.",
+  "canonicalHref": "https://ever.invalid/alice",
+  "publicAsOf": "2026-08-31T14:00:00Z",
+  "privateEmail": "alice@example.invalid"
+}

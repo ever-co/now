@@ -1,0 +1,14 @@
+{
+  "protocol_version": 1,
+  "frame_id": "01K4D3H2F9Q7A6M5N4P3R2S1TV",
+  "connection_id": "01K4D3H2F9Q7A6M5N4P3R2S1TW",
+  "conversation_id": "01K4D3H2F9Q7A6M5N4P3R2S1TX",
+  "type": "message.send",
+  "sequence": null,
+  "ack_sequence": 7,
+  "payload": {
+    "idempotency_key": "msg-01K4D3H2F9Q7A6M5N4P3R2S1TY",
+    "content": "Update my bio from the CV I attached.",
+    "attachment_ids": ["01K4D3H2F9Q7A6M5N4P3R2S1TZ"]
+  }
+}

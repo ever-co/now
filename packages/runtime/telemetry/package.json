@@ -1,0 +1,19 @@
+{
+  "name": "@ever-now/telemetry",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "First-party analytics collection; the own-DB mirror is the source of truth.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "lint": "biome check .",
+    "typecheck": "tsc --noEmit"
+  },
+  "everNowTier": 2
+}

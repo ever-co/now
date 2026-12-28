@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ever-now:events:payout.paid:v1",
+  "title": "payout.paid v1",
+  "description": "Ever Now paid the seller of record: the payment rail accepted a transfer of a seller's net to the payee's connected account. Not the payment processor's own bank payout (that account's balance leaving for a bank), which is a later movement this event does not describe. Published on the payee account's money topic, or on its workspace's topic for an account a seller workspace owns. The lines always sum to amount_minor.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "payout_id",
+    "platform_entity",
+    "payee_account",
+    "workspace_id",
+    "amount_minor",
+    "currency",
+    "paid_at",
+    "lines"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The version of the shape this body was written at — at least 1, so a body written at a later version (a strict superset) still validates against this one."
+    },
+    "payout_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The payout's id: the transfer as GET /v1/seller-workspace/payouts lists it. Never a payment processor's identifier."
+    },
+    "platform_entity": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The Ever Now entity that was merchant of record for what it pays."
+    },
+    "payee_account": {
+      "$ref": "#/$defs/account"
+    },
+    "workspace_id": {
+      "type": ["string", "null"],
+      "description": "The seller workspace that owns the payee account, or null."
+    },
+    "amount_minor": {
+      "$ref": "#/$defs/minor"
+    },
+    "currency": {
+      "$ref": "#/$defs/currency"
+    },
+    "paid_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the payment rail accepted the transfer."
+    },
+    "lines": {
+      "type": "array",
+      "minItems": 1,
+      "description": "What the amount paid for, one line per slot today; they sum to amount_minor, so there is always at least one.",
+      "items": {
+        "type": "object",
+        "required": ["slot_id", "sale", "kind", "minutes", "amount_minor"],
+        "properties": {
+          "slot_id": {
+            "type": ["string", "null"],
+            "description": "The sold slot this line pays for, or null for a line that pays for no slot."
+          },
+          "sale": {
+            "type": ["string", "null"],
+            "description": "The sale (time.slot_won's sale), with slot_id."
+          },
+          "kind": {
+            "enum": ["sale", "trial_fee", "usage", "adjustment", "refund_clawback"],
+            "description": "sale, a sold block's net; trial_fee, a trial's verification fee; usage, a pool's reported minutes; adjustment and refund_clawback, corrections. Only sale and adjustment are written today."
+          },
+          "minutes": {
+            "type": ["integer", "null"],
+            "minimum": 0,
+            "description": "The minutes a usage line pays for; null otherwise."
+          },
+          "amount_minor": {
+            "type": "integer",
+            "description": "What this line pays; negative for a correction that takes money back."
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "currency": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 3,
+      "description": "ISO 4217 code of every amount beside it."
+    },
+    "minor": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "An amount in the currency's minor units (cents)."
+    },
+    "account": {
+      "type": "string",
+      "minLength": 1,
+      "description": "An account id (a ULID). Private: never on the public stream."
+    }
+  }
+}

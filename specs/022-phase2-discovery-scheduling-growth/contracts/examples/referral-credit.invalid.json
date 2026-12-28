@@ -1,0 +1,13 @@
+{
+  "creditId": "credit_00001",
+  "programVersion": "referral@1",
+  "ledgerReceiptId": "ledgerrec_001",
+  "amountMinor": 2500,
+  "currency": "EUR",
+  "accountingClass": "promotional_credit",
+  "state": "earned",
+  "asOf": "2026-08-31T12:00:00Z",
+  "resourceVersion": 4,
+  "reasonCode": "settlement_eligible",
+  "triggerFingerprint": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+}

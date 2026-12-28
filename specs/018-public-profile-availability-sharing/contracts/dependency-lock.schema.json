@@ -1,0 +1,250 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/feature018-dependency-lock-v1.json",
+  "title": "Feature 018 reciprocal dependency lock v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract_version",
+    "repository",
+    "implementation_sha",
+    "generated_at",
+    "capabilities"
+  ],
+  "properties": {
+    "contract_version": { "const": "feature018-dependency-lock.v1" },
+    "repository": { "const": "ever-co/now" },
+    "implementation_sha": { "$ref": "#/$defs/GitSha" },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "capabilities": {
+      "type": "array",
+      "minItems": 13,
+      "maxItems": 32,
+      "items": { "$ref": "#/$defs/Capability" },
+      "allOf": [
+        {
+          "contains": {
+            "type": "object",
+            "properties": {
+              "feature": { "const": "F003" },
+              "capability": { "const": "profile_offer" }
+            },
+            "required": ["feature", "capability"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": {
+              "feature": { "const": "F006" },
+              "capability": { "const": "tag_rank_facts" }
+            },
+            "required": ["feature", "capability"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": {
+              "feature": { "const": "F007" },
+              "capability": { "const": "browser_session_admission" }
+            },
+            "required": ["feature", "capability"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": {
+              "feature": { "const": "F009" },
+              "capability": { "const": "public_seller_identity" }
+            },
+            "required": ["feature", "capability"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": {
+              "feature": { "const": "F010" },
+              "capability": { "const": "profile_payout_boundary" }
+            },
+            "required": ["feature", "capability"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": {
+              "feature": { "const": "F011" },
+              "capability": { "const": "profile_mutation_actions" }
+            },
+            "required": ["feature", "capability"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": {
+              "feature": { "const": "F012" },
+              "capability": { "const": "d89_purchase_disclosure" }
+            },
+            "required": ["feature", "capability"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": {
+              "feature": { "const": "F015" },
+              "capability": { "const": "public_track_record" }
+            },
+            "required": ["feature", "capability"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": {
+              "feature": { "const": "F016" },
+              "capability": { "const": "profile_sitemap_consumer" }
+            },
+            "required": ["feature", "capability"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": {
+              "feature": { "const": "F017" },
+              "capability": { "const": "retired_reissued_projection" }
+            },
+            "required": ["feature", "capability"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": {
+              "feature": { "const": "F019" },
+              "capability": { "const": "moderation_analytics_aggregates" }
+            },
+            "required": ["feature", "capability"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": {
+              "feature": { "const": "F020" },
+              "capability": { "const": "profile_transport" }
+            },
+            "required": ["feature", "capability"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        },
+        {
+          "contains": {
+            "type": "object",
+            "properties": {
+              "feature": { "const": "F024" },
+              "capability": { "const": "portable_profile_card" }
+            },
+            "required": ["feature", "capability"]
+          },
+          "minContains": 1,
+          "maxContains": 1
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "GitSha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "Sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "Capability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "feature",
+        "capability",
+        "source_digest",
+        "contract_digest",
+        "state",
+        "surface_enabled",
+        "reason_code"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": { "state": { "const": "compatible" } },
+            "required": ["state"]
+          },
+          "then": { "properties": { "reason_code": { "type": "null" } } },
+          "else": {
+            "properties": {
+              "surface_enabled": { "const": false },
+              "reason_code": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 96,
+                "pattern": "^[a-z][a-z0-9_]*$"
+              }
+            }
+          }
+        }
+      ],
+      "properties": {
+        "feature": { "type": "string", "pattern": "^F[0-9]{3}$" },
+        "capability": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 96,
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "source_digest": { "$ref": "#/$defs/Sha256" },
+        "contract_digest": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/Sha256" }]
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "compatible",
+            "blocked_missing_contract",
+            "blocked_incompatible_contract",
+            "not_applicable"
+          ]
+        },
+        "surface_enabled": { "type": "boolean" },
+        "reason_code": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "string", "minLength": 3, "maxLength": 96, "pattern": "^[a-z][a-z0-9_]*$" }
+          ]
+        }
+      }
+    }
+  }
+}

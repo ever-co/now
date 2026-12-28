@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/outbound-attribution-v2.json",
+  "title": "Ever Now Signed Outbound Attribution v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "ever_now_v",
+    "ever_now_handle",
+    "ever_now_profile",
+    "ever_now_profile_version",
+    "ever_now_profile_digest",
+    "ever_now_surface",
+    "ever_now_rate_minor",
+    "ever_now_rate_period_ns",
+    "ever_now_currency",
+    "ever_now_slot_ns",
+    "ever_now_slot_version",
+    "ever_now_iat",
+    "ever_now_exp",
+    "ever_now_kid",
+    "ever_now_sig"
+  ],
+  "properties": {
+    "ever_now_v": { "const": 2 },
+    "ever_now_handle": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 30,
+      "pattern": "^[a-z](?:[a-z0-9]|-(?!-)){1,28}[a-z0-9]$"
+    },
+    "ever_now_profile": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://now\\.ever\\.co/[a-z](?:[a-z0-9]|-(?!-)){1,28}[a-z0-9]$"
+    },
+    "ever_now_profile_version": { "type": "integer", "minimum": 1 },
+    "ever_now_profile_digest": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$" },
+    "ever_now_surface": {
+      "type": "string",
+      "enum": ["profile", "rank_listing", "feed", "share", "email", "mcp"]
+    },
+    "ever_now_tag": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "ever_now_rate_minor": { "type": "integer", "minimum": 0 },
+    "ever_now_rate_period_ns": { "type": "string", "pattern": "^[1-9][0-9]{0,20}$" },
+    "ever_now_currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+    "ever_now_bid_minor": { "type": "integer", "minimum": 0 },
+    "ever_now_slot_ns": { "type": "string", "pattern": "^[1-9][0-9]{0,20}$" },
+    "ever_now_slot_version": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "ever_now_free_at": { "type": "string", "format": "date-time" },
+    "ever_now_iat": { "type": "string", "format": "date-time" },
+    "ever_now_exp": { "type": "string", "format": "date-time" },
+    "ever_now_kid": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9._:-]+$"
+    },
+    "ever_now_sig": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$" }
+  }
+}

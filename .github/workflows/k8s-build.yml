@@ -1,0 +1,176 @@
+name: k8s-build
+
+# The BUILD half of continuous delivery: a push to an environment branch builds every image this
+# repo ships and pushes it to GHCR, tagged by environment AND by commit. Deploying is the other
+# half and lives elsewhere — an image updater watches the registry and writes the new `:sha-*` tag
+# to a GitOps repository. Nothing here touches a cluster.
+#
+# Four images, one Dockerfile for the two Rust ones: `api` and `worker` are two TARGETS of
+# deploy/docker/rust/Dockerfile, so their dependency layers are the same layers and one registry
+# cache serves both. The two Node ones — `web` (now.ever.co) and `admin` (now-admin.ever.co, D26) —
+# are separate Dockerfiles for separate apps and take a cache ref each: they share a base image
+# and a pnpm store, not a build. The image NAMES are load-bearing — deployments are wired to
+# them.
+on:
+  push:
+    branches: [develop, stage, main, master]
+  workflow_dispatch:
+
+concurrency:
+  # A superseded build is a tag nobody will deploy. Cancel it and build what the branch says now.
+  group: k8s-build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    name: ${{ matrix.image }}
+    # Self-hosted runners when the org sets the vars, sized per image: a cold Rust release build
+    # wants every core it can get; the web build is a `vite build` and is fine on the 8.
+    # `ubuntu-latest` is the fallback for a fork or an org without those vars.
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # `cache` is the registry ref the layers are exported to. The two Rust images share ONE
+          # ref on purpose: they are the same builder stage, and a worker build after an api build
+          # (or the reverse) then finds every dependency layer already there and compiles nothing
+          # but the changed crates. Two refs would mean two cold compiles of the same graph.
+          - image: ever-now-api
+            dockerfile: deploy/docker/rust/Dockerfile
+            target: api
+            cache: ever-now-api
+            runner: ${{ vars.RUNNER_LINUX_X64_16 || vars.RUNNER_LINUX_X64_8 || 'ubuntu-latest' }}
+          - image: ever-now-worker
+            dockerfile: deploy/docker/rust/Dockerfile
+            target: worker
+            cache: ever-now-api
+            runner: ${{ vars.RUNNER_LINUX_X64_16 || vars.RUNNER_LINUX_X64_8 || 'ubuntu-latest' }}
+          - image: ever-now-web
+            dockerfile: deploy/docker/web/Dockerfile
+            target: ""
+            cache: ever-now-web
+            runner: ${{ vars.RUNNER_LINUX_X64_8 || vars.RUNNER_LINUX_X64_4 || 'ubuntu-latest' }}
+          # The staff desk (D26). Its own image because it is its own origin: now-admin.ever.co is
+          # a separate deployment with a separate ingress, and shipping it inside the web image
+          # would put the moderation queue one route-config mistake away from now.ever.co. It is a
+          # `vite build` like the web app, so the same runner size; its own cache ref because it
+          # is a different builder stage with a different install filter.
+          - image: ever-now-admin
+            dockerfile: deploy/docker/admin/Dockerfile
+            target: ""
+            cache: ever-now-admin
+            runner: ${{ vars.RUNNER_LINUX_X64_8 || vars.RUNNER_LINUX_X64_4 || 'ubuntu-latest' }}
+
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: t
+        env:
+          VERDACCIO_REGISTRY: ${{ vars.VERDACCIO_REGISTRY }}
+        run: |
+          # Branch → environment tag. `VERDACCIO_REGISTRY` (an org var) routes the Node installs
+          # (web and admin) through an npm cache for dev and stage builds ONLY; prod (main/master)
+          # stays on the public registry.
+          # Fork-safe: an unset VERDACCIO_REGISTRY resolves to empty, which the Dockerfile treats
+          # as "public registry" on every branch. The Rust images ignore the arg.
+          case "${GITHUB_REF_NAME}" in
+            develop)     echo "tag=dev"   >> "$GITHUB_OUTPUT"; echo "verdaccio=${VERDACCIO_REGISTRY}" >> "$GITHUB_OUTPUT" ;;
+            stage)       echo "tag=stage" >> "$GITHUB_OUTPUT"; echo "verdaccio=${VERDACCIO_REGISTRY}" >> "$GITHUB_OUTPUT" ;;
+            main|master) echo "tag=prod"  >> "$GITHUB_OUTPUT"; echo "verdaccio=" >> "$GITHUB_OUTPUT" ;;
+            *)           echo "tag=${GITHUB_REF_NAME//\//-}" >> "$GITHUB_OUTPUT"; echo "verdaccio=${VERDACCIO_REGISTRY}" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          target: ${{ matrix.target }}
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:${{ steps.t.outputs.tag }}
+            ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:sha-${{ github.sha }}
+          cache-from: type=registry,ref=ghcr.io/${{ github.repository_owner }}/${{ matrix.cache }}:buildcache
+          # mode=min: a mode=max export also uploads every builder layer (node_modules, build
+          # caches) on every build, which saturates a self-hosted runner's uplink. mode=min only
+          # references the final image layers just pushed.
+          cache-to: type=registry,ref=ghcr.io/${{ github.repository_owner }}/${{ matrix.cache }}:buildcache,mode=min
+          build-args: |
+            VERDACCIO_REGISTRY=${{ steps.t.outputs.verdaccio }}
+
+      # ── boot smoke: a green build is not a running image ─────────────────────────
+      # ever-now-web CrashLoopBackOffed at boot on a serve.mjs import the Dockerfile never copied
+      # (css-inline.mjs). BOTH this build and the e2e were green — the e2e runs serve.mjs from the
+      # SOURCE tree, not the built image, so a COPY gap is invisible until a pod tries to start.
+      # These steps run the pushed image the way the cluster does — `node serve.mjs`, nothing
+      # mounted, a dummy API it never reaches — and FAIL if it exits at import or never answers a
+      # path that needs no API. That makes the whole class of "ships green, dies at boot" impossible.
+      - name: boot smoke (node image)
+        if: matrix.image == 'ever-now-web' || matrix.image == 'ever-now-admin'
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:sha-${{ github.sha }}
+          # web has no /healthz and serves /robots.txt as a static file (no API call); admin answers
+          # /healthz directly (no API, no SSR). Either proves serve.mjs imported its local modules
+          # and is listening — the exact thing a missing runtime COPY breaks.
+          SMOKE_PATH: ${{ matrix.image == 'ever-now-web' && '/robots.txt' || '/healthz' }}
+        run: |
+          set -u
+          # A dummy API the container must never reach: the smoke path is static/liveness only.
+          # `.invalid` never resolves, so any stray connection attempt is loud in the log instead
+          # of silently succeeding against something real.
+          docker rm -f ever-now-boot-smoke >/dev/null 2>&1 || true
+          docker run -d --name ever-now-boot-smoke \
+            -e PORT=3000 -e EVER_NOW_API_URL=http://ever-now-smoke-api.invalid:9 \
+            "$IMAGE"
+          URL="http://127.0.0.1:3000${SMOKE_PATH}"
+          passed=0
+          for i in $(seq 1 30); do
+            running=$(docker inspect -f '{{.State.Running}}' ever-now-boot-smoke 2>/dev/null || echo missing)
+            if [ "$running" != "true" ]; then
+              echo "boot smoke: container is not Running (state=$running) — it exited during startup"
+              break
+            fi
+            # node's global fetch, run inside the image (node is guaranteed present): no wget/curl
+            # dependency, no host<->container port topology to get wrong. The whole URL is passed as
+            # argv[1] — never interpolated into the JS string, and passing the full `http://` URL
+            # (not a bare path) is what keeps it intact across a Git-Bash reproduction too.
+            if docker exec ever-now-boot-smoke node -e "fetch(process.argv[1]).then(r=>process.exit(r.status===200?0:1)).catch(()=>process.exit(1))" "$URL" >/dev/null 2>&1; then
+              echo "boot smoke: $IMAGE answered 200 on $SMOKE_PATH after ${i}s"
+              passed=1
+              break
+            fi
+            sleep 1
+          done
+          echo "---------------- container logs ----------------"
+          docker logs ever-now-boot-smoke 2>&1 | tail -40 || true
+          echo "------------------------------------------------"
+          docker rm -f ever-now-boot-smoke >/dev/null 2>&1 || true
+          if [ "$passed" != "1" ]; then
+            echo "::error::boot smoke FAILED for $IMAGE — the image does not boot, or $SMOKE_PATH did not return 200. A serve.mjs local import is very likely missing from the runtime COPY in the Dockerfile."
+            exit 1
+          fi
+
+      # The Rust images are single binaries, so the module-graph class above cannot bite them — but
+      # a runtime stage that failed to COPY the binary, or a dynamic link that does not resolve,
+      # would also only surface at pod start. `ever-now-admin --help` is clap's help path: it parses no
+      # args, touches no database, exits 0. It proves the binary is present and can exec for a few
+      # milliseconds. ever-now-admin ships in BOTH api and worker (the shared runtime stage).
+      - name: binary present (rust image)
+        if: matrix.image == 'ever-now-api' || matrix.image == 'ever-now-worker'
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:sha-${{ github.sha }}
+        run: |
+          docker run --rm --entrypoint ever-now-admin "$IMAGE" --help
+          # The earlier name of the same binary, a link in the image.
+          docker run --rm --entrypoint ever-now-cli "$IMAGE" --help

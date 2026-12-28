@@ -1,0 +1,12 @@
+{
+  "receiptId": "botreceipt_01",
+  "requestDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "principalId": "principal_001",
+  "keyThumbprint": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+  "directoryDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "protocolProfile": "rfc9421+webbotauth-httpsig-protocol-00@ever-now-1",
+  "configDigest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "verifier": "origin",
+  "result": "verified",
+  "verifiedAt": "2026-08-31T13:00:00Z"
+}

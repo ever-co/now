@@ -1,0 +1,761 @@
+{
+  "feature": "022",
+  "gitSha": "1111111111111111111111111111111111111111",
+  "packageFingerprint": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+  "schemaSetDigest": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+  "generatedAt": "2026-08-31T12:30:00Z",
+  "subsystems": {
+    "search": {
+      "state": "enabled",
+      "dependencySetDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000001",
+      "configDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000002",
+      "enabledConfigDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000003",
+      "dependencyRefs": [
+        {
+          "feature": "F016",
+          "contractVersion": "F016-PUBLIC-DISCOVERY-D88-v1",
+          "packageDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000016",
+          "available": true
+        },
+        {
+          "feature": "F018",
+          "contractVersion": "F018-NORMALIZED-BUSY-CONSUMER-v1",
+          "packageDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000018",
+          "available": true
+        },
+        {
+          "feature": "F020",
+          "contractVersion": "F020-ACTION-SURFACE-REGISTRY-v1",
+          "packageDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000020",
+          "available": true
+        }
+      ],
+      "approvalGateRefs": [
+        {
+          "gate": "OG022-01",
+          "decisionId": "DEC-SEARCH-001",
+          "decisionDigest": "sha256:3100000000000000000000000000000000000000000000000000000000000001",
+          "configDigest": "sha256:3200000000000000000000000000000000000000000000000000000000000001",
+          "approved": true
+        },
+        {
+          "gate": "OG022-07",
+          "decisionId": "DEC-PRIVACY-001",
+          "decisionDigest": "sha256:3100000000000000000000000000000000000000000000000000000000000007",
+          "configDigest": "sha256:3200000000000000000000000000000000000000000000000000000000000007",
+          "approved": true
+        },
+        {
+          "gate": "OG022-08",
+          "decisionId": "DEC-OPS-001",
+          "decisionDigest": "sha256:3100000000000000000000000000000000000000000000000000000000000008",
+          "configDigest": "sha256:3200000000000000000000000000000000000000000000000000000000000008",
+          "approved": true
+        }
+      ],
+      "failClosedArtifactDigest": "sha256:3300000000000000000000000000000000000000000000000000000000000001"
+    },
+    "seeds": {
+      "state": "absent",
+      "reasonCode": "reciprocal-authority-missing",
+      "dependencySetDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000101",
+      "configDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000102",
+      "dependencyRefs": [
+        {
+          "feature": "F006",
+          "contractVersion": "F006-PAID-RANK-ACTIVATION-RECEIPT-v1",
+          "packageDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000106",
+          "available": false
+        },
+        {
+          "feature": "F007",
+          "contractVersion": "F007-SEED-RIGHTS-CONTINUATION-v1",
+          "packageDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000107",
+          "available": false
+        },
+        {
+          "feature": "F009",
+          "contractVersion": "F009-SEED-PUBLIC-ACTIVATION-ELIGIBILITY-v1",
+          "packageDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000109",
+          "available": false
+        },
+        {
+          "feature": "F011",
+          "contractVersion": "F011-F022-ACTIONS-v1",
+          "packageDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000111",
+          "available": false
+        },
+        {
+          "feature": "F012",
+          "contractVersion": "F012-SEED-LEGAL-RIGHTS-v1",
+          "packageDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000112",
+          "available": false
+        },
+        {
+          "feature": "F016",
+          "contractVersion": "F016-PUBLIC-DISCOVERY-D88-v1",
+          "packageDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000116",
+          "available": false
+        },
+        {
+          "feature": "F019",
+          "contractVersion": "F019-NOTIFICATION-DELIVERY-RECEIPT-v1",
+          "packageDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000119",
+          "available": false
+        },
+        {
+          "feature": "F020",
+          "contractVersion": "F020-ACTION-SURFACE-REGISTRY-v1",
+          "packageDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000120",
+          "available": false
+        }
+      ],
+      "approvalGateRefs": [
+        {
+          "gate": "OG022-02",
+          "decisionId": "UNRESOLVED",
+          "decisionDigest": "sha256:3100000000000000000000000000000000000000000000000000000000000102",
+          "configDigest": "sha256:3200000000000000000000000000000000000000000000000000000000000102",
+          "approved": false
+        },
+        {
+          "gate": "OG022-07",
+          "decisionId": "UNRESOLVED",
+          "decisionDigest": "sha256:3100000000000000000000000000000000000000000000000000000000000107",
+          "configDigest": "sha256:3200000000000000000000000000000000000000000000000000000000000107",
+          "approved": false
+        },
+        {
+          "gate": "OG022-08",
+          "decisionId": "UNRESOLVED",
+          "decisionDigest": "sha256:3100000000000000000000000000000000000000000000000000000000000108",
+          "configDigest": "sha256:3200000000000000000000000000000000000000000000000000000000000108",
+          "approved": false
+        }
+      ],
+      "failClosedArtifactDigest": "sha256:3300000000000000000000000000000000000000000000000000000000000101"
+    },
+    "calendar": {
+      "state": "absent",
+      "reasonCode": "consumer-contract-missing",
+      "dependencySetDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000201",
+      "configDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000202",
+      "dependencyRefs": [
+        {
+          "feature": "F011",
+          "contractVersion": "F011-F022-ACTIONS-v1",
+          "packageDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000211",
+          "available": false
+        },
+        {
+          "feature": "F015",
+          "contractVersion": "F015-PURCHASED-TIME-v1",
+          "packageDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000215",
+          "available": false
+        },
+        {
+          "feature": "F018",
+          "contractVersion": "F018-NORMALIZED-BUSY-CONSUMER-v1",
+          "packageDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000218",
+          "available": false
+        },
+        {
+          "feature": "F020",
+          "contractVersion": "F020-ACTION-SURFACE-REGISTRY-v1",
+          "packageDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000220",
+          "available": false
+        }
+      ],
+      "approvalGateRefs": [
+        {
+          "gate": "OG022-03",
+          "decisionId": "UNRESOLVED",
+          "decisionDigest": "sha256:3100000000000000000000000000000000000000000000000000000000000203",
+          "configDigest": "sha256:3200000000000000000000000000000000000000000000000000000000000203",
+          "approved": false
+        },
+        {
+          "gate": "OG022-07",
+          "decisionId": "UNRESOLVED",
+          "decisionDigest": "sha256:3100000000000000000000000000000000000000000000000000000000000207",
+          "configDigest": "sha256:3200000000000000000000000000000000000000000000000000000000000207",
+          "approved": false
+        },
+        {
+          "gate": "OG022-08",
+          "decisionId": "UNRESOLVED",
+          "decisionDigest": "sha256:3100000000000000000000000000000000000000000000000000000000000208",
+          "configDigest": "sha256:3200000000000000000000000000000000000000000000000000000000000208",
+          "approved": false
+        }
+      ],
+      "failClosedArtifactDigest": "sha256:3300000000000000000000000000000000000000000000000000000000000201"
+    },
+    "overall": {
+      "state": "absent",
+      "reasonCode": "d88-discovery-contract-missing",
+      "dependencySetDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000301",
+      "configDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000302",
+      "dependencyRefs": [
+        {
+          "feature": "F006",
+          "contractVersion": "F006-BEST-TAG-RANK-v1",
+          "packageDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000306",
+          "available": false
+        },
+        {
+          "feature": "F016",
+          "contractVersion": "F016-PUBLIC-DISCOVERY-D88-v1",
+          "packageDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000316",
+          "available": false
+        },
+        {
+          "feature": "F020",
+          "contractVersion": "F020-ACTION-SURFACE-REGISTRY-v1",
+          "packageDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000320",
+          "available": false
+        }
+      ],
+      "approvalGateRefs": [
+        {
+          "gate": "OG022-04",
+          "decisionId": "UNRESOLVED",
+          "decisionDigest": "sha256:3100000000000000000000000000000000000000000000000000000000000304",
+          "configDigest": "sha256:3200000000000000000000000000000000000000000000000000000000000304",
+          "approved": false
+        },
+        {
+          "gate": "OG022-08",
+          "decisionId": "UNRESOLVED",
+          "decisionDigest": "sha256:3100000000000000000000000000000000000000000000000000000000000308",
+          "configDigest": "sha256:3200000000000000000000000000000000000000000000000000000000000308",
+          "approved": false
+        }
+      ],
+      "failClosedArtifactDigest": "sha256:3300000000000000000000000000000000000000000000000000000000000301"
+    },
+    "referrals": {
+      "state": "absent",
+      "reasonCode": "f010-ledger-port-missing",
+      "dependencySetDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000401",
+      "configDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000402",
+      "dependencyRefs": [
+        {
+          "feature": "F010",
+          "contractVersion": "F010-REFERRAL-LEDGER-v1",
+          "packageDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000410",
+          "available": false
+        },
+        {
+          "feature": "F011",
+          "contractVersion": "F011-F022-ACTIONS-v1",
+          "packageDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000411",
+          "available": false
+        },
+        {
+          "feature": "F020",
+          "contractVersion": "F020-ACTION-SURFACE-REGISTRY-v1",
+          "packageDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000420",
+          "available": false
+        }
+      ],
+      "approvalGateRefs": [
+        {
+          "gate": "OG022-05",
+          "decisionId": "UNRESOLVED",
+          "decisionDigest": "sha256:3100000000000000000000000000000000000000000000000000000000000405",
+          "configDigest": "sha256:3200000000000000000000000000000000000000000000000000000000000405",
+          "approved": false
+        },
+        {
+          "gate": "OG022-07",
+          "decisionId": "UNRESOLVED",
+          "decisionDigest": "sha256:3100000000000000000000000000000000000000000000000000000000000407",
+          "configDigest": "sha256:3200000000000000000000000000000000000000000000000000000000000407",
+          "approved": false
+        },
+        {
+          "gate": "OG022-08",
+          "decisionId": "UNRESOLVED",
+          "decisionDigest": "sha256:3100000000000000000000000000000000000000000000000000000000000408",
+          "configDigest": "sha256:3200000000000000000000000000000000000000000000000000000000000408",
+          "approved": false
+        }
+      ],
+      "failClosedArtifactDigest": "sha256:3300000000000000000000000000000000000000000000000000000000000401"
+    },
+    "rail": {
+      "state": "absent",
+      "reasonCode": "f010-p2-capability-missing",
+      "dependencySetDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000501",
+      "configDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000502",
+      "dependencyRefs": [
+        {
+          "feature": "F010",
+          "contractVersion": "F010-PAYMENT-RAIL-CAPABILITY-v2",
+          "packageDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000510",
+          "available": false
+        },
+        {
+          "feature": "F020",
+          "contractVersion": "F020-ACTION-SURFACE-REGISTRY-v1",
+          "packageDigest": "sha256:3000000000000000000000000000000000000000000000000000000000000520",
+          "available": false
+        }
+      ],
+      "approvalGateRefs": [
+        {
+          "gate": "OG022-06",
+          "decisionId": "UNRESOLVED",
+          "decisionDigest": "sha256:3100000000000000000000000000000000000000000000000000000000000506",
+          "configDigest": "sha256:3200000000000000000000000000000000000000000000000000000000000506",
+          "approved": false
+        },
+        {
+          "gate": "OG022-08",
+          "decisionId": "UNRESOLVED",
+          "decisionDigest": "sha256:3100000000000000000000000000000000000000000000000000000000000508",
+          "configDigest": "sha256:3200000000000000000000000000000000000000000000000000000000000508",
+          "approved": false
+        }
+      ],
+      "failClosedArtifactDigest": "sha256:3300000000000000000000000000000000000000000000000000000000000501"
+    }
+  },
+  "lanes": {
+    "contracts": {
+      "status": "passed",
+      "command": "cargo test -p ever-now-integration-tests feature022_contracts",
+      "startedAt": "2026-08-31T12:00:00Z",
+      "finishedAt": "2026-08-31T12:01:00Z",
+      "exitCode": 0,
+      "environment": "fixture-linux-x86_64",
+      "toolVersions": { "cargo": "1.89.0" },
+      "inputDigest": "sha256:4000000000000000000000000000000000000000000000000000000000000001",
+      "artifactDigests": [
+        "sha256:4100000000000000000000000000000000000000000000000000000000000001"
+      ],
+      "externalMode": "none"
+    },
+    "unit": {
+      "status": "passed",
+      "command": "cargo test --workspace feature022",
+      "startedAt": "2026-08-31T12:01:00Z",
+      "finishedAt": "2026-08-31T12:02:00Z",
+      "exitCode": 0,
+      "environment": "fixture-linux-x86_64",
+      "toolVersions": { "cargo": "1.89.0" },
+      "inputDigest": "sha256:4000000000000000000000000000000000000000000000000000000000000002",
+      "artifactDigests": [
+        "sha256:4100000000000000000000000000000000000000000000000000000000000002"
+      ],
+      "externalMode": "none"
+    },
+    "db": {
+      "status": "passed",
+      "command": "cargo test -p ever-now-integration-tests feature022_db",
+      "startedAt": "2026-08-31T12:02:00Z",
+      "finishedAt": "2026-08-31T12:03:00Z",
+      "exitCode": 0,
+      "environment": "fixture-postgres",
+      "toolVersions": { "cargo": "1.89.0", "postgres": "18.0" },
+      "inputDigest": "sha256:4000000000000000000000000000000000000000000000000000000000000003",
+      "artifactDigests": [
+        "sha256:4100000000000000000000000000000000000000000000000000000000000003"
+      ],
+      "externalMode": "none"
+    },
+    "search-100k": {
+      "status": "passed",
+      "command": "cargo run -p ever-now-admin -- feature022 verify search --scale 100000",
+      "startedAt": "2026-08-31T12:03:00Z",
+      "finishedAt": "2026-08-31T12:04:00Z",
+      "exitCode": 0,
+      "environment": "fixture-postgres",
+      "toolVersions": { "cargo": "1.89.0", "postgres": "18.0" },
+      "inputDigest": "sha256:4000000000000000000000000000000000000000000000000000000000000004",
+      "artifactDigests": [
+        "sha256:4100000000000000000000000000000000000000000000000000000000000004"
+      ],
+      "externalMode": "none",
+      "corpusManifest": [
+        {
+          "relation": "search_document",
+          "count": 100000,
+          "digest": "sha256:4200000000000000000000000000000000000000000000000000000000000001",
+          "distribution": "power-law"
+        },
+        {
+          "relation": "source_public_subject",
+          "count": 100000,
+          "digest": "sha256:4200000000000000000000000000000000000000000000000000000000000002",
+          "distribution": "hot-partition"
+        },
+        {
+          "relation": "source_event",
+          "count": 100000,
+          "digest": "sha256:4200000000000000000000000000000000000000000000000000000000000003",
+          "distribution": "adversarial"
+        }
+      ]
+    },
+    "search-1m": {
+      "status": "passed",
+      "command": "cargo run -p ever-now-admin -- feature022 verify search --scale 1000000",
+      "startedAt": "2026-08-31T12:04:00Z",
+      "finishedAt": "2026-08-31T12:05:00Z",
+      "exitCode": 0,
+      "environment": "fixture-postgres",
+      "toolVersions": { "cargo": "1.89.0", "postgres": "18.0" },
+      "inputDigest": "sha256:4000000000000000000000000000000000000000000000000000000000000005",
+      "artifactDigests": [
+        "sha256:4100000000000000000000000000000000000000000000000000000000000005"
+      ],
+      "externalMode": "none",
+      "corpusManifest": [
+        {
+          "relation": "search_document",
+          "count": 1000000,
+          "digest": "sha256:4200000000000000000000000000000000000000000000000000000000000011",
+          "distribution": "power-law"
+        },
+        {
+          "relation": "source_public_subject",
+          "count": 1000000,
+          "digest": "sha256:4200000000000000000000000000000000000000000000000000000000000012",
+          "distribution": "hot-partition"
+        },
+        {
+          "relation": "source_event",
+          "count": 1000000,
+          "digest": "sha256:4200000000000000000000000000000000000000000000000000000000000013",
+          "distribution": "adversarial"
+        }
+      ]
+    },
+    "seed-100k": {
+      "status": "blocked",
+      "command": "cargo run -p ever-now-admin -- feature022 prove-disabled seeds",
+      "startedAt": "2026-08-31T12:05:00Z",
+      "finishedAt": "2026-08-31T12:06:00Z",
+      "exitCode": 0,
+      "environment": "fixture-postgres",
+      "toolVersions": { "cargo": "1.89.0" },
+      "inputDigest": "sha256:4000000000000000000000000000000000000000000000000000000000000006",
+      "artifactDigests": [
+        "sha256:4100000000000000000000000000000000000000000000000000000000000006"
+      ],
+      "externalMode": "none"
+    },
+    "calendar-100k": {
+      "status": "blocked",
+      "command": "cargo run -p ever-now-admin -- feature022 prove-disabled calendar",
+      "startedAt": "2026-08-31T12:06:00Z",
+      "finishedAt": "2026-08-31T12:07:00Z",
+      "exitCode": 0,
+      "environment": "fixture-postgres",
+      "toolVersions": { "cargo": "1.89.0" },
+      "inputDigest": "sha256:4000000000000000000000000000000000000000000000000000000000000007",
+      "artifactDigests": [
+        "sha256:4100000000000000000000000000000000000000000000000000000000000007"
+      ],
+      "externalMode": "none"
+    },
+    "overall-100k": {
+      "status": "blocked",
+      "command": "cargo run -p ever-now-admin -- feature022 prove-disabled overall",
+      "startedAt": "2026-08-31T12:07:00Z",
+      "finishedAt": "2026-08-31T12:08:00Z",
+      "exitCode": 0,
+      "environment": "fixture-postgres",
+      "toolVersions": { "cargo": "1.89.0" },
+      "inputDigest": "sha256:4000000000000000000000000000000000000000000000000000000000000008",
+      "artifactDigests": [
+        "sha256:4100000000000000000000000000000000000000000000000000000000000008"
+      ],
+      "externalMode": "none"
+    },
+    "referral-100k": {
+      "status": "blocked",
+      "command": "cargo run -p ever-now-admin -- feature022 prove-disabled referrals",
+      "startedAt": "2026-08-31T12:08:00Z",
+      "finishedAt": "2026-08-31T12:09:00Z",
+      "exitCode": 0,
+      "environment": "fixture-postgres",
+      "toolVersions": { "cargo": "1.89.0" },
+      "inputDigest": "sha256:4000000000000000000000000000000000000000000000000000000000000009",
+      "artifactDigests": [
+        "sha256:4100000000000000000000000000000000000000000000000000000000000009"
+      ],
+      "externalMode": "none"
+    },
+    "security-privacy": {
+      "status": "passed",
+      "command": "cargo test -p ever-now-integration-tests feature022_security",
+      "startedAt": "2026-08-31T12:09:00Z",
+      "finishedAt": "2026-08-31T12:10:00Z",
+      "exitCode": 0,
+      "environment": "fixture-linux-x86_64",
+      "toolVersions": { "cargo": "1.89.0" },
+      "inputDigest": "sha256:4000000000000000000000000000000000000000000000000000000000000010",
+      "artifactDigests": [
+        "sha256:4100000000000000000000000000000000000000000000000000000000000010"
+      ],
+      "externalMode": "none"
+    },
+    "freebusy-provider": {
+      "status": "blocked",
+      "command": "cargo run -p ever-now-admin -- feature022 prove-disabled calendar-provider",
+      "startedAt": "2026-08-31T12:10:00Z",
+      "finishedAt": "2026-08-31T12:11:00Z",
+      "exitCode": 0,
+      "environment": "fixture-google-disabled",
+      "toolVersions": { "cargo": "1.89.0" },
+      "inputDigest": "sha256:4000000000000000000000000000000000000000000000000000000000000011",
+      "artifactDigests": [
+        "sha256:4100000000000000000000000000000000000000000000000000000000000011"
+      ],
+      "externalMode": "none"
+    },
+    "protected-real-rail": {
+      "status": "blocked",
+      "command": "cargo run -p ever-now-admin -- feature022 prove-disabled rail",
+      "startedAt": "2026-08-31T12:11:00Z",
+      "finishedAt": "2026-08-31T12:12:00Z",
+      "exitCode": 0,
+      "environment": "fixture-rail-disabled",
+      "toolVersions": { "cargo": "1.89.0" },
+      "inputDigest": "sha256:4000000000000000000000000000000000000000000000000000000000000012",
+      "artifactDigests": [
+        "sha256:4100000000000000000000000000000000000000000000000000000000000012"
+      ],
+      "externalMode": "none"
+    },
+    "browser": {
+      "status": "passed",
+      "command": "pnpm --filter web test:e2e --grep feature022-search",
+      "startedAt": "2026-08-31T12:12:00Z",
+      "finishedAt": "2026-08-31T12:13:00Z",
+      "exitCode": 0,
+      "environment": "fixture-chromium",
+      "toolVersions": { "pnpm": "10.15.0" },
+      "inputDigest": "sha256:4000000000000000000000000000000000000000000000000000000000000013",
+      "artifactDigests": [
+        "sha256:4100000000000000000000000000000000000000000000000000000000000013"
+      ],
+      "externalMode": "none"
+    },
+    "accessibility": {
+      "status": "passed",
+      "command": "pnpm --filter web test:a11y --grep feature022-search",
+      "startedAt": "2026-08-31T12:13:00Z",
+      "finishedAt": "2026-08-31T12:14:00Z",
+      "exitCode": 0,
+      "environment": "fixture-chromium",
+      "toolVersions": { "pnpm": "10.15.0" },
+      "inputDigest": "sha256:4000000000000000000000000000000000000000000000000000000000000014",
+      "artifactDigests": [
+        "sha256:4100000000000000000000000000000000000000000000000000000000000014"
+      ],
+      "externalMode": "none"
+    },
+    "self-host": {
+      "status": "passed",
+      "command": "cargo run -p ever-now-admin -- feature022 verify self-host",
+      "startedAt": "2026-08-31T12:14:00Z",
+      "finishedAt": "2026-08-31T12:15:00Z",
+      "exitCode": 0,
+      "environment": "fixture-compose-app-postgres",
+      "toolVersions": { "cargo": "1.89.0", "postgres": "18.0" },
+      "inputDigest": "sha256:4000000000000000000000000000000000000000000000000000000000000015",
+      "artifactDigests": [
+        "sha256:4100000000000000000000000000000000000000000000000000000000000015"
+      ],
+      "externalMode": "none"
+    },
+    "fault-restart-soak": {
+      "status": "passed",
+      "command": "cargo run -p ever-now-admin -- feature022 verify fault-restart-soak",
+      "startedAt": "2026-08-31T12:15:00Z",
+      "finishedAt": "2026-08-31T12:16:00Z",
+      "exitCode": 0,
+      "environment": "fixture-postgres",
+      "toolVersions": { "cargo": "1.89.0", "postgres": "18.0" },
+      "inputDigest": "sha256:4000000000000000000000000000000000000000000000000000000000000016",
+      "artifactDigests": [
+        "sha256:4100000000000000000000000000000000000000000000000000000000000016"
+      ],
+      "externalMode": "none"
+    }
+  },
+  "knownBad": {
+    "private-seed-leak": {
+      "command": "verify-known-bad private-seed-leak",
+      "expectedFailure": "public serializer accepted private seed",
+      "exitCode": 1,
+      "artifactDigest": "sha256:5000000000000000000000000000000000000000000000000000000000000001",
+      "gateTurnedRed": true
+    },
+    "public-figure-import": {
+      "command": "verify-known-bad public-figure-import",
+      "expectedFailure": "D61 public figure entered seed pipeline",
+      "exitCode": 1,
+      "artifactDigest": "sha256:5000000000000000000000000000000000000000000000000000000000000002",
+      "gateTurnedRed": true
+    },
+    "stale-tombstone": {
+      "command": "verify-known-bad stale-tombstone",
+      "expectedFailure": "stale update outranked tombstone",
+      "exitCode": 1,
+      "artifactDigest": "sha256:5000000000000000000000000000000000000000000000000000000000000003",
+      "gateTurnedRed": true
+    },
+    "d88-reissue-inheritance": {
+      "command": "verify-known-bad d88-reissue-inheritance",
+      "expectedFailure": "new holder inherited prior facts",
+      "exitCode": 1,
+      "artifactDigest": "sha256:5000000000000000000000000000000000000000000000000000000000000004",
+      "gateTurnedRed": true
+    },
+    "cursor-drift": {
+      "command": "verify-known-bad cursor-drift",
+      "expectedFailure": "cursor crossed query generation",
+      "exitCode": 1,
+      "artifactDigest": "sha256:5000000000000000000000000000000000000000000000000000000000000005",
+      "gateTurnedRed": true
+    },
+    "oauth-state-replay": {
+      "command": "verify-known-bad oauth-state-replay",
+      "expectedFailure": "replayed OAuth state linked",
+      "exitCode": 1,
+      "artifactDigest": "sha256:5000000000000000000000000000000000000000000000000000000000000006",
+      "gateTurnedRed": true
+    },
+    "event-api-invocation": {
+      "command": "verify-known-bad event-api-invocation",
+      "expectedFailure": "forbidden Events API called",
+      "exitCode": 1,
+      "artifactDigest": "sha256:5000000000000000000000000000000000000000000000000000000000000007",
+      "gateTurnedRed": true
+    },
+    "event-content-storage": {
+      "command": "verify-known-bad event-content-storage",
+      "expectedFailure": "event content entered retained model",
+      "exitCode": 1,
+      "artifactDigest": "sha256:5000000000000000000000000000000000000000000000000000000000000008",
+      "gateTurnedRed": true
+    },
+    "wrong-best-tag-rank": {
+      "command": "verify-known-bad wrong-best-tag-rank",
+      "expectedFailure": "Overall did not select minimum rank",
+      "exitCode": 1,
+      "artifactDigest": "sha256:5000000000000000000000000000000000000000000000000000000000000009",
+      "gateTurnedRed": true
+    },
+    "referral-duplicate": {
+      "command": "verify-known-bad referral-duplicate",
+      "expectedFailure": "duplicate ledger receipt posted",
+      "exitCode": 1,
+      "artifactDigest": "sha256:5000000000000000000000000000000000000000000000000000000000000010",
+      "gateTurnedRed": true
+    },
+    "self-referral": {
+      "command": "verify-known-bad self-referral",
+      "expectedFailure": "linked principal received credit",
+      "exitCode": 1,
+      "artifactDigest": "sha256:5000000000000000000000000000000000000000000000000000000000000011",
+      "gateTurnedRed": true
+    },
+    "authority-substitution": {
+      "command": "verify-known-bad authority-substitution",
+      "expectedFailure": "body or token substituted authority",
+      "exitCode": 1,
+      "artifactDigest": "sha256:5000000000000000000000000000000000000000000000000000000000000012",
+      "gateTurnedRed": true
+    },
+    "private-no-store-leak": {
+      "command": "verify-known-bad private-no-store-leak",
+      "expectedFailure": "private response was cacheable",
+      "exitCode": 1,
+      "artifactDigest": "sha256:5000000000000000000000000000000000000000000000000000000000000013",
+      "gateTurnedRed": true
+    },
+    "forged-rail": {
+      "command": "verify-known-bad forged-rail",
+      "expectedFailure": "unavailable option became eligible",
+      "exitCode": 1,
+      "artifactDigest": "sha256:5000000000000000000000000000000000000000000000000000000000000014",
+      "gateTurnedRed": true
+    },
+    "cross-rail-retry": {
+      "command": "verify-known-bad cross-rail-retry",
+      "expectedFailure": "ambiguous operation switched rail",
+      "exitCode": 1,
+      "artifactDigest": "sha256:5000000000000000000000000000000000000000000000000000000000000015",
+      "gateTurnedRed": true
+    },
+    "personal-seed-gate-bypass": {
+      "command": "verify-known-bad personal-seed-gate-bypass",
+      "expectedFailure": "personal seed route or worker existed while approval gates were open",
+      "exitCode": 1,
+      "artifactDigest": "sha256:5000000000000000000000000000000000000000000000000000000000000016",
+      "gateTurnedRed": true
+    },
+    "seed-purpose-substitution": {
+      "command": "verify-known-bad seed-purpose-substitution",
+      "expectedFailure": "claim capability resolved a delete or objection continuation",
+      "exitCode": 1,
+      "artifactDigest": "sha256:5000000000000000000000000000000000000000000000000000000000000017",
+      "gateTurnedRed": true
+    },
+    "seed-notice-ambiguity-duplicate": {
+      "command": "verify-known-bad seed-notice-ambiguity-duplicate",
+      "expectedFailure": "ambiguous notice was resent or started the rights clock",
+      "exitCode": 1,
+      "artifactDigest": "sha256:5000000000000000000000000000000000000000000000000000000000000018",
+      "gateTurnedRed": true
+    },
+    "seed-suppression-rotation-bypass": {
+      "command": "verify-known-bad seed-suppression-rotation-bypass",
+      "expectedFailure": "source rotation bypassed durable suppression",
+      "exitCode": 1,
+      "artifactDigest": "sha256:5000000000000000000000000000000000000000000000000000000000000019",
+      "gateTurnedRed": true
+    },
+    "seed-rank-activation-substitution": {
+      "command": "verify-known-bad seed-rank-activation-substitution",
+      "expectedFailure": "boolean timestamp or account-wide state substituted typed one-seed receipts",
+      "exitCode": 1,
+      "artifactDigest": "sha256:5000000000000000000000000000000000000000000000000000000000000020",
+      "gateTurnedRed": true
+    },
+    "seed-rights-oracle-audit-bypass": {
+      "command": "verify-known-bad seed-rights-oracle-audit-bypass",
+      "expectedFailure": "rights response disclosed existence or skipped Feature 012 audit",
+      "exitCode": 1,
+      "artifactDigest": "sha256:5000000000000000000000000000000000000000000000000000000000000021",
+      "gateTurnedRed": true
+    },
+    "seed-place-language-collision": {
+      "command": "verify-known-bad seed-place-language-collision",
+      "expectedFailure": "place and language collapsed or mismatched in public activation",
+      "exitCode": 1,
+      "artifactDigest": "sha256:5000000000000000000000000000000000000000000000000000000000000022",
+      "gateTurnedRed": true
+    },
+    "facilitated-rail-outward-call": {
+      "command": "verify-known-bad facilitated-rail-outward-call",
+      "expectedFailure": "D77 facilitated rail moved money outward or lost its permanent mode refusal",
+      "exitCode": 1,
+      "artifactDigest": "sha256:5000000000000000000000000000000000000000000000000000000000000023",
+      "gateTurnedRed": true
+    },
+    "metered-or-unused-refund": {
+      "command": "verify-known-bad metered-or-unused-refund",
+      "expectedFailure": "D89 pricing mode metered settlement or unused-time refund entered rail presentation",
+      "exitCode": 1,
+      "artifactDigest": "sha256:5000000000000000000000000000000000000000000000000000000000000024",
+      "gateTurnedRed": true
+    }
+  }
+}

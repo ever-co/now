@@ -1,0 +1,1657 @@
+openapi: 3.1.0
+info:
+  title: Ever Now Identity and Session Contract
+  version: 0.3.0-draft
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+  description: >-
+    Normative Feature 007 public wire contract. It defines the corrected public shapes; it does not claim
+    the current router already implements them. Private web-caller operations live only in
+    openapi-internal.yaml and cannot be discovered or generated from this document. Approval-gated behavior
+    is marked with x-approval-gate.
+servers:
+  - url: https://now.ever.co
+    description: Public web/API origin
+tags:
+  - name: Login
+    description: Neutral login request and one-time verification
+  - name: Session
+    description: Opaque session resolution and revocation
+  - name: Identity
+    description: Current account and durable seller handle
+
+x-raw-credential-contract:
+  headerMultiplicity: >-
+    Inspect physical field instances before framework normalization. Allow zero or one Authorization
+    and zero or one x-ever-now-session. Duplicate equal/different instances, comma/folded values, or both
+    shapes return 400 credential_ambiguous before lookup.
+  authorizationGrammar: >-
+    ASCII-case-insensitive Bearer, exactly one SP, then exactly 64 lowercase hexadecimal bytes with no
+    leading/trailing whitespace. A single malformed/noncanonical presented value returns 401, never guest.
+  forwardedGrammar: Exactly 64 lowercase hexadecimal bytes with no surrounding whitespace.
+x-web-cookie-contract:
+  deployedSession: '__Host-ever_now_session; Secure; HttpOnly; SameSite=Lax; Path=/'
+  deployedLoginRequest: '__Host-ever_now_login_request; Secure; HttpOnly; SameSite=Lax; Path=/'
+  deployedLoginIntent: '__Host-ever_now_login_intent; Secure; HttpOnly; SameSite=Lax; Path=/'
+  deployedContinuationAuthority: '__Host-ever_now_continue; Secure; HttpOnly; SameSite=Lax; Path=/'
+  localLoopbackSession: 'ever_now_session; HttpOnly; SameSite=Lax; Path=/'
+  localLoopbackLoginRequest: 'ever_now_login_request; HttpOnly; SameSite=Lax; Path=/login'
+  localLoopbackLoginIntent: 'ever_now_login_intent; HttpOnly; SameSite=Lax; Path=/login/verify'
+  localLoopbackContinuationAuthority: 'ever_now_continue; HttpOnly; SameSite=Lax; Path=/login/continue'
+  duplicateHandling: >-
+    Before cookie-library parsing, duplicate posture-session, posture-login-request,
+    posture-login-intent, or posture-continuation-authority names
+    across raw Cookie lines/folding return 400, clear affected host-only cookies, forward nothing, and
+    mutate no token, account, session, or domain state.
+  routeUse: >-
+    The server uses login intent only on clean confirmation routes and request binding only in the
+    login/verification flow. It uses continuation authority only on exact /login/continue status GET
+    and same-origin empty-form resume POST; none of these cookies supplies a principal elsewhere.
+  sameBrowserIssuance: >-
+    Establish and echo the host-only opaque authenticated request-binding grant through a prior
+    no-JavaScript 303 round trip. Only the web-server-only non-mutating binding-grant operation may run;
+    no database row/token/mail may be written until the browser holds the binding.
+  crossHopAmbiguity: >-
+    Before forwarding, inspect raw Authorization, x-ever-now-session, and Cookie fields together. A posture
+    session cookie plus either credential header, both headers, or duplicate/folded target fields is 400
+    credential_ambiguous before body parsing/lookup/forwarding. Never strip, overwrite, merge, or select
+    one credential to make the request acceptable.
+x-web-csrf-contract:
+  version: ever-now-web-mutation-admission-v1
+  appliesTo: every browser cookie-authenticated mutation
+  evaluationOrder: raw headers before body parsing, credential lookup, forwarding, or mutation
+  origin:
+    requiredPhysicalFields: 1
+    requiredValues: 1
+    grammar: byte-identical canonical origin-v1 configured origin, 9..914 ASCII bytes
+    refererFallback: false
+    forwardedHeaderSubstitution: false
+    ambiguousStatus: 400
+    ambiguousCode: origin_ambiguous
+    forbiddenStatus: 403
+    forbiddenCode: origin_forbidden
+  contentTypes:
+    noJavaScriptForm: application/x-www-form-urlencoded
+    json: application/json
+    exactNoParameters: true
+    undeclaredRejected: [text/plain, multipart/form-data]
+    invalidStatus: 400
+    invalidCode: content_type_invalid
+  failureCacheControl: 'private, no-store'
+  failureMutation: none
+x-private-web-caller-contract:
+  version: ever-now-private-web-caller-v1
+  appliesTo: [/v1/auth/binding-grant, /v1/auth/inspect, /v1/auth/continuation/status, /v1/auth/continuation/resume]
+  routing: >-
+    The API registers these operations only on its dedicated internal application listener; the public
+    TCP router/proxy has no matching route and returns 404 without forwarding. The internal listener is
+    reachable only from the web-server workload on the private application network, never from a browser.
+  credentialHeader: x-ever-now-private-web-caller
+  credentialGrammar: >-
+    Exactly one raw physical header with canonical ASCII v1.<key-id>.<secret>, where key-id matches
+    [A-Za-z0-9_-]{1,64} and secret is exactly 43 base64url-without-padding ASCII bytes decoding to
+    32 OS-CSPRNG bytes. Parse bytewise before framework folding/OWS normalization. Duplicate/folded,
+    missing, malformed, unknown, retired, or wrong values return the
+    same 403 private_caller_forbidden before request-body parsing or domain lookup.
+  storage: >-
+    The credential is a dedicated read-only file projection mounted only into API and web-server
+    workloads; it is never an environment variable, browser value, log value, or public response.
+  rotation: >-
+    One active id plus one accepted previous id. Publish the new accepted API key first, switch the web
+    caller second, and retire the previous id only after the maximum in-flight request bound plus evidence
+    of zero previous-id use. IDs and secret bytes are never reused.
+  observability: Log only the non-secret key id and outcome; scan the actual raw credential as a secret.
+x-public-client-contract:
+  source: contracts/openapi.yaml
+  privateSource: contracts/openapi-internal.yaml
+  forbiddenPublicPaths: [/v1/auth/binding-grant, /v1/auth/inspect, /v1/auth/continuation/status, /v1/auth/continuation/resume]
+  requiredIntersection: empty
+  generationRule: Public documentation and clients consume only this document and fail if any forbidden path appears under paths.
+x-continuation-authority-contract:
+  version: ever-now-continuation-authority-v1
+  publicWebRoutes:
+    status: 'GET /login/continue'
+    resume: 'POST /login/continue with an exact empty application/x-www-form-urlencoded body'
+  carrier: >-
+    After verification of an acquisition token whose immutable continuation link names an action
+    intent, the web server replaces the verification intent with a purpose/path-separated encrypted
+    HttpOnly continuation-authority envelope containing only that same raw login token. The browser
+    never receives token plaintext. The API persists only its existing hash and resolves the immutable
+    token-link -> continuation -> action-intent mapping; it accepts no e-mail, account, continuation,
+    action-intent, or provider id from the browser/web request.
+  expiry: >-
+    The immutable DB authority expiry at link time is the least of linked_at plus the signed
+    resume-capability TTL snapshot, the source-token expiry snapshot, the continuation expiry snapshot,
+    the linked action-intent expiry snapshot, and in same-browser mode the request-binding-grant expiry
+    snapshot. The link also binds the immutable signed-policy id/generation/digest. Equality is dead;
+    later token/continuation extension or policy rotation never extends it.
+  verificationHandoff: >-
+    Only a linked-intent 202 includes X-Ever-Now-Continuation-Expires-At-Unix-Us, the canonical immutable DB
+    authority expiry. Its absence accompanies terminal pure-login `account_required`, for which no
+    continuation/link exists. The server-side web caller already
+    holds the raw token from the opened verification intent; it seals that token and expiry, derives only a
+    conservative relative cookie Max-Age, strips the handoff header from the browser response, and retains
+    the exact status-only JSON. No caller boolean, application-clock expiry, or browser id is accepted.
+  binding: >-
+    Same-browser mode requires the current canonical request-binding grant and constant-time equality
+    to the immutable link binding snapshot. Cross-device mode requires both grant and snapshot absent.
+  neutralOracle: >-
+    Missing, malformed, unknown, expired, revoked, unlinked, terminal-hidden, or binding-mismatched
+    authority renders the same private/no-store unavailable web state and clears the continuation
+    cookie. Status is replayable. Resume is same-origin/CSRF gated and idempotently addresses only the
+    mapped immutable action intent; replay cannot create a second provider operation.
+  downstream: >-
+    Feature 010 does not yet publish an identity-continuation port; current T075 is session/actor scoped
+    and is not this interface. Launch is blocked until Feature 010 owns and publishes the private typed
+    F010-IDENTITY-CONTINUATION-PORT-v1 contract with operations getIdentityBoundActionStatus and
+    resumeIdentityBoundAction. Feature 007 supplies
+    mailbox authority and an internally resolved immutable mapping only: it never mints an account/session,
+    returns raw intent/provider ids, accepts agent/operator/private-caller substitution, or implements a
+    second payment state machine.
+x-money-route-policy:
+  version: ever-now-money-route-policy-v1
+  disposition: immutable-v1-compatibility-baseline-not-an-activation-target
+  source: >-
+    Machine-readable evidence for the current assembled v1 money mutations. Its six acquisition entries
+    remain the stable target policy, but its dispute/resolve entries are incompatible baseline bytes and
+    MUST be atomically replaced by x-identity-write-route-inventory-v2 before target activation.
+  unlistedMutationDefault: fail-drift-and-remain-closed
+  common:
+    evaluationOrder: raw credential ambiguity, web CSRF/content type, live-session linearization or signed-out e-mail continuation admission, authorization, domain mutation
+    successCacheControl: 'private, no-store'
+    errorCacheControl: 'private, no-store'
+    preservedSuccessSchema: current assembled route-specific domain response, drift-checked by operation
+    errorSchema:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, retryable]
+          properties:
+            code:
+              enum: [credential_ambiguous, origin_ambiguous, content_type_invalid, login_rate_limited, authentication_required, origin_forbidden, authorization_forbidden, staff_authorization_required, handle_required, domain_conflict, invalid_money_request, money_unavailable]
+            message: { type: string, minLength: 1, maxLength: 200 }
+            retryable: { type: boolean }
+    legacyCompatibilityMissingCredential: body identity allowed only behind the draining transactional legacy guest gate; never the target posture
+    targetAcquisitionMissingCredential: >-
+      202 identityContinuationPending after canonical e-mail/admission and immutable action-intent capture.
+      The synchronous status/body/timing is identical for existing and new mailboxes. Existing mailbox sends
+      only a login continuation and starts no payment-provider checkout/charge, domain, or ledger effect;
+      both branches permit exactly the bounded notification outbox/delivery. New mailbox sends the legal+
+      payment continuation, and only provider-confirmed settlement may create its account/proof before
+      the owned action executes. Settlement does not mint a browser session; the still-live token must
+      pass ordinary explicit verification. Feature 007 owns the mailbox continuation/action-intent
+      binding; Features 009/010/012 may create/use it only through Feature 007's typed transactional port.
+      D105 note: "only provider-confirmed settlement may create its account/proof" is SPEC's
+      reading of the payment-creates-the-account ruling, whose words say an account is created after payment
+      and do not say a sign-in link may not create one (D105 binding constraint 1). Whether a sign-in link
+      may create an account, including for a new mailbox mid-acquisition, is OPEN (D105 constraint 1). This
+      continuation is FR-014's acquisition-linked branch, which D105 holds with all of FR-014 until it is decided. See the D105 note beside FR-014 in spec.md.
+    continuationSchema:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: { type: string, const: check_email }
+    outcomes:
+      credentialAmbiguous: { status: 400, code: credential_ambiguous, schema: moneyActionError, mutation: none }
+      originAmbiguous: { status: 400, code: origin_ambiguous, schema: moneyActionError, mutation: none, browserOnly: true }
+      contentTypeInvalid: { status: 400, code: content_type_invalid, schema: moneyActionError, mutation: none, browserOnly: true }
+      rateLimited: { status: 429, code: login_rate_limited, schema: LoginRateLimited, retryAfter: required-integer-db-derived, cacheControl: 'private, no-store', mutation: none, accountExistenceNeutral: true }
+      authenticationRequired: { status: 401, code: authentication_required, schema: moneyActionError, mutation: none }
+      originForbidden: { status: 403, code: origin_forbidden, schema: moneyActionError, mutation: none, browserOnly: true }
+      authorizationForbidden: { status: 403, code: authorization_forbidden, schema: moneyActionError, mutation: none }
+      staffAuthorizationRequired: { status: 403, code: staff_authorization_required, schema: moneyActionError, mutation: none }
+      handleRequired: { status: 409, code: handle_required, schema: moneyActionError, mutation: none }
+      domainConflict: { status: 409, code: domain_conflict, schema: moneyActionError, mutation: none }
+      invalidMoneyRequest: { status: 422, code: invalid_money_request, schema: moneyActionError, mutation: none }
+      moneyUnavailable: { status: 503, code: money_unavailable, schema: moneyActionError, mutation: none }
+      identityContinuationPending: { status: 202, schema: continuationSchema, mutation: bounded-intent-and-mail-only, accountExistenceNeutral: true }
+  routes:
+    - method: POST
+      path: /v1/sellers/{seller}/bids
+      success: { status: 200, body: preserve-current-assembled-route-schema }
+      legacyCompatibility: { principal: guest-body-identity-behind-draining-gate }
+      target: { authenticated: live-session-account, signedOut: identityContinuationPending, bodyIdentity: ignored-after-session }
+      outcomes: [credentialAmbiguous, originAmbiguous, contentTypeInvalid, rateLimited, identityContinuationPending, authenticationRequired, originForbidden, domainConflict, invalidMoneyRequest, moneyUnavailable]
+    - method: POST
+      path: /v1/tags/{slug}/claims
+      success: { status: 200, body: preserve-current-assembled-route-schema }
+      legacyCompatibility: { principal: guest-body-identity-behind-draining-gate }
+      target: { authenticated: live-session-account-and-handle, signedOut: identityContinuationPending, bodyIdentity: ignored-after-session }
+      outcomes: [credentialAmbiguous, originAmbiguous, contentTypeInvalid, rateLimited, identityContinuationPending, authenticationRequired, originForbidden, handleRequired, domainConflict, invalidMoneyRequest, moneyUnavailable]
+    - method: PUT
+      path: /v1/sellers/{seller}/listing
+      success: { status: 204, body: none }
+      legacyCompatibility: { principal: guest-body-identity-behind-draining-gate }
+      target: { authenticated: live-session-handle-equals-path-seller, signedOut: identityContinuationPending }
+      outcomes: [credentialAmbiguous, originAmbiguous, contentTypeInvalid, rateLimited, identityContinuationPending, authenticationRequired, originForbidden, authorizationForbidden, invalidMoneyRequest, moneyUnavailable]
+    - method: PUT
+      path: /v1/sellers/{seller}/floor
+      success: { status: 204, body: none }
+      legacyCompatibility: { principal: guest-body-identity-behind-draining-gate }
+      target: { authenticated: live-session-handle-equals-path-seller, signedOut: identityContinuationPending }
+      outcomes: [credentialAmbiguous, originAmbiguous, contentTypeInvalid, rateLimited, identityContinuationPending, authenticationRequired, originForbidden, authorizationForbidden, invalidMoneyRequest, moneyUnavailable]
+    - method: PUT
+      path: /v1/sellers/{seller}/pause
+      success: { status: 204, body: none }
+      legacyCompatibility: { principal: guest-body-identity-behind-draining-gate }
+      target: { authenticated: live-session-handle-equals-path-seller, signedOut: identityContinuationPending }
+      outcomes: [credentialAmbiguous, originAmbiguous, contentTypeInvalid, rateLimited, identityContinuationPending, authenticationRequired, originForbidden, authorizationForbidden, invalidMoneyRequest, moneyUnavailable]
+    - method: POST
+      path: /v1/slots/{id}/confirm
+      success: { status: 200, body: preserve-current-assembled-route-schema }
+      legacyCompatibility: { principal: guest-body-identity-behind-draining-gate }
+      target: { authenticated: live-session-account-equals-slot-buyer, signedOut: identityContinuationPending }
+      outcomes: [credentialAmbiguous, originAmbiguous, contentTypeInvalid, rateLimited, identityContinuationPending, authenticationRequired, originForbidden, authorizationForbidden, domainConflict, invalidMoneyRequest, moneyUnavailable]
+    - method: POST
+      path: /v1/slots/{id}/dispute
+      success: { status: 200, body: preserve-current-assembled-route-schema }
+      legacyCompatibility: { principal: guest-body-identity-behind-draining-gate }
+      target:
+        authenticated: live-session-account-equals-persisted-slot-buyer
+        signedOut: authenticationRequired
+        bodyIdentity: forbidden-as-authority
+        loginToken: forbidden-as-route-authority
+        continuationAuthority: forbidden-as-route-authority
+      outcomes: [credentialAmbiguous, originAmbiguous, contentTypeInvalid, authenticationRequired, originForbidden, authorizationForbidden, domainConflict, invalidMoneyRequest, moneyUnavailable]
+    - method: POST
+      path: /v1/slots/{id}/resolve
+      success: { status: 200, body: preserve-current-assembled-route-schema, posture: compatibility-only }
+      legacyCompatibility: { principal: legacy-gate-behavior-only-until-owner-003-cutover }
+      target: { missingPrincipal: authenticationRequired, deadPrincipal: authenticationRequired, liveNonStaffPrincipal: staffAuthorizationRequired, staffPrincipal: unavailable-until-separate-staff-spec }
+      outcomes: [credentialAmbiguous, originAmbiguous, contentTypeInvalid, authenticationRequired, originForbidden, staffAuthorizationRequired, domainConflict, invalidMoneyRequest, moneyUnavailable]
+x-identity-write-route-inventory-v2:
+  inventoryId: identity-write-route-inventory-v2-slot-refuse-v1
+  previousInventoryId: identity-write-route-inventory-v1-preserve-200-incompatible
+  previousDisposition: preserved-read-only-compatibility-baseline
+  activation: atomic-fixed-route-generation
+  mismatch: startup-and-ci-failure
+  stableAcquisitionPolicy: x-money-route-policy routes 1 through 6
+  replacedLegacyEntries: [dispute, resolve]
+  routes:
+    dispute:
+      method: POST
+      path: /v1/slots/{id}/dispute
+      operationId: refusePurchasedTime
+      requestSchema: SlotRefusalRequest
+      acceptedStatus: 202
+      acceptedSchema: PostSlotDecision
+      authority: current-legal-buyer-or-authorized-delegate
+      creationEvidence: none
+      laterEvidenceInputs: [link, free_text]
+      evidenceUploads: false
+    appeal:
+      method: POST
+      path: /v1/slots/{id}/appeals
+      operationId: contestAutoRefund
+      requestSchema: RefundAppealRequest
+      acceptedStatus: 202
+      acceptedSchema: RefundAppeal
+      authority: current-legal-seller-or-authorized-delegate
+      creationEvidence: none
+      laterEvidenceInputs: [link, free_text]
+      evidenceUploads: false
+    decision:
+      method: POST
+      path: /v1/slots/{id}/appeals/{appeal_id}/decisions
+      operationId: decideSellerRefundAppeal
+      requestSchema: AppealDecisionRequest
+      acceptedStatus: 200
+      acceptedSchema: RefundAppeal
+      authority: versioned-staff-appeal-decision-capability
+      directMoneyEffect: false
+    legacyResolve:
+      method: POST
+      path: /v1/slots/{id}/resolve
+      operationId: resolveSlotLegacyDisabled
+      executable: false
+      onlyStatus: 410
+      problemSchema: LegacyResolveGoneProblem
+      mutation: forbidden
+
+paths:
+  /v1/auth/login:
+    post:
+      tags: [Login]
+      operationId: requestMagicLink
+      summary: Request one neutral magic-link delivery
+      description: >-
+        Known and unknown plausible addresses have the same public success shape. Admission is an
+        atomic database-time decision across address, trusted-source, and provider/global scopes.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Neutral accepted response; token and mail outbox committed together
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NeutralLoginAccepted'
+        '422':
+          description: Address shape is implausible; never says whether an account exists
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvalidLoginRequest'
+              examples:
+                invalidEmail:
+                  value:
+                    error:
+                      code: invalid_login_request
+                      message: Enter a plausible e-mail address.
+                      retryable: false
+        '429':
+          description: One or more neutral admission budgets refused; no token or mail was written
+          headers:
+            Retry-After:
+              description: Whole seconds until the DB-derived next eligible instant
+              required: true
+              schema:
+                type: integer
+                minimum: 1
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginRateLimited'
+        '503':
+          $ref: '#/components/responses/LoginUnavailable'
+
+  /v1/auth/verify:
+    post:
+      tags: [Login, Session]
+      operationId: verifyMagicLink
+      summary: Verify a magic link for an existing-account session or payment continuation
+      description: >-
+        Unknown, malformed, expired, and consumed tokens share the same public 401. Transport accepts a
+        bounded opaque token so the handler—not schema middleware—classifies malformed input into that 401. This operation mints a
+        session only for an existing eligible payment-created/legacy-dispositioned account; it never creates
+        an unknown account. An existing legacy_unruled account is neither eligible nor unknown: target
+        readiness is blocked, and a defense-in-depth encounter returns 503 with exact Cache-Control:
+        no-store, with the token
+        unconsumed and no account/proof/session/continuation/provider/domain/ledger mutation. It cannot enter
+        the paid or duplicate-birth path. A token already linked by signed-out acquisition to one
+        Feature-007-owned immutable action intent may authorize only that mailbox-controlled paid
+        continuation and creates no session/domain/ledger/provider effect. Pure-login verification for a
+        truly unknown mailbox terminally consumes only its login token and returns `account_required`; it
+        creates no continuation/action/provider/domain/ledger state. The existing-account and pure-login-
+        unknown branches deliberately consume; only the acquisition-linked branch leaves the token live
+        and reuses its pre-existing continuation. The
+        web token-bearing GET only creates a sealed intent and redirects to a clean confirmation URL.
+        A live same-account session is atomically rotated; a live different-account session returns
+        409 without consuming the token or replacing the session. Exactly one syntactically canonical
+        unknown/expired/revoked optional cookie, bearer, or x-ever-now-session credential supplies no principal;
+        the web flow clears a dead cookie, and a separately valid token may proceed. Malformed or ambiguous
+        optional credentials remain 401/400.
+        D105 note: "it never creates an unknown account", the pure-login unknown-mailbox
+        `account_required` branch, and the acquisition-linked branch's "creates no session" with its 202
+        "Neither branch creates an account" are SPEC's reading of the payment-creates-the-account ruling,
+        whose words say an account is created after payment and do not say a sign-in link may not create
+        one (D105 binding constraint 1). Whether a sign-in link may create an account is OPEN
+        (D105 constraint 1); none of it is built until it is decided, and D105 holds all of FR-014, which
+        this operation implements, until then. See the D105 note beside FR-014 in spec.md.
+      x-approval-gate: GATE-001
+      security:
+        - {}
+        - bearerSession: []
+        - forwardedWebSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyRequest'
+      responses:
+        '202':
+          description: >-
+            An acquisition-linked unknown-mailbox token remains live and unconsumed and reuses its
+            pre-existing mailbox-controlled payment continuation. A pure-login unknown token is consumed
+            and returns `account_required`. Neither branch creates an account, session, new notification-
+            provider delivery, payment-provider checkout/charge, domain, or ledger effect.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+            Set-Cookie:
+              description: >-
+                Web-server response only: when this token's immutable continuation link names an action
+                intent, replace the verification intent with the exact posture-specific continuation-
+                authority cookie from x-web-cookie-contract. The encrypted value contains the same raw
+                token and expires at the immutable DB authority bound. Pure-login unknown flow omits it,
+                owns no continuation, and returns `account_required`.
+              schema:
+                type: string
+                x-sensitive: true
+            X-Ever-Now-Continuation-Expires-At-Unix-Us:
+              x-server-only: true
+              description: >-
+                Conditional server-side verification handoff only. Present exactly when the locked token
+                link names an action intent; canonical unsigned base-10 Unix microseconds for the immutable
+                DB resume-authority expiry. The web server strips this header before the browser response,
+                seals the token it already opened, and never computes a security expiry from application
+                time or a caller boolean. Absence means the terminal pure-login unknown branch.
+              schema:
+                $ref: '#/components/schemas/UnixMicroseconds'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerifyUnknownMailboxOutcome'
+        '200':
+          description: Token consumed and one session created
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerifySuccess'
+        '401':
+          description: >-
+            Neutral invalid/expired/used/unknown token response, or ordinary invalid-session response
+            when one malformed optional session credential was presented. A syntactically canonical
+            unknown/expired/revoked optional credential may proceed only through the explicit verification
+            exception described above. These stable codes are
+            distinct; neither path mutates token/session/account state.
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: '#/components/schemas/LoginLinkInvalid'
+                  - $ref: '#/components/schemas/NoLiveSessionError'
+              examples:
+                invalidLink:
+                  value:
+                    error:
+                      code: login_link_invalid
+                      message: This sign-in link is invalid or has expired. Request a new one.
+                      retryable: false
+        '400':
+          $ref: '#/components/responses/WebMutationBadRequest'
+        '403':
+          $ref: '#/components/responses/WebMutationForbidden'
+        '409':
+          description: A different live account is already signed in; token remains unconsumed
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountSwitchRequired'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /v1/auth/logout:
+    post:
+      tags: [Session]
+      operationId: logout
+      summary: Idempotently revoke the presented session
+      security:
+        - {}
+        - bearerSession: []
+        - forwardedWebSession: []
+      requestBody:
+        required: true
+        description: >-
+          Exact empty same-origin no-JavaScript form body. The raw Content-Type must be exactly
+          application/x-www-form-urlencoded with no parameters; any field is rejected.
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: false
+              maxProperties: 0
+      responses:
+        '200':
+          description: Revoked if present; already-dead/missing is still a successful logout
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '400':
+          $ref: '#/components/responses/WebMutationBadRequest'
+        '401':
+          description: One presented credential is physically well-delimited but malformed or noncanonical
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvalidLogoutCredentialError'
+        '403':
+          $ref: '#/components/responses/WebMutationForbidden'
+        '503':
+          $ref: '#/components/responses/PrivateServiceUnavailable'
+
+  /v1/me:
+    get:
+      tags: [Session, Identity]
+      operationId: getCurrentAccount
+      summary: Resolve the live session's account
+      security:
+        - bearerSession: []
+        - forwardedWebSession: []
+      responses:
+        '200':
+          description: Current account only
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '400':
+          $ref: '#/components/responses/AmbiguousCredential'
+        '401':
+          $ref: '#/components/responses/NoLiveSession'
+        '503':
+          $ref: '#/components/responses/PrivateServiceUnavailable'
+
+  /v1/my/overview:
+    get:
+      tags: [Session, Identity]
+      operationId: getMyOverview
+      summary: Read the live session account's complete dashboard projection
+      security:
+        - bearerSession: []
+        - forwardedWebSession: []
+      responses:
+        '200':
+          description: Account, optional seller state, purchases, profile, and rank positions
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyOverview'
+        '400':
+          $ref: '#/components/responses/AmbiguousCredential'
+        '401':
+          $ref: '#/components/responses/NoLiveSession'
+        '503':
+          $ref: '#/components/responses/PrivateServiceUnavailable'
+
+  /v1/my/profile:
+    put:
+      tags: [Session, Identity]
+      operationId: updateMyProfile
+      summary: Replace the live session account's seller profile and ordered links
+      description: The account and claimed handle come only from the session, never the body.
+      security:
+        - bearerSession: []
+        - forwardedWebSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileUpdateRequest'
+      responses:
+        '200':
+          description: Saved owner profile including click counts
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyProfile'
+        '400':
+          $ref: '#/components/responses/WebMutationBadRequest'
+        '403':
+          $ref: '#/components/responses/WebMutationForbidden'
+        '401':
+          $ref: '#/components/responses/NoLiveSession'
+        '409':
+          $ref: '#/components/responses/HandleRequired'
+        '422':
+          $ref: '#/components/responses/ProfileInvalid'
+        '503':
+          $ref: '#/components/responses/PrivateServiceUnavailable'
+
+  /v1/my/wallet:
+    get:
+      tags: [Session, Identity]
+      operationId: getMyWallet
+      summary: Read the live session seller's ledger-derived wallet projection
+      security:
+        - bearerSession: []
+        - forwardedWebSession: []
+      responses:
+        '200':
+          description: Ledger-derived seller earnings, holds, availability, and tier
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WalletView'
+        '400':
+          $ref: '#/components/responses/AmbiguousCredential'
+        '401':
+          $ref: '#/components/responses/NoLiveSession'
+        '409':
+          $ref: '#/components/responses/HandleRequired'
+        '503':
+          $ref: '#/components/responses/PrivateServiceUnavailable'
+
+  /v1/handles/claim:
+    post:
+      tags: [Identity]
+      operationId: claimHandle
+      summary: Claim the authenticated account's durable root handle
+      description: >-
+        Allocation/payment eligibility and final grammar follow GATE-007. The request
+        never supplies an account id. D88 retired handles return the same reason-free 410 as public reads;
+        this route cannot release retired or reserved names. Retired release remains blocked until a distinct
+        audited Feature 011 staff action is reciprocally published, and reissue imports no prior identity/history.
+      x-approval-gate: GATE-007
+      security:
+        - bearerSession: []
+        - forwardedWebSession: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClaimHandleRequest'
+      responses:
+        '200':
+          description: Handle committed exactly once
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClaimHandleSuccess'
+        '400':
+          $ref: '#/components/responses/WebMutationBadRequest'
+        '403':
+          $ref: '#/components/responses/WebMutationForbidden'
+        '401':
+          $ref: '#/components/responses/NoLiveSession'
+        '409':
+          description: Handle is already owned, account already has one, or qualifying proof lost a race
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HandleConflict'
+        '410':
+          description: Handle is retired; no retirement reason, prior identity or release eligibility is disclosed
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HandleGone'
+        '422':
+          description: Handle fails the approved grammar/reserved registry
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/PrivateNoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HandleInvalid'
+        '503':
+          $ref: '#/components/responses/PrivateServiceUnavailable'
+
+components:
+  securitySchemes:
+    bearerSession:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque-session-token
+      description: >-
+        Opaque human session token under x-raw-credential-contract; duplicate/folded instances are 400,
+        a single malformed/unknown/dead value is 401, and D12 agent API keys are out of scope here.
+    forwardedWebSession:
+      type: apiKey
+      in: header
+      name: x-ever-now-session
+      description: >-
+        Web-server forwarding of the posture-specific HttpOnly session cookie under
+        x-raw-credential-contract; exactly one canonical field instance is permitted.
+  headers:
+    NoStore:
+      description: Sensitive/auth response must not be stored
+      schema:
+        type: string
+        const: no-store
+    PrivateNoStore:
+      description: Account-private response must not be stored by browsers or intermediaries
+      schema:
+        type: string
+        enum: ['private, no-store']
+
+  responses:
+    LoginUnavailable:
+      description: >-
+        Identity storage is unavailable or a configured trusted-proxy chain is malformed,
+        conflicting, or yields no trustworthy client source; no quota/token/mail write committed
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/IdentityUnavailable'
+          examples:
+            unavailable:
+              value:
+                error:
+                  code: identity_unavailable
+                  message: Identity is temporarily unavailable. Try again later.
+                  retryable: true
+    NoLiveSession:
+      description: Missing, unknown, expired, or revoked session
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/PrivateNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/NoLiveSessionError'
+          examples:
+            noSession:
+              value:
+                error:
+                  code: no_live_session
+                  message: Sign in again to continue.
+                  retryable: false
+    AmbiguousCredential:
+      description: Multiple credential shapes were supplied, equal or different; no principal was selected
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/PrivateNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AmbiguousCredentialError'
+          examples:
+            conflict:
+              value:
+                error:
+                  code: credential_ambiguous
+                  message: Send one session credential.
+                  retryable: false
+    WebMutationBadRequest:
+      description: >-
+        Browser cookie mutation admission rejected ambiguous credentials, an absent/malformed/duplicate/
+        noncanonical Origin field, or an absent/malformed/duplicate/parameterized/undeclared Content-Type
+        before body parsing, credential lookup, forwarding, or mutation
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/PrivateNoStore'
+      content:
+        application/json:
+          schema:
+            anyOf:
+              - $ref: '#/components/schemas/AmbiguousCredentialError'
+              - $ref: '#/components/schemas/OriginAmbiguousError'
+              - $ref: '#/components/schemas/ContentTypeInvalidError'
+          examples:
+            originAmbiguous:
+              value:
+                error:
+                  code: origin_ambiguous
+                  message: Send one canonical Origin field.
+                  retryable: false
+            contentTypeInvalid:
+              value:
+                error:
+                  code: content_type_invalid
+                  message: Send the exact declared content type.
+                  retryable: false
+    WebMutationForbidden:
+      description: One canonical Origin field named a different origin; no principal/domain mutation occurred
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/PrivateNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/OriginForbiddenError'
+    ServiceUnavailable:
+      description: Identity storage or required dependency is unavailable; no partial write committed
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/IdentityUnavailable'
+          examples:
+            unavailable:
+              value:
+                error:
+                  code: identity_unavailable
+                  message: Identity is temporarily unavailable. Try again later.
+                  retryable: true
+    PrivateServiceUnavailable:
+      description: A required private dependency is unavailable; no partial write committed
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/PrivateNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/IdentityUnavailable'
+    HandleRequired:
+      description: The live account has no claimed seller handle
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/PrivateNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PrivateActionError'
+          examples:
+            missingHandle:
+              value:
+                error:
+                  code: handle_required
+                  message: Claim a seller handle before using this action.
+                  retryable: false
+    ProfileInvalid:
+      description: Profile or link fields violate the supported profile contract
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/PrivateNoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ProfileInvalidError'
+          examples:
+            invalidProfile:
+              value:
+                error:
+                  code: profile_invalid
+                  message: Profile fields are invalid.
+                  retryable: false
+
+  schemas:
+    RequestBindingGrant:
+      type: string
+      minLength: 116
+      maxLength: 1407
+      pattern: '^[A-Za-z0-9_-]+$'
+      x-sensitive: true
+      description: >-
+        Canonical 116..1407-character base64url-without-padding v1 request-binding grant. The API authenticates its key id,
+        absolute PostgreSQL-derived expiry, 32-byte nonce, origin posture, canonical origin, and MAC;
+        malformed/expired/wrong-origin/unknown-key input is neutral-invalid and never trusted as a hash.
+
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email]
+      description: >-
+        In GATE-002 same-browser mode the web server must include request_binding_grant only after a
+        prior no-JavaScript round trip established and echoed the fixed host-only opaque grant cookie;
+        the binding-grant operation writes no DB row/token/mail. Reuse-live-binding and newest-request-
+        wins both keep grant/expiry fixed for its epoch. Cross-device mode omits the field. It is a
+        trusted server-to-API value, never a browser-script input.
+      x-approval-mode-conditional:
+        same_browser: request_binding_grant is required and non-null
+        cross_device: request_binding_grant is forbidden and absent
+      properties:
+        email:
+          type: string
+          minLength: 3
+          maxLength: 270
+          pattern: "^[ \\t]*(?=[^ \\t]{3,254}[ \\t]*$)(?=[^@ \\t]{1,64}@)[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*[ \\t]*$"
+          description: >-
+            Raw input is at most 270 bytes. After outer ASCII space/tab trimming, ever-now-email-v1 is
+            an ASCII unquoted dot-atom local part (1-64 bytes), ASCII DNS-label domain, lowercase
+            canonical equality, and at most 254 bytes. Unicode/IDNA, quoted locals, comments, address
+            literals, controls, and internal whitespace are rejected; alias folding is GATE-004-gated.
+          x-canonicalization: ever-now-email-v1
+          x-pii: true
+        request_binding_grant:
+          $ref: '#/components/schemas/RequestBindingGrant'
+
+    NeutralLoginAccepted:
+      type: object
+      additionalProperties: false
+      required: [ok]
+      properties:
+        ok:
+          type: boolean
+          const: true
+
+    VerifyRequest:
+      type: object
+      additionalProperties: false
+      required: [token]
+      description: >-
+        In GATE-002 same-browser mode the web server must forward the exact current opaque authenticated
+        request-binding grant; in cross-device mode it must omit that field.
+      x-approval-mode-conditional:
+        same_browser: request_binding_grant is required and non-null
+        cross_device: request_binding_grant is forbidden and absent
+      properties:
+        token:
+          type: string
+          minLength: 0
+          maxLength: 512
+          writeOnly: true
+          x-sensitive: true
+          description: >-
+            Bounded opaque transport value. The handler classifies anything other than canonical lowercase
+            64-hex as the same neutral 401 as unknown/expired/consumed; middleware MUST NOT emit 400 first.
+            Never log, persist in plaintext, or expose to browser script.
+        request_binding_grant:
+          $ref: '#/components/schemas/RequestBindingGrant'
+
+    VerifySuccess:
+      type: object
+      additionalProperties: false
+      required: [session_token, expires_at, account]
+      properties:
+        session_token:
+          type: string
+          minLength: 64
+          maxLength: 64
+          pattern: '^[0-9a-f]{64}$'
+          readOnly: true
+          x-sensitive: true
+          description: Returned exactly once to the web server/API caller; never logged or stored raw
+        expires_at:
+          type: string
+          format: date-time
+        account:
+          $ref: '#/components/schemas/Account'
+
+    VerifyUnknownMailboxOutcome:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [continue_payment, account_required]
+          description: >-
+            continue_payment is possible only for a token already linked to one frozen signed-out
+            acquisition intent and receives continuation authority. account_required is the terminal
+            pure-login unknown-mailbox result: no continuation exists and no authority cookie/header is set.
+            D105 note: account_required rests on the open reading recorded on verifyMagicLink.
+
+    Account:
+      type: object
+      additionalProperties: false
+      required: [id, email, handle]
+      properties:
+        id:
+          type: string
+          pattern: '^[0-9A-HJKMNP-TV-Z]{26}$'
+        email:
+          $ref: '#/components/schemas/CanonicalEmail'
+        handle:
+          oneOf:
+            - type: string
+              minLength: 3
+              maxLength: 30
+              x-provisional-approval-gate: GATE-007
+            - type: 'null'
+
+    MyOverview:
+      type: object
+      additionalProperties: false
+      required: [account, listing, sales, purchases, profile, claims]
+      properties:
+        account:
+          $ref: '#/components/schemas/Account'
+        listing:
+          oneOf:
+            - $ref: '#/components/schemas/MarketState'
+            - type: 'null'
+        sales:
+          oneOf:
+            - type: array
+              maxItems: 50
+              items:
+                $ref: '#/components/schemas/SlotSummary'
+            - type: 'null'
+        purchases:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/SlotSummary'
+        profile:
+          oneOf:
+            - $ref: '#/components/schemas/MyProfile'
+            - type: 'null'
+        claims:
+          oneOf:
+            - type: array
+              items:
+                $ref: '#/components/schemas/Position'
+            - type: 'null'
+
+    SlotCommitment:
+      type: object
+      additionalProperties: false
+      required: [start, end]
+      properties:
+        start:
+          type: string
+          format: date-time
+        end:
+          type: string
+          format: date-time
+
+    MarketState:
+      oneOf:
+        - $ref: '#/components/schemas/IdleMarketState'
+        - $ref: '#/components/schemas/AuctionMarketState'
+      discriminator:
+        propertyName: mode
+
+    IdleMarketState:
+      type: object
+      additionalProperties: false
+      required: [seller, mode, escrow, floor_minor, currency, charged_at_floor_minor, block_nanos, slot]
+      properties:
+        seller:
+          type: string
+        mode:
+          type: string
+          enum: [paused, buy_now]
+        escrow:
+          type: boolean
+        floor_minor:
+          type: integer
+          format: int64
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+        charged_at_floor_minor:
+          type: integer
+          format: int64
+        block_nanos:
+          type: integer
+          format: int64
+        slot:
+          $ref: '#/components/schemas/SlotCommitment'
+
+    AuctionMarketState:
+      type: object
+      additionalProperties: false
+      required: [seller, mode, escrow, auction, floor_minor, currency, leader_amount_minor, minimum_next_bid_minor, scheduled_close, hard_cap, slot]
+      properties:
+        seller:
+          type: string
+        mode:
+          type: string
+          const: auction
+        escrow:
+          type: boolean
+        auction:
+          type: string
+        floor_minor:
+          type: integer
+          format: int64
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+        leader_amount_minor:
+          oneOf:
+            - type: integer
+              format: int64
+            - type: 'null'
+        minimum_next_bid_minor:
+          type: integer
+          format: int64
+        scheduled_close:
+          type: string
+          format: date-time
+        hard_cap:
+          type: string
+          format: date-time
+        slot:
+          $ref: '#/components/schemas/SlotCommitment'
+
+    SlotSummary:
+      type: object
+      additionalProperties: false
+      required: [id, seller, buyer, amount_minor, charged_minor, currency, start_at, end_at, status, release_state, release_at]
+      properties:
+        id: { type: string }
+        seller: { type: string }
+        buyer: { type: string }
+        amount_minor: { type: integer, format: int64 }
+        charged_minor:
+          oneOf:
+            - { type: integer, format: int64 }
+            - { type: 'null' }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        start_at: { type: string, format: date-time }
+        end_at: { type: string, format: date-time }
+        status: { type: string }
+        release_state: { type: string, enum: [none, pending, released, disputed, refunded, void] }
+        release_at:
+          oneOf:
+            - { type: string, format: date-time }
+            - { type: 'null' }
+
+    ProfileUpdateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        display_name:
+          oneOf:
+            - { type: string, maxLength: 60, pattern: '^[^\u0000-\u001F\u007F-\u009F]*$' }
+            - { type: 'null' }
+        bio:
+          oneOf:
+            - { type: string, maxLength: 1000, pattern: '^[^\u0000-\u001F\u007F-\u009F]*$' }
+            - { type: 'null' }
+        kind:
+          oneOf: [{ type: string, enum: [human, agent] }, { type: 'null' }]
+        links:
+          type: array
+          maxItems: 8
+          items:
+            $ref: '#/components/schemas/ProfileLinkInput'
+
+    ProfileLinkInput:
+      type: object
+      additionalProperties: false
+      required: [kind, url]
+      properties:
+        kind:
+          type: string
+          enum: [website, github, x, linkedin, youtube, calendly, custom]
+        url:
+          type: string
+          format: uri
+          maxLength: 300
+          x-max-utf8-bytes: 300
+          pattern: '^https?://[^\s\u0000-\u001F\u007F-\u009F]+$'
+        label:
+          oneOf:
+            - { type: string, maxLength: 60, pattern: '^[^\u0000-\u001F\u007F-\u009F]*$' }
+            - { type: 'null' }
+
+    MyProfile:
+      type: object
+      additionalProperties: false
+      required: [handle, display_name, bio, kind, links]
+      properties:
+        handle: { type: string }
+        display_name:
+          oneOf:
+            - { type: string, maxLength: 60, pattern: '^[^\u0000-\u001F\u007F-\u009F]*$' }
+            - { type: 'null' }
+        bio:
+          oneOf:
+            - { type: string, maxLength: 1000, pattern: '^[^\u0000-\u001F\u007F-\u009F]*$' }
+            - { type: 'null' }
+        kind: { type: string, enum: [human, agent] }
+        links:
+          type: array
+          maxItems: 8
+          items:
+            $ref: '#/components/schemas/MyProfileLink'
+
+    MyProfileLink:
+      type: object
+      additionalProperties: false
+      required: [id, kind, url, label, verified, clicks]
+      properties:
+        id: { type: string }
+        kind:
+          type: string
+          enum: [website, github, x, linkedin, youtube, calendly, custom]
+        url:
+          type: string
+          format: uri
+          maxLength: 300
+          x-max-utf8-bytes: 300
+          pattern: '^https?://[^\s\u0000-\u001F\u007F-\u009F]+$'
+        label:
+          oneOf:
+            - { type: string, maxLength: 60, pattern: '^[^\u0000-\u001F\u007F-\u009F]*$' }
+            - { type: 'null' }
+        verified: { type: boolean }
+        clicks: { type: integer, format: int64, minimum: 0 }
+
+    Position:
+      type: object
+      additionalProperties: false
+      required: [tag, locale, market, mine_minor, currency, rank, top_minor]
+      properties:
+        tag: { type: string }
+        locale: { type: string }
+        market: { type: string, enum: [human, agent] }
+        mine_minor: { type: integer, format: int64 }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        rank: { type: integer, format: int64, minimum: 1 }
+        top_minor: { type: integer, format: int64 }
+
+    WalletView:
+      type: object
+      additionalProperties: false
+      required: [handle, currency, earned_minor, paid_out_minor, balance_minor, held_minor, available_minor, tier, guard_hours]
+      properties:
+        handle: { type: string }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        earned_minor: { type: integer, format: int64 }
+        paid_out_minor: { type: integer, format: int64 }
+        balance_minor: { type: integer, format: int64 }
+        held_minor: { type: integer, format: int64 }
+        available_minor: { type: integer, format: int64 }
+        tier: { type: integer, minimum: 0, maximum: 2 }
+        guard_hours: { type: integer, format: int64, minimum: 0 }
+
+    PrivateActionError:
+      $ref: '#/components/schemas/HandleRequiredError'
+      description: Compatibility alias reserved specifically for the private handle-required action error
+
+    HandleRequiredError:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, retryable]
+          properties:
+            code: { type: string, const: handle_required }
+            message: { type: string, const: Claim a seller handle before using this action. }
+            retryable: { type: boolean, const: false }
+
+    ProfileInvalidError:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, retryable]
+          properties:
+            code: { type: string, const: profile_invalid }
+            message: { type: string, const: Profile fields are invalid. }
+            retryable: { type: boolean, const: false }
+
+    ClaimHandleRequest:
+      type: object
+      additionalProperties: false
+      required: [handle]
+      properties:
+        handle:
+          type: string
+          minLength: 3
+          maxLength: 30
+          x-provisional-approval-gate: GATE-007
+          description: Provisional 3-30 bound; final pattern/length is GATE-007-gated and uses one canonical registry
+
+    ClaimHandleSuccess:
+      type: object
+      additionalProperties: false
+      required: [ok, handle]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        handle:
+          type: string
+          minLength: 3
+          maxLength: 30
+          x-provisional-approval-gate: GATE-007
+
+    OkResponse:
+      type: object
+      additionalProperties: false
+      required: [ok]
+      properties:
+        ok:
+          type: boolean
+          const: true
+
+    PublicError:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, retryable]
+          properties:
+            code:
+              type: string
+              pattern: '^[a-z][a-z0-9_]{2,63}$'
+            message:
+              type: string
+              minLength: 1
+              maxLength: 240
+            retryable:
+              type: boolean
+
+    UnixMicroseconds:
+      type: string
+      pattern: '^(0|[1-9][0-9]{0,17})$'
+      minLength: 1
+      maxLength: 18
+      x-minimum-decimal: '0'
+      x-maximum-decimal: '253402300799999999'
+      description: >-
+        Canonical unsigned decimal Unix microseconds. Parse byte-for-byte into BigInt in Node/Rust;
+        leading plus/minus, leading zeroes except the single value 0, exponent, fraction, whitespace,
+        offset/date strings, and values above
+        253402300799999999 are invalid. JavaScript Date/Number must not authorize or round this value.
+
+    InvalidLogoutCredentialError:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, retryable]
+          properties:
+            code: { type: string, const: invalid_logout_credential }
+            message: { type: string, const: Send one canonical session credential or no credential. }
+            retryable: { type: boolean, const: false }
+
+    CanonicalEmail:
+      type: string
+      minLength: 3
+      maxLength: 254
+      pattern: "^(?=[^@]{1,64}@)[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$"
+      readOnly: true
+      x-pii: true
+      description: Canonical lowercase ever-now-email-v1 output; no surrounding whitespace
+
+    InvalidLoginRequest:
+      allOf:
+        - $ref: '#/components/schemas/PublicError'
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, retryable]
+          properties:
+            code:
+              type: string
+              const: invalid_login_request
+            message:
+              type: string
+              const: Enter a plausible e-mail address.
+            retryable:
+              type: boolean
+              const: false
+
+    LoginLinkInvalid:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, retryable]
+          properties:
+            code:
+              type: string
+              const: login_link_invalid
+            message:
+              type: string
+              const: This sign-in link is invalid or has expired. Request a new one.
+            retryable:
+              type: boolean
+              const: false
+
+    NoLiveSessionError:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, retryable]
+          properties:
+            code:
+              type: string
+              const: no_live_session
+            message:
+              type: string
+              const: Sign in again to continue.
+            retryable:
+              type: boolean
+              const: false
+
+    AmbiguousCredentialError:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, retryable]
+          properties:
+            code:
+              type: string
+              const: credential_ambiguous
+            message:
+              type: string
+              const: Send one session credential.
+            retryable:
+              type: boolean
+              const: false
+
+    OriginAmbiguousError:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, retryable]
+          properties:
+            code: { type: string, const: origin_ambiguous }
+            message: { type: string, const: Send one canonical Origin field. }
+            retryable: { type: boolean, const: false }
+
+    ContentTypeInvalidError:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, retryable]
+          properties:
+            code: { type: string, const: content_type_invalid }
+            message: { type: string, const: Send the exact declared content type. }
+            retryable: { type: boolean, const: false }
+
+    OriginForbiddenError:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, retryable]
+          properties:
+            code: { type: string, const: origin_forbidden }
+            message: { type: string, const: Origin is not allowed. }
+            retryable: { type: boolean, const: false }
+
+    IdentityUnavailable:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, retryable]
+          properties:
+            code:
+              type: string
+              const: identity_unavailable
+            message:
+              type: string
+              const: Identity is temporarily unavailable. Try again later.
+            retryable:
+              type: boolean
+              const: true
+
+    AccountSwitchRequired:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, retryable]
+          properties:
+            code:
+              type: string
+              const: account_switch_confirmation_required
+            message:
+              type: string
+              const: You are already signed in. Sign out before continuing with another sign-in link.
+            retryable:
+              type: boolean
+              const: false
+
+    HandleConflict:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, retryable]
+          properties:
+            code:
+              type: string
+              enum: [handle_unavailable, account_already_has_handle, handle_not_eligible]
+            message:
+              type: string
+              const: That handle cannot be claimed.
+            retryable:
+              type: boolean
+              const: false
+
+    HandleInvalid:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, retryable]
+          properties:
+            code:
+              type: string
+              const: handle_invalid
+            message:
+              type: string
+              const: That handle is not valid.
+            retryable:
+              type: boolean
+              const: false
+
+    HandleGone:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, retryable]
+          properties:
+            code:
+              type: string
+              const: handle_gone
+            message:
+              type: string
+              const: This handle is unavailable.
+            retryable:
+              type: boolean
+              const: false
+
+    LoginRateLimited:
+      type: object
+      additionalProperties: false
+      required: [error, retry_at, retry_after_seconds]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, retryable]
+          properties:
+            code:
+              type: string
+              const: login_rate_limited
+            message:
+              type: string
+              const: Too many sign-in links were requested. Try again later.
+            retryable:
+              type: boolean
+              const: true
+        retry_at:
+          type: string
+          format: date-time
+        retry_after_seconds:
+          type: integer
+          minimum: 1
+      example:
+        error:
+          code: login_rate_limited
+          message: Too many sign-in links were requested. Try again later.
+          retryable: true
+        retry_at: '2026-08-31T04:00:00Z'
+        retry_after_seconds: 180

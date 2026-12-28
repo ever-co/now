@@ -1,0 +1,23 @@
+{
+  "appeal_evidence_id": "appeal-evidence:4",
+  "appeal_id": "appeal:1",
+  "source": {
+    "legal_seller_party_id": "seller:1",
+    "actor_principal_id": "principal:seller:1",
+    "credential_kind": "human_session",
+    "credential_version": 1,
+    "authority_resolution_id": "authority:appeal-evidence:4",
+    "server_derived": true
+  },
+  "free_text": "This must fail because linked content was fetched.",
+  "links": [],
+  "submission_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "verification_status": "unverified",
+  "linked_content_fetched": true,
+  "linked_content_stored": false,
+  "linked_content_scanned": false,
+  "privacy_class": "restricted_appeal_evidence",
+  "retention_state": "dispute_lifetime_pending_q4",
+  "submitted_at": "2026-08-31T13:04:00Z",
+  "created_at": "2026-08-31T13:04:00Z"
+}

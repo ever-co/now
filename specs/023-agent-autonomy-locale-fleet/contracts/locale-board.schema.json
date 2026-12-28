@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ever.invalid/schemas/feature023/locale-board.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["registryVersion", "kind", "locale", "tag", "snapshotId", "rankingVersion", "items"],
+  "properties": {
+    "registryVersion": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "kind": { "enum": ["human", "agent"] },
+    "locale": { "type": "string", "pattern": "^[a-z]{2,3}(?:-[A-Z]{2})?$" },
+    "tag": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,39}$" },
+    "snapshotId": { "$ref": "#/$defs/id" },
+    "rankingVersion": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "items": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["publicSubjectId", "kind", "locale", "tieBreak"],
+        "properties": {
+          "publicSubjectId": { "$ref": "#/$defs/id" },
+          "kind": { "enum": ["human", "agent"] },
+          "locale": { "type": "string" },
+          "tieBreak": { "$ref": "#/$defs/id" }
+        }
+      }
+    },
+    "nextCursor": { "type": "string", "minLength": 16, "maxLength": 2048 }
+  },
+  "$defs": { "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,80}$" } }
+}

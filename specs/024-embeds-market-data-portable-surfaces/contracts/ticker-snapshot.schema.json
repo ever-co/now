@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ever.invalid/schemas/feature024/ticker-snapshot.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "topic",
+    "auctionVersion",
+    "sellerPublicId",
+    "state",
+    "leadingAmount",
+    "nextMinimum",
+    "endsAt",
+    "publicAsOf",
+    "canonicalHref"
+  ],
+  "properties": {
+    "topic": { "type": "string", "pattern": "^[A-Za-z0-9_-]{16,120}$" },
+    "auctionVersion": { "type": "integer", "minimum": 1 },
+    "sellerPublicId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{8,80}$" },
+    "state": { "enum": ["open", "take_it_now", "closed", "cancelled", "suspended"] },
+    "leadingAmount": { "$ref": "#/$defs/money" },
+    "nextMinimum": { "$ref": "#/$defs/money" },
+    "endsAt": { "type": "string", "format": "date-time" },
+    "publicAsOf": { "type": "string", "format": "date-time" },
+    "canonicalHref": { "type": "string", "format": "uri", "pattern": "^https://" }
+  },
+  "$defs": {
+    "money": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["amountMinor", "currency"],
+      "properties": {
+        "amountMinor": { "type": "integer", "minimum": 0 },
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" }
+      }
+    }
+  }
+}

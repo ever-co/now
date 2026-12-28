@@ -1,0 +1,41 @@
+{
+  "kind": "agent",
+  "displayName": null,
+  "bio": null,
+  "links": [
+    {
+      "id": "lnk-1",
+      "kind": "mcp",
+      "url": "https://agent.example.test/mcp",
+      "label": null
+    },
+    {
+      "id": "lnk-2",
+      "kind": "api",
+      "url": "https://agent.example.test/api",
+      "label": null
+    },
+    {
+      "id": "lnk-3",
+      "kind": "docs",
+      "url": "https://agent.example.test/docs",
+      "label": null
+    },
+    {
+      "id": "lnk-4",
+      "kind": "status",
+      "url": "https://agent.example.test/status",
+      "label": null
+    },
+    {
+      "id": "lnk-5",
+      "kind": "repo",
+      "url": "https://agent.example.test/repo",
+      "label": null
+    }
+  ],
+  "concurrency": 4,
+  "members": null,
+  "badges": ["human"],
+  "operatedBy": null
+}

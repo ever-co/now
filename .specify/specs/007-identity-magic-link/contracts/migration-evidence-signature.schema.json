@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/ever-now-migration-evidence-signature-v1.json",
+  "title": "ever-now-migration-evidence-signature-v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "evidence_sha256",
+    "trust_store_generation",
+    "approval_key_id",
+    "approval_key_sha256",
+    "signature_b64u"
+  ],
+  "properties": {
+    "version": { "const": "ever-now-migration-evidence-signature-v1" },
+    "evidence_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "trust_store_generation": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+    "approval_key_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]+$"
+    },
+    "approval_key_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "signature_b64u": { "type": "string", "pattern": "^[A-Za-z0-9_-]{85}[AQgw]$" }
+  }
+}

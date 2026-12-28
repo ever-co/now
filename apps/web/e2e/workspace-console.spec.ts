@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * The seller workspace console, end to end (spec 034 FR-048): a person opens a
+ * workspace in the console, an account the workspace owns is created through the API, the console
+ * shows it, a console edit lands, and the API pull returns the console's value (FR-025, SC-004).
+ *
+ * # What this stack cannot show, and what it shows instead
+ *
+ * This stack runs with no `EVER_NOW_TOTP_KEY` (see `payout-tiers.spec.ts`), so owner-only actions —
+ * minting a credential among them — are refused. The account is therefore created through the API
+ * with the OWNER'S session, which the same route accepts (owners and admins write what a
+ * credential writes), and the credential's refusal is asserted as what it is: the console carries
+ * the API's sentence naming the missing key, instead of a blank or a generic error.
+ */
+
+import { expect, test } from "@playwright/test";
+import { API, sessionFor, signInBrowser, uniqueHandle } from "./helpers";
+
+test("a workspace opened in the console shows its accounts, and a console edit is what the API returns", async ({
+  page,
+  context,
+}) => {
+  const person = uniqueHandle("wsowner");
+  await signInBrowser(context, person);
+  const token = await sessionFor(person);
+
+  await page.goto("/dashboard/workspace");
+  const create = page.getByTestId("workspace-create");
+  await expect(create).toBeVisible();
+  await create.getByLabel("Name").fill(`Console ${person}`);
+  await create.getByRole("button", { name: "Open the workspace" }).click();
+  await expect(page.getByTestId("workspace-overview")).toContainText(`Console ${person}`);
+
+  const workspaceId = new URL(page.url()).searchParams.get("w");
+  expect(workspaceId, "the console lands on the workspace it opened").toBeTruthy();
+
+  // An account the workspace owns, created through the API as an Ever Ops would — here with the
+  // owner's session, which the route accepts like a credential with `accounts.write`.
+  const handle = uniqueHandle("wsagent");
+  const created = await fetch(`${API}/v1/seller-workspace/accounts`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-ever-now-session": token,
+      "ever-now-workspace": workspaceId ?? "",
+    },
+    body: JSON.stringify({ handle, kind: "agent", idempotency_key: handle }),
+  });
+  expect(created.status, await created.clone().text()).toBe(201);
+  const account = (await created.json()) as { id: string };
+
+  // The console shows it, unrouted, with the sentence that says its sales would wait.
+  await page.reload();
+  const row = page.locator(`[data-account="${account.id}"]`);
+  await expect(row).toContainText(`@${handle}`);
+  await expect(row).toContainText("None — its sales wait for one");
+
+  // The control on the filter: the unrouted filter keeps it, a kind it is not hides it.
+  await page.goto(`/dashboard/workspace?w=${workspaceId}&payee=none`);
+  await expect(page.locator(`[data-account="${account.id}"]`)).toBeVisible();
+  await page.goto(`/dashboard/workspace?w=${workspaceId}&kind=human`);
+  await expect(page.locator(`[data-account="${account.id}"]`)).toHaveCount(0);
+
+  // A console edit, and what the API then returns. The account lists first, PAUSED: a workspace
+  // account goes on sale only once it is routed to a payee that can receive, and this one has
+  // none (a first listing that did not say `paused: true` would be refused the same way).
+  const listing = (body: Record<string, unknown>) =>
+    fetch(`${API}/v1/seller-workspace/accounts/${account.id}/listing`, {
+      method: "PUT",
+      headers: {
+        "content-type": "application/json",
+        "x-ever-now-session": token,
+        "ever-now-workspace": workspaceId ?? "",
+      },
+      body: JSON.stringify({ block_minutes: 60, floor_minor: 6_000, currency: "USD", ...body }),
+    });
+  const onSale = await listing({});
+  expect(onSale.status, await onSale.clone().text()).toBe(409);
+  expect(await onSale.text()).toContain("payee_required");
+  const listed = await listing({ paused: true });
+  expect(listed.ok, await listed.clone().text()).toBe(true);
+
+  // The edit: "Resume selling" in the account's editor. The console shows the API's refusal in
+  // its own words, and the API's own read still says paused.
+  await page.goto(`/dashboard/workspace?w=${workspaceId}&account=${account.id}`);
+  const editor = page.getByTestId("workspace-account-editor");
+  await editor.getByRole("button", { name: "Resume selling" }).click();
+  await expect(editor.getByRole("alert").filter({ hasText: "payee" })).toContainText(
+    "an account is put on sale only once it is",
+  );
+  await expect(editor.getByRole("button", { name: "Resume selling" })).toBeVisible();
+  const pulled = await fetch(`${API}/v1/seller-workspace/accounts/${account.id}`, {
+    headers: { "x-ever-now-session": token, "ever-now-workspace": workspaceId ?? "" },
+  });
+  expect(pulled.status).toBe(200);
+  expect(((await pulled.json()) as { paused: boolean }).paused).toBe(true);
+
+  // Minting a credential is owner-only with the second factor; on a stack with no TOTP key the
+  // console says so in the API's own words rather than failing silently.
+  const credentials = page.getByTestId("workspace-credentials");
+  await credentials.getByLabel("Name").fill("ever-ops");
+  await credentials.getByLabel("Your second-factor code").fill("000000");
+  await credentials.getByRole("button", { name: "Mint a credential" }).click();
+  await expect(credentials.getByRole("alert")).toContainText("EVER_NOW_TOTP_KEY");
+});

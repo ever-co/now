@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://now.ever.co/schemas/007/account-created-source-event.schema.json",
+  "title": "Immutable payment-qualified account-created source event",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "source_event_id",
+    "event_type",
+    "occurred_at",
+    "account_id",
+    "account_creation_proof_id",
+    "identity_continuation_id",
+    "action_intent_id",
+    "payment_operation_id",
+    "capture_kind",
+    "provider_observation_id",
+    "provider_outcome",
+    "application_state_before",
+    "application_state_after",
+    "consent_receipt_id",
+    "legal_package_version_id",
+    "action_fingerprint_sha256",
+    "money"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0.0" },
+    "source_event_id": { "$ref": "#/$defs/opaqueId" },
+    "event_type": { "const": "identity.account_created_from_qualifying_capture.v1" },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "account_id": { "$ref": "#/$defs/opaqueId" },
+    "account_creation_proof_id": { "$ref": "#/$defs/opaqueId" },
+    "identity_continuation_id": { "$ref": "#/$defs/opaqueId" },
+    "action_intent_id": { "$ref": "#/$defs/opaqueId" },
+    "payment_operation_id": { "$ref": "#/$defs/opaqueId" },
+    "capture_kind": { "const": "capture" },
+    "provider_observation_id": { "$ref": "#/$defs/opaqueId" },
+    "provider_outcome": { "const": "succeeded" },
+    "application_state_before": { "const": "pending" },
+    "application_state_after": { "const": "applied" },
+    "consent_receipt_id": { "$ref": "#/$defs/opaqueId" },
+    "legal_package_version_id": { "$ref": "#/$defs/opaqueId" },
+    "action_fingerprint_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "money": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["amount_minor", "currency"],
+      "properties": {
+        "amount_minor": { "type": "integer", "minimum": 0 },
+        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" }
+      }
+    }
+  },
+  "$defs": {
+    "opaqueId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{7,127}$"
+    }
+  }
+}
