@@ -50,5 +50,6 @@ product that is cited by that name.
 | [`028-assistant-voice-messages`](028-assistant-voice-messages/) | Draft (D109). Not built. |
 | [`029-tiered-monthly-fees`](029-tiered-monthly-fees/) … [`047-workspace-takeover`](047-workspace-takeover/) | Each spec's Status line says what is built. |
 | [`048-unified-ever-layout`](048-unified-ever-layout/) | Built (D128): the website and app layout, the prompt on the home page, Ever SI's panel and the app launcher. |
+| [`049-minimum-bid-and-standard-price`](049-minimum-bid-and-standard-price/) | Built (D129): a seller's standard price beside a lower minimum bid, on every page that states a price. |
 
 A draft describes intended behaviour; it is not a promise that the behaviour exists.
