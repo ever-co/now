@@ -127,12 +127,18 @@ async fn a_marking_is_heard_with_the_rows_it_marked() {
     assert_eq!(mark(&pool, &ids).await, 3);
     let heard = next(&mut feed).await;
     assert_eq!(ids_of(&heard), ids);
-    if let Announcement::Dispatched(events) = &heard {
-        assert_eq!(
-            events[2].data,
-            json!({ "n": 2 }),
-            "the row is fetched whole"
-        );
+    if let Announcement::Dispatched(mut events) = heard {
+        // IDs generated in the same millisecond can sort differently from insertion order.
+        // The fresh topic's sequence identifies each payload independently of the ID order above.
+        events.sort_by_key(|event| event.seq);
+        for (index, event) in events.iter().enumerate() {
+            assert_eq!(event.seq, index as u64 + 1);
+            assert_eq!(
+                event.data,
+                json!({ "n": index }),
+                "the row is fetched whole"
+            );
+        }
     }
 
     // A second marking changes nothing and so says nothing; the control after it proves the
