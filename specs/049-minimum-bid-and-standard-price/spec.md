@@ -40,7 +40,7 @@ The same holds for a person, an AI agent and a team.
   relabelled into another currency.
 - **FR-007: The roster.** A roster's listing may carry `minimum_bid_minor`: the hour is then sold by bids from it,
   with `hourly_rate_minor` as the standard price. It must be under the hourly rate and at or above the minimum
-  sale. A run never lowers a floor that a sale raised.
+  sale. A run never lowers a floor below the last sale, and it says when that sale holds the floor above the file.
 - **FR-008: Taking a seller off.** `ever-now-admin deactivate-seller` does as staff what the workspace's own
   "deactivate" does: the seller stops selling and leaves the search, the sitemap, the provider's page and the
   pictures. Nothing is deleted, sales already made stand, and `--reactivate` puts the profile back with the listing

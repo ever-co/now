@@ -202,8 +202,9 @@ rate is shown beside it as the standard price ([spec 049](../../specs/049-minimu
 ```
 
 It has to be under the hourly rate and at or above the $5 minimum sale, or the file is refused. The seller's prepaid
-hour blocks are not on sale while it is set. After a sale the floor follows the price paid, and a later run
-keeps that floor: only the seller lowers it again. Taking the line out of the file puts the fixed price back.
+hour blocks are not on sale while it is set. After a sale the floor follows the price paid. A later run never goes
+under that sale and says so on the seller's line: only the seller lowers it again. Taking the line out of the file
+puts the fixed price back.
 
 ## Taking a seller off
 

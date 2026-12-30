@@ -773,31 +773,35 @@ pub async fn record_sale(conn: &mut PgConnection, sale: &Sale<'_>) -> Result<()>
     Ok(())
 }
 
-/// Whether the floor of an auction listing stands where a SALE left it (the ratchet, D9) rather than
-/// where its seller set it: some sold slot of theirs went for exactly this floor.
+/// The floor of an auction listing that its latest sale by bids holds (the ratchet, D9): what that
+/// sale went for, or the stored floor where the seller has lowered it since. `None` when nothing was
+/// sold by bids yet, or for a fixed price, whose floor no sale moves (D122).
 ///
 /// For a writer that restates a seller's terms from outside, a roster import, which must not undo
 /// what a buyer's bid did to the floor (D9: only the seller resets it).
 ///
 /// # Errors
 /// [`EverNowError::Upstream`] on storage failure.
-pub async fn floor_was_raised_by_a_sale(
+pub async fn floor_held_by_sale(
     conn: &mut PgConnection,
     listing: &ListingRow,
-) -> Result<bool> {
+) -> Result<Option<Money>> {
     if listing.is_fixed_price() {
-        return Ok(false);
+        return Ok(None);
     }
-    sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM p_auction.slot
-                         WHERE seller = $1 AND amount_minor = $2 AND currency = $3)",
+    // A sale at a fixed price carries its lane; one by bids carries none.
+    let last_sale: Option<i64> = sqlx::query_scalar(
+        "SELECT amount_minor FROM p_auction.slot
+          WHERE seller = $1 AND currency = $2 AND lane IS NULL
+          ORDER BY created_at DESC, id DESC LIMIT 1",
     )
     .bind(&listing.seller)
-    .bind(listing.floor.minor())
     .bind(listing.floor.currency().code())
-    .fetch_one(&mut *conn)
+    .fetch_optional(&mut *conn)
     .await
-    .map_err(upstream)
+    .map_err(upstream)?;
+    let held = last_sale.map(|amount| amount.min(listing.floor.minor()));
+    Ok(held.map(|minor| Money::from_minor(minor, listing.floor.currency())))
 }
 
 /// Records a fixed-price purchase on `lane` (spec 037 FR-013, FR-016): the slot, and the lane's

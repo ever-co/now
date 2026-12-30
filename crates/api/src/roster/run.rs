@@ -236,6 +236,8 @@ pub struct SellerReport {
     /// Why a staff approval stopped, when one did. What it approved before that stands, and is
     /// in `approved`.
     pub staff_error: Option<String>,
+    /// Where the last sale holds the minimum bid above the roster's (D9): both amounts, in words.
+    pub floor_held: Option<String>,
 }
 
 impl SellerReport {
@@ -260,6 +262,7 @@ impl SellerReport {
             screen_rejected: Vec::new(),
             held_elsewhere: Vec::new(),
             staff_error: None,
+            floor_held: None,
         }
     }
 
@@ -281,6 +284,7 @@ impl SellerReport {
             screen_rejected: later.screen_rejected,
             held_elsewhere: later.held_elsewhere,
             staff_error: self.staff_error.or(later.staff_error),
+            floor_held: later.floor_held,
         }
     }
 
@@ -553,6 +557,9 @@ impl Report {
         }
         if let Some(error) = seller.staff_error.as_ref() {
             out.push(format!("{:<16} staff approval FAILED: {error}", ""));
+        }
+        if let Some(held) = seller.floor_held.as_ref() {
+            out.push(format!("{:<16} {held}", ""));
         }
         out
     }
@@ -1652,6 +1659,7 @@ impl Run<'_> {
         let (listing, selling) = self
             .listing(account_id.as_deref(), &handle, seller, deactivated)
             .await;
+        let floor_held = self.floor_held(&handle, seller).await;
         // A picture hangs off a card: with none (a save that was refused), there is nothing to
         // point at it.
         let avatar = if matches!(profile, Step::Failed(_)) {
@@ -1687,6 +1695,7 @@ impl Run<'_> {
             screen_rejected: Vec::new(),
             held_elsewhere: Vec::new(),
             staff_error: None,
+            floor_held,
         }
     }
 
@@ -2098,6 +2107,24 @@ impl Run<'_> {
     ) -> Result<i64, String> {
         let mut conn = self.pool.acquire().await.map_err(text)?;
         held_floor(&mut conn, seller, stored).await
+    }
+
+    /// What the operator reads when the last sale holds the minimum bid above the roster's, so that
+    /// a lower amount in the file is not taken for a change that was made. A read that fails is the
+    /// listing step's to report.
+    async fn floor_held(&self, handle: &str, seller: &RosterSeller) -> Option<String> {
+        let stored = self.read_listing(handle).await.ok().flatten()?;
+        let held = self.floor_to_write(seller, Some(&stored)).await.ok()?;
+        let stated = seller.floor_minor();
+        if held <= stated {
+            return None;
+        }
+        let currency = stored.floor.currency();
+        Some(format!(
+            "minimum bid held at {} by the last sale (the roster says {}): only the seller lowers it",
+            ever_now_core::Money::from_minor(held, currency),
+            ever_now_core::Money::from_minor(stated, currency),
+        ))
     }
 
     async fn read_listing(&self, handle: &str) -> Result<Option<ListingRow>, String> {
@@ -2626,9 +2653,9 @@ fn stored_list(card: &Value, key: &str) -> Value {
     }
 }
 
-/// The floor to hold for `seller`: what the roster states, or the stored floor where a sale has
-/// already raised it above the roster's minimum bid. The roster states where bidding starts; it does
-/// not take back what a buyer's bid did to the floor (D9). Lowering that is the seller's own reset.
+/// The floor to hold for `seller`: what the roster states, or what the last sale holds it at where
+/// that is above the roster's minimum bid. The roster states where bidding starts; it does not take
+/// back what a buyer's bid did to the floor (D9). Lowering that is the seller's own reset.
 async fn held_floor(
     conn: &mut sqlx::PgConnection,
     seller: &RosterSeller,
@@ -2638,16 +2665,13 @@ async fn held_floor(
     let Some(stored) = stored else {
         return Ok(stated);
     };
-    let sold_by_bids = seller.listing.minimum_bid_minor.is_some();
-    let raised = sold_by_bids && stored.floor.minor() > stated;
-    if raised
-        && ever_now_plugin_auction::store::floor_was_raised_by_a_sale(conn, stored)
-            .await
-            .map_err(text)?
-    {
-        return Ok(stored.floor.minor());
+    if seller.listing.minimum_bid_minor.is_none() {
+        return Ok(stated);
     }
-    Ok(stated)
+    let held = ever_now_plugin_auction::store::floor_held_by_sale(conn, stored)
+        .await
+        .map_err(text)?;
+    Ok(held.map_or(stated, |held| held.minor().max(stated)))
 }
 
 /// The body of the listing write for `seller`: one-hour blocks, sold from the queue, the default

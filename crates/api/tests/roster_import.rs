@@ -906,10 +906,27 @@ async fn a_minimum_bid_sells_the_hour_by_bids_and_a_rerun_keeps_what_a_sale_did(
     let kept = fx.import(&state, false).await;
     assert_eq!(kept.changes(), 0, "{}", kept.render());
     assert_eq!(market(&fx.human).await["floor_minor"], 2_000);
-    // The control: a floor no sale explains is the roster's to state.
+    let held = step(&kept, &fx.human).floor_held.clone();
+    let words = held.expect("the run says why the roster's minimum is not the floor");
+    assert!(words.contains("2000") || words.contains("20.00"), "{words}");
+    assert!(words.contains("1500") || words.contains("15.00"), "{words}");
+    // What the seller set above the last sale is the roster's to restate, down to that sale and
+    // no further.
+    raise(3_000).await;
+    let restated = fx.import(&state, false).await;
+    assert_eq!(restated.changes(), 1, "{}", restated.render());
+    assert_eq!(market(&fx.human).await["floor_minor"], 2_000);
+    // The controls: a floor no sale explains is the roster's to state, and a sale at a fixed price
+    // is not one that bids made.
+    sqlx::query("UPDATE p_auction.slot SET lane = 0 WHERE seller = $1")
+        .bind(&fx.human)
+        .execute(pool)
+        .await
+        .expect("a sale at a fixed price");
     raise(2_300).await;
     let restated = fx.import(&state, false).await;
     assert_eq!(restated.changes(), 1, "{}", restated.render());
+    assert!(step(&restated, &fx.human).floor_held.is_none());
     assert_eq!(market(&fx.human).await["floor_minor"], 1_500);
 
     let listing = &mut fx.roster["sellers"][0]["listing"];
