@@ -2952,6 +2952,108 @@ async fn is_in_the_sitemap(state: &AppState, handle: &str) -> bool {
         .any(|listed| listed == handle)
 }
 
+/// The staff command takes one seller of a workspace off the public surfaces the way the owner's
+/// own switch does, says so on the workspace's audit log, and leaves its neighbour alone. A dry run
+/// writes nothing, a second run writes nothing, and putting the seller back does not put it on sale.
+#[tokio::test]
+async fn staff_take_a_seller_off_the_market_and_put_it_back_unsold() {
+    use ever_now_api::deactivate_seller::{STAFF_ACTOR, deactivate_seller};
+
+    let Some(state) = app_state().await else {
+        return;
+    };
+    let fx = workspace(&state, "staffoff").await;
+    let token = mint(&state, &fx, &["accounts.write", "listing.write"]).await;
+    let payee = usable_payee(&state, &fx).await;
+    let mut handles = Vec::new();
+    for key in ["gone", "stays"] {
+        let h = handle(key);
+        let (_, value, _) = create_account(&state, &token, &h, "human", key).await;
+        let id = value["id"].as_str().expect("an id").to_owned();
+        route_as_owner(&state, &fx, &id, &payee).await;
+        Call::new("PUT", format!("/v1/seller-workspace/accounts/{id}/listing"))
+            .bearer(&token)
+            .json(json!({"block_minutes": 60, "floor_minor": 2_900, "currency": "USD"}))
+            .send(&state)
+            .await;
+        assert_eq!(listing_paused(&state, &h).await, Some(false), "on sale");
+        handles.push(h);
+    }
+    let (gone, stays) = (&handles[0], &handles[1]);
+    let run = async |off: bool, apply: bool| {
+        deactivate_seller(&state, gone, off, "left the team", Some("ops"), apply).await
+    };
+
+    let tried = run(true, false).await.expect("a dry run");
+    assert!(tried.changed && !tried.applied);
+    assert!(is_found(&state, gone).await, "a dry run writes nothing");
+
+    let done = run(true, true).await.expect("the run");
+    assert!(done.changed && done.applied);
+    assert!(!is_found(&state, gone).await);
+    assert!(!is_in_the_sitemap(&state, gone).await);
+    let (status, _, _) = Call::new("GET", format!("/v1/profiles/{gone}"))
+        .send(&state)
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(listing_paused(&state, gone).await, Some(true));
+    assert!(is_found(&state, stays).await, "its neighbour stays");
+    assert_eq!(listing_paused(&state, stays).await, Some(false));
+    let recorded: Vec<(String, Value)> = sqlx::query_as(
+        "SELECT actor_id, detail FROM workspace_audit
+          WHERE workspace_id = $1 AND action = 'account.deactivate'",
+    )
+    .bind(&done.workspace_id)
+    .fetch_all(state.pool.as_ref().expect("a pool"))
+    .await
+    .expect("the audit rows");
+    assert_eq!(recorded.len(), 1);
+    assert_eq!(recorded[0].0, STAFF_ACTOR);
+    assert_eq!(recorded[0].1["reason"], "left the team");
+    assert_eq!(recorded[0].1["paused_by_deactivation"], true);
+
+    let again = run(true, true).await.expect("a second run");
+    assert!(!again.changed, "already off the market");
+
+    let back = run(false, true).await.expect("the reversal");
+    assert!(back.changed);
+    assert!(is_found(&state, gone).await);
+    assert_eq!(
+        listing_paused(&state, gone).await,
+        Some(true),
+        "selling again asks for a payee, which this command does not check"
+    );
+
+    // Refused: no reason, a name nobody holds, and the seller of no workspace.
+    assert!(
+        deactivate_seller(&state, gone, true, " ", None, true)
+            .await
+            .is_err()
+    );
+    let nobody = handle("nobody");
+    assert!(
+        deactivate_seller(&state, &nobody, true, "x", None, true)
+            .await
+            .is_err()
+    );
+    let (person, _) = person(&state, "alone").await;
+    let own = handle("alone");
+    let mut conn = state
+        .pool
+        .as_ref()
+        .expect("a pool")
+        .acquire()
+        .await
+        .expect("a connection");
+    ever_now_auth::claim_handle(&mut conn, &person.id, &own)
+        .await
+        .expect("a handle");
+    let refused = deactivate_seller(&state, &own, true, "x", None, true)
+        .await
+        .expect_err("a personal seller");
+    assert!(refused.contains("belongs to no workspace"), "{refused}");
+}
+
 /// A signed-out rank sheet naming `wanted`, for `market`.
 fn rank_sheet(wanted: &str, market: &str) -> Value {
     json!({

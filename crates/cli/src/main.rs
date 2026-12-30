@@ -316,6 +316,36 @@ enum Command {
         dry_run: bool,
     },
 
+    /// Take one of a workspace's sellers off every public surface, as staff.
+    ///
+    /// What the workspace's owner does in the console with "deactivate", for a workspace nobody has
+    /// taken over yet: the profile, market, search, sitemap, provider page and picture stop showing
+    /// the seller, and the listing is paused. Nothing is deleted, and sales already made stand. A
+    /// roster import never removes a seller that has left its file; this is how one is taken off.
+    ///
+    /// Run it in the API pod: `kubectl exec -n <namespace> deploy/ever-now-api -- ever-now-admin
+    /// deactivate-seller --handle <handle> --reason "<why>" --operator "<who>" --dry-run`.
+    ///
+    /// Exits 0 when the seller is off the market (or already was), 2 when refused.
+    DeactivateSeller {
+        /// The seller's handle.
+        #[arg(long)]
+        handle: String,
+        /// Why. Stored on the workspace's audit log, which its owner and admins can read: no e-mail
+        /// address, nothing they should not see.
+        #[arg(long, value_name = "WHY")]
+        reason: String,
+        /// Who ran it, a name or role, stored beside the reason.
+        #[arg(long, value_name = "WHO")]
+        operator: Option<String>,
+        /// Put a deactivated seller back on the public surfaces. The listing stays paused.
+        #[arg(long)]
+        reactivate: bool,
+        /// Run the same statements and roll them back.
+        #[arg(long)]
+        dry_run: bool,
+    },
+
     /// Staff acts for a TEST environment that has no owner to do them (dev, stage).
     ///
     /// 🛑 Every one of them refuses a production database, and any database whose name does not
@@ -831,6 +861,34 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Err(why) => {
                     // The sentence says what, if anything, was written (a held name's review).
                     println!("refused: {why}");
+                    std::process::exit(2);
+                }
+            }
+        }
+
+        Command::DeactivateSeller {
+            handle,
+            reason,
+            operator,
+            reactivate,
+            dry_run,
+        } => {
+            let state = ever_now_api::AppState::new(ever_now_realtime::Hub::new())
+                .with_pool(connect(&url, 2).await?);
+            let handle = handle.trim().trim_start_matches('@').to_lowercase();
+            match ever_now_api::deactivate_seller::deactivate_seller(
+                &state,
+                &handle,
+                !reactivate,
+                &reason,
+                operator.as_deref(),
+                !dry_run,
+            )
+            .await
+            {
+                Ok(outcome) => println!("{}", outcome.render(&handle, !reactivate)),
+                Err(why) => {
+                    println!("refused, nothing written: {why}");
                     std::process::exit(2);
                 }
             }
