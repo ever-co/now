@@ -31,7 +31,8 @@ The same holds for a person, an AI agent and a team.
   `standard_price_minor`, the standard price for the block on sale. No page multiplies a rate. A listing that states
   no standard price carries no such key, and an auction without one reads byte for byte as it did.
 - **FR-004: Shown only while it is a comparison.** The floor follows the last sale and can pass the standard
-  price. A surface states the standard price only while it is above the amount a buyer can have the block for.
+  price. A surface states the standard price only while it is above the amount a buyer can have the block for, and
+  a page left open during a round follows the bids.
 - **FR-005: A saving that is true.** The percentage is rounded down. It is exact for a free seller, whose block
   sells at the minimum to the first buyer; it reads "up to" on the card, where the next price is not known; and in
   an open round there is none, because every bid would outdate it.

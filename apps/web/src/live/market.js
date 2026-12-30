@@ -119,11 +119,18 @@
   };
 
   // ── Patching ───────────────────────────────────────────────────────────────
+  // The standard price is stated only while it is above what a buyer has to bid (spec 049 FR-004).
+  const setMinimumBid = (minor, currency) => {
+    setMoney("[data-min-bid]", minor, currency);
+    const standard = root.querySelector("[data-standard-price]");
+    if (!standard || typeof minor !== "number") return;
+    standard.closest(".fact").hidden = Number(standard.getAttribute("data-minor")) <= minor;
+  };
   const patch = (type, payload) => {
     if (type === "auction.bid_leading") {
       setMoney("[data-leader]", payload.amount_minor, payload.currency);
       if (typeof payload.minimum_next_bid_minor === "number") {
-        setMoney("[data-min-bid]", payload.minimum_next_bid_minor, payload.currency);
+        setMinimumBid(payload.minimum_next_bid_minor, payload.currency);
         const form = root.querySelector("[data-bid-form]");
         if (form) form.setAttribute("data-min-minor", String(payload.minimum_next_bid_minor));
       }
@@ -135,7 +142,7 @@
       // On a page already showing an auction, the new numbers patch in. On a buy-now or paused
       // page the markup for an auction does not exist — structure comes from the server.
       if (root.getAttribute("data-mode") === "auction") {
-        setMoney("[data-min-bid]", payload.minimum_next_bid_minor, payload.currency);
+        setMinimumBid(payload.minimum_next_bid_minor, payload.currency);
         if (payload.scheduled_close) setTime("[data-close]", payload.scheduled_close);
         if (payload.slot) setSlot(payload.slot);
       } else {

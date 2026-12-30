@@ -497,7 +497,7 @@ function standardPriceFact(market: Market, askMinor: number): string {
     : "";
   return `
       <div class="fact"><dt>Standard price</dt>
-        <dd data-standard-price>${esc(moneyMinor(standard.minor, market.currency))}${saving}</dd></div>`;
+        <dd data-standard-price data-minor="${standard.minor}">${esc(moneyMinor(standard.minor, market.currency))}${saving}</dd></div>`;
 }
 
 function auctionSection(market: Market & { mode: "auction" }): string {

@@ -74,6 +74,7 @@ test("the next hour goes to the highest bid, and the page keeps the standard pri
 }) => {
   const handle = uniqueHandle("e2e-round");
   await putListing(handle, PROMO);
+  await putProfile(handle, { display_name: "Mara L." });
   // Somebody has the hour that is running, so the next one is a round.
   await accountBid(handle, { as: "first", amountMinor: 1_500, idempotencyKey: `first-${handle}` });
 
@@ -108,6 +109,15 @@ test("the next hour goes to the highest bid, and the page keeps the standard pri
   await expect(market.locator("[data-leader]")).toHaveText("$20.00");
   await expect(market.locator("[data-min-bid]")).toHaveText("$25.00");
   await expect(market.locator("[data-standard-price]")).toHaveText("$49.00");
+  await expect(page.locator(".profile-offer [data-standard-price]")).toHaveText("standard $49.00");
+
+  // Bidding passes the standard price: the open page stops comparing with it, as a reload does.
+  await accountBid(handle, { as: "keen", amountMinor: 5_000, idempotencyKey: `keen-${handle}` });
+  await expect(market.locator("[data-leader]")).toHaveText("$50.00");
+  await expect(market.locator("[data-standard-price]")).toBeHidden();
+  await page.reload();
+  await expect(market.locator("[data-leader]")).toHaveText("$50.00");
+  await expect(market.locator("[data-standard-price]")).toHaveCount(0);
 });
 
 test("a seller states, keeps and takes away a standard price from the dashboard form", async ({
