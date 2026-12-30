@@ -1061,9 +1061,22 @@ async fn a_standard_price_survives_a_save_that_does_not_name_it() {
     assert_eq!(kept["floor_minor"], 2_000, "{kept}");
     assert_eq!(kept["list_price_minor"], 4_900);
 
-    let euro = json!({"block_minutes": 60, "floor_minor": 2_000, "currency": "EUR"});
-    let (status, text) = put_listing(&state, &handle, &token, &euro).await;
+    // A price no page could state for the block is refused, named in the save or already stored.
+    let (status, text) = put_listing(
+        &state,
+        &handle,
+        &token,
+        &with_standard(120, 2_000, i64::MAX),
+    )
+    .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{text}");
+    let (status, text) =
+        put_listing(&state, &handle, &token, &with_standard(60, 2_000, i64::MAX)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    let longer = json!({"block_minutes": 120, "floor_minor": 2_000, "currency": "USD"});
+    let (status, text) = put_listing(&state, &handle, &token, &longer).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{text}");
+    assert_eq!(market(&state, &handle).await["floor_minor"], 2_000);
 
     // Naming the mode without a price takes the standard price away.
     let dropped = json!({

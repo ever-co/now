@@ -439,7 +439,12 @@ pub fn validate(
             let refusal = pricing
                 .list_price
                 .and_then(|list_price| list_price_refusal(list_price, currency));
-            Ok(refusal.map_or(Ok(()), Err))
+            if let Some(refusal) = refusal {
+                return Ok(Err(refusal));
+            }
+            // Priced here so that a price no page could state is refused, not stored.
+            standard_block_price(pricing, block)?;
+            Ok(Ok(()))
         }
         ListingMode::FixedPrice => {
             let Some(list_price) = pricing.list_price else {

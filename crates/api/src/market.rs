@@ -741,11 +741,11 @@ pub(crate) async fn upsert_listing_for(
     } else if let Some(stored) = existing
         .as_ref()
         .map(|listing| &listing.pricing)
-        .filter(|stored| stored.mode == ListingMode::FixedPrice)
+        .filter(|stored| stored.list_price.is_some())
     {
-        // A save that names no mode keeps the stored fixed price, and its offers are priced on
-        // the block this save writes: a 60-minute fixed price re-saved with a 15-minute block must
-        // be refused if an offer would fall under the minimum sale (FR-008).
+        // A save that names no mode keeps the stored list price, and it is priced on the block this
+        // save writes: a 60-minute fixed price re-saved with a 15-minute block must be refused if an
+        // offer would fall under the minimum sale (FR-008).
         refuse_unpriceable(stored, block, currency)?;
     }
 
