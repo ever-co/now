@@ -920,6 +920,33 @@ async fn an_auction_states_its_standard_price_beside_the_minimum_bid() {
     let without = market(&state, &plain).await;
     assert!(without.get("standard_price_minor").is_none(), "{without}");
     assert!(without.get("list_price_minor").is_none(), "{without}");
+    // Nor does the card of an auction without one, or of a fixed price, say anything new.
+    let (fixed, fixed_token) = seller(&state, "sp-fixed").await;
+    let body = json!({
+        "block_minutes": 60, "floor_minor": 4_900, "currency": "USD",
+        "mode": "fixed_price", "list_price_minor": 4_900,
+    });
+    let (status, text) = put_listing(&state, &fixed, &fixed_token, &body).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    for (other, token) in [(&plain, &plain_token), (&fixed, &fixed_token)] {
+        let (status, text) = send(
+            &state,
+            build("PUT", "/v1/my/profile", Some(token), Some(&profile)),
+        )
+        .await;
+        assert!(status.is_success(), "{status} {text}");
+        let (status, text) = send(
+            &state,
+            build("GET", &format!("/v1/profiles/{other}"), None, None),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{text}");
+        let card: Value = serde_json::from_str(&text).expect("a card");
+        assert!(card["offer"]["floor_minor"].is_i64(), "{card}");
+        for key in ["mode", "list_price_minor", "standard_price_minor"] {
+            assert!(card["offer"].get(key).is_none(), "{key}: {card}");
+        }
+    }
 }
 
 /// The promise to a buyer, both ways of hiring side by side. A seller with a minimum bid is hired
