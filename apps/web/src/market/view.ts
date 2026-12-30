@@ -29,6 +29,7 @@ import { D115_BUYER, type FeeBand, percentLabel } from "../money-input";
 import { KIND_BADGE, sellerKind } from "../profile/kind";
 import type { AnyMarket, FixedOffer, FixedPriceMarket, Market, Slot } from "../server/market";
 import { buyable, isFixedPrice } from "./fixed";
+import { standardPrice } from "./standard";
 
 /** Minimal HTML escaping for text and attribute positions (attributes are always double-quoted). */
 export function esc(value: string): string {
@@ -480,6 +481,25 @@ function feeAttributes(market: FeeFields): string {
   return ` data-fee-bps="${band.starter_bps}" data-fee-pro-bps="${band.pro_bps}" data-fee-threshold="${band.threshold_minor}"`;
 }
 
+/**
+ * The seller's standard price for this block, under the lower amount a buyer can have it for
+ * (spec 049). Empty when the seller states none, or bidding has passed it.
+ *
+ * The saving is printed only for an idle seller, whose slot sells at exactly this amount to the first
+ * buyer. In a round the amount moves with every bid, and a percentage beside it would go stale.
+ */
+function standardPriceFact(market: Market, askMinor: number): string {
+  const standard = standardPrice(market.standard_price_minor, askMinor);
+  if (standard === null) return "";
+  const exact = market.mode !== "auction" && standard.percentUnder > 0;
+  const saving = exact
+    ? ` <span class="offer-discount">(${standard.percentUnder}% off)</span>`
+    : "";
+  return `
+      <div class="fact"><dt>Standard price</dt>
+        <dd data-standard-price>${esc(moneyMinor(standard.minor, market.currency))}${saving}</dd></div>`;
+}
+
 function auctionSection(market: Market & { mode: "auction" }): string {
   const leader =
     typeof market.leader_amount_minor === "number"
@@ -494,7 +514,7 @@ function auctionSection(market: Market & { mode: "auction" }): string {
             : ""
         } data-currency="${esc(market.currency)}">${esc(leader)}</dd></div>
       <div class="fact"><dt>Minimum next bid</dt>
-        <dd class="fact-amount" data-min-bid data-minor="${market.minimum_next_bid_minor}" data-currency="${esc(market.currency)}">${esc(moneyMinor(market.minimum_next_bid_minor, market.currency))}</dd></div>
+        <dd class="fact-amount" data-min-bid data-minor="${market.minimum_next_bid_minor}" data-currency="${esc(market.currency)}">${esc(moneyMinor(market.minimum_next_bid_minor, market.currency))}</dd></div>${standardPriceFact(market, market.minimum_next_bid_minor)}
       <div class="fact"><dt>Bidding closes</dt>
         <dd data-close data-at="${esc(market.scheduled_close)}">${esc(utcStamp(market.scheduled_close))}</dd></div>
       <div class="fact"><dt>No later than</dt>
@@ -507,10 +527,12 @@ function auctionSection(market: Market & { mode: "auction" }): string {
 }
 
 function buyNowSection(market: Market & { mode: "buy_now" | "paused" }): string {
+  const standard = standardPrice(market.standard_price_minor, market.floor_minor);
+  const priceLabel = standard === null ? "Price" : "Minimum bid";
   return `
     <dl class="market-facts">
-      <div class="fact"><dt>Price</dt>
-        <dd class="fact-amount" data-floor data-minor="${market.floor_minor}" data-currency="${esc(market.currency)}">${esc(moneyMinor(market.floor_minor, market.currency))}</dd></div>
+      <div class="fact"><dt>${priceLabel}</dt>
+        <dd class="fact-amount" data-floor data-minor="${market.floor_minor}" data-currency="${esc(market.currency)}">${esc(moneyMinor(market.floor_minor, market.currency))}</dd></div>${standardPriceFact(market, market.floor_minor)}
       <div class="fact"><dt>You'll be charged</dt>
         <dd class="fact-amount" data-charged data-minor="${market.charged_at_floor_minor}" data-price-minor="${market.floor_minor}" data-currency="${esc(market.currency)}"${feeAttributes(market)}>${esc(moneyMinor(market.charged_at_floor_minor, market.currency))}</dd></div>
       <div class="fact"><dt>Block</dt>

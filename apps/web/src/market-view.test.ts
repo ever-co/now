@@ -96,6 +96,33 @@ describe("the market view", () => {
     expect(bidButton()?.textContent).toBe("Place bid");
   });
 
+  it("shows an idle seller's minimum bid beside the standard price, with the exact saving", () => {
+    mount(renderMarket({ ...BUY_NOW, floor_minor: 1_500, standard_price_minor: 4_900 }));
+    const labels = [...document.querySelectorAll(".market-facts dt")].map((dt) => dt.textContent);
+    expect(labels.slice(0, 2)).toEqual(["Minimum bid", "Standard price"]);
+    expect(document.querySelector("[data-floor]")?.textContent).toBe("$15.00");
+    expect(document.querySelector("[data-standard-price]")?.textContent).toBe("$49.00 (69% off)");
+
+    // The controls: no standard price, one the last sale reached, and one it passed.
+    const controls = [{}, ...[null, 6_000, 5_900].map((minor) => ({ standard_price_minor: minor }))];
+    for (const control of controls) {
+      mount(renderMarket({ ...BUY_NOW, ...control }));
+      expect(document.querySelector(".market-facts dt")?.textContent).toBe("Price");
+      expect(document.querySelector("[data-floor]")?.textContent).toBe("$60.00");
+      expect(document.querySelector("[data-standard-price]")).toBeNull();
+    }
+  });
+
+  it("shows a round's standard price with no percentage, which the next bid would outdate", () => {
+    mount(renderMarket({ ...AUCTION, standard_price_minor: 9_900 }));
+    expect(document.querySelector("[data-min-bid]")?.textContent).toBe("$75.60");
+    expect(document.querySelector("[data-standard-price]")?.textContent).toBe("$99.00");
+    expect(said()).not.toContain("% off");
+    // The control: bidding has passed it, so there is nothing to compare.
+    mount(renderMarket({ ...AUCTION, standard_price_minor: 7_000 }));
+    expect(document.querySelector("[data-standard-price]")).toBeNull();
+  });
+
   it("renders an auction with no bids yet honestly, not as $0.00", () => {
     mount(renderMarket({ ...AUCTION, leader_amount_minor: null }));
     expect(document.querySelector("[data-leader]")?.textContent).toBe("No bids yet");

@@ -39,6 +39,13 @@ type MarketBase = {
   readonly floor_minor: number;
   /** ISO 4217, e.g. "USD". */
   readonly currency: string;
+  /**
+   * The seller's standard price per hour, when they sell by bids from a lower floor and state one
+   * (spec 049). Absent on an auction that states none.
+   */
+  readonly list_price_minor?: number | null;
+  /** The same price for the block on sale: the figure the floor and the bids compare with. */
+  readonly standard_price_minor?: number | null;
   readonly slot?: Slot | null;
   /**
    * What decided the slot's start (spec 034 FR-042, FR-043): the queue of slots already sold, an
