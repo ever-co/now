@@ -34,6 +34,8 @@ pub struct Outcome {
     pub changed: bool,
     /// `false` for a dry run: the transaction was rolled back.
     pub applied: bool,
+    /// Whether people are bidding for an hour of this seller's right now.
+    pub round_open: bool,
 }
 
 impl Outcome {
@@ -48,10 +50,18 @@ impl Outcome {
         if !self.changed {
             return format!("{subject}: already {state}; nothing written");
         }
-        if self.applied {
-            return format!("{subject}: now {state}");
+        let mut line = if self.applied {
+            format!("{subject}: now {state}")
+        } else {
+            format!("{subject}: would be {state}; dry run, nothing written")
+        };
+        if deactivated && self.round_open {
+            line.push_str(
+                ". A round is open: it still closes as its bidders were told, and its leader wins \
+                 the hour",
+            );
         }
-        format!("{subject}: would be {state}; dry run, nothing written")
+        line
     }
 }
 
@@ -94,8 +104,13 @@ pub async fn deactivate_seller(
     let changed = apply_deactivation(&mut tx, &actor, &account_id, handle, deactivated, now)
         .await
         .map_err(text)?;
-    let was_paused = before.as_ref().is_none_or(|listing| listing.paused);
-    if !deactivated && was_paused {
+    let round = match before.as_ref() {
+        Some(listing) => ever_now_plugin_auction::store::open_round(&mut tx, listing)
+            .await
+            .map_err(text)?,
+        None => None,
+    };
+    if !deactivated && changed {
         ever_now_plugin_auction::store::set_paused(&mut tx, handle, true)
             .await
             .map_err(text)?;
@@ -118,6 +133,7 @@ pub async fn deactivate_seller(
         workspace_id,
         changed,
         applied: apply,
+        round_open: round.is_some(),
     })
 }
 

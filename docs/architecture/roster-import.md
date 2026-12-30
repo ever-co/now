@@ -219,7 +219,10 @@ kubectl exec -n <namespace> deploy/ever-now-api -- \
 
 Without `--dry-run` it does what the workspace's own "deactivate" does, in one transaction with its audit row: the
 listing stops, and the seller leaves the provider's page, the search, the sitemap and the picture route. Nothing is
-deleted, sales already made stand and the handle stays held. `--reactivate` undoes it and leaves the listing paused.
+deleted, sales already made stand and the handle stays held. A round people are bidding in still closes and its
+leader wins the hour; the command says when there is one. A picture was served as cacheable for a year, so a copy in
+front of the API (a CDN) goes only when its address is purged there. `--reactivate` undoes it and leaves the listing
+paused.
 Take the seller out of the roster file too: a run keeps writing the card of every seller the file names, and
 never reactivates one.
 

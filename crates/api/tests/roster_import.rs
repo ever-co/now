@@ -3664,8 +3664,8 @@ async fn a_suspended_seller_is_not_listed_and_a_suspended_page_account_has_no_pa
     assert!(in_sitemap().await);
 }
 
-/// A seller taken off the market takes their picture with them: the address in a reader's cache stops
-/// answering. The control is the neighbour, and the same address once the seller is back.
+/// A seller taken off the market takes their picture with them: the address stops answering. What a
+/// browser or a CDN already holds is not this route's to take back. The control is the neighbour, and the same address once the seller is back.
 #[tokio::test]
 async fn a_deactivated_seller_has_no_picture() {
     use ever_now_api::deactivate_seller::deactivate_seller;

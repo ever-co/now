@@ -3024,6 +3024,36 @@ async fn staff_take_a_seller_off_the_market_and_put_it_back_unsold() {
         "selling again asks for a payee, which this command does not check"
     );
 
+    // A listing put on sale while its seller was off the market is not on sale when they return.
+    run(true, true).await.expect("off again");
+    let pool = state.pool.as_ref().expect("a pool");
+    sqlx::query("UPDATE p_auction.listing SET paused = false WHERE seller = $1")
+        .bind(gone)
+        .execute(pool)
+        .await
+        .expect("a listing written meanwhile");
+    run(false, true).await.expect("back again");
+    assert_eq!(listing_paused(&state, gone).await, Some(true));
+
+    // People are bidding for an hour: the operator is told, and the round is left to close.
+    assert!(!back.round_open);
+    sqlx::query(
+        "INSERT INTO p_auction.round
+             (id, seller, block_nanos, floor_minor, currency, escrow, lead_offset_nanos,
+              scheduled_close, hard_cap, opened_at, status)
+         VALUES ($1, $2, 3600000000000, 2900, 'USD', false, 0, now() + interval '1 hour',
+                 now() + interval '2 hours', now(), 'open')",
+    )
+    .bind(unique("round"))
+    .bind(gone)
+    .execute(pool)
+    .await
+    .expect("an open round");
+    let bidding = run(true, false).await.expect("a dry run");
+    assert!(bidding.round_open);
+    let words = bidding.render(gone, true);
+    assert!(words.contains("A round is open"), "{words}");
+
     // Refused: no reason, a name nobody holds, and the seller of no workspace.
     assert!(
         deactivate_seller(&state, gone, true, " ", None, true)

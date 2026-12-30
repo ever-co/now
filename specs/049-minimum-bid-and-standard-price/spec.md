@@ -43,8 +43,8 @@ The same holds for a person, an AI agent and a team.
   sale. A run never lowers a floor below the last sale, and it says when that sale holds the floor above the file.
 - **FR-008: Taking a seller off.** `ever-now-admin deactivate-seller` does as staff what the workspace's own
   "deactivate" does: the seller stops selling and leaves the search, the sitemap, the provider's page and the
-  pictures. Nothing is deleted, sales already made stand, and `--reactivate` puts the profile back with the listing
-  paused.
+  pictures. Nothing is deleted, sales already made stand, a round people are bidding in still closes (the command
+  says so), and `--reactivate` puts the profile back with the listing paused.
 
 ## Not in this feature
 
