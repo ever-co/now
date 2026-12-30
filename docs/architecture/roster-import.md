@@ -7,7 +7,7 @@ writes and never writes, and what is left for the provider's owner. Spec:
 ## Why it exists
 
 A provider fills its seller workspace through `/v1/seller-workspace` with a workspace credential, and minting one
-takes the owner's session and second factor. The import is the operator's way to list a provider before its owner
+takes the owner's session and a code if enrolled. The import is the operator's way to list a provider before its owner
 has signed in: one file in, the workspace and its sellers out, written as staff through the
 same functions the routes call.
 
@@ -291,11 +291,11 @@ All of it is on one page, `/dashboard/workspace` (spec 047):
 2. **Take the workspace over.** The page shows "{name} is yours to take over" with the Terms of Service linked
    and a box to tick. Until the owner accepts, they see nothing of the workspace and none of its seller mail
    reaches them.
-3. **Finish setting up**, in the order the page lists: set up a second factor (the setup key and ten recovery
-   codes are shown once), attach a payee, **Route all** accounts to it (only a payee that can receive payouts
+3. **Finish setting up**, by attaching a payee. Use **Route all** accounts to it (only a payee that can receive payouts
    is offered), and then **Resume selling on all**: the import leaves every listing paused, and the button
    resumes the accounts that are routed to a payee. While none is, there is no such button and the page says
-   what the listings wait for.
+   what the listings wait for. Optional two-factor authentication is available separately. Scan the QR code
+   in your authenticator app, save the ten recovery codes and confirm with a six-digit code.
 
 **An account goes on sale only once it can be paid.** This is the API's rule, not the import's alone,
 because a buyer must never be charged for a sale whose seller's share has nowhere to go. It holds on every way

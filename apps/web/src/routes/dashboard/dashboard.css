@@ -53,6 +53,8 @@
    (`.site-nav`).
    Its 24 px minimum-height rule went with it; `.site-nav a` is already taller than that floor. */
 .dash-panel {
+  min-width: 0;
+  overflow-wrap: anywhere;
   margin-top: var(--space-5);
   padding: var(--space-4) var(--space-5);
 }
@@ -175,10 +177,6 @@ p.dash-quiet {
   flex-wrap: wrap;
   min-width: 0;
 }
-.dash-form .field > .field-hint,
-.dash-inline-form .field > .field-hint {
-  flex-basis: 100%;
-}
 /*
  * The quiet line under a control that says what the control MEANS.
  *
@@ -237,9 +235,19 @@ p.dash-quiet {
   font-size: var(--text-sm);
 }
 .dash-table th {
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
   text-align: left;
   padding: var(--space-2) var(--space-3) var(--space-2) 0;
   border-bottom: 1px solid var(--line-strong);
+}
+.dash-table :is(td, th):first-child {
+  padding-inline-start: var(--space-3);
+}
+.dash-table tr:is(:hover, :focus-within, [data-selected="yes"]) {
+  background-color: var(--surface-2);
 }
 .dash-table td {
   padding: var(--space-2) var(--space-3) var(--space-2) 0;
@@ -349,22 +357,23 @@ p.dash-quiet {
   min-width: 0;
 }
 /* The payout ladder: rungs with a rail; the current rung is marked in red AND in words. */
-.dash-ladder {
+.dash-wallet-tiers {
   list-style: none;
   margin: var(--space-2) 0 0;
   padding: 0;
   max-width: var(--measure);
 }
-.dash-ladder li {
+.dash-wallet-tiers li {
   padding: var(--space-2) 0 var(--space-2) var(--space-4);
   border-left: 3px solid var(--line);
   font-size: var(--text-sm);
 }
-.dash-ladder li[aria-current] {
-  border-left-color: var(--signal);
+.dash-wallet-tiers li[aria-current] {
+  border-left: 3px solid var(--signal);
 }
-.dash-tier-now {
-  margin-left: var(--space-2);
+.dash-wallet-tiers .dash-tier-now {
+  justify-self: start;
+  margin: 0;
 }
 /* The withdraw control that does not exist yet: the shape of a control, dashed, unfilled. */
 .dash-withdraw {
@@ -440,11 +449,6 @@ p.dash-quiet {
 .dash-fieldset > legend {
   padding: 0 var(--space-2);
   font-weight: 600;
-}
-.dash-fieldset[disabled] .dash-rung-label,
-.dash-fieldset[disabled] input,
-.dash-fieldset[disabled] label {
-  cursor: not-allowed;
 }
 
 .dash-ladder {
@@ -609,6 +613,11 @@ p.dash-quiet {
   flex-direction: column;
   gap: var(--space-2);
 }
+.dash-fieldset[disabled] .dash-rung-label,
+.dash-fieldset[disabled] input,
+.dash-fieldset[disabled] label {
+  cursor: not-allowed;
+}
 
 /**
  * The buyer's free cancellation, on a purchase whose block has not started (D74 §2.10).
@@ -662,9 +671,11 @@ p.dash-quiet {
 
 /* The fixed-price editor's offer rows (spec 037): hours and discount side by side. */
 .dash-offer-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--space-2) var(--space-4);
+  padding-block: var(--space-3);
+  border-top: 1px solid var(--line);
 }
 
 .dash-offers {
@@ -678,6 +689,10 @@ p.dash-quiet {
 
 .dash-offer-unavailable .field-hint {
   display: block;
+}
+.dash-form .field > .field-hint,
+.dash-inline-form .field > .field-hint {
+  flex-basis: 100%;
 }
 
 /*
@@ -706,4 +721,125 @@ p.dash-quiet {
   columns: 2;
   max-width: 24rem;
   font-size: var(--text-sm);
+}
+
+/* Narrow panels also occur on desktop when both the sidebar and Ever SI are open. */
+.dash-panel :is(input, select, textarea, .field, form, button) {
+  max-width: 100%;
+}
+.dash-form
+  :is(input:not([type]), input[type="number"], input[type="email"], input[type="password"]),
+.dash-inline-form :is(input:not([type]), select) {
+  min-height: 2.25rem;
+  padding-inline: var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font: inherit;
+  color: var(--fg);
+  background: var(--surface);
+}
+.dash-panel :is(input[type="checkbox"], input[type="radio"]) {
+  accent-color: var(--signal);
+}
+.dash-panel button:not(:disabled):hover {
+  filter: brightness(0.9);
+}
+.dash-panel input::file-selector-button {
+  font: inherit;
+  color: var(--fg);
+  background: var(--surface-2);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius);
+  padding: var(--space-2) var(--space-3);
+  margin-right: var(--space-2);
+  cursor: pointer;
+}
+/* Standalone labels in the long profile and developer forms must stay with their input. */
+.dash-details > :is(label[for], .dash-note, .dash-quiet, h3, fieldset),
+#dash-terms .dash-fieldset {
+  flex-basis: 100%;
+  min-width: 0;
+}
+.dash-details > label[for]:not(:first-child) {
+  margin-top: var(--space-2);
+}
+.dash-details > :is(input, textarea, select) {
+  width: 100%;
+  max-width: 34rem;
+}
+.dash-details > button {
+  margin-top: var(--space-2);
+}
+.dash-details > .dash-note,
+#dash-terms .dash-fieldset {
+  margin-block: 0 var(--space-2);
+}
+.dash-panel .dash-form :is(textarea, input:not([type="checkbox"], [type="radio"]), select),
+.dash-fieldset .field {
+  min-width: 0;
+}
+.dash-form .dash-check,
+.dash-panel .dash-inline-form {
+  min-width: 0;
+}
+.dash-panel .dash-facts .fact {
+  grid-template-columns: minmax(0, 8rem) minmax(0, 1fr);
+}
+@media (max-width: 32rem) {
+  .dash-panel {
+    padding: var(--space-4);
+  }
+  .dash-panel .dash-facts .fact {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+    padding-block: var(--space-2);
+  }
+}
+
+.dash .dash-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+  margin-bottom: var(--space-4);
+  overflow-wrap: anywhere;
+}
+.dash .dash-head h1 {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--text-2xl);
+}
+.dash .dash-asof {
+  font-variant-numeric: tabular-nums;
+}
+.dash .dash-attention {
+  border-color: var(--line-strong);
+}
+.dash-panel .dash-note,
+.dash-panel p.dash-quiet {
+  font-size: var(--text-sm);
+}
+.dash-rank-form .field,
+.dash-offer-row .field {
+  flex: 1 1 9rem;
+  display: grid;
+  gap: var(--space-1);
+  grid-template-columns: minmax(0, 1fr);
+}
+.dash-form.dash-rank-form {
+  align-items: end;
+}
+.dash-details .dash-links > label[for] {
+  display: block;
+  margin-block: var(--space-3) var(--space-1);
+}
+.dash-details .dash-links > :is(input, select, textarea) {
+  width: min(100%, 34rem);
+}
+.dash-fieldset .dash-ladder > li:has(:checked) {
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+}
+.dash-panel + p.dash-note {
+  margin-top: var(--space-4);
 }

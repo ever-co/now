@@ -13,13 +13,12 @@ import {
 import { HttpStatusCode } from "@solidjs/start";
 import { For, Show } from "solid-js";
 
+import { moneyExact, utcStamp } from "~/board-format";
 import { FactorPanel } from "~/dashboard/factor-panel";
 import { waitingPageHref, waitingPageOf } from "~/dashboard/gauzy";
 import { GauzyPanel } from "~/dashboard/gauzy-panel";
 import { PAYOUT_COUNTRIES } from "~/dashboard/payout-countries";
 import {
-  type AccountFilter,
-  filterAccounts,
   isTakeover,
   parseWindows,
   pausedAccounts,
@@ -32,7 +31,10 @@ import {
   WORKSPACE_SCOPES,
   windowsText,
 } from "~/dashboard/workspace";
+import { WorkspaceAccounts } from "~/dashboard/workspace-accounts";
+import { WorkspaceTable } from "~/dashboard/workspace-table";
 import "./dashboard.css";
+import "./workspace.css";
 
 /**
  * `/dashboard/workspace` — the seller workspace console (spec 034 FR-048, ruling D120).
@@ -49,7 +51,7 @@ import "./dashboard.css";
  * # Owner-only actions carry the second factor in the form
  *
  * Minting or revoking a credential, inviting a person, onboarding, attaching or detaching a payee
- * all ask for the owner's current code. The API checks it; the page only carries it.
+ * ask for the owner's current code only after enrolment. The API checks it; the page only carries it.
  *
  * # Taking a workspace over
  *
@@ -57,8 +59,7 @@ import "./dashboard.css";
  * spec 045): the owner's membership is then pending, exactly as an invited person's is, and the
  * seller terms are not accepted. This page is where they accept — the terms linked, a box to tick,
  * one button — and where it then leads them through what is left before the workspace sells and
- * is paid: a second factor (enrolled here: the seed and the recovery codes are shown once, on the
- * page that answered the form), a payee, a route for every account, and nothing left paused. The
+ * is paid: a payee, a route for every account, and nothing left paused. The
  * same panel serves an ordinary invitation, which had no screen at all.
  *
  * # The Gauzy time feed
@@ -241,16 +242,6 @@ function Refusal(props: { result: { ok: boolean; error?: string } | undefined })
   );
 }
 
-/** The owner's current second-factor code, for an owner-only form. */
-function FactorField() {
-  return (
-    <label>
-      Your second-factor code
-      <input name="code" inputmode="numeric" autocomplete="one-time-code" required />
-    </label>
-  );
-}
-
 export default function DashboardWorkspace() {
   const [params] = useSearchParams();
   const location = useLocation();
@@ -274,21 +265,21 @@ export default function DashboardWorkspace() {
    * Owners and admins act on the Gauzy feed; a member reads it (FR-003). A suspended workspace's
    * feed is read, not changed — the API refuses the write either way, with its own sentence.
    */
-  const gauzyWriter = () => {
+  const canWrite = () => {
     const overview = desk()?.overview;
     const role = overview?.caller.role;
     return (role === "owner" || role === "admin") && overview?.workspace.suspended !== true;
+  };
+  const closeEditorHref = () => {
+    const query = new URLSearchParams(location.search);
+    query.delete("account");
+    return `/dashboard/workspace?${query}#workspace-accounts`;
   };
   const accountId = () => (typeof params.account === "string" ? params.account : undefined);
   const account = createAsync(async () => {
     const id = chosen();
     const target = accountId();
     return id && target ? loadAccount(id, target) : undefined;
-  });
-  const filter = (): AccountFilter => ({
-    kind: typeof params.kind === "string" && params.kind ? params.kind : undefined,
-    paused: params.paused === "yes" || params.paused === "no" ? params.paused : undefined,
-    payee: typeof params.payee === "string" && params.payee ? params.payee : undefined,
   });
   /** The accounts as far as they are known: empty while loading, and when they could not be read. */
   const accounts = () => desk()?.accounts ?? [];
@@ -297,7 +288,6 @@ export default function DashboardWorkspace() {
     const loaded = desk();
     return loaded !== undefined && loaded.accounts === null;
   };
-  const shown = () => filterAccounts(accounts(), filter());
   /** The account the editor is open on, when `?account=` names one of this workspace's. */
   const editing = () => {
     const id = accountId();
@@ -310,10 +300,31 @@ export default function DashboardWorkspace() {
     return setupSteps(loaded?.overview, loaded?.payees ?? [], loaded ? loaded.accounts : []);
   };
   const isOwner = () => desk()?.overview?.caller.role === "owner";
-  const canWrite = () => {
-    const role = desk()?.overview?.caller.role;
-    return role === "owner" || role === "admin";
-  };
+  const canReadManagement = () => isOwner() || desk()?.overview?.caller.role === "admin";
+  const factor = () => desk()?.overview?.caller.second_factor;
+  const canManage = () =>
+    isOwner() &&
+    canWrite() &&
+    (!factor()?.staff || factor()?.enrolled) &&
+    (!factor()?.enrolled || factor()?.available);
+  function FactorField() {
+    return (
+      <Show when={factor()?.enrolled}>
+        <label>
+          Your second-factor code
+          <input
+            class="input"
+            name="code"
+            inputmode="numeric"
+            pattern="[0-9]{6}"
+            maxlength="6"
+            autocomplete="one-time-code"
+            required
+          />
+        </label>
+      </Show>
+    );
+  }
   const waiting = () => unrouted(accounts());
   const paused = () => pausedAccounts(accounts());
   /** The paused accounts a resume can put on sale: routed to a payee that can receive. */
@@ -324,8 +335,8 @@ export default function DashboardWorkspace() {
   const waitingForAPayee = () => {
     const waiting = paused().length - ready().length;
     return waiting === 1
-      ? "1 of them has no payee that can receive payouts yet and stays paused until it does: a sale needs somewhere to be paid."
-      : `${waiting} of them have no payee that can receive payouts yet and stay paused until they do: a sale needs somewhere to be paid.`;
+      ? "1 needs a payee before sales can resume."
+      : `${waiting} need a payee before sales can resume.`;
   };
 
   const accepted = useSubmission(acceptAction);
@@ -343,7 +354,7 @@ export default function DashboardWorkspace() {
   const pushed = useSubmission(windowsAction);
 
   return (
-    <main class="dash" id="main">
+    <main class="dash workspace">
       <Title>Workspace · Ever Now</Title>
       <Meta name="robots" content="noindex, nofollow" />
       <h1>Seller workspace</h1>
@@ -358,8 +369,8 @@ export default function DashboardWorkspace() {
           <section class="dash-panel">
             <h2>Sign in to manage a workspace</h2>
             <p class="dash-note">
-              A workspace belongs to the people in it. <a href="/login">Sign in</a> with your own
-              account.
+              A workspace belongs to the people in it.{" "}
+              <a href="/login?next=%2Fdashboard%2Fworkspace">Sign in</a> with your own account.
             </p>
           </section>
         }
@@ -368,6 +379,11 @@ export default function DashboardWorkspace() {
           What is waiting for this person, before anything else: a workspace set up for them, or an
           invitation to somebody else's. Until they accept, nothing below can show it to them.
         */}
+        <Show when={list() === null}>
+          <p class="dash-error" role="alert">
+            Your workspaces could not be loaded. Reload the page to try again.
+          </p>
+        </Show>
         <For each={list()?.invitations ?? []}>
           {(invitation) => (
             <section
@@ -429,7 +445,7 @@ export default function DashboardWorkspace() {
             <section
               class="dash-panel"
               data-testid="workspace-create"
-              hidden={(list()?.invitations ?? []).some(isTakeover)}
+              hidden={!list() || (list()?.invitations ?? []).some(isTakeover)}
             >
               <h2>Open a workspace</h2>
               <p class="dash-note">
@@ -437,10 +453,10 @@ export default function DashboardWorkspace() {
                 login, one payout destination and one credential for your Ever Ops. Opening it
                 accepts the seller terms for every account it will hold.
               </p>
-              <form action={createWorkspaceAction} method="post">
+              <form action={createWorkspaceAction} method="post" class="dash-form">
                 <label>
                   Name
-                  <input name="name" maxlength="80" required />
+                  <input class="input" name="name" maxlength="80" required />
                 </label>
                 <button type="submit" disabled={created.pending}>
                   Open the workspace
@@ -454,12 +470,23 @@ export default function DashboardWorkspace() {
             <nav class="dash-panel" aria-label="Your workspaces">
               <For each={list()?.workspaces ?? []}>
                 {(ws) => (
-                  <a href={`/dashboard/workspace?w=${encodeURIComponent(ws.id)}`}>{ws.name}</a>
+                  <a
+                    aria-current={chosen() === ws.id ? "page" : undefined}
+                    href={`/dashboard/workspace?w=${encodeURIComponent(ws.id)}`}
+                  >
+                    {ws.name}
+                  </a>
                 )}
               </For>
             </nav>
           </Show>
 
+          <Show when={desk()?.overview === null}>
+            <p class="dash-error" role="alert">
+              This workspace could not be loaded.{" "}
+              <a href="/dashboard/workspace">Return to your workspace</a>
+            </p>
+          </Show>
           <Show when={desk()?.overview}>
             {(overview) => (
               <section class="dash-panel" data-testid="workspace-overview">
@@ -473,282 +500,276 @@ export default function DashboardWorkspace() {
             )}
           </Show>
 
-          <Show when={steps().some((step) => !step.done)}>
-            <section class="dash-panel" data-testid="workspace-setup">
-              <h2>Finish setting up</h2>
-              <p class="dash-note">
-                In this order. Until the last one is done, a buyer may see these sellers and either
-                cannot buy or pays into a sale nobody is paid for yet.
-              </p>
-              <ol class="dash-steps">
-                <For each={steps()}>
-                  {(step) => (
-                    <li data-step={step.key} data-done={step.done ? "yes" : "no"}>
-                      <strong>{step.title}</strong>
-                      {step.done ? " (done). " : ". "}
-                      {step.detail}
-                      <Show when={!step.done && step.href}>
-                        {" "}
-                        <a href={step.href}>Go to it</a>
-                      </Show>
-                    </li>
-                  )}
-                </For>
-              </ol>
-            </section>
-          </Show>
-
-          <Show when={isOwner()}>
-            <FactorPanel state={desk()?.overview?.caller.second_factor} />
-          </Show>
-
-          <section class="dash-panel" id="workspace-accounts" data-testid="workspace-accounts">
-            <h2>Accounts</h2>
-            <Show when={accountsUnread()}>
-              <p class="dash-error" role="alert" data-accounts-unread>
-                The accounts could not be read just now, so none are listed and nothing here says
-                they are routed or on sale. Reload the page.
-              </p>
+          <Show when={desk()?.overview}>
+            <Show when={canWrite() && steps().some((step) => !step.done)}>
+              <section class="dash-panel" data-testid="workspace-setup">
+                <div class="workspace-heading">
+                  <h2>Finish setting up</h2>
+                  <span class="dash-quiet">
+                    {steps().filter((step) => step.done).length} of {steps().length} complete
+                  </span>
+                </div>
+                <ol class="dash-steps">
+                  <For each={steps()}>
+                    {(step, index) => (
+                      <li data-step={step.key} data-done={step.done ? "yes" : "no"}>
+                        <span class="step-index" aria-hidden="true">
+                          {step.done ? "✓" : index() + 1}
+                        </span>
+                        <div>
+                          <strong>
+                            {step.title}
+                            {step.done ? " (done)" : ""}
+                          </strong>
+                          <p class="dash-note">{step.detail}</p>
+                        </div>
+                        <Show when={!step.done && step.href}>
+                          <a href={step.href}>
+                            {step.key === "resume"
+                              ? "View accounts"
+                              : step.key === "route"
+                                ? "Route payouts"
+                                : "Set up payee"}
+                          </a>
+                        </Show>
+                      </li>
+                    )}
+                  </For>
+                </ol>
+              </section>
             </Show>
-            <Show when={canWrite() && paused().length > 0}>
-              <form action={resumeAllAction} method="post" class="dash-form">
-                <input type="hidden" name="w" value={chosen() ?? ""} />
-                <p class="dash-note">
-                  {paused().length} listed and paused: public, with a price, and not for sale.
-                  <Show when={ready().length < paused().length}>
-                    {" "}
-                    <span data-resume-waiting>{waitingForAPayee()}</span>
-                  </Show>
+
+            <Show when={isOwner()}>
+              <FactorPanel state={factor()} />
+            </Show>
+
+            <section class="dash-panel" id="workspace-accounts" data-testid="workspace-accounts">
+              <h2>Accounts</h2>
+              <Show when={accountsUnread()}>
+                <p class="dash-error" role="alert" data-accounts-unread>
+                  The accounts could not be read just now, so none are listed and nothing here says
+                  they are routed or on sale. Reload the page.
                 </p>
-                <Show when={ready().length > 0}>
-                  <button type="submit" disabled={resumedAll.pending}>
-                    {ready().length === paused().length
-                      ? `Resume selling on all ${ready().length}`
-                      : `Resume selling on the ${ready().length} with a payee`}
-                  </button>
-                </Show>
-                <Refusal result={resumedAll.result} />
-              </form>
-            </Show>
-            <Show when={resumedAll.result?.ok ? resumedAll.result.value : undefined}>
-              {(done) => (
-                <div role="status" data-resume-result>
+              </Show>
+              <Show when={canWrite() && paused().length > 0}>
+                <form action={resumeAllAction} method="post" class="dash-form">
+                  <input type="hidden" name="w" value={chosen() ?? ""} />
                   <p class="dash-note">
-                    {done().changed} resumed.
-                    <Show when={done().waiting > 0}>
+                    {paused().length} listed and paused.
+                    <Show when={ready().length < paused().length}>
                       {" "}
-                      {done().waiting === 1
-                        ? "1 stays paused: it has no payee that can receive payouts yet. Route it to one, then resume it."
-                        : `${done().waiting} stay paused: they have no payee that can receive payouts yet. Route them to one, then resume them.`}
+                      <span data-resume-waiting>
+                        {waitingForAPayee()} <a href="#workspace-payees">View payees</a>
+                      </span>
                     </Show>
                   </p>
-                  <Show when={done().failed.length > 0}>
-                    <p class="dash-error">Not resumed:</p>
-                    <ul>
-                      <For each={done().failed}>{(line) => <li>{line}</li>}</For>
-                    </ul>
+                  <Show when={ready().length > 0}>
+                    <button type="submit" disabled={resumedAll.pending}>
+                      {ready().length === paused().length
+                        ? `Resume selling on all ${ready().length}`
+                        : `Resume selling on the ${ready().length} with a payee`}
+                    </button>
                   </Show>
-                </div>
+                  <Refusal result={resumedAll.result} />
+                </form>
+              </Show>
+              <Show when={resumedAll.result?.ok ? resumedAll.result.value : undefined}>
+                {(done) => (
+                  <div role="status" data-resume-result>
+                    <p class="dash-note">
+                      {done().changed} resumed.
+                      <Show when={done().waiting > 0}>
+                        {" "}
+                        {done().waiting === 1
+                          ? "1 stays paused: it has no payee that can receive payouts yet. Route it to one, then resume it."
+                          : `${done().waiting} stay paused: they have no payee that can receive payouts yet. Route them to one, then resume them.`}
+                      </Show>
+                    </p>
+                    <Show when={done().failed.length > 0}>
+                      <p class="dash-error">Not resumed:</p>
+                      <ul>
+                        <For each={done().failed}>{(line) => <li>{line}</li>}</For>
+                      </ul>
+                    </Show>
+                  </div>
+                )}
+              </Show>
+              <Show when={!accountsUnread()}>
+                <WorkspaceAccounts
+                  workspace={chosen() ?? ""}
+                  accounts={accounts()}
+                  payees={desk()?.payees ?? []}
+                  canWrite={canWrite()}
+                />
+              </Show>
+            </section>
+
+            <Show when={editing()}>
+              {(row) => (
+                <section
+                  class="dash-panel"
+                  id="workspace-editor"
+                  data-testid="workspace-account-editor"
+                >
+                  <div class="workspace-heading">
+                    <h2>{row().handle ? `@${row().handle}` : "Account details"}</h2>
+                    <a href={closeEditorHref()}>Close</a>
+                  </div>
+                  <Show when={account()?.listing}>
+                    {(listing) => (
+                      <p class="dash-note">
+                        {listing().block_minutes}-minute blocks · starts{" "}
+                        {listing().start_rule === "operator_slots"
+                          ? "in your operator windows"
+                          : "after the slots already sold"}
+                      </p>
+                    )}
+                  </Show>
+
+                  <Show
+                    when={canWrite() && !row().deactivated && !row().suspended}
+                    fallback={<p class="dash-note">This account is read-only.</p>}
+                  >
+                    <form action={routeAction} method="post" class="dash-form">
+                      <input type="hidden" name="w" value={chosen() ?? ""} />
+                      <input type="hidden" name="account" value={row().id} />
+                      <label>
+                        Pay this account's sales to
+                        {/* Only a payee that can be paid, as "Route all" offers: the API puts an
+                        account on sale only when its payee can receive. */}
+                        <select name="payee" required>
+                          <For each={payable()}>
+                            {(payee) => (
+                              <option value={payee.id} selected={payee.id === row().payee}>
+                                {payee.label}
+                              </option>
+                            )}
+                          </For>
+                        </select>
+                      </label>
+                      <Show when={payable().length === 0}>
+                        <p class="dash-note" data-route-none>
+                          No payee here can receive payouts yet. Attach one, or finish its
+                          onboarding, under Payees below.
+                        </p>
+                      </Show>
+                      <button type="submit" disabled={routed.pending || payable().length === 0}>
+                        Route payouts
+                      </button>
+                      <Refusal result={routed.result} />
+                    </form>
+
+                    <Show
+                      when={row().listing_version !== null}
+                      fallback={
+                        <p class="dash-note">
+                          Create a listing for this account before changing its sales status.
+                        </p>
+                      }
+                    >
+                      <form action={stateAction} method="post" class="dash-form">
+                        <input type="hidden" name="w" value={chosen() ?? ""} />
+                        <input type="hidden" name="account" value={row().id} />
+                        <input type="hidden" name="change" value="pause" />
+                        <input type="hidden" name="value" value={row().paused ? "false" : "true"} />
+                        <button type="submit" disabled={stated.pending}>
+                          {row().paused ? "Resume selling" : "Pause selling"}
+                        </button>
+                        <Refusal result={stated.result} />
+                      </form>
+                    </Show>
+                    <Show
+                      when={account()?.windows}
+                      fallback={
+                        <Show when={account()?.windows === null}>
+                          <p class="dash-error" role="alert">
+                            Availability could not be loaded. Reload before editing windows.
+                          </p>
+                        </Show>
+                      }
+                    >
+                      <form action={windowsAction} method="post" class="dash-form">
+                        <input type="hidden" name="w" value={chosen() ?? ""} />
+                        <input type="hidden" name="account" value={row().id} />
+                        <label class="workspace-windows">
+                          Operator windows for the next 14 days — one per line:{" "}
+                          <code>start, end, capacity</code>
+                          <textarea name="windows" rows="6">
+                            {windowsText(account()?.windows ?? [])}
+                          </textarea>
+                        </label>
+                        <p class="dash-note">
+                          A booked or held window is kept at what it holds, whatever you push.
+                        </p>
+                        <button type="submit" disabled={pushed.pending}>
+                          Save windows
+                        </button>
+                        <Refusal result={pushed.result} />
+                        <Show when={pushed.result?.ok && pushed.result.value.conflicts.length > 0}>
+                          <ul data-testid="workspace-window-conflicts">
+                            <For each={pushed.result?.ok ? pushed.result.value.conflicts : []}>
+                              {(conflict) => (
+                                <li>
+                                  {conflict.start_at}: {conflict.reason}
+                                </li>
+                              )}
+                            </For>
+                          </ul>
+                        </Show>
+                      </form>
+                    </Show>
+                  </Show>
+                </section>
               )}
             </Show>
-            <form method="get" class="dash-filters">
-              <input type="hidden" name="w" value={chosen() ?? ""} />
-              <label>
-                Kind
-                <select name="kind">
-                  <option value="">Any</option>
-                  <option value="agent">Agent</option>
-                  <option value="human">Human</option>
-                  <option value="team">Team</option>
-                </select>
-              </label>
-              <label>
-                Paused
-                <select name="paused">
-                  <option value="">Any</option>
-                  <option value="yes">Paused</option>
-                  <option value="no">Selling</option>
-                </select>
-              </label>
-              <label>
-                Payee
-                <select name="payee">
-                  <option value="">Any</option>
-                  <option value="none">No payee yet</option>
-                  <For each={desk()?.payees ?? []}>
-                    {(payee) => <option value={payee.id}>{payee.label}</option>}
-                  </For>
-                </select>
-              </label>
-              <button type="submit">Filter</button>
-            </form>
-            <table>
-              <thead>
-                <tr>
-                  <th>Handle</th>
-                  <th>Kind</th>
-                  <th>State</th>
-                  <th>Payee</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                <For each={shown()}>
-                  {(row) => (
-                    <tr data-account={row.id}>
-                      <td>@{row.handle}</td>
-                      <td>{row.kind}</td>
-                      <td>{row.deactivated ? "Deactivated" : row.paused ? "Paused" : "Selling"}</td>
-                      <td>
-                        {row.payee
-                          ? (desk()?.payees.find((payee) => payee.id === row.payee)?.label ??
-                            row.payee)
-                          : "None — its sales wait for one"}
-                      </td>
-                      <td>
-                        <a
-                          href={`/dashboard/workspace?w=${encodeURIComponent(chosen() ?? "")}&account=${encodeURIComponent(row.id)}`}
-                        >
-                          Edit
-                        </a>
-                      </td>
-                    </tr>
-                  )}
-                </For>
-              </tbody>
-            </table>
-          </section>
 
-          <Show when={editing()}>
-            {(row) => (
-              <section class="dash-panel" data-testid="workspace-account-editor">
-                <h2>@{row().handle}</h2>
-                <Show when={account()?.listing}>
-                  {(listing) => (
-                    <p class="dash-note">
-                      {listing().block_minutes}-minute blocks · starts{" "}
-                      {listing().start_rule === "operator_slots"
-                        ? "in your operator windows"
-                        : "after the slots already sold"}
-                    </p>
-                  )}
-                </Show>
-
-                <form action={routeAction} method="post">
+            <section class="dash-panel" id="workspace-payees" data-testid="workspace-payees">
+              <h2>Payees</h2>
+              <Show
+                when={
+                  canWrite() &&
+                  waiting().length > 0 &&
+                  payable().length === 0 &&
+                  (desk()?.payees.length ?? 0) > 0
+                }
+              >
+                <p class="dash-note" data-route-waiting>
+                  {waiting().length} accounts have no payee, and no payee here can receive payouts
+                  yet. Finish its onboarding first: accounts are routed in one go only to a payee
+                  that can be paid.
+                </p>
+              </Show>
+              <Show when={canWrite() && waiting().length > 0 && payable().length > 0}>
+                <form action={routeAllAction} method="post" class="dash-form">
                   <input type="hidden" name="w" value={chosen() ?? ""} />
-                  <input type="hidden" name="account" value={row().id} />
                   <label>
-                    Pay this account's sales to
-                    {/* Only a payee that can be paid, as "Route all" offers: the API puts an
-                        account on sale only when its payee can receive. */}
+                    Pay the {waiting().length} accounts that have no payee to
                     <select name="payee" required>
                       <For each={payable()}>
-                        {(payee) => (
-                          <option value={payee.id} selected={payee.id === row().payee}>
-                            {payee.label}
-                          </option>
-                        )}
+                        {(payee) => <option value={payee.id}>{payee.label}</option>}
                       </For>
                     </select>
                   </label>
-                  <Show when={payable().length === 0}>
-                    <p class="dash-note" data-route-none>
-                      No payee here can receive payouts yet. Attach one, or finish its onboarding,
-                      under Payees below.
-                    </p>
-                  </Show>
-                  <button type="submit" disabled={routed.pending || payable().length === 0}>
-                    Route payouts
+                  <button type="submit" disabled={routedAll.pending}>
+                    Route all {waiting().length}
                   </button>
-                  <Refusal result={routed.result} />
+                  <Refusal result={routedAll.result} />
                 </form>
-
-                <form action={stateAction} method="post">
-                  <input type="hidden" name="w" value={chosen() ?? ""} />
-                  <input type="hidden" name="account" value={row().id} />
-                  <input type="hidden" name="change" value="pause" />
-                  <input type="hidden" name="value" value={row().paused ? "false" : "true"} />
-                  <button type="submit" disabled={stated.pending}>
-                    {row().paused ? "Resume selling" : "Pause selling"}
-                  </button>
-                  <Refusal result={stated.result} />
-                </form>
-
-                <form action={windowsAction} method="post">
-                  <input type="hidden" name="w" value={chosen() ?? ""} />
-                  <input type="hidden" name="account" value={row().id} />
-                  <label>
-                    Operator windows for the next 14 days — one per line:{" "}
-                    <code>start, end, capacity</code>
-                    <textarea name="windows" rows="6">
-                      {windowsText(account()?.windows ?? [])}
-                    </textarea>
-                  </label>
-                  <p class="dash-note">
-                    A booked or held window is kept at what it holds, whatever you push.
+              </Show>
+              <Show when={routedAll.result?.ok ? routedAll.result.value : undefined}>
+                {(done) => (
+                  <p class="dash-note" role="status">
+                    {done().changed} routed.
                   </p>
-                  <button type="submit" disabled={pushed.pending}>
-                    Save windows
-                  </button>
-                  <Refusal result={pushed.result} />
-                  <Show when={pushed.result?.ok && pushed.result.value.conflicts.length > 0}>
-                    <ul data-testid="workspace-window-conflicts">
-                      <For each={pushed.result?.ok ? pushed.result.value.conflicts : []}>
-                        {(conflict) => (
-                          <li>
-                            {conflict.start_at}: {conflict.reason}
-                          </li>
-                        )}
-                      </For>
-                    </ul>
-                  </Show>
-                </form>
-              </section>
-            )}
-          </Show>
-
-          <section class="dash-panel" id="workspace-payees" data-testid="workspace-payees">
-            <h2>Payees</h2>
-            <Show
-              when={
-                canWrite() &&
-                waiting().length > 0 &&
-                payable().length === 0 &&
-                (desk()?.payees.length ?? 0) > 0
-              }
-            >
-              <p class="dash-note" data-route-waiting>
-                {waiting().length} accounts have no payee, and no payee here can receive payouts
-                yet. Finish its onboarding first: accounts are routed in one go only to a payee that
-                can be paid.
-              </p>
-            </Show>
-            <Show when={canWrite() && waiting().length > 0 && payable().length > 0}>
-              <form action={routeAllAction} method="post" class="dash-form">
-                <input type="hidden" name="w" value={chosen() ?? ""} />
-                <label>
-                  Pay the {waiting().length} accounts that have no payee to
-                  <select name="payee" required>
-                    <For each={payable()}>
-                      {(payee) => <option value={payee.id}>{payee.label}</option>}
-                    </For>
-                  </select>
-                </label>
-                <button type="submit" disabled={routedAll.pending}>
-                  Route all {waiting().length}
-                </button>
-                <Refusal result={routedAll.result} />
-              </form>
-            </Show>
-            <Show when={routedAll.result?.ok ? routedAll.result.value : undefined}>
-              {(done) => (
-                <p class="dash-note" role="status">
-                  {done().changed} routed.
-                </p>
-              )}
-            </Show>
-            <table>
-              <tbody>
+                )}
+              </Show>
+              <WorkspaceTable
+                title="Payees"
+                headings={["Payee", "Status", "Routing", "Action"]}
+                count={desk()?.payees.length ?? 0}
+                unavailable={desk()?.unavailable.payees}
+                empty="No payees attached yet."
+              >
                 <For each={desk()?.payees ?? []}>
                   {(payee) => (
                     <tr>
@@ -756,93 +777,13 @@ export default function DashboardWorkspace() {
                       <td>{payeeState(payee)}</td>
                       <td>{payee.accounts_routed} accounts</td>
                       <td>
-                        <form action={detachAction} method="post">
-                          <input type="hidden" name="w" value={chosen() ?? ""} />
-                          <input type="hidden" name="payee" value={payee.id} />
-                          <FactorField />
-                          <button type="submit" disabled={detached.pending}>
-                            Detach
-                          </button>
-                        </form>
-                      </td>
-                    </tr>
-                  )}
-                </For>
-              </tbody>
-            </table>
-            <Refusal result={detached.result} />
-
-            <form action={onboardAction} method="post">
-              <input type="hidden" name="w" value={chosen() ?? ""} />
-              <label>
-                Your own payee — where is the account?
-                <select name="country" required>
-                  <For each={PAYOUT_COUNTRIES}>
-                    {(country) => <option value={country.code}>{country.name}</option>}
-                  </For>
-                </select>
-              </label>
-              <FactorField />
-              <p class="dash-note">
-                This takes you to the payment rail's own secure form. Ever Now never sees your bank
-                details.
-              </p>
-              <button type="submit" disabled={onboarded.pending}>
-                Set up your own payee
-              </button>
-              <Refusal result={onboarded.result} />
-            </form>
-
-            <For each={desk()?.offers ?? []}>
-              {(offer) => (
-                <form action={attachAction} method="post">
-                  <input type="hidden" name="w" value={chosen() ?? ""} />
-                  <input type="hidden" name="payee" value={offer.id} />
-                  <input type="hidden" name="terms" value={offer.terms.version} />
-                  <h3>{offer.label}</h3>
-                  <p class="dash-note">{offer.terms.text}</p>
-                  <FactorField />
-                  <button type="submit" disabled={attached.pending}>
-                    Accept and attach
-                  </button>
-                </form>
-              )}
-            </For>
-            <Refusal result={attached.result} />
-          </section>
-
-          <section class="dash-panel" data-testid="workspace-credentials">
-            <h2>Credentials</h2>
-            <Show when={minted.result?.ok ? minted.result.value : undefined}>
-              {(issued) => (
-                <p class="dash-note" data-testid="workspace-token" role="status">
-                  Copy it now — it is shown once: <code>{issued().token}</code>
-                </p>
-              )}
-            </Show>
-            <table>
-              <tbody>
-                <For each={desk()?.credentials ?? []}>
-                  {(credential) => (
-                    <tr>
-                      <td>{credential.name}</td>
-                      <td>
-                        <code>{credential.prefix}…</code>
-                      </td>
-                      <td>{credential.scopes.join(", ")}</td>
-                      <td>
-                        {credential.revoked_at
-                          ? "Revoked"
-                          : `Last used ${credential.last_used_at ?? "never"}`}
-                      </td>
-                      <td>
-                        <Show when={!credential.revoked_at}>
-                          <form action={revokeAction} method="post">
+                        <Show when={canManage()}>
+                          <form action={detachAction} method="post" class="dash-form">
                             <input type="hidden" name="w" value={chosen() ?? ""} />
-                            <input type="hidden" name="id" value={credential.id} />
+                            <input type="hidden" name="payee" value={payee.id} />
                             <FactorField />
-                            <button type="submit" disabled={revoked.pending}>
-                              Revoke
+                            <button type="submit" disabled={detached.pending}>
+                              Detach
                             </button>
                           </form>
                         </Show>
@@ -850,137 +791,251 @@ export default function DashboardWorkspace() {
                     </tr>
                   )}
                 </For>
-              </tbody>
-            </table>
-            <Refusal result={revoked.result} />
-            <form action={mintAction} method="post">
-              <input type="hidden" name="w" value={chosen() ?? ""} />
-              <label>
-                Name
-                <input name="name" maxlength="60" required />
-              </label>
-              <fieldset>
-                <legend>What it may do</legend>
-                <For each={WORKSPACE_SCOPES}>
-                  {(scope) => (
-                    <label>
-                      <input type="checkbox" name="scope" value={scope.token} /> {scope.label}
-                    </label>
+              </WorkspaceTable>
+              <Refusal result={detached.result} />
+
+              <Show when={canManage()}>
+                <form action={onboardAction} method="post" class="dash-form">
+                  <input type="hidden" name="w" value={chosen() ?? ""} />
+                  <label>
+                    Your own payee — where is the account?
+                    <select name="country" required>
+                      <For each={PAYOUT_COUNTRIES}>
+                        {(country) => <option value={country.code}>{country.name}</option>}
+                      </For>
+                    </select>
+                  </label>
+                  <FactorField />
+                  <p class="dash-note">
+                    This takes you to the payment rail's own secure form. Ever Now never sees your
+                    bank details.
+                  </p>
+                  <button type="submit" disabled={onboarded.pending}>
+                    Set up your own payee
+                  </button>
+                  <Refusal result={onboarded.result} />
+                </form>
+
+                <Show when={desk()?.unavailable.offers}>
+                  <p class="dash-error" role="alert">
+                    Payee offers could not be loaded.
+                  </p>
+                </Show>
+                <For each={desk()?.offers ?? []}>
+                  {(offer) => (
+                    <form action={attachAction} method="post" class="dash-form">
+                      <input type="hidden" name="w" value={chosen() ?? ""} />
+                      <input type="hidden" name="payee" value={offer.id} />
+                      <input type="hidden" name="terms" value={offer.terms.version} />
+                      <h3>{offer.label}</h3>
+                      <p class="dash-note">{offer.terms.text}</p>
+                      <FactorField />
+                      <button type="submit" disabled={attached.pending}>
+                        Accept and attach
+                      </button>
+                    </form>
                   )}
                 </For>
-              </fieldset>
-              <FactorField />
-              <button type="submit" disabled={minted.pending}>
-                Mint a credential
-              </button>
-              <Refusal result={minted.result} />
-            </form>
-          </section>
+                <Refusal result={attached.result} />
+              </Show>
+            </section>
 
-          <section class="dash-panel" data-testid="workspace-members">
-            <h2>People</h2>
-            <table>
-              <tbody>
+            <Show when={canReadManagement()}>
+              <section class="dash-panel" data-testid="workspace-credentials">
+                <h2>Credentials</h2>
+                <Show when={minted.result?.ok ? minted.result.value : undefined}>
+                  {(issued) => (
+                    <p class="dash-callout" data-testid="workspace-token" role="status">
+                      Copy it now — it is shown once: <code>{issued().token}</code>
+                    </p>
+                  )}
+                </Show>
+                <WorkspaceTable
+                  title="Credentials"
+                  headings={["Name", "Prefix", "Permissions", "Activity", "Action"]}
+                  count={desk()?.credentials.length ?? 0}
+                  unavailable={desk()?.unavailable.credentials}
+                  empty="No credentials issued yet."
+                >
+                  <For each={desk()?.credentials ?? []}>
+                    {(credential) => (
+                      <tr>
+                        <td>{credential.name}</td>
+                        <td>
+                          <code>{credential.prefix}…</code>
+                        </td>
+                        <td>{credential.scopes.join(", ")}</td>
+                        <td>
+                          {credential.revoked_at
+                            ? "Revoked"
+                            : credential.last_used_at
+                              ? `Last used ${utcStamp(credential.last_used_at)}`
+                              : "Never used"}
+                        </td>
+                        <td>
+                          <Show when={canManage() && !credential.revoked_at}>
+                            <form action={revokeAction} method="post" class="dash-form">
+                              <input type="hidden" name="w" value={chosen() ?? ""} />
+                              <input type="hidden" name="id" value={credential.id} />
+                              <FactorField />
+                              <button type="submit" disabled={revoked.pending}>
+                                Revoke
+                              </button>
+                            </form>
+                          </Show>
+                        </td>
+                      </tr>
+                    )}
+                  </For>
+                </WorkspaceTable>
+                <Refusal result={revoked.result} />
+                <Show when={canManage()}>
+                  <form action={mintAction} method="post" class="dash-form">
+                    <input type="hidden" name="w" value={chosen() ?? ""} />
+                    <label>
+                      Name
+                      <input class="input" name="name" maxlength="60" required />
+                    </label>
+                    <fieldset class="dash-fieldset workspace-scopes">
+                      <legend>What it may do</legend>
+                      <For each={WORKSPACE_SCOPES}>
+                        {(scope) => (
+                          <label>
+                            <input type="checkbox" name="scope" value={scope.token} /> {scope.label}
+                          </label>
+                        )}
+                      </For>
+                    </fieldset>
+                    <FactorField />
+                    <button type="submit" disabled={minted.pending}>
+                      Mint a credential
+                    </button>
+                    <Refusal result={minted.result} />
+                  </form>
+                </Show>
+              </section>
+            </Show>
+            <section class="dash-panel" data-testid="workspace-members">
+              <h2>People</h2>
+              <WorkspaceTable
+                title="People"
+                headings={["Email", "Role", "Status"]}
+                count={desk()?.members.length ?? 0}
+                unavailable={desk()?.unavailable.members}
+                empty="No members to show."
+              >
                 <For each={desk()?.members ?? []}>
                   {(member) => (
                     <tr>
-                      <td>{member.email}</td>
+                      <td>{member.email ?? member.account_id}</td>
                       <td>{member.role}</td>
-                      <td>{member.accepted ? "" : "Invited"}</td>
+                      <td>{member.accepted ? "Active" : "Invited"}</td>
                     </tr>
                   )}
                 </For>
-              </tbody>
-            </table>
-            <form action={inviteAction} method="post">
-              <input type="hidden" name="w" value={chosen() ?? ""} />
-              <label>
-                E-mail
-                <input name="email" type="email" required />
-              </label>
-              <label>
-                Role
-                <select name="role">
-                  <option value="admin">Admin</option>
-                  <option value="member">Member (reads only)</option>
-                </select>
-              </label>
-              <FactorField />
-              <button type="submit" disabled={invited.pending}>
-                Invite
-              </button>
-              <Refusal result={invited.result} />
-            </form>
-          </section>
+              </WorkspaceTable>
+              <Show when={canManage()}>
+                <form action={inviteAction} method="post" class="dash-form">
+                  <input type="hidden" name="w" value={chosen() ?? ""} />
+                  <label>
+                    E-mail
+                    <input class="input" name="email" type="email" required />
+                  </label>
+                  <label>
+                    Role
+                    <select name="role">
+                      <option value="admin">Admin</option>
+                      <option value="member">Member (reads only)</option>
+                    </select>
+                  </label>
+                  <FactorField />
+                  <button type="submit" disabled={invited.pending}>
+                    Invite
+                  </button>
+                  <Refusal result={invited.result} />
+                </form>
+              </Show>
+            </section>
 
-          <section class="dash-panel" data-testid="workspace-sales">
-            <h2>Sales</h2>
-            <table>
-              <tbody>
+            <section class="dash-panel" data-testid="workspace-sales">
+              <h2>Sales</h2>
+              <WorkspaceTable
+                title="Sales"
+                headings={["Seller", "Start", "Amount", "Status"]}
+                count={desk()?.sales.length ?? 0}
+                unavailable={desk()?.unavailable.sales}
+                empty="No sales yet."
+              >
                 <For each={desk()?.sales ?? []}>
                   {(sale) => (
                     <tr>
                       <td>@{sale.seller_handle}</td>
-                      <td>{sale.scheduled_start}</td>
-                      <td>
-                        {(sale.amount_minor / 100).toFixed(2)} {sale.currency}
-                      </td>
+                      <td>{utcStamp(sale.scheduled_start)}</td>
+                      <td>{moneyExact(sale.amount_minor, sale.currency)}</td>
                       <td>{releaseWords(sale.release_state)}</td>
                     </tr>
                   )}
                 </For>
-              </tbody>
-            </table>
-          </section>
+              </WorkspaceTable>
+            </section>
 
-          <section class="dash-panel" data-testid="workspace-payouts">
-            <h2>Payouts</h2>
-            <table>
-              <tbody>
+            <section class="dash-panel" data-testid="workspace-payouts">
+              <h2>Payouts</h2>
+              <WorkspaceTable
+                title="Payouts"
+                headings={["Seller", "Amount", "Status", "Booked"]}
+                count={desk()?.transfers.length ?? 0}
+                unavailable={desk()?.unavailable.transfers}
+                empty="No payouts yet."
+              >
                 <For each={desk()?.transfers ?? []}>
                   {(transfer) => (
                     <tr>
                       <td>@{transfer.seller_handle}</td>
-                      <td>
-                        {(transfer.amount_minor / 100).toFixed(2)} {transfer.currency}
-                      </td>
+                      <td>{moneyExact(transfer.amount_minor, transfer.currency)}</td>
                       <td>{transfer.rail_state}</td>
-                      <td>{transfer.booked_at}</td>
+                      <td>{utcStamp(transfer.booked_at)}</td>
                     </tr>
                   )}
                 </For>
-              </tbody>
-            </table>
-          </section>
+              </WorkspaceTable>
+            </section>
 
-          <GauzyPanel
-            testid="workspace-gauzy"
-            feed={gauzy()}
-            scope={chosen() ?? ""}
-            canWrite={gauzyWriter()}
-            workers={(desk()?.accounts ?? []).flatMap((row) =>
-              row.handle ? [{ kind: "account", ref: row.handle }] : [],
-            )}
-            pageHref={(page) => waitingPageHref(location.pathname, location.search, page)}
-          />
+            <GauzyPanel
+              testid="workspace-gauzy"
+              feed={gauzy()}
+              scope={chosen() ?? ""}
+              canWrite={canWrite()}
+              workers={(desk()?.accounts ?? []).flatMap((row) =>
+                row.handle ? [{ kind: "account", ref: row.handle }] : [],
+              )}
+              pageHref={(page) => waitingPageHref(location.pathname, location.search, page)}
+            />
 
-          <section class="dash-panel" data-testid="workspace-audit">
-            <h2>Audit log</h2>
-            <table>
-              <tbody>
-                <For each={desk()?.audit ?? []}>
-                  {(row) => (
-                    <tr>
-                      <td>{row.at}</td>
-                      <td>{row.actor_kind}</td>
-                      <td>{row.action}</td>
-                      <td>{row.target}</td>
-                    </tr>
-                  )}
-                </For>
-              </tbody>
-            </table>
-          </section>
+            <Show when={canReadManagement()}>
+              <section class="dash-panel" data-testid="workspace-audit">
+                <h2>Audit log</h2>
+                <WorkspaceTable
+                  title="Audit log"
+                  headings={["Time", "Actor", "Action", "Target"]}
+                  count={desk()?.audit.length ?? 0}
+                  unavailable={desk()?.unavailable.audit}
+                  empty="No activity yet."
+                >
+                  <For each={desk()?.audit ?? []}>
+                    {(row) => (
+                      <tr>
+                        <td>{utcStamp(row.at)}</td>
+                        <td>{row.actor_kind}</td>
+                        <td>{row.action}</td>
+                        <td>{row.target ?? "—"}</td>
+                      </tr>
+                    )}
+                  </For>
+                </WorkspaceTable>
+              </section>
+            </Show>
+          </Show>
         </Show>
       </Show>
     </main>

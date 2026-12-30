@@ -116,7 +116,7 @@ export default function DashboardPayouts() {
   const refreshed = () => params.refresh === "1";
 
   return (
-    <main class="dash" id="main">
+    <main class="dash">
       <Title>Payouts · Ever Now</Title>
       {/* Private surface, like the rest of the dashboard: a leaked link must not become an
           indexed page. */}
@@ -195,7 +195,7 @@ export default function DashboardPayouts() {
 
           <Show when={desk().action}>
             {(next) => (
-              <form action={startOnboardingAction} method="post" class="payouts-start">
+              <form action={startOnboardingAction} method="post" class="dash-form payouts-start">
                 <label for="payout-country">
                   Where is your account?
                   <select id="payout-country" name="country" required>

@@ -11,7 +11,7 @@
  * are off the screen. "Shown once" would be a claim the page itself broke.
  */
 
-import { renderToString } from "solid-js/web";
+import { renderToStringAsync } from "solid-js/web";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 type Submission = { pending: boolean; result: unknown; clear: () => void };
@@ -41,39 +41,41 @@ const ENROLLED = {
 };
 
 const render = (enrolled: boolean) =>
-  renderToString(() => <FactorPanel state={{ available: true, enrolled }} />);
+  renderToStringAsync(() => <FactorPanel state={{ available: true, enrolled }} />);
 
 afterEach(() => {
   answers.clear();
 });
 
 describe("the second-factor panel, after the confirmation", () => {
-  it("shows the key, the codes and the confirm form while the enrolment is unconfirmed", () => {
+  it("shows the key, the codes and the confirm form while the enrolment is unconfirmed", async () => {
     answers.set("second-factor-enrol", ENROLLED);
-    const html = render(false);
+    const html = await render(false);
     expect(html).toContain(SEED);
     for (const code of CODES) expect(html).toContain(code);
     expect(html).toContain("data-factor-confirm");
+    expect(html).toContain("workspace-factor-qr");
     expect(html).not.toContain("Your second factor is set up.");
   });
 
-  it("takes the key, the codes and the confirm form off the screen once it is confirmed", () => {
+  it("takes the key, the codes and the confirm form off the screen once it is confirmed", async () => {
     answers.set("second-factor-enrol", ENROLLED);
     answers.set("second-factor-confirm", { ok: true, value: { enrolled: true } });
     // The overview has caught up too: this person now has a factor.
-    const html = render(true);
+    const html = await render(true);
     expect(html).toContain("Your second factor is set up.");
     expect(html).not.toContain(SEED);
     for (const code of CODES) expect(html).not.toContain(code);
     expect(html).not.toContain("data-factor-confirm");
+    expect(html).not.toContain("workspace-factor-qr");
     // What is left is the panel of somebody who has a factor.
     expect(html).toContain("Replace your second factor");
   });
 
-  it("keeps them while a confirmation was refused, so the person can type the code again", () => {
+  it("keeps them while a confirmation was refused, so the person can type the code again", async () => {
     answers.set("second-factor-enrol", ENROLLED);
     answers.set("second-factor-confirm", { ok: false, error: "the code is not valid" });
-    const html = render(false);
+    const html = await render(false);
     expect(html).toContain("the code is not valid");
     expect(html).toContain(SEED);
     expect(html).toContain("data-factor-confirm");

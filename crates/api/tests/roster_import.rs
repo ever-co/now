@@ -1025,7 +1025,7 @@ async fn the_owner_accepts_the_terms_themselves_and_the_import_never_does() {
     // factor (the state has a key), and this owner has enrolled none yet (spec 047).
     assert_eq!(
         overview["caller"]["second_factor"],
-        json!({"available": true, "enrolled": false, "recovery_codes_left": 0}),
+        json!({"available": true, "staff": false, "enrolled": false, "recovery_codes_left": 0}),
         "{overview}"
     );
     let version: Option<String> =

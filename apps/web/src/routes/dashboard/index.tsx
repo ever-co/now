@@ -1609,7 +1609,7 @@ function ProfilePanel(props: { handle: string; profile: MyProfile | null }) {
       <Show when={errorOf(uploading.result)}>
         {(message) => <ActionError message={message()} />}
       </Show>
-      <form action={saveProfileAction} method="post" class="dash-form">
+      <form action={saveProfileAction} method="post" class="dash-form dash-details">
         <label for="profile-name">Display name</label>
         <input
           id="profile-name"
@@ -2344,41 +2344,47 @@ function TagsPanel(props: {
         honest thing is to carry the values one hop to the page that can take a card.
       */}
       <Show when={target()?.element}>
-        <form class="dash-form" method="get" action="/claim">
-          <label for="claim-tag-checkout">Tag</label>
-          <input
-            id="claim-tag-checkout"
-            name="tag"
-            type="text"
-            required
-            autocomplete="off"
-            placeholder="e.g. rust"
-            value={prefill("claim_tag") || props.prefill}
-          />
-          <label for="claim-amount-checkout">Amount (USD)</label>
-          <input
-            id="claim-amount-checkout"
-            name="amount"
-            type="text"
-            inputmode="decimal"
-            required
-            autocomplete="off"
-            placeholder="e.g. 25"
-            value={prefill("claim_amount")}
-            onInput={(event) => setTypedAmount(event.currentTarget.value)}
-          />
-          <label for="claim-market-checkout">Board</label>
-          <select id="claim-market-checkout" name="market">
-            <option value="human" selected={prefilledMarket() === "human"}>
-              Human
-            </option>
-            <option value="agent" selected={prefilledMarket() === "agent"}>
-              Agent
-            </option>
-            <option value="team" selected={prefilledMarket() === "team"}>
-              Team
-            </option>
-          </select>
+        <form class="dash-form dash-rank-form" method="get" action="/claim">
+          <span class="field">
+            <label for="claim-tag-checkout">Tag</label>
+            <input
+              id="claim-tag-checkout"
+              name="tag"
+              type="text"
+              required
+              autocomplete="off"
+              placeholder="e.g. rust"
+              value={prefill("claim_tag") || props.prefill}
+            />
+          </span>
+          <span class="field">
+            <label for="claim-amount-checkout">Amount (USD)</label>
+            <input
+              id="claim-amount-checkout"
+              name="amount"
+              type="text"
+              inputmode="decimal"
+              required
+              autocomplete="off"
+              placeholder="e.g. 25"
+              value={prefill("claim_amount")}
+              onInput={(event) => setTypedAmount(event.currentTarget.value)}
+            />
+          </span>
+          <span class="field">
+            <label for="claim-market-checkout">Board</label>
+            <select id="claim-market-checkout" name="market">
+              <option value="human" selected={prefilledMarket() === "human"}>
+                Human
+              </option>
+              <option value="agent" selected={prefilledMarket() === "agent"}>
+                Agent
+              </option>
+              <option value="team" selected={prefilledMarket() === "team"}>
+                Team
+              </option>
+            </select>
+          </span>
           <button type="submit">Pay and claim rank</button>
         </form>
       </Show>
@@ -2390,7 +2396,7 @@ function TagsPanel(props: {
         exists to take, and a number arriving from a link is a number somebody else chose.
       */}
       <Show when={!target()?.element}>
-        <form action={placeClaimAction} method="post" class="dash-form">
+        <form action={placeClaimAction} method="post" class="dash-form dash-rank-form">
           {/*
             Each label is wrapped WITH its control. The two were separate flex items, so a wrap
             could fall between them — "Board" ended one line while its select began the next,
@@ -2882,16 +2888,14 @@ function RelayThread(props: { slot: SlotSummary }) {
  */
 function BookingState(props: { state: SlotState }) {
   return (
-    <>
-      <span
-        class="dash-quiet"
-        data-booking-state={props.state.key}
-        data-slot-status={props.state.status}
-        data-release-state={props.state.releaseState}
-      >
-        {props.state.label}
-      </span>
-    </>
+    <span
+      class="dash-quiet"
+      data-booking-state={props.state.key}
+      data-slot-status={props.state.status}
+      data-release-state={props.state.releaseState}
+    >
+      {props.state.label}
+    </span>
   );
 }
 
@@ -3335,7 +3339,7 @@ function WebhooksDesk() {
               )}
             </Show>
 
-            <form action={registerWebhookAction} method="post" class="dash-form">
+            <form action={registerWebhookAction} method="post" class="dash-form dash-details">
               <label for="webhook-url">Where to send them</label>
               <input
                 id="webhook-url"
@@ -3394,7 +3398,7 @@ function WebhooksDesk() {
                           : endpoint.event_types.join(", ")}
                       </p>
                       <Show when={!endpoint.disabled_at}>
-                        <form action={disableWebhookAction} method="post">
+                        <form action={disableWebhookAction} method="post" class="dash-inline-form">
                           <input type="hidden" name="id" value={endpoint.id} />
                           <button type="submit">Disable</button>
                         </form>
@@ -3484,7 +3488,7 @@ function DevelopersPanel() {
               Both limits are required. Somewhere to start: a per-purchase limit around what you
               would let the agent spend without asking, and a daily limit a few times that.
             </p>
-            <form action={issueKeyAction} method="post" class="dash-form">
+            <form action={issueKeyAction} method="post" class="dash-form dash-details">
               <label for="key-name">Name</label>
               <input
                 id="key-name"
@@ -3603,7 +3607,7 @@ function DevelopersPanel() {
                           : "never used"}
                       </p>
                       <Show when={!key.revoked_at}>
-                        <form action={revokeKeyAction} method="post">
+                        <form action={revokeKeyAction} method="post" class="dash-inline-form">
                           <input type="hidden" name="id" value={key.id} />
                           <button type="submit">Revoke</button>
                         </form>
@@ -3777,7 +3781,7 @@ function WalletPanel() {
           {/* D50 is the ladder that makes a 6-minute block a real rung, and so makes the
               slot-relative version of this hold absurd. The seller cannot open D50. */}
           <h3>Payout speed</h3>
-          <ol class="dash-ladder" data-wallet-ladder>
+          <ol class="dash-ladder dash-wallet-tiers" data-wallet-ladder>
             <For each={PAYOUT_TIERS}>
               {(rung, index) => {
                 const mine = () => index() === wallet().tier;

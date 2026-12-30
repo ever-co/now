@@ -75,7 +75,12 @@ let requests: Recorded[] = [];
 let workspaces: unknown[] = [];
 let invitations: unknown[] = [];
 let role = "owner";
-let factor: { available: boolean; enrolled: boolean; recovery_codes_left?: number } = {
+let factor: {
+  staff?: boolean;
+  available: boolean;
+  enrolled: boolean;
+  recovery_codes_left?: number;
+} = {
   available: true,
   enrolled: false,
 };
@@ -124,7 +129,7 @@ const account = (id: string, over: Record<string, unknown> = {}): Row => ({
   deactivated: false,
   suspended: false,
   payee: null,
-  listing_version: null,
+  listing_version: "v1",
   ...over,
 });
 
@@ -410,22 +415,35 @@ describe("what an owner has left after taking over", () => {
       steps.map((step) => [step.getAttribute("data-step"), step.getAttribute("data-done")]),
     ).toEqual([
       ["terms", "yes"],
-      ["factor", "no"],
       ["payee", "no"],
       ["route", "no"],
       ["resume", "no"],
     ]);
-    expect(steps[1]?.querySelector("a")?.getAttribute("href")).toBe("#workspace-factor");
-    expect(steps[2]?.querySelector("a")?.getAttribute("href")).toBe("#workspace-payees");
+    expect(steps[1]?.querySelector("a")?.getAttribute("href")).toBe("#workspace-payees");
     expect(steps[0]?.querySelector("a")).toBeNull();
     expect(textOf(setup)).toContain("2 accounts have no payee.");
   });
 
-  it("is gone once nothing is left", async () => {
-    factor = { available: true, enrolled: true };
+  it("is gone once nothing is left even with 2FA off", async () => {
+    factor = { available: true, enrolled: false };
     payees = [PAYEE];
     accounts = [account("quill-archer", { paused: false, payee: "payee_1" })];
     expect(panel(await page(), "workspace-setup")).toBeNull();
+  });
+
+  it("keeps unavailable sections separate from empty results and offers members a read-only view", async () => {
+    const owner = await page();
+    expect(textOf(panel(owner, "workspace-sales"))).toContain("could not be loaded");
+    expect(textOf(panel(owner, "workspace-payees"))).toContain("No payees attached yet.");
+    expect(panel(owner, "workspace-members")?.querySelector("form")).not.toBeNull();
+    role = "member";
+    const member = await page();
+    expect(panel(member, "workspace-members")?.querySelector("form")).toBeNull();
+    expect(panel(member, "workspace-credentials")).toBeNull();
+    expect(panel(member, "workspace-audit")).toBeNull();
+    expect(
+      panel(member, "workspace-accounts")?.querySelector("tr[data-account] a")?.textContent,
+    ).toBe("View");
   });
 
   it("is not shown to an admin, who can do none of it", async () => {
@@ -444,6 +462,20 @@ describe("what an owner has left after taking over", () => {
 });
 
 describe("the second factor, enrolled on this page", () => {
+  it("only requests codes for protected actions and keeps staff setup on the admin site", async () => {
+    const fields = (doc: Document) =>
+      doc.querySelectorAll('section:not(#workspace-factor) input[name="code"][required]');
+    expect(fields(await page())).toHaveLength(0);
+    factor = { available: true, enrolled: true };
+    expect(fields(await page()).length).toBeGreaterThan(0);
+    factor = { available: false, enrolled: true };
+    expect(panel(await page(), "workspace-credentials")?.querySelector("form")).toBeNull();
+    factor = { available: true, enrolled: false, staff: true };
+    const staff = await page();
+    expect(textOf(panel(staff, "workspace-factor"))).toContain("admin site");
+    expect(panel(staff, "workspace-factor")?.querySelector("form")).toBeNull();
+  });
+
   it("offers to set one up, and asks for the current code only to replace one", async () => {
     const fresh = panel(await page(), "workspace-factor");
     expect(fresh?.querySelector("button")?.textContent).toBe("Set up a second factor");
@@ -468,6 +500,9 @@ describe("the second factor, enrolled on this page", () => {
       await page({ input: [[]], url: factorEnrolAction.url, pending: false, result }),
       "workspace-factor",
     );
+    const qr = answered?.querySelector('[data-testid="workspace-factor-qr"]');
+    expect(qr?.getAttribute("src")).toMatch(/^data:image\/gif;base64,/);
+    expect(qr?.getAttribute("alt")).toContain("authenticator");
     expect(answered?.querySelector('[data-testid="workspace-factor-key"]')?.textContent).toBe(SEED);
     const codes = [
       ...(answered?.querySelectorAll('[data-testid="workspace-factor-codes"] code') ?? []),
@@ -488,6 +523,7 @@ describe("the second factor, enrolled on this page", () => {
 
   it("shows neither on any page rendered without that answer (the control)", async () => {
     const document = await page();
+    expect(document.querySelector('[data-testid="workspace-factor-qr"]')).toBeNull();
     expect(document.body.innerHTML).not.toContain(SEED);
     expect(document.body.innerHTML).not.toContain(CODES[0]);
   });
@@ -516,8 +552,8 @@ describe("the second factor, enrolled on this page", () => {
     // not promise that an unfinished replacement keeps the old one.
     factor = { available: true, enrolled: true };
     const has = textOf(panel(await page(), "workspace-factor"));
-    expect(has).toContain("stop working as soon as you press the button");
-    expect(has).toContain("until the new one is confirmed you have no second factor");
+    expect(has).toContain("stop working immediately");
+    expect(has).toContain("Protection resumes when you confirm the new app");
   });
 
   it("says to set up again when a confirm fails on a page that no longer has the key", async () => {
@@ -551,7 +587,7 @@ describe("thirty-eight accounts are one form, not thirty-eight", () => {
     expect(buttonsOf(accountsPanel).join("|")).not.toContain("Resume selling on");
     expect(textOf(accountsPanel)).toContain("2 listed and paused");
     expect(accountsPanel?.querySelector("[data-resume-waiting]")?.textContent).toContain(
-      "2 of them have no payee that can receive payouts yet and stay paused until they do",
+      "2 need a payee before sales can resume.",
     );
     // No payee yet: nothing to route to, so no such form.
     expect(textOf(panel(without, "workspace-payees"))).not.toContain("Route all");
@@ -569,7 +605,7 @@ describe("thirty-eight accounts are one form, not thirty-eight", () => {
     const mixed = panel(await page(), "workspace-accounts");
     expect(buttonsOf(mixed)).toContain("Resume selling on the 1 with a payee");
     expect(mixed?.querySelector("[data-resume-waiting]")?.textContent).toContain(
-      "1 of them has no payee that can receive payouts yet",
+      "1 needs a payee before sales can resume.",
     );
 
     // Both routed: one form for all of them, and nothing is said to wait.
@@ -593,7 +629,7 @@ describe("thirty-eight accounts are one form, not thirty-eight", () => {
     const accountsPanel = panel(await page(), "workspace-accounts");
     expect(buttonsOf(accountsPanel).join("|")).not.toContain("Resume selling on");
     expect(accountsPanel?.querySelector("[data-resume-waiting]")?.textContent).toContain(
-      "2 of them have no payee that can receive payouts yet",
+      "2 need a payee before sales can resume.",
     );
   });
 
@@ -933,7 +969,7 @@ describe("getting back in without the authenticator", () => {
     );
     expect(textOf(said ?? null)).toContain("the 1 other session of your account was signed out.");
     expect(textOf(said ?? null)).toContain("The other recovery codes of that set no longer work");
-    expect(textOf(said ?? null)).toContain("We also sent a mail to your address");
+    expect(textOf(said ?? null)).toContain("We sent a notification to your email");
     expect(answered?.querySelector("form[data-factor-enrol] button")?.textContent).toBe(
       "Set up a second factor",
     );

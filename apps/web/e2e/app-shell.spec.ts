@@ -337,6 +337,28 @@ test("what was kept is read before it is written over, in a window that starts n
   await context.close();
 });
 
+test("the sidebar waits for its deferred script before accepting a click", async ({ browser }) => {
+  const { context, page } = await signedIn(browser, DESKTOP);
+  let release!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/app-shell.js", async (route) => {
+    await ready;
+    await route.continue();
+  });
+  const toggle = page.getByRole("button", { name: "Collapse or expand the sidebar" });
+  try {
+    await page.goto("/", { waitUntil: "commit" });
+    await expect(toggle).toBeDisabled();
+  } finally {
+    release();
+  }
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await context.close();
+});
+
 test("between the website and the app a page is loaded, so what is on it works", async ({
   browser,
 }) => {

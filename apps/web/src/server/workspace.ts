@@ -33,6 +33,7 @@ import type {
   WorkspaceSummary,
   WorkspaceTransfer,
 } from "~/dashboard/workspace";
+import { pausedAccounts, unrouted } from "~/dashboard/workspace";
 import { refusalText } from "./refusal-text";
 
 const API = process.env.EVER_NOW_API_URL ?? "http://127.0.0.1:8080";
@@ -156,6 +157,15 @@ export async function workspaceDesk(workspace: string): Promise<{
   overview: WorkspaceOverview | null;
   accounts: WorkspaceAccount[] | null;
   payees: PayeeRow[];
+  unavailable: {
+    payees: boolean;
+    offers: boolean;
+    credentials: boolean;
+    members: boolean;
+    audit: boolean;
+    sales: boolean;
+    transfers: boolean;
+  };
   offers: PayeeOffer[];
   credentials: CredentialRow[];
   members: MemberRow[];
@@ -182,7 +192,16 @@ export async function workspaceDesk(workspace: string): Promise<{
       accounts !== null && overview !== null && accounts.length < overview.accounts
         ? null
         : accounts,
-    payees: payees?.payees ?? [],
+    unavailable: {
+      payees: !payees,
+      offers: !offers,
+      credentials: !credentials,
+      members: !members,
+      audit: !audit,
+      sales: !sales,
+      transfers: !transfers,
+    },
+    payees: payees?.payees ?? overview?.payees ?? [],
     offers: offers?.payees ?? [],
     credentials: credentials?.credentials ?? [],
     members: members?.members ?? [],
@@ -196,7 +215,7 @@ export async function workspaceDesk(workspace: string): Promise<{
 export async function accountDesk(
   workspace: string,
   account: string,
-): Promise<{ listing: WorkspaceListing | null; windows: WindowRow[] }> {
+): Promise<{ listing: WorkspaceListing | null; windows: WindowRow[] | null }> {
   const [listing, availability] = await Promise.all([
     read<WorkspaceListing>(
       `/v1/seller-workspace/accounts/${encodeURIComponent(account)}/listing`,
@@ -207,7 +226,7 @@ export async function accountDesk(
       workspace,
     ),
   ]);
-  return { listing, windows: availability?.windows ?? [] };
+  return { listing, windows: availability?.windows ?? null };
 }
 
 export function createWorkspace(name: string): Promise<Outcome<{ workspace: { id: string } }>> {
@@ -263,6 +282,8 @@ export async function routeAll(
 ): Promise<Outcome<{ changed: number }>> {
   const desk = await workspaceDesk(workspace);
   if (desk.accounts === null) return { ok: false, error: UNREAD };
+  if (desk.unavailable.payees)
+    return { ok: false, error: "Payees could not be loaded. Try again." };
   const chosen = desk.payees.find((row) => row.id === payee);
   if (!chosen) return { ok: false, error: "Choose one of this workspace's payees." };
   if (!chosen.kyc.can_receive) {
@@ -272,8 +293,7 @@ export async function routeAll(
     };
   }
   let routed = 0;
-  for (const account of desk.accounts) {
-    if (account.handle === null || account.deactivated || account.payee !== null) continue;
+  for (const account of unrouted(desk.accounts)) {
     const done = await routeAccount(workspace, account.id, payee);
     if (!done.ok) {
       return {
@@ -313,8 +333,7 @@ export async function resumeAll(workspace: string): Promise<Outcome<Resumed>> {
   let changed = 0;
   let waiting = 0;
   const failed: string[] = [];
-  for (const account of desk.accounts) {
-    if (account.handle === null || account.deactivated || !account.paused) continue;
+  for (const account of pausedAccounts(desk.accounts)) {
     const done = await setAccountState(workspace, account.id, { paused: false });
     if (done.ok) changed += 1;
     else if (done.code === "payee_required" || done.code === "payee_cannot_receive") waiting += 1;

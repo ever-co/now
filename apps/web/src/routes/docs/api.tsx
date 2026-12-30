@@ -338,7 +338,7 @@ const GROUPS: readonly Group[] = [
   },
   {
     section: S["seller-workspace"],
-    note: "A provider that lists many profiles opens one workspace: its people sign in as themselves, it owns any number of seller accounts that have one handle each and no e-mail or login of their own, and its Ever Ops instance acts through a workspace credential (Authorization: Bearer ever_now_ws_...). The credential acts only on /v1/seller-workspace, inside the scopes the owner chose: accounts.write, listing.write, availability.write, webhooks.write, events.read, payouts.route, payouts.read, usage.write, trial.decide. It never buys, signs in, or reaches /v1/my, staff, key, payee or membership routes, which answer 403 workspace_credential_not_accepted. A person who belongs to several workspaces names one in the Ever-Now-Workspace header. Owner-only actions need the owner's second factor in the Ever-Now-Second-Factor header. Every write is audited, and an account or credential of another workspace answers 404.",
+    note: "A provider that lists many profiles opens one workspace: its people sign in as themselves, it owns any number of seller accounts that have one handle each and no e-mail or login of their own, and its Ever Ops instance acts through a workspace credential (Authorization: Bearer ever_now_ws_...). The credential acts only on /v1/seller-workspace, inside the scopes the owner chose: accounts.write, listing.write, availability.write, webhooks.write, events.read, payouts.route, payouts.read, usage.write, trial.decide. It never buys, signs in, or reaches /v1/my, staff, key, payee or membership routes, which answer 403 workspace_credential_not_accepted. A person who belongs to several workspaces names one in the Ever-Now-Workspace header. Workspace two-factor authentication is optional for non-staff owners. Once enabled, owner-only actions require a current authenticator code in the Ever-Now-Second-Factor header. Every write is audited, and an account or credential of another workspace answers 404.",
     routes: [
       {
         method: "GET",
@@ -363,7 +363,7 @@ const GROUPS: readonly Group[] = [
       {
         method: "POST",
         path: "/v1/my/second-factor/enrol",
-        what: "Mints an authenticator seed and ten recovery codes, returned once. Replacing a factor you already have needs its current code in Ever-Now-Second-Factor. Refused naming EVER_NOW_TOTP_KEY on a deployment without one. At most five a minute for one account: the sixth answers 429 enrol_rate_limited with Retry-After and changes nothing, so the seed you began before it still stands. Each workspace you own gets a second_factor.enrol row in its audit log when you begin setting a factor up and when you replace a live one, not when you begin again over an enrolment you never confirmed.",
+        what: "Returns a one-time setup URI and ten recovery codes. Scan the QR code in your workspace or enter the key manually. Replacing a factor you already have needs its current code in Ever-Now-Second-Factor. Refused naming EVER_NOW_TOTP_KEY on a deployment without one. At most five a minute for one account: the sixth answers 429 enrol_rate_limited with Retry-After and changes nothing, so the seed you began before it still stands. Each workspace you own gets a second_factor.enrol row in its audit log when you begin setting a factor up and when you replace a live one, not when you begin again over an enrolment you never confirmed.",
         auth: "session required.",
       },
       {
@@ -376,7 +376,7 @@ const GROUPS: readonly Group[] = [
       {
         method: "POST",
         path: "/v1/my/second-factor/recover",
-        what: "For a person who has lost their authenticator: spends one of the ten recovery codes and ends the second factor, so a new one can be set up without the old code. In one step the code is spent, the factor is turned off and the lost authenticator's codes stop being accepted, every other session of the account is signed out, the account's address is mailed, and each workspace the person owns gets a second_factor.recover row in its audit log. Owner-only actions answer second_factor_required until a new factor is confirmed. A code works once; a wrong, used or superseded one answers 403 recovery_code_invalid and counts toward the same lockout as a wrong authenticator code (429 while locked, and a valid code is then refused unspent). With no factor enrolled it answers 409 second_factor_not_enrolled and spends nothing. Answers sessions_signed_out. GET /v1/seller-workspace reports the codes that can be spent under caller.second_factor.recovery_codes_left. A staff capability holder recovers on the admin site instead.",
+        what: "For a person who has lost their authenticator: spends one of the ten recovery codes and ends the second factor, so a new one can be set up without the old code. In one step the code is spent, the factor is turned off and the lost authenticator's codes stop being accepted, every other session of the account is signed out, the account's address is mailed, and each workspace the person owns gets a second_factor.recover row in its audit log. After recovery a non-staff owner can act without a code until a new factor is confirmed. A code works once; a wrong, used or superseded one answers 403 recovery_code_invalid and counts toward the same lockout as a wrong authenticator code (429 while locked, and a valid code is then refused unspent). With no factor enrolled it answers 409 second_factor_not_enrolled and spends nothing. Answers sessions_signed_out. GET /v1/seller-workspace reports the codes that can be spent under caller.second_factor.recovery_codes_left. A staff capability holder recovers on the admin site instead.",
         body: "code",
         auth: "session required.",
       },
@@ -450,13 +450,13 @@ const GROUPS: readonly Group[] = [
         path: "/v1/seller-workspace/credentials",
         what: "Mints a credential with the scopes you name and returns its token once; it carries no spend caps because it has no buy-side authority at all. A credential can never mint, widen or rotate a credential.",
         body: "name, scopes",
-        auth: "owner session with Ever-Now-Second-Factor.",
+        auth: "owner session, plus Ever-Now-Second-Factor if enrolled.",
       },
       {
         method: "POST",
         path: "/v1/seller-workspace/credentials/{id}/revoke",
         what: "Turns one off, immediately. Its row stays for the audit.",
-        auth: "owner session with Ever-Now-Second-Factor.",
+        auth: "owner session, plus Ever-Now-Second-Factor if enrolled.",
       },
       {
         method: "GET",
@@ -469,20 +469,20 @@ const GROUPS: readonly Group[] = [
         path: "/v1/seller-workspace/members",
         what: "Invites a person as admin or member, or changes a member's role, and sends a magic link to their own address. The invitation becomes a live role only when they accept it. Admins change what a credential can; members read.",
         body: "email, role (admin or member)",
-        auth: "owner session with Ever-Now-Second-Factor.",
+        auth: "owner session, plus Ever-Now-Second-Factor if enrolled.",
       },
       {
         method: "POST",
         path: "/v1/seller-workspace/members/{id}/remove",
         what: "Removes a non-owner member. The owner leaves only by transferring ownership first.",
-        auth: "owner session with Ever-Now-Second-Factor.",
+        auth: "owner session, plus Ever-Now-Second-Factor if enrolled.",
       },
       {
         method: "POST",
         path: "/v1/seller-workspace/ownership",
         what: "Hands the workspace to one of its admins; the old owner stays as an admin, so a workspace is never ownerless.",
         body: "to_account_id",
-        auth: "owner session with Ever-Now-Second-Factor.",
+        auth: "owner session, plus Ever-Now-Second-Factor if enrolled.",
       },
       {
         method: "GET",
@@ -554,20 +554,20 @@ const GROUPS: readonly Group[] = [
         path: "/v1/seller-workspace/payees",
         what: "Attaches a seller-of-record payee to the workspace. Refused without the terms version the owner was shown.",
         body: "payee_id, accept_terms_version",
-        auth: "owner session with Ever-Now-Second-Factor.",
+        auth: "owner session, plus Ever-Now-Second-Factor if enrolled.",
       },
       {
         method: "POST",
         path: "/v1/seller-workspace/payees/onboard",
         what: "Starts or resumes onboarding of the workspace's own payee at the payment rail and returns the rail's link. The KYC record is the owner's; the workspace holds it as its own payee from the first call.",
         body: "country (ISO-3166 alpha-2)",
-        auth: "owner session with Ever-Now-Second-Factor.",
+        auth: "owner session, plus Ever-Now-Second-Factor if enrolled.",
       },
       {
         method: "POST",
         path: "/v1/seller-workspace/payees/{id}/detach",
         what: "Detaches a payee. Refused with 409 payee_in_use while any account is routed to it.",
-        auth: "owner session with Ever-Now-Second-Factor.",
+        auth: "owner session, plus Ever-Now-Second-Factor if enrolled.",
       },
       {
         method: "PUT",
