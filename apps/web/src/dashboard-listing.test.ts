@@ -88,6 +88,30 @@ describe("the submitted form", () => {
     });
   });
 
+  it("an auction's standard price is prefilled, set, kept, cleared and refused in words", () => {
+    const held = { ...AUCTION, list_price_minor: 4_900 } as unknown as ListingView;
+    expect(listingDraft(held).standardPrice).toBe("49");
+    expect(listingDraft(AUCTION).standardPrice).toBe("");
+    const save = (standard: string, had: boolean) =>
+      parsePricing(
+        form({
+          mode: "auction",
+          [PRICING_FIELDS.standardPrice]: standard,
+          [PRICING_FIELDS.hadStandardPrice]: had ? "1" : "0",
+        }),
+        false,
+        false,
+      );
+    const stated = { ok: true, pricing: { mode: "auction", list_price_minor: 4_900 } };
+    expect(save("49", false)).toEqual(stated);
+    expect(save("49", true)).toEqual(stated);
+    // Emptied, it goes: the mode with no price is how the API is told so.
+    expect(save("", true)).toEqual({ ok: true, pricing: { mode: "auction" } });
+    expect(save("", false)).toEqual({ ok: true, pricing: null });
+    expect(save("0", false).ok).toBe(false);
+    expect(save("lots", false).ok).toBe(false);
+  });
+
   it("a fixed price sends the price, the offers and the billing together", () => {
     const parsed = parsePricing(
       form({

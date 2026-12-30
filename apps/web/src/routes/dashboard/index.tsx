@@ -1000,6 +1000,11 @@ function ListingForm(props: { handle: string; listing: ListingView | null; profi
       <form action={saveListingAction} method="post" class="dash-form">
         <input type="hidden" name="handle" value={props.handle} />
         <input type="hidden" name="was_fixed" value={wasFixed() ? "1" : "0"} />
+        <input
+          type="hidden"
+          name={PRICING_FIELDS.hadStandardPrice}
+          value={draft().standardPrice === "" ? "0" : "1"}
+        />
         {/*
           How the listing is sold, each choice with its sentence. Every field below stays on the
           form whichever is picked, so the page works with no script: the save reads the mode and
@@ -1076,6 +1081,27 @@ function ListingForm(props: { handle: string; listing: ListingView | null; profi
           <small id="listing-floor-hint" class="field-hint">
             Where bidding on your next slot opens. With a fixed price you can leave it: it follows
             your price, one block at your price per hour.
+          </small>
+        </span>
+        <span class="field">
+          <label for="listing-standard-price">Standard price per hour (auction, optional)</label>
+          <span class="field-money">
+            <input
+              id="listing-standard-price"
+              name={PRICING_FIELDS.standardPrice}
+              class="input-money"
+              type="text"
+              inputmode="decimal"
+              autocomplete="off"
+              placeholder="e.g. 49"
+              value={draft().standardPrice}
+              aria-describedby="listing-standard-price-hint"
+            />
+            <span class="input-currency">USD</span>
+          </span>
+          <small id="listing-standard-price-hint" class="field-hint">
+            What an hour normally costs. Your page shows it beside a lower floor, so buyers see what
+            they save. Once bidding passes it, it is no longer shown.
           </small>
         </span>
         <fieldset class="dash-links" data-listing-fixed-editor>
@@ -2472,14 +2498,25 @@ function fixedOf(listing: ListingView): FixedPriceMarket | null {
   return isFixedPrice(listing) ? listing : null;
 }
 
-/** An auction's floor, as the sell panel states it. */
+/** An auction's floor, and the standard price beside it when the seller states one. */
 function FloorFact(props: { listing: ListingView }) {
   const floor = () => ("floor_minor" in props.listing ? props.listing.floor_minor : null);
+  const standard = () => props.listing.list_price_minor;
   return (
-    <div class="fact">
-      <dt>Floor</dt>
-      <dd>{floor() == null ? "" : moneyMinor(floor() ?? 0, props.listing.currency)}</dd>
-    </div>
+    <>
+      <div class="fact">
+        <dt>Floor</dt>
+        <dd>{floor() == null ? "" : moneyMinor(floor() ?? 0, props.listing.currency)}</dd>
+      </div>
+      <Show when={standard()}>
+        {(minor) => (
+          <div class="fact">
+            <dt>Standard price</dt>
+            <dd data-dash-standard-price>{moneyMinor(minor(), props.listing.currency)}/h</dd>
+          </div>
+        )}
+      </Show>
+    </>
   );
 }
 
