@@ -466,7 +466,7 @@ async fn refuse_over_rate(
     Ok(())
 }
 
-/// Authentication and ownership have already been checked by console_person. Only an
+/// Authentication and ownership have already been checked by `console_person`. Only an
 /// unenrolled, non-staff owner may omit the code. Never treat a missing key, a failed read
 /// or a supplied stale code as opting out. Replacing a live factor always uses the strict path.
 async fn check_owner_factor(
