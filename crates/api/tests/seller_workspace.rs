@@ -2896,11 +2896,15 @@ async fn a_deactivated_seller_leaves_the_public_surfaces_and_comes_back() {
         .send(&state)
         .await;
     assert_eq!(status, StatusCode::OK);
+    assert!(is_found(&state, &h).await, "searched for by name");
+    assert!(is_in_the_sitemap(&state, &h).await);
     Call::new("PATCH", format!("/v1/seller-workspace/accounts/{id}"))
         .bearer(&token)
         .json(json!({"deactivated": true}))
         .send(&state)
         .await;
+    assert!(!is_found(&state, &h).await, "no result points at a 404");
+    assert!(!is_in_the_sitemap(&state, &h).await);
     let (status, _, _) = Call::new("GET", format!("/v1/profiles/{h}"))
         .send(&state)
         .await;
@@ -2918,6 +2922,34 @@ async fn a_deactivated_seller_leaves_the_public_surfaces_and_comes_back() {
         .send(&state)
         .await;
     assert_eq!(status, StatusCode::OK, "reactivation restores the profile");
+    assert!(is_found(&state, &h).await, "and the search result");
+    assert!(is_in_the_sitemap(&state, &h).await);
+}
+
+/// Whether the public search finds `handle` by its name.
+async fn is_found(state: &AppState, handle: &str) -> bool {
+    let (status, found, text) = Call::new("GET", format!("/v1/search?q={handle}"))
+        .send(state)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    found["sellers"]
+        .as_array()
+        .expect("sellers")
+        .iter()
+        .any(|seller| seller["handle"] == handle)
+}
+
+/// Whether the list the profile sitemap is written from names `handle`.
+async fn is_in_the_sitemap(state: &AppState, handle: &str) -> bool {
+    let (status, page, text) = Call::new("GET", "/v1/profiles/published?limit=10000".to_owned())
+        .send(state)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    page["handles"]
+        .as_array()
+        .expect("handles")
+        .iter()
+        .any(|listed| listed == handle)
 }
 
 /// A signed-out rank sheet naming `wanted`, for `market`.
