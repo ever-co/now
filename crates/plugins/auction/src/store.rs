@@ -773,6 +773,33 @@ pub async fn record_sale(conn: &mut PgConnection, sale: &Sale<'_>) -> Result<()>
     Ok(())
 }
 
+/// Whether the floor of an auction listing stands where a SALE left it (the ratchet, D9) rather than
+/// where its seller set it: some sold slot of theirs went for exactly this floor.
+///
+/// For a writer that restates a seller's terms from outside, a roster import, which must not undo
+/// what a buyer's bid did to the floor (D9: only the seller resets it).
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn floor_was_raised_by_a_sale(
+    conn: &mut PgConnection,
+    listing: &ListingRow,
+) -> Result<bool> {
+    if listing.is_fixed_price() {
+        return Ok(false);
+    }
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM p_auction.slot
+                         WHERE seller = $1 AND amount_minor = $2 AND currency = $3)",
+    )
+    .bind(&listing.seller)
+    .bind(listing.floor.minor())
+    .bind(listing.floor.currency().code())
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(upstream)
+}
+
 /// Records a fixed-price purchase on `lane` (spec 037 FR-013, FR-016): the slot, and the lane's
 /// tail advanced to the sale's end. Lane 0 is the listing's own `queue_until`; any other lane is a
 /// `listing_lane` row, written the first time a sale lands on it. Nothing a ratchet reads is
