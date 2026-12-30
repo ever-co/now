@@ -118,7 +118,7 @@ export type ProfileOffer = {
   readonly floor_minor: number;
   /** ISO 4217. */
   readonly currency: string;
-  /** `auction` or `fixed_price`. Absent on an older payload. */
+  /** `auction`, stated only beside a standard price. */
   readonly mode?: string;
   /** The list price for this block: what an auction's floor compares with (spec 049). */
   readonly standard_price_minor?: number | null;
@@ -624,14 +624,16 @@ export function claimedLabel(iso: string, now: Date): string {
 
 /**
  * The standard price beside an auction's lower floor (spec 049), and how far under it a buyer can
- * get. "Up to", because the next slot's price is whatever the bidding makes it.
+ * get. "Up to", because the next slot's price is whatever the bidding makes it. While people are
+ * bidding there is no percentage: the floor is not what the next bid costs, and the panel says that.
  */
-function standardPriceItem(offer: ProfileOffer): string[] {
+function standardPriceItem(offer: ProfileOffer, roundOpen: boolean): string[] {
   if (offer.mode !== "auction") return [];
   const standard = standardPrice(offer.standard_price_minor, offer.floor_minor);
   if (standard === null) return [];
   const price = esc(moneyExact(standard.minor, offer.currency));
-  const saving = standard.percentUnder > 0 ? ` (up to ${standard.percentUnder}% off)` : "";
+  const showsSaving = !roundOpen && standard.percentUnder > 0;
+  const saving = showsSaving ? ` (up to ${standard.percentUnder}% off)` : "";
   return [`<li class="offer-standard" data-standard-price>standard ${price}${saving}</li>`];
 }
 
@@ -661,7 +663,7 @@ function standardPriceItem(offer: ProfileOffer): string[] {
  * which the page already says once in its own voice. Spec 018 FR-008: missing data is absent,
  * never zero and never inferred.
  */
-function renderOffer(profile: Profile): string {
+function renderOffer(profile: Profile, roundOpen: boolean): string {
   const offer = profile.offer;
   if (!offer) return "";
   const items = [
@@ -670,7 +672,7 @@ function renderOffer(profile: Profile): string {
     // and cents are noise there, while this is the least a buyer will actually be charged. A
     // floor of $60.50 displayed as "from $60" is a small lie about a price.
     `<li class="offer-floor">from ${esc(moneyExact(offer.floor_minor, offer.currency))}</li>`,
-    ...standardPriceItem(offer),
+    ...standardPriceItem(offer, roundOpen),
     `<li class="offer-lead">starts ${esc(leadPhrase(offer.lead_offset_nanos))}</li>`,
   ];
   // Concurrency is stated for agents and only for agents. For a human it is always 1 and always
@@ -937,6 +939,8 @@ function renderLinks(profile: Profile, promoted: readonly ProfileLink[]): string
  */
 export type ProfileRenderOptions = {
   readonly paused?: boolean;
+  /** Whether people are bidding for this seller's next slot, which the market panel then prices. */
+  readonly roundOpen?: boolean;
   /**
    * Whether About ends with D35's one-liner. `false` only when the market panel on the same page
    * already carries it under the rate (`[data-quality-note]`): one disclosure per page, said once
@@ -1153,7 +1157,7 @@ function renderIdentity(
       `<p class="profile-provider">Listed by <a href="${esc(listedByHref(profile.provider))}" data-profile-provider>${esc(profile.provider.name)}</a></p>`,
     );
   }
-  parts.push(renderOffer(profile));
+  parts.push(renderOffer(profile, options.roundOpen === true));
   if (profile.kind === "team") parts.push(renderTeamConcurrency(profile));
   // The page's one call to action, on every kind (spec 038 FR-001), and under it what the Operated
   // badge or Automated beside the name means to the person about to press it (FR-004).

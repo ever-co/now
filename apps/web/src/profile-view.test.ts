@@ -860,6 +860,9 @@ describe("what the seller sells", () => {
     expect(document.querySelector("[data-standard-price]")?.textContent).toBe(
       "standard $49.00 (up to 69% off)",
     );
+    // While people are bidding the floor is not what the next bid costs, so there is no percentage.
+    mount(renderProfileCard({ ...CARD, offer: promo }, NOW, { roundOpen: true }));
+    expect(document.querySelector("[data-standard-price]")?.textContent).toBe("standard $49.00");
     // The controls: none stated, bidding at or past it, and a fixed price, whose floor follows it.
     for (const offer of [
       { ...promo, standard_price_minor: null },
