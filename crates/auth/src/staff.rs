@@ -706,10 +706,10 @@ pub async fn recover_factor(
             .bind("The second factor on your Ever Now account was turned off")
             .bind(format!(
                 "The second factor on your Ever Now account was turned off with a recovery code \
-                 at {at}. Every other session of the account was signed out.\n\nIf this was you: \
-                 set up a new second factor. Until you do, the actions that ask for its code \
-                 stay closed.\n\nIf this was not you: sign in, set up a new second factor at \
-                 once, and write to support.",
+                 at {at}. Every other session of the account was signed out.\n\nSet up a new \
+                 authenticator to protect your workspace actions again. Staff access requires a \
+                 second factor.\n\nIf this was not you, sign in, set up a new second factor at \
+                 once, and contact support.",
             ))
             .execute(&mut *tx)
             .await

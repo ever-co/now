@@ -106,7 +106,7 @@ keep every listing in step. Ever Now as built has none of that:
 | D36 | Lead ≤ one block, advanced to the seller's next working availability | Operator windows are that availability, made machine-readable | Cites |
 | D74 §2.11 | One open round per seller | Kept | Cites |
 | D84, D88, D96 §3, D97 §4, D85 | Reserved slugs, retired handles, confusables, screening | Every API-created handle passes exactly the claim path's checks | Cites |
-| D82, D97 §1 | Capability scopes; 2FA for scope holders | Workspace roles are not staff scopes; the **owner's** second factor is required to mint credentials and attach payees (PROPOSED extension of D97 §1's machinery) | Cites |
+| D82, D97 §1 | Capability scopes; 2FA for scope holders | Workspace roles are not staff scopes; workspace 2FA is optional. Enrolled owners use D97 §1's machinery | Cites |
 | D86 | Buyer contact at the capture; relay; handle | The read-back returns the contact only after the contact exchange; seller mails go to the workspace's people | Cites |
 | D93, D110 | A key needs a first purchase; caps typed by the payer | Not engaged: a workspace credential is not an Operator's key and buys nothing | Cites (OP-034-5) |
 | D3, D91, D92 | Payout tiers and guards per seller | Kept per selling account | Cites |
@@ -135,7 +135,7 @@ keep every listing in step. Ever Now as built has none of that:
 ### User Story 1 — A provider opens a workspace and hands its Ever Ops a credential (Priority: P1)
 
 Northwind Studio's owner signs in with their own Ever Now account, creates the workspace "Northwind Studio", accepts the
-seller terms for it, enrols a second factor, attaches a payee (hosted Ever Ops as seller of record, or its own
+seller terms for it, optionally enrols a second factor, attaches a payee (hosted Ever Ops as seller of record, or its own
 Express account), and mints a credential named "ever-ops-hosted" with the scopes Ever Ops needs. The raw token
 is shown once.
 
@@ -147,7 +147,8 @@ is shown once.
    terms version and acceptance time are recorded on the workspace, and the workspace appears in the
    console.
 2. **Given** an owner without an enrolled second factor, **When** they try to mint a credential or attach a
-   payee, **Then** `403 second_factor_required`; after enrolment the same request succeeds (control).
+   payee, **Then** no code is needed. After confirmation the same request without a code returns
+   `403 second_factor_required`, and a fresh code succeeds.
 3. **Given** a minted credential, **Then** the response carries the raw token exactly once; the list shows
    its name, prefix, scopes, creator, created and last-used times, never the token.
 4. **Given** the credential, **When** it calls `POST /v1/seller-workspace/credentials`, **Then**
@@ -261,7 +262,7 @@ the control that succeeds — or, for the buy side, by an ordinary buyer session
 2. **Given** `{deactivated: true}`, **Then** the account stops selling and its profile leaves every public
    surface; `{deactivated: false}` restores it (reversible).
 3. **Given** a request to retire the handle via the credential, **Then** `403 console_only`; the owner
-   retires it in the console with the second factor, and it is irreversible (D88).
+   retires it in the console with a code if enrolled, and it is irreversible (D88).
 
 ### User Story 10 — A self-hosted Ever Ops sells on hosted Ever Now (Priority: P3)
 
@@ -273,7 +274,7 @@ the control that succeeds — or, for the buy side, by an ordinary buyer session
 
 - **A person belongs to two workspaces**: the console asks which; API requests from a session name the
   workspace in the `Ever-Now-Workspace` header (`400 workspace_required` when ambiguous).
-- **The owner leaves**: ownership transfers to an admin with a second factor before the owner can leave;
+- **The owner leaves**: ownership transfers to an admin before the owner can leave;
   a workspace is never ownerless.
 - **A credential is used after revocation**: `401`; its last-used time stays for the audit.
 - **A suspended workspace** (staff `account.suspend`): every credential answers `403 workspace_suspended`,
@@ -302,7 +303,7 @@ the control that succeeds — or, for the buy side, by an ordinary buyer session
 - **FR-004** Role permissions (console and session-authenticated API): **owner** — everything, including
   credentials, payees, members, roles, ownership transfer, handle retirement; **admin** — accounts,
   profiles, listings, availability, webhooks, payout routing among attached payees, trial decisions
-  (Feature 040), relay, reads; **member** — reads only. Owner-only actions require the owner's second factor.
+  (Feature 040), relay, reads; **member** — reads only. Owner-only actions require the owner's code if enrolled.
 
 ### B. Workspace-owned accounts
 
@@ -336,8 +337,7 @@ the control that succeeds — or, for the buy side, by an ordinary buyer session
   routes of the workspace's accounts and listings.
   The replay does not accept `payouts.read`: a credential holding `payouts.read` alone is refused (`403`)
   and must be minted with `events.read` — scopes are fixed at minting, so there is no in-place upgrade.
-- **FR-012** (PRODUCT LAW D120) A credential is minted only in the console by the owner with a second
-  factor, MUST carry no spend caps, and MUST NOT authenticate any buy-side route (bids, claims, checkout,
+- **FR-012** (PRODUCT LAW D120) A credential is minted only in the console by the owner (FR-049), MUST carry no spend caps, and MUST NOT authenticate any buy-side route (bids, claims, checkout,
   activation), any `/v1/my/*` route, any staff route, or any credential, payee, membership or retirement
   route — each refused with a named error (`workspace_credential_not_accepted`, `console_only`).
 - **FR-012a** On a **non-production** database, staff MAY mint one workspace credential
@@ -417,7 +417,7 @@ the control that succeeds — or, for the buy side, by an ordinary buyer session
   granted_by, granted_at, revoked_at)` and `account_payout (entity, account_id PRIMARY KEY with entity,
   connected_account, set_by, set_at)`.
 - **FR-027** A workspace's **own** payee is onboarded by its owner through the existing Express onboarding
-  (`POST /v1/my/payouts/onboard` generalised to a workspace), with the owner's second factor; the KYC row is
+  (`POST /v1/my/payouts/onboard` generalised to a workspace), with a code if enrolled. The KYC row is
   held by the owner's account.
 - **FR-028** A **seller-of-record** payee (hosted Ever Ops) is registered once by staff holding a new
   capability `payee.register` (second factor, audited — a D82 vocabulary addition, PROPOSED) and can then
@@ -502,8 +502,9 @@ the control that succeeds — or, for the buy side, by an ordinary buyer session
 ### K. Audit and security
 
 - **FR-049** Owner-only actions (mint or revoke a credential, attach or detach a payee, change membership or
-  roles, transfer ownership, retire a handle) MUST require the owner's TOTP second factor, reusing
-  `crates/auth`'s factor machinery (D97 §1) on the public site; without `EVER_NOW_TOTP_KEY` they are refused.
+  roles, transfer ownership, retire a handle) MUST require the owner's TOTP code once enrolled. Enrolment
+  is optional for non-staff owners. A missing deployment key cannot bypass an enrolled factor. Staff
+  capability holders still require a confirmed factor (D97 §1).
 - **FR-050** (PROPOSED) A `workspace_audit (id, workspace_id, actor_kind CHECK (actor_kind IN
   ('session','credential','staff')), actor_id, action, target, detail JSONB, at)` row MUST be written in the
   transaction of every workspace write; owners and admins read it in the console.
@@ -558,7 +559,7 @@ the control that succeeds — or, for the buy side, by an ordinary buyer session
 | A6 | Operated checkout shows and commits the next free window; two racers get different starts | `start_rule = queue` profile behaves exactly as today |
 | A7 | 30 accounts' transfers land in one connected account | Unattached payee → `422`, no write |
 | A8 | Read-back has no buyer contact before the exchange, has it after | The same read on a non-workspace sale via a foreign credential → `404` |
-| A9 | Owner-only actions without a second factor → `403` | With the factor → `200` |
+| A9 | Enrolled owner without a code → `403` | Unenrolled non-staff owner or fresh valid code → success |
 | A10 | Push cutting a booked window keeps the booking and reports a conflict | A push on an unbooked window replaces it |
 | A11 | Seller mails for a workspace account reach owner and admins | A personal seller's mail still goes to their own address |
 
@@ -587,7 +588,7 @@ All on real Postgres; money paths with ledger, idempotency and concurrency tests
 | OP-034-4 | How hosted Ever Ops receives a provider's credential | The provider mints it in the console and pastes it into Ever Ops's "List on Ever Now" wizard; a delegated-grant flow is later |
 | OP-034-5 | Does D93's first-purchase activation apply to a workspace owner? | No: a workspace buys nothing; its payee's Express KYC is the check for receiving money |
 | OP-034-6 | Moving an existing personal seller account into a workspace | Not at launch |
-| OP-034-7 | Second factor for workspace owners | Required for owner-only actions (FR-049) |
+| OP-034-7 | Second factor for workspace owners | Optional enrolment, enforced once enabled (FR-049) |
 | OP-034-8 | Limits | 1,000 accounts per workspace; 60 account creations per minute |
 | OP-034-9 | New staff capability `payee.register` | Added (FR-028) |
 | OP-034-10 | Horizon of operator windows | 14 days |

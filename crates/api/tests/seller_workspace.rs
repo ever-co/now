@@ -1652,7 +1652,7 @@ async fn no_lane_takes_a_sale_for_a_workspace_account_that_cannot_be_paid() {
 // ── A9: the owner's second factor ────────────────────────────────────────────
 
 #[tokio::test]
-async fn owner_only_actions_need_the_second_factor() {
+async fn owner_only_actions_require_a_code_once_enrolled() {
     let Some(state) = app_state().await else {
         return;
     };
@@ -1665,6 +1665,42 @@ async fn owner_only_actions_need_the_second_factor() {
         .await;
     assert_eq!(status, StatusCode::CREATED, "{text}");
     let _ = value;
+    // A session suffices before enrolment, including on self-hosts without a key.
+    let mut unconfigured = state.clone();
+    unconfigured.totp_key = None;
+    for (app, name) in [(&state, "optional"), (&unconfigured, "without-key")] {
+        let (status, _, _) = Call::new("POST", "/v1/seller-workspace/credentials")
+            .session(&session)
+            .json(json!({"name": name, "scopes": ["events.read"]}))
+            .send(app)
+            .await;
+        assert_eq!(status, StatusCode::CREATED);
+    }
+    // A staff grant is still protected before the first factor is confirmed.
+    let pool = state.pool.as_ref().unwrap();
+    sqlx::query(
+        "INSERT INTO account_scope (account_id, scope, granted_by) VALUES ($1, 'ledger.read', $1)",
+    )
+    .bind(&owner.id)
+    .execute(pool)
+    .await
+    .expect("grant staff scope");
+    let (status, _, text) = Call::new("POST", "/v1/seller-workspace/credentials")
+        .session(&session)
+        .json(json!({"name": "staff", "scopes": ["events.read"]}))
+        .send(&state)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(text.contains("second_factor_required"));
+    sqlx::query(
+        "UPDATE account_scope SET revoked_at = now(), revoked_by = $1 WHERE account_id = $1",
+    )
+    .bind(&owner.id)
+    .execute(pool)
+    .await
+    .expect("revoke staff scope");
+
+    // A supplied code must still be verified.
     let mint_body = json!({"name": "early", "scopes": ["accounts.write"]});
     let (status, _, text) = Call::new("POST", "/v1/seller-workspace/credentials")
         .session(&session)
@@ -1709,6 +1745,15 @@ async fn owner_only_actions_need_the_second_factor() {
         .send(&state)
         .await;
     assert_eq!(status, StatusCode::CREATED, "{text}");
+
+    // Losing the key after enrolment can never turn protection off.
+    let (status, _, text) = Call::new("POST", "/v1/seller-workspace/credentials")
+        .session(&session)
+        .json(json!({"name": "no-key", "scopes": ["accounts.write"]}))
+        .send(&unconfigured)
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(text.contains("second_factor_unavailable"));
 
     // A deployment without EVER_NOW_TOTP_KEY refuses, naming the key.
     let mut keyless = state.clone();
@@ -1901,7 +1946,7 @@ async fn an_owner_who_lost_the_authenticator_recovers_with_one_code() {
     let other = workspace(&state, "recoverother").await;
     assert_eq!(
         factor_of(&state, &session, &mine[0]).await,
-        json!({"available": true, "enrolled": true, "recovery_codes_left": 10})
+        json!({"available": true, "staff": false, "enrolled": true, "recovery_codes_left": 10})
     );
 
     // A code that is nobody's: refused, counted, and nothing is reset, audited or mailed.
@@ -1933,7 +1978,7 @@ async fn an_owner_who_lost_the_authenticator_recovers_with_one_code() {
     // No code of the old set can be spent on a factor that is off, so none is counted as left.
     assert_eq!(
         factor_of(&state, &session, &mine[0]).await,
-        json!({"available": true, "enrolled": false, "recovery_codes_left": 0})
+        json!({"available": true, "staff": false, "enrolled": false, "recovery_codes_left": 0})
     );
     for workspace_id in &mine {
         assert_eq!(
@@ -2003,7 +2048,7 @@ async fn an_owner_who_lost_the_authenticator_recovers_with_one_code() {
     }
     assert_eq!(
         factor_of(&state, &session, &mine[0]).await,
-        json!({"available": true, "enrolled": true, "recovery_codes_left": 10})
+        json!({"available": true, "staff": false, "enrolled": true, "recovery_codes_left": 10})
     );
     let (status, _, text) = recover_with(&state, &session, &codes[4]).await;
     assert_eq!(
@@ -2090,7 +2135,14 @@ async fn a_recovery_retires_the_lost_authenticator_and_signs_every_other_session
         json!(false),
         "the old factor is not live again"
     );
-    // Nor does it pass an owner-only action.
+    // Recovery turns protection off. A session works, but the retired code must be refused.
+    let (status, _, _) = Call::new("POST", "/v1/seller-workspace/credentials")
+        .session(&session)
+        .header("ever-now-workspace", workspace_id.clone())
+        .json(json!({ "name": "recovered", "scopes": ["events.read"] }))
+        .send(&state)
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
     let old_code = code_of_the_lost_phone();
     let (status, _, text) = Call::new("POST", "/v1/seller-workspace/credentials")
         .session(&session)
@@ -2498,7 +2550,7 @@ async fn a_suspended_workspace_refuses_its_credentials_and_keeps_its_reads() {
     // `apps/web/e2e/workspace-takeover.spec.ts` reads the panel that says so.
     assert_eq!(
         value["caller"]["second_factor"],
-        json!({"available": true, "enrolled": true, "recovery_codes_left": 10}),
+        json!({"available": true, "staff": false, "enrolled": true, "recovery_codes_left": 10}),
         "{text}"
     );
     let (status, _, text) = Call::new("POST", "/v1/seller-workspace/accounts")

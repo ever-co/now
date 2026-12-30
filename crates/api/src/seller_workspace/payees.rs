@@ -13,7 +13,7 @@
 //! # Who may do what
 //!
 //! - Attaching or detaching a payee, and onboarding the workspace's own, are **owner-only** with
-//!   the second factor (FR-049): they decide where money may go. A credential is refused them.
+//!   a code if enrolled (FR-049): they decide where money may go. A credential is refused them.
 //! - Choosing an account's payee among the attached ones is `payouts.route` for a credential, or an
 //!   owner or admin signed in — a least-privilege scope of its own (spec 034 deviation 1).
 //! - Reading the payees is open to every caller of the workspace.
@@ -39,8 +39,8 @@ use sqlx::Acquire as _;
 use time::OffsetDateTime;
 
 use super::{
-    Caller, Refusal, Refused, owned_or_404, refuse, refuse_over_rate, require_second_factor,
-    resolve, rfc3339, service_unavailable, suspended,
+    Caller, Refusal, Refused, check_owner_factor, owned_or_404, refuse, refuse_over_rate, resolve,
+    rfc3339, service_unavailable, suspended,
 };
 use crate::AppState;
 
@@ -236,7 +236,7 @@ pub struct AttachBody {
 }
 
 /// POST `/v1/seller-workspace/payees` — the owner attaches a seller-of-record payee, with the
-/// second factor and the terms accepted (FR-028, FR-049).
+/// second factor if enrolled and the terms accepted (FR-028, FR-049).
 ///
 /// # Errors
 /// As [`resolve`]; `403 console_only` to a credential; `403 owner_only`; `403
@@ -264,7 +264,7 @@ pub async fn attach(
             ),
         ));
     }
-    require_second_factor(&state, &headers, &owner).await?;
+    check_owner_factor(&state, &headers, &owner).await?;
     let deps = deps(&state)?;
     let entity = entity_of(&caller)?;
     let Some(pool) = state.pool.as_ref() else {
@@ -339,7 +339,7 @@ pub struct OnboardBody {
 }
 
 /// POST `/v1/seller-workspace/payees/onboard` — the owner starts (or resumes) the Express
-/// onboarding of the workspace's OWN payee, with the second factor (FR-027). The KYC record is the
+/// onboarding of the workspace's OWN payee, with a code if enrolled (FR-027). The KYC record is the
 /// owner's account's; the workspace is granted it as its own the moment the position exists.
 ///
 /// # Errors
@@ -367,7 +367,7 @@ pub async fn onboard(
             "country must be a two-letter ISO-3166 code, e.g. US".to_owned(),
         ));
     }
-    require_second_factor(&state, &headers, &owner).await?;
+    check_owner_factor(&state, &headers, &owner).await?;
     let deps = deps(&state)?;
     let entity = entity_of(&caller)?;
     if entity != deps.scope.platform_entity {
@@ -486,7 +486,7 @@ async fn grant_own(
 }
 
 /// POST `/v1/seller-workspace/payees/{id}/detach` — the owner removes a payee from the workspace,
-/// with the second factor; refused while any account is routed to it (FR-033).
+/// with a code if enrolled; refused while any account is routed to it (FR-033).
 ///
 /// # Errors
 /// As [`attach`]; `404 payee_not_found` for a payee the workspace does not hold; `409
@@ -498,7 +498,7 @@ pub async fn detach(
 ) -> Result<Json<serde_json::Value>, Refusal> {
     let caller = resolve(&state, &headers).await?;
     let owner = caller.console_person("detach a payee", true)?.clone();
-    require_second_factor(&state, &headers, &owner).await?;
+    check_owner_factor(&state, &headers, &owner).await?;
     let deps = deps(&state)?;
     let entity = entity_of(&caller)?;
     let Some(pool) = state.pool.as_ref() else {

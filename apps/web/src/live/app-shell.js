@@ -74,6 +74,7 @@
 
   const reflect = () => {
     for (const button of d.querySelectorAll("[data-side-toggle]")) {
+      button.disabled = false;
       button.setAttribute("aria-expanded", String(!has("side-closed")));
     }
     // `button`: the state is an attribute of the same name on <html>, which is above everything.
@@ -293,6 +294,8 @@
   });
 
   // ── On arrival ─────────────────────────────────────────────────────────────
+  // The server-rendered toggle cannot handle a click until this deferred script has run.
+  html.setAttribute("data-app-ready", "");
   reflect();
   show();
   // The back button can bring this page out of the browser's memory, with a conversation on it that

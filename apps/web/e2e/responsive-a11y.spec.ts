@@ -72,6 +72,8 @@ const WIDTHS = [1440, 1280, 1024, 768, 640, 390, 320] as const;
 /** Every public page class the site serves, including the two error-shaped ones. */
 const PUBLIC_ROUTES = [
   "/",
+  "/today",
+  "/search?q=design",
   "/tags",
   "/daily",
   "/stats",
@@ -87,6 +89,8 @@ const PUBLIC_ROUTES = [
   "/start",
   "/start?as=seller",
   "/tos",
+  "/aup",
+  "/refunds",
   "/privacy",
   "/cookies",
   "/dpa",
@@ -121,6 +125,9 @@ const DASH_ROUTES = [
   "/dashboard?view=developers",
   "/dashboard?view=claim",
   "/dashboard/settings",
+  "/dashboard/payouts",
+  "/dashboard/preferences",
+  "/dashboard/workspace",
 ] as const;
 
 /**

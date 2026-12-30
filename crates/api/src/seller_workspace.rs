@@ -15,7 +15,7 @@
 //!   `403 console_only` to it here, and every route OUTSIDE this module refuses it before any lookup
 //!   (`crate::auth::request_actor`, FR-012).
 //! - A **person** acts by role: owners and admins write what a credential writes; members read.
-//!   Owner-only actions (credentials, members, ownership) also require the owner's second factor in
+//!   Owner-only actions (credentials, members, ownership) require an enrolled owner's code in
 //!   the `Ever-Now-Second-Factor` header (FR-049).
 //!
 //! # Tenancy is a WHERE clause, not a check after the fact
@@ -466,6 +466,34 @@ async fn refuse_over_rate(
     Ok(())
 }
 
+/// Authentication and ownership have already been checked by `console_person`. Only an
+/// unenrolled, non-staff owner may omit the code. Never treat a missing key, a failed read
+/// or a supplied stale code as opting out. Replacing a live factor always uses the strict path.
+async fn check_owner_factor(
+    state: &AppState,
+    headers: &HeaderMap,
+    owner: &Account,
+) -> Result<(), Refusal> {
+    if !headers.contains_key(SECOND_FACTOR_HEADER) {
+        let Some(pool) = state.pool.as_ref() else {
+            return Err((StatusCode::SERVICE_UNAVAILABLE, "no database".to_owned()));
+        };
+        let mut conn = pool.acquire().await.map_err(service_unavailable)?;
+        let enrolled = ever_now_auth::staff::factor_state(&mut conn, &owner.id)
+            .await
+            .map_err(service_unavailable)?
+            .is_some_and(|factor| factor.is_enrolled());
+        if !enrolled
+            && !ever_now_auth::scopes::holds_live_grant(&mut conn, &owner.id)
+                .await
+                .map_err(service_unavailable)?
+        {
+            return Ok(());
+        }
+    }
+    require_second_factor(state, headers, owner).await
+}
+
 /// Checks the owner's second factor for an owner-only action, in its OWN transaction committed on
 /// both paths — a wrong code must be counted (D97 §1.3's lockout), and a right one must advance the
 /// replay step whether or not the action that follows succeeds.
@@ -478,8 +506,7 @@ async fn require_second_factor(
         return Err(refuse(
             StatusCode::FORBIDDEN,
             "second_factor_unavailable",
-            "this deployment has no EVER_NOW_TOTP_KEY, so owner-only workspace actions (credentials, \
-             payees, members) are closed. Set the key and enrol a second factor.",
+            "This account requires a second factor. The server cannot verify it without EVER_NOW_TOTP_KEY.",
         ));
     };
     let code = headers
@@ -492,7 +519,7 @@ async fn require_second_factor(
                 StatusCode::FORBIDDEN,
                 "second_factor_required",
                 "this owner-only action needs your second factor: send the current code in the \
-                 Ever-Now-Second-Factor header (enrol at POST /v1/my/second-factor/enrol first)",
+                 Ever-Now-Second-Factor header",
             )
         })?;
     let Some(pool) = state.pool.as_ref() else {
@@ -549,9 +576,10 @@ pub async fn overview(
             "scopes": scopes.iter().map(|scope| scope.token()).collect::<Vec<_>>(),
         }),
         Who::Person { account, role } => {
-            // Whether this person can pass an owner-only action's second factor (FR-049), so the
-            // console can lead an owner who has none to enrol one before a form refuses them
-            // (spec 047). A yes or a no, never anything about the factor itself.
+            // Staff manage their factor on the admin site, including initial enrolment.
+            let staff = ever_now_auth::scopes::holds_live_grant(&mut conn, &account.id)
+                .await
+                .map_err(service_unavailable)?;
             let factor = ever_now_auth::staff::factor_state(&mut conn, &account.id)
                 .await
                 .map_err(service_unavailable)?;
@@ -569,6 +597,7 @@ pub async fn overview(
                 "role": role.token(),
                 "second_factor": {
                     "available": state.totp_key.is_some(),
+                    "staff": staff,
                     "enrolled": enrolled,
                     "recovery_codes_left": recovery_codes_left,
                 },
@@ -2167,7 +2196,7 @@ pub struct MintBody {
     pub scopes: Vec<String>,
 }
 
-/// POST `/v1/seller-workspace/credentials` — the owner mints a credential, with the second factor
+/// POST `/v1/seller-workspace/credentials` — the owner mints a credential, with a code if enrolled
 /// (FR-012, FR-049). The raw token is in this response and nowhere else, ever.
 ///
 /// # Errors
@@ -2200,7 +2229,7 @@ pub async fn mint_credential(
             })
         })
         .collect::<Result<Vec<_>, _>>()?;
-    require_second_factor(&state, &headers, &owner).await?;
+    check_owner_factor(&state, &headers, &owner).await?;
     let Some(pool) = state.pool.as_ref() else {
         return Err((StatusCode::SERVICE_UNAVAILABLE, "no database".to_owned()));
     };
@@ -2251,7 +2280,7 @@ pub async fn revoke_credential(
 ) -> Result<Json<serde_json::Value>, Refusal> {
     let caller = resolve(&state, &headers).await?;
     let owner = caller.console_person("revoke a credential", true)?.clone();
-    require_second_factor(&state, &headers, &owner).await?;
+    check_owner_factor(&state, &headers, &owner).await?;
     let Some(pool) = state.pool.as_ref() else {
         return Err((StatusCode::SERVICE_UNAVAILABLE, "no database".to_owned()));
     };
@@ -2350,7 +2379,7 @@ pub async fn put_member(
             "a member is an `admin` or a `member`",
         )
     })?;
-    require_second_factor(&state, &headers, &owner).await?;
+    check_owner_factor(&state, &headers, &owner).await?;
     let Some(pool) = state.pool.as_ref() else {
         return Err((StatusCode::SERVICE_UNAVAILABLE, "no database".to_owned()));
     };
@@ -2401,7 +2430,7 @@ pub async fn remove_member(
     let owner = caller
         .console_person("change the workspace's people", true)?
         .clone();
-    require_second_factor(&state, &headers, &owner).await?;
+    check_owner_factor(&state, &headers, &owner).await?;
     let Some(pool) = state.pool.as_ref() else {
         return Err((StatusCode::SERVICE_UNAVAILABLE, "no database".to_owned()));
     };
@@ -2455,7 +2484,7 @@ pub async fn transfer_ownership(
         .console_person("transfer the workspace", true)?
         .clone();
     let body = crate::auth::body_after_authority(body)?;
-    require_second_factor(&state, &headers, &owner).await?;
+    check_owner_factor(&state, &headers, &owner).await?;
     let Some(pool) = state.pool.as_ref() else {
         return Err((StatusCode::SERVICE_UNAVAILABLE, "no database".to_owned()));
     };
@@ -2812,7 +2841,7 @@ pub struct RecoverFactorBody {
 /// - the account's address is mailed that this happened;
 /// - each workspace the person owns gets an audit row.
 ///
-/// Every owner-only action then answers `second_factor_required` until a fresh factor is
+/// Owner actions can then proceed without a code until a fresh factor is
 /// enrolled, which needs no old code. A wrong, used or superseded code counts toward the same
 /// lockout as a wrong authenticator code — one budget across both, never two — and that count is
 /// committed although the request is refused.
@@ -2885,7 +2914,7 @@ pub async fn second_factor_recover(
             "recovery_codes_left": 0,
             "sessions_signed_out": recovered.sessions_revoked,
             "notice": "Your second factor is off and every other session of your account was \
-                       signed out. Set up a new second factor before the next owner-only action. \
+                       signed out. You can set up a new second factor at any time. \
                        The other recovery codes of that set no longer work: a new set comes with \
                        the new factor.",
         }))),

@@ -22,6 +22,7 @@ export type WorkspaceSummary = {
 export type SecondFactorState = {
   readonly available: boolean;
   readonly enrolled: boolean;
+  readonly staff?: boolean;
   /** How many recovery codes of the current set can still be spent. A count, never a code. */
   readonly recovery_codes_left?: number;
 };
@@ -159,10 +160,19 @@ export const WORKSPACE_SCOPES: readonly { token: string; label: string }[] = [
   { token: "trial.decide", label: "Decide trial applications" },
 ];
 
+/** Use one status for the row and its filter, including accounts that cannot sell. */
+export function accountStatus(account: WorkspaceAccount) {
+  if (account.deactivated) return "Deactivated";
+  if (account.suspended) return "Suspended";
+  if (!account.handle || account.listing_version === null) return "Unlisted";
+  return account.paused ? "Paused" : "Selling";
+}
+
 /** What the accounts list may be narrowed by (FR-048). Absent means "any". */
 export type AccountFilter = {
+  readonly handle?: string | undefined;
   readonly kind?: string | undefined;
-  readonly paused?: "yes" | "no" | undefined;
+  readonly paused?: "yes" | "no" | "suspended" | "deactivated" | "unlisted" | undefined;
   readonly payee?: string | undefined;
 };
 
@@ -175,9 +185,14 @@ export function filterAccounts(
   filter: AccountFilter,
 ): WorkspaceAccount[] {
   return accounts.filter((account) => {
+    if (filter.handle && !account.handle?.toLowerCase().includes(filter.handle.toLowerCase()))
+      return false;
     if (filter.kind && account.kind !== filter.kind) return false;
-    if (filter.paused === "yes" && !account.paused) return false;
-    if (filter.paused === "no" && account.paused) return false;
+    if (filter.paused) {
+      const expected =
+        filter.paused === "yes" ? "paused" : filter.paused === "no" ? "selling" : filter.paused;
+      if (accountStatus(account).toLowerCase() !== expected) return false;
+    }
     if (filter.payee === "none" && account.payee !== null) return false;
     if (filter.payee && filter.payee !== "none" && account.payee !== filter.payee) return false;
     return true;
@@ -259,7 +274,7 @@ export function isTakeover(invitation: Pick<WorkspaceSummary, "role">): boolean 
 
 /** One thing an owner still has to do before the workspace sells and is paid, or has done. */
 export type SetupStep = {
-  readonly key: "terms" | "factor" | "payee" | "route" | "resume";
+  readonly key: "terms" | "payee" | "route" | "resume";
   readonly done: boolean;
   /** What it is, as a short phrase. */
   readonly title: string;
@@ -271,7 +286,9 @@ export type SetupStep = {
 
 /** The accounts that sell under a handle and are not deactivated: the ones the steps are about. */
 function selling(accounts: readonly WorkspaceAccount[]): WorkspaceAccount[] {
-  return accounts.filter((account) => account.handle !== null && !account.deactivated);
+  return accounts.filter(
+    (account) => account.handle !== null && !account.deactivated && !account.suspended,
+  );
 }
 
 /** The accounts whose sales have nowhere to be paid: no payee routed. */
@@ -281,7 +298,7 @@ export function unrouted(accounts: readonly WorkspaceAccount[]): WorkspaceAccoun
 
 /** The accounts that are listed and not on sale. */
 export function pausedAccounts(accounts: readonly WorkspaceAccount[]): WorkspaceAccount[] {
-  return selling(accounts).filter((account) => account.paused);
+  return selling(accounts).filter((account) => accountStatus(account) === "Paused");
 }
 
 /**
@@ -314,7 +331,7 @@ const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : 
 
 /**
  * What stands between an owner and a workspace that sells and is paid, in the order it has to be
- * done: the seller terms, a second factor (every payee action asks for its code), a payee that can
+ * done: the seller terms, a payee that can
  * receive, every account routed to one, and nothing left paused.
  *
  * Empty for anyone but the owner: an admin or a member cannot do any of it, and a list of things
@@ -329,8 +346,7 @@ export function setupSteps(
   payees: readonly PayeeRow[],
   accounts: readonly WorkspaceAccount[] | null,
 ): SetupStep[] {
-  if (!overview || overview.caller.role !== "owner") return [];
-  const factor = overview.caller.second_factor;
+  if (overview?.caller.role !== "owner") return [];
   const receiving = payees.some((payee) => payee.kyc.can_receive);
   const known = accounts !== null;
   const waiting = unrouted(accounts ?? []);
@@ -341,29 +357,20 @@ export function setupSteps(
       key: "terms",
       done: overview.workspace.seller_terms_accepted !== false,
       title: "Seller terms",
-      detail: "Accepted for every account this workspace holds.",
-    },
-    {
-      key: "factor",
-      done: factor?.enrolled === true,
-      title: "Second factor",
       detail:
-        factor?.enrolled === true
-          ? "Set up. Payees, credentials and people ask for its code."
-          : factor?.available === false
-            ? "This deployment has no second factor configured, so payees cannot be attached here yet."
-            : "Set one up: attaching a payee, minting a credential and inviting people each ask for its code.",
-      href: "#workspace-factor",
+        overview.workspace.seller_terms_accepted === false
+          ? "Accept the terms for this workspace."
+          : "Accepted for all accounts.",
     },
     {
       key: "payee",
       done: receiving,
-      title: "A payee",
+      title: "Payee",
       detail: receiving
         ? "A payee is attached and can receive payouts."
         : payees.length > 0
           ? "A payee is attached and cannot receive payouts yet. Finish its onboarding."
-          : "Attach where sales are paid: your own payee, or one offered to this workspace.",
+          : "Add your own payee or choose one offered to this workspace.",
       href: "#workspace-payees",
     },
     {
@@ -374,7 +381,7 @@ export function setupSteps(
         ? unread
         : waiting.length === 0
           ? "Every account is routed to a payee."
-          : `${count(waiting.length, "account has", "accounts have")} no payee. A paused one cannot be put on sale until it is routed; one already on sale is charged and its share stays owed.`,
+          : `${count(waiting.length, "account has", "accounts have")} no payee. Assign a payee before resuming sales. Any existing proceeds stay owed.`,
       href: "#workspace-payees",
     },
     {
@@ -384,8 +391,8 @@ export function setupSteps(
       detail: !known
         ? unread
         : paused.length === 0
-          ? "Every account is on sale."
-          : `${count(paused.length, "account is", "accounts are")} listed and paused: public, with a price, and not for sale.`,
+          ? "No listings are paused."
+          : `${count(paused.length, "account is", "accounts are")} listed and paused. Buyers can see the price but cannot buy yet.`,
       href: "#workspace-accounts",
     },
   ];

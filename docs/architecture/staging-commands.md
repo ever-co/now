@@ -10,7 +10,7 @@ Two acts on Ever Now belong to a workspace's owner and to nobody else:
 - taking a provisioned workspace over: accepting the seller terms, onboarding the payee its sales are paid
   to, routing its accounts and resuming its listings ([spec 045](../../specs/045-roster-import/spec.md),
   [roster-import.md](roster-import.md));
-- minting a workspace credential, signed in, with the second factor
+- minting a workspace credential, signed in, with a second-factor code if enrolled
   ([spec 034](../../specs/034-seller-workspace-api/spec.md) FR-012, D97).
 
 On production they stay the owner's. Dev and stage have no owner: a workspace there is provisioned by the
