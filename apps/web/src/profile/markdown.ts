@@ -511,7 +511,9 @@ export function renderProfileMarkdown(input: MarkdownProjection): string {
         `- Lead time: ${leadClause(offer.lead_offset_nanos)}`,
       );
       const standard =
-        offer.mode === "auction" ? standardPrice(offer.standard_price_minor, offer.floor_minor) : null;
+        offer.mode === "auction"
+          ? standardPrice(offer.standard_price_minor, offer.floor_minor)
+          : null;
       if (standard) {
         lines.push(
           `- Standard price: ${money(standard.minor)} ${offer.currency} for the same block (${standard.minor} minor units)`,

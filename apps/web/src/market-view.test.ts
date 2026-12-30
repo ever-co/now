@@ -104,7 +104,10 @@ describe("the market view", () => {
     expect(document.querySelector("[data-standard-price]")?.textContent).toBe("$49.00 (69% off)");
 
     // The controls: no standard price, one the last sale reached, and one it passed.
-    const controls = [{}, ...[null, 6_000, 5_900].map((minor) => ({ standard_price_minor: minor }))];
+    const controls = [
+      {},
+      ...[null, 6_000, 5_900].map((minor) => ({ standard_price_minor: minor })),
+    ];
     for (const control of controls) {
       mount(renderMarket({ ...BUY_NOW, ...control }));
       expect(document.querySelector(".market-facts dt")?.textContent).toBe("Price");
