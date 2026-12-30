@@ -68,7 +68,9 @@ pub struct ListingBody {
     /// the stored mode and every term below; present, the four are written together, wholesale.
     #[serde(default)]
     pub mode: Option<String>,
-    /// The hourly list price in minor units — required for `fixed_price`, refused for `auction`.
+    /// The hourly list price in minor units — required for `fixed_price`. For `auction` it is
+    /// optional and is the seller's standard price, shown beside the floor and never sold at
+    /// (spec 049).
     #[serde(default)]
     pub list_price_minor: Option<i64>,
     /// Up to five hour-block offers, replacing the stored ones; the one-block offer at list price
@@ -792,7 +794,7 @@ fn pricing_of(
             ));
         }
         if let Some(listing) = existing
-            && listing.is_fixed_price()
+            && listing.pricing.list_price.is_some()
             && listing.floor.currency() != currency
         {
             return Err(unprocessable(format!(

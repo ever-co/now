@@ -40,7 +40,8 @@ pub struct ListingRow {
     /// When a sold slot starts: after the queue, or at the first free operator window (FR-038).
     pub start_rule: crate::operator::StartRule,
     /// How the listing is sold, and — for a fixed price — its list price, hour-block offers and
-    /// billing mode (spec 037). An auction listing's pricing is [`Pricing::auction`].
+    /// billing mode (spec 037). An auction listing's pricing is [`Pricing::auction`], or that with
+    /// the standard price it states (spec 049).
     pub pricing: Pricing,
 }
 
@@ -120,7 +121,8 @@ pub struct ListedTerms {
     pub seller: String,
     /// `auction` or `fixed_price`, as stored.
     pub mode: String,
-    /// The hourly list price of a fixed-price listing; `None` for an auction.
+    /// The hourly list price: a fixed price's price, or the standard price an auction states beside
+    /// its floor (spec 049); `None` for an auction that states none.
     pub list_price_minor: Option<i64>,
     /// The floor of one block, in minor units.
     pub floor_minor: i64,

@@ -287,12 +287,16 @@ async fn offer_json(
         // read as "terms we could not fetch" (018 FR-008).
         return Ok(serde_json::Value::Null);
     };
-    Ok(serde_json::json!({
+    let mut offer = serde_json::json!({
         // Nanoseconds, because time is the only unit (D31) and every other machine boundary in
         // this product spells a duration the same way.
         "block_nanos": listing.block.whole_nanoseconds().to_string(),
         "floor_minor": listing.floor.minor(),
         "currency": listing.floor.currency().code(),
+        // The hourly price a fixed price sells at, or the standard price an auction states beside
+        // its floor (spec 049); `mode` says which. `null` on an auction that states none.
+        "mode": listing.pricing.mode.token(),
+        "list_price_minor": listing.pricing.list_price.map(ever_now_core::Money::minor),
         // D36's "start after", capped at one block by the listing itself. The buyer-facing
         // sentence is "starts within …", which is a promise only because of that cap.
         "lead_offset_nanos": listing.lead_offset.whole_nanoseconds().to_string(),
@@ -301,7 +305,17 @@ async fn offer_json(
         // The seller's intention (D43), which is not the same thing as the market's mode — a
         // pause cannot cancel a live round, so it lands at the next boundary.
         "paused": listing.paused,
-    }))
+    });
+    if listing.pricing.mode == ever_now_plugin_auction::fixed::ListingMode::Auction {
+        // The standard price for the block above, so it compares with the floor beside it. A price
+        // that cannot be worked out is left out: it is not worth the seller's whole page.
+        let priced =
+            ever_now_plugin_auction::fixed::standard_block_price(&listing.pricing, listing.block);
+        if let Ok(Some(standard)) = priced {
+            offer["standard_price_minor"] = serde_json::json!(standard.minor());
+        }
+    }
+    Ok(offer)
 }
 
 /// What this seller has actually DONE — counted facts only.

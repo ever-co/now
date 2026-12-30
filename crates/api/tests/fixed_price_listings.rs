@@ -345,10 +345,10 @@ async fn a5_a_mode_switch_waits_for_the_open_round_to_close() {
     assert!(!listed.is_fixed_price());
     assert_eq!(listed.pricing.list_price, None);
     assert!(listed.pricing.offers.is_empty());
-    // And an auction carries none of a fixed price's terms.
+    // And an auction sells none of a fixed price's hour blocks.
     let mixed = json!({
         "block_minutes": 60, "floor_minor": 4_100, "currency": "USD", "mode": "auction",
-        "list_price_minor": 2_900,
+        "offers": [{"hours": 10, "discount_bps": 0}],
     });
     let (status, text) = put_listing(&state, &handle, &token, &mixed).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{text}");
@@ -833,4 +833,217 @@ async fn fr021_a_team_billed_as_a_team_carries_the_badge_on_its_board_row() {
     };
     assert_eq!(global(&billed)["billing"], badge);
     assert_eq!(global(&plain)["billing"], Value::Null, "the control");
+}
+
+// ── the standard price beside a minimum bid (spec 049, D129) ────────────────────────────────────
+
+/// An auction body: bids from `floor_minor` for one block, beside an hourly `standard_minor`.
+fn with_standard(block_minutes: i64, floor_minor: i64, standard_minor: i64) -> Value {
+    json!({
+        "block_minutes": block_minutes,
+        "floor_minor": floor_minor,
+        "currency": "USD",
+        "mode": "auction",
+        "list_price_minor": standard_minor,
+    })
+}
+
+async fn bid(state: &AppState, seller: &str, buyer: &str, amount_minor: i64) -> Value {
+    let body = json!({
+        "bidder": "x", "amount_minor": amount_minor, "currency": "USD",
+        "idempotency_key": unique("k"),
+    });
+    let path = format!("/v1/sellers/{seller}/bids");
+    let (status, text) = send(state, build("POST", &path, Some(buyer), Some(&body))).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    serde_json::from_str(&text).expect("a JSON answer")
+}
+
+async fn slots_sold(state: &AppState, seller: &str) -> Vec<i64> {
+    sqlx::query_scalar(
+        "SELECT amount_minor FROM p_auction.slot WHERE seller = $1 ORDER BY start_at",
+    )
+    .bind(seller)
+    .fetch_all(state.pool.as_ref().expect("a pool"))
+    .await
+    .expect("the sold slots")
+}
+
+/// FR-001 to FR-003: bids start at $15 while the market and the profile card both still state the
+/// $49 an hour. The control: an auction that states no standard price sends none.
+#[tokio::test]
+async fn an_auction_states_its_standard_price_beside_the_minimum_bid() {
+    let Some(state) = app_state().await else {
+        return;
+    };
+    let (handle, token) = seller(&state, "sp-list").await;
+    let profile = json!({"display_name": "Mara L.", "kind": "human"});
+    let (status, text) = send(
+        &state,
+        build("PUT", "/v1/my/profile", Some(&token), Some(&profile)),
+    )
+    .await;
+    assert!(status.is_success(), "{status} {text}");
+    let (status, text) =
+        put_listing(&state, &handle, &token, &with_standard(60, 1_500, 4_900)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+
+    let idle = market(&state, &handle).await;
+    assert_eq!(idle["mode"], "buy_now", "{idle}");
+    assert_eq!(idle["floor_minor"], 1_500);
+    assert_eq!(idle["list_price_minor"], 4_900);
+    assert_eq!(idle["standard_price_minor"], 4_900);
+    let (status, text) = send(
+        &state,
+        build("GET", &format!("/v1/profiles/{handle}"), None, None),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let card: Value = serde_json::from_str(&text).expect("a card");
+    assert_eq!(card["offer"]["mode"], "auction", "{card}");
+    assert_eq!(card["offer"]["floor_minor"], 1_500);
+    assert_eq!(card["offer"]["list_price_minor"], 4_900);
+    assert_eq!(card["offer"]["standard_price_minor"], 4_900);
+
+    // Half an hour is compared with half an hour: the hourly rate, priced on the block.
+    let (status, text) =
+        put_listing(&state, &handle, &token, &with_standard(30, 1_500, 4_900)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    let half = market(&state, &handle).await;
+    assert_eq!(half["list_price_minor"], 4_900, "{half}");
+    assert_eq!(half["standard_price_minor"], 2_450);
+
+    let (plain, plain_token) = seller(&state, "sp-plain").await;
+    let body = json!({"block_minutes": 60, "floor_minor": 1_500, "currency": "USD"});
+    let (status, text) = put_listing(&state, &plain, &plain_token, &body).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    let without = market(&state, &plain).await;
+    assert!(without.get("standard_price_minor").is_none(), "{without}");
+    assert!(without.get("list_price_minor").is_none(), "{without}");
+}
+
+/// The promise to a buyer, both ways of hiring side by side. A seller with a minimum bid is hired
+/// by bids: under the minimum buys nothing, the minimum wins a free hour, the next hour goes to the
+/// highest bid, and nobody is charged the standard price. A seller with none is hired at theirs.
+#[tokio::test]
+async fn a_seller_with_a_minimum_bid_is_hired_by_bids_and_one_without_at_the_standard_price() {
+    let Some(state) = app_state().await else {
+        return;
+    };
+    let first = buyer(&state, "sp-first").await;
+    let second = buyer(&state, "sp-second").await;
+
+    let (promo, token) = seller(&state, "sp-promo").await;
+    let (status, text) =
+        put_listing(&state, &promo, &token, &with_standard(60, 1_500, 4_900)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    let under = bid(&state, &promo, &first, 1_499).await;
+    assert_eq!(under["outcome"], "rejected", "{under}");
+    assert_eq!(slots_sold(&state, &promo).await, Vec::<i64>::new());
+    let won = bid(&state, &promo, &first, 1_500).await;
+    assert_eq!(won["outcome"], "won", "{won}");
+    assert_eq!(won["amount_minor"], 1_500);
+    assert_eq!(slots_sold(&state, &promo).await, vec![1_500]);
+
+    // The next hour is a round. The standard price is still stated, and never charged.
+    let round = market(&state, &promo).await;
+    assert_eq!(round["mode"], "auction", "{round}");
+    assert_eq!(round["minimum_next_bid_minor"], 1_500);
+    assert_eq!(round["standard_price_minor"], 4_900);
+    let leading = bid(&state, &promo, &second, 1_500).await;
+    assert_eq!(leading["outcome"], "leading", "{leading}");
+    let raised = market(&state, &promo).await;
+    let next = raised["minimum_next_bid_minor"]
+        .as_i64()
+        .expect("a next bid");
+    assert_eq!(next, 2_000, "$5 over the leader");
+    let low = bid(&state, &promo, &first, next - 1).await;
+    assert_eq!(low["outcome"], "rejected", "{low}");
+    let over = bid(&state, &promo, &first, next).await;
+    assert_eq!(over["outcome"], "leading", "{over}");
+    let path = format!("/v1/sellers/{promo}/purchases");
+    let at_standard = json!({"offer": "block", "idempotency_key": unique("k")});
+    let (status, text) = send(
+        &state,
+        build("POST", &path, Some(&second), Some(&at_standard)),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    assert!(text.contains("\"outcome\":\"rejected\""), "{text}");
+
+    let pool = state.pool.clone().expect("a pool");
+    let mut conn = pool.acquire().await.expect("connection");
+    sqlx::query(
+        "UPDATE p_auction.round SET scheduled_close = now() - interval '1 minute',
+                hard_cap = now() - interval '1 minute'
+          WHERE seller = $1 AND status = 'open'",
+    )
+    .bind(&promo)
+    .execute(&mut *conn)
+    .await
+    .expect("move the close");
+    let mut tx = conn.begin().await.expect("begin");
+    service::close_due(&mut tx, &promo, None)
+        .await
+        .expect("close");
+    tx.commit().await.expect("commit");
+    assert_eq!(slots_sold(&state, &promo).await, vec![1_500, next]);
+
+    // No minimum bid: the listed hour and its blocks, at the standard price.
+    let (standard, token) = seller(&state, "sp-standard").await;
+    let (status, text) = put_listing(
+        &state,
+        &standard,
+        &token,
+        &fixed(60, 4_900, &[(10, 0), (20, 0), (40, 0)]),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    let path = format!("/v1/sellers/{standard}/purchases");
+    for (offer, price) in [("block", 4_900), ("hours:10", 49_000)] {
+        let body = json!({"offer": offer, "idempotency_key": unique("k")});
+        let (status, text) = send(&state, build("POST", &path, Some(&first), Some(&body))).await;
+        assert_eq!(status, StatusCode::OK, "{text}");
+        let sold: Value = serde_json::from_str(&text).expect("JSON");
+        assert_eq!(sold["outcome"], "won", "{sold}");
+        assert_eq!(sold["price_minor"], price);
+    }
+    assert_eq!(slots_sold(&state, &standard).await, vec![4_900, 49_000]);
+}
+
+/// A save that names no `mode` keeps the standard price, a currency the save would relabel it in is
+/// refused, and a minimum bid under the $5 minimum sale is refused as every floor is. The control
+/// for each is the save beside it that passes.
+#[tokio::test]
+async fn a_standard_price_survives_a_save_that_does_not_name_it() {
+    let Some(state) = app_state().await else {
+        return;
+    };
+    let (handle, token) = seller(&state, "sp-keep").await;
+    let (status, text) = put_listing(&state, &handle, &token, &with_standard(60, 100, 4_900)).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{text}");
+    assert!(text.contains("5.00 USD minimum sale"), "{text}");
+    let (status, text) =
+        put_listing(&state, &handle, &token, &with_standard(60, 1_500, 4_900)).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+
+    let plain = json!({"block_minutes": 60, "floor_minor": 2_000, "currency": "USD"});
+    let (status, text) = put_listing(&state, &handle, &token, &plain).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    let kept = market(&state, &handle).await;
+    assert_eq!(kept["floor_minor"], 2_000, "{kept}");
+    assert_eq!(kept["list_price_minor"], 4_900);
+
+    let euro = json!({"block_minutes": 60, "floor_minor": 2_000, "currency": "EUR"});
+    let (status, text) = put_listing(&state, &handle, &token, &euro).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{text}");
+
+    // Naming the mode without a price takes the standard price away.
+    let dropped = json!({
+        "block_minutes": 60, "floor_minor": 2_000, "currency": "USD", "mode": "auction",
+    });
+    let (status, text) = put_listing(&state, &handle, &token, &dropped).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
+    let without = market(&state, &handle).await;
+    assert!(without.get("list_price_minor").is_none(), "{without}");
 }
