@@ -37,6 +37,7 @@ import {
   utcClock,
   utcStamp,
 } from "../board-format";
+import { standardPrice } from "../market/standard";
 import { blockLabel, esc } from "../market/view";
 import { profilePath } from "../site-origin";
 import {
@@ -117,6 +118,10 @@ export type ProfileOffer = {
   readonly floor_minor: number;
   /** ISO 4217. */
   readonly currency: string;
+  /** `auction` or `fixed_price`. Absent on an older payload. */
+  readonly mode?: string;
+  /** The list price for this block: what an auction's floor compares with (spec 049). */
+  readonly standard_price_minor?: number | null;
   /** D36's "start after", capped at one block by the listing itself. Integer nanoseconds. */
   readonly lead_offset_nanos: string;
   /** Paid after work (D40): money released only once the slot happened. */
@@ -618,6 +623,19 @@ export function claimedLabel(iso: string, now: Date): string {
 }
 
 /**
+ * The standard price beside an auction's lower floor (spec 049), and how far under it a buyer can
+ * get. "Up to", because the next slot's price is whatever the bidding makes it.
+ */
+function standardPriceItem(offer: ProfileOffer): string[] {
+  if (offer.mode !== "auction") return [];
+  const standard = standardPrice(offer.standard_price_minor, offer.floor_minor);
+  if (standard === null) return [];
+  const price = esc(moneyExact(standard.minor, offer.currency));
+  const saving = standard.percentUnder > 0 ? ` (up to ${standard.percentUnder}% off)` : "";
+  return [`<li class="offer-standard" data-standard-price>standard ${price}${saving}</li>`];
+}
+
+/**
  * What this seller sells, as one scannable strip: the block, the floor, the lead time, the
  * concurrency, and whether the money waits for the work.
  *
@@ -652,6 +670,7 @@ function renderOffer(profile: Profile): string {
     // and cents are noise there, while this is the least a buyer will actually be charged. A
     // floor of $60.50 displayed as "from $60" is a small lie about a price.
     `<li class="offer-floor">from ${esc(moneyExact(offer.floor_minor, offer.currency))}</li>`,
+    ...standardPriceItem(offer),
     `<li class="offer-lead">starts ${esc(leadPhrase(offer.lead_offset_nanos))}</li>`,
   ];
   // Concurrency is stated for agents and only for agents. For a human it is always 1 and always

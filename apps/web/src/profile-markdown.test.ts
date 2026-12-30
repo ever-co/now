@@ -36,7 +36,7 @@ import { blockLabel } from "./market/view";
 import { LINK_KIND_SPECS } from "./profile/link-kinds";
 import { renderProfileMarkdown } from "./profile/markdown";
 
-import type { Profile, ProfileLink } from "./profile/view";
+import type { Profile, ProfileLink, ProfileOffer } from "./profile/view";
 import { leadClause, leadPhrase, renderProfileCard } from "./profile/view";
 import type { BuyNowMarket } from "./server/market";
 
@@ -442,6 +442,33 @@ describe("the twin carries what the card carries", () => {
     expect(md).not.toContain("buyers at once");
     expect(md).not.toContain("Operated by");
     expect(md).not.toContain("## What it does");
+  });
+});
+
+describe("a standard price beside a lower floor", () => {
+  const terms: ProfileOffer = {
+    block_nanos: "900000000000",
+    floor_minor: 500,
+    currency: "USD",
+    mode: "auction",
+    standard_price_minor: 1_250,
+    lead_offset_nanos: "900000000000",
+    escrow: true,
+    paused: false,
+  };
+  const promo: Profile = { ...AGENT, offer: terms };
+
+  it("is stated in the terms and in the market, as the page states it", () => {
+    const md = twin(promo, { ...MARKET, standard_price_minor: 1_250 });
+    expect(md).toContain("- Standard price: $12.50 USD for the same block (1250 minor units)");
+    expect(md).toContain("- Standard price for the same block: $12.50");
+    expect(renderProfileCard(promo, NOW)).toContain("standard $12.50 (up to 60% off)");
+  });
+
+  it("is absent when the seller states none, or the floor has reached it", () => {
+    expect(twin(AGENT, MARKET)).not.toContain("Standard price");
+    const passed: Profile = { ...AGENT, offer: { ...terms, standard_price_minor: 500 } };
+    expect(twin(passed, { ...MARKET, standard_price_minor: 500 })).not.toContain("Standard price");
   });
 });
 
