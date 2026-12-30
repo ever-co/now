@@ -3647,6 +3647,35 @@ async fn a_suspended_seller_is_not_listed_and_a_suspended_page_account_has_no_pa
     assert!(in_sitemap().await);
 }
 
+/// A seller taken off the market takes their picture with them: the address in a reader's cache stops
+/// answering. The control is the neighbour, and the same address once the seller is back.
+#[tokio::test]
+async fn a_deactivated_seller_has_no_picture() {
+    use ever_now_api::deactivate_seller::deactivate_seller;
+
+    let Some(state) = app_state().await else {
+        return;
+    };
+    let fx = fixture();
+    fx.import(&state, false).await;
+    let picture = async |handle: &str| {
+        let (status, _, _) = get(&state, &format!("/v1/avatars/{handle}")).await;
+        status
+    };
+    assert_eq!(picture(&fx.human).await, StatusCode::OK);
+
+    deactivate_seller(&state, &fx.human, true, "left the team", None, true)
+        .await
+        .expect("off the market");
+    assert_eq!(picture(&fx.human).await, StatusCode::NOT_FOUND);
+    assert_eq!(picture(&fx.agent).await, StatusCode::OK);
+
+    deactivate_seller(&state, &fx.human, false, "back on the team", None, true)
+        .await
+        .expect("back");
+    assert_eq!(picture(&fx.human).await, StatusCode::OK);
+}
+
 /// The page's handle is held in the sellers' handle space and is not a seller: it has no profile,
 /// no market and nothing to buy, a search does not find it as one, and a roster cannot make it
 /// one.
