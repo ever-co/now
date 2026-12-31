@@ -1254,6 +1254,23 @@ const fn buyer_fee_bps(policy: &AuctionPolicy) -> i64 {
     policy.buyer_fee.starter_bps
 }
 
+/// Adds an auction's standard price to its market state: per hour, and for the `block` on sale
+/// (spec 049 FR-003). Sent priced, so no surface multiplies a rate. A listing that states none gets
+/// no key at all, and reads exactly as it did before there was one.
+fn state_standard_price(
+    market: &mut serde_json::Value,
+    listing: &store::ListingRow,
+    block: time::Duration,
+) -> Result<()> {
+    let Some(hourly) = listing.pricing.list_price else {
+        return Ok(());
+    };
+    let standard = crate::fixed::standard_block_price(&listing.pricing, block)?;
+    market["list_price_minor"] = json!(hourly.minor());
+    market["standard_price_minor"] = json!(standard.map(Money::minor));
+    Ok(())
+}
+
 /// A seller's public market state: what any purchase surface renders, always carrying the
 /// concrete datetime commitment (US0) and the disclosed hard cap (US4.2).
 ///
@@ -1306,7 +1323,7 @@ pub async fn market_state_with(
             let slot = no_start.is_none().then(|| {
                 engine::slot_commitment(now, idle.queue_until, idle.lead_offset, idle.block)
             });
-            json!({
+            let mut market = json!({
                 "seller": seller,
                 "mode": if idle.paused { "paused" } else { "buy_now" },
                 // The seller's INTENTION, beside the market's state. With no round open the two
@@ -1326,7 +1343,9 @@ pub async fn market_state_with(
                 "start_rule": listing.start_rule.token(),
                 "starts_kind": if listing.start_rule == StartRule::Queue { "queue" } else { "operator_slot" },
                 "no_start": no_start,
-            })
+            });
+            state_standard_price(&mut market, &listing, idle.block)?;
+            market
         }
         Some(auction) => {
             let (auction, _) = round_terms(conn, &listing, auction, now, false).await?;
@@ -1340,7 +1359,7 @@ pub async fn market_state_with(
                 Some(leader) => policy.minimum_to_displace(leader.amount)?,
                 None => auction.floor,
             };
-            json!({
+            let mut market = json!({
                 "seller": seller,
                 "mode": "auction",
                 // 🛑 The branch this field exists for (D43 rule 1, review A7).
@@ -1394,7 +1413,10 @@ pub async fn market_state_with(
                 "slot": slot,
                 "start_rule": listing.start_rule.token(),
                 "starts_kind": if auction.operator_start { "operator_slot" } else { "auction_slot" },
-            })
+            });
+            // The ROUND's block, which is what the bids are for.
+            state_standard_price(&mut market, &listing, auction.block)?;
+            market
         }
     }))
 }

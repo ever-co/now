@@ -24,6 +24,7 @@ pub mod boards;
 pub mod checkout;
 pub mod claims;
 pub mod db_recovery;
+pub mod deactivate_seller;
 pub mod earned_pool;
 pub mod etag;
 pub mod feedback;

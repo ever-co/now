@@ -1200,7 +1200,15 @@ pub async fn patch_account(
         apply_pause(&mut tx, &caller, &account_id, &handle, paused, now).await?;
     }
     if let Some(deactivated) = body.deactivated {
-        apply_deactivation(&mut tx, &caller, &account_id, &handle, deactivated, now).await?;
+        let actor = DeactivationActor {
+            workspace_id: &caller.workspace.id,
+            kind: caller.actor_kind(),
+            id: caller.actor_id(),
+            detail: serde_json::json!({}),
+        };
+        apply_deactivation(&mut tx, &actor, &account_id, &handle, deactivated, now)
+            .await
+            .map_err(|e| r(service_unavailable(e)))?;
     }
     // The way INTO sale, judged on what the request did as a whole: the listing was not on sale
     // before it and is after it — a resume, or a reactivation that restores a sale. A resume and
@@ -1366,7 +1374,17 @@ async fn apply_pause(
     .map_err(|e| r(service_unavailable(e)))
 }
 
-/// Deactivates or reactivates one account (US9.2), audited; a no-op writes nothing.
+/// Who deactivates or reactivates an account, as the audit row records it.
+pub(crate) struct DeactivationActor<'a> {
+    pub(crate) workspace_id: &'a str,
+    pub(crate) kind: ActorKind,
+    pub(crate) id: &'a str,
+    /// What the row says beside `paused_by_deactivation`: an object, never a secret.
+    pub(crate) detail: serde_json::Value,
+}
+
+/// Deactivates or reactivates one account (US9.2), audited; a no-op writes nothing. Returns whether
+/// anything changed.
 ///
 /// Deactivation stops the selling through the same pause a seller uses (D43) and records whether
 /// IT paused, so reactivating restores exactly what was there — a listing the seller had paused
@@ -1374,59 +1392,56 @@ async fn apply_pause(
 ///
 /// Restoring a sale is putting the account on sale; whether it may is asked by the caller, once,
 /// on what the whole request did ([`refuse_sale_without_payee`]).
-async fn apply_deactivation(
+pub(crate) async fn apply_deactivation(
     tx: &mut sqlx::PgConnection,
-    caller: &Caller,
+    actor: &DeactivationActor<'_>,
     account_id: &str,
     handle: &str,
     deactivated: bool,
     now: OffsetDateTime,
-) -> Result<(), Refused> {
-    let r = Refused::from;
+) -> Result<bool, EverNowError> {
     let changed =
-        workspace::set_deactivated(&mut *tx, &caller.workspace.id, account_id, deactivated, now)
-            .await
-            .map_err(|e| r(service_unavailable(e)))?;
+        workspace::set_deactivated(&mut *tx, actor.workspace_id, account_id, deactivated, now)
+            .await?;
     if !changed {
-        return Ok(());
+        return Ok(false);
     }
-    let listing = ever_now_plugin_auction::store::lock_listing(&mut *tx, handle)
-        .await
-        .map_err(|e| r(service_unavailable(e)))?;
+    let listing = ever_now_plugin_auction::store::lock_listing(&mut *tx, handle).await?;
     let mut paused_by_deactivation = false;
     if let Some(listing) = listing.as_ref() {
         if deactivated && !listing.paused {
-            ever_now_plugin_auction::store::set_paused(&mut *tx, handle, true)
-                .await
-                .map_err(|e| r(service_unavailable(e)))?;
+            ever_now_plugin_auction::store::set_paused(&mut *tx, handle, true).await?;
             paused_by_deactivation = true;
         } else if !deactivated
             && listing.paused
-            && last_deactivation_paused(&mut *tx, &caller.workspace.id, account_id)
+            && last_deactivation_paused(&mut *tx, actor.workspace_id, account_id)
                 .await
-                .map_err(|e| r(service_unavailable(e)))?
+                .map_err(|error| EverNowError::Upstream {
+                    service: "postgres".to_owned(),
+                    message: error.to_string(),
+                })?
         {
-            ever_now_plugin_auction::store::set_paused(&mut *tx, handle, false)
-                .await
-                .map_err(|e| r(service_unavailable(e)))?;
+            ever_now_plugin_auction::store::set_paused(&mut *tx, handle, false).await?;
         }
     }
+    let mut detail = actor.detail.clone();
+    detail["paused_by_deactivation"] = serde_json::json!(paused_by_deactivation);
     workspace::audit(
         &mut *tx,
-        &caller.workspace.id,
-        caller.actor_kind(),
-        caller.actor_id(),
+        actor.workspace_id,
+        actor.kind,
+        actor.id,
         if deactivated {
             "account.deactivate"
         } else {
             "account.reactivate"
         },
         Some(account_id),
-        &serde_json::json!({ "paused_by_deactivation": paused_by_deactivation }),
+        &detail,
         now,
     )
-    .await
-    .map_err(|e| r(service_unavailable(e)))
+    .await?;
+    Ok(true)
 }
 
 async fn last_deactivation_paused(

@@ -30,6 +30,7 @@ capture, notification and contact exchange (D25). The highest standing bid at cl
 | The next slot starts at the **actual** close (an extension slides it), plus lead time | spec 003, D36 |
 | Floor ratchet: each new auction's floor = the last won bid; floors only go UP | D9 |
 | Seller may manually reset the floor — any value **at or above the $5 minimum sale**, next auction only (or the current one while it has no bids); never under committed bidders. A reset under the minimum is refused like the listing, and one already stored is not applied at the boundary | D9, D55 |
+| A listing may state a standard price beside its floor. The engine never reads it: it is stated and compared, never charged | D129 |
 | Minimum sale **$5**, one config row, humans and agents alike | D50, D55 |
 | Blocks come from the fixed preset ladder; nothing below `T_min` = 6 minutes (internal mechanism limit, never shown as a number) | D50 |
 | Sellers below the ladder are **listed and linked, not auctioned** — refused at listing time, never at bid time | D47, spec 003 US1.3 |

@@ -651,6 +651,10 @@ code {
   min-height: 2.5rem;
   border-bottom: 1px solid var(--line);
 }
+/* The live script hides a fact that stopped being true; `display: grid` above would show it. */
+.market-facts .fact[hidden] {
+  display: none;
+}
 .market-facts dt,
 .dash-facts dt {
   color: var(--muted);

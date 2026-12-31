@@ -1714,3 +1714,20 @@ Ever Now has the website and the app layout that Ever's other products have.
 
 Amends [D48](#d48) (the prompt above the board), [D65](#d65) (where the assistant is) and
 [D105](#d105) constraint 2.
+
+<a id="d129"></a>
+## D129 — A minimum bid beside the standard price
+
+A seller may state the standard price of their hour and still take bids from a lower minimum.
+
+- **§1** On an auction listing the hourly list price is the **standard price**. It is stated and compared, and never
+  charged: a buyer pays the floor or the winning bid.
+- **§2** The floor, called the **minimum bid** where a standard price is shown beside it, keeps every rule it has:
+  the ratchet, the seller's reset and the $5 minimum sale.
+- **§3** A page states the standard price only while it is above what a buyer can have the block for. A saving is
+  rounded down, and is not stated in an open round.
+- **§4** A seller who states no minimum bid sells at the standard price, as a fixed-price listing.
+- **Constraint** The standard price is what the seller really charges without the lower minimum. It is never raised
+  to make a saving look larger.
+
+Amends [D122](#d122) (a list price belonged to a fixed-price listing only).

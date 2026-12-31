@@ -33,6 +33,7 @@
 
 import { timeSold } from "../board-format";
 import { buyable, isFixedPrice } from "../market/fixed";
+import { standardPrice } from "../market/standard";
 import { blockLabel } from "../market/view";
 import type { AnyMarket } from "../server/market";
 import { siteUrl } from "../site-origin";
@@ -425,6 +426,16 @@ export function renderProfileMarkdown(input: MarkdownProjection): string {
     } else {
       lines.push("- Not selling right now (paused). Profile and links stay live.");
     }
+    if (!isFixedPrice(market)) {
+      // The page's own rule for when there is a comparison to state (spec 049).
+      const ask = market.mode === "auction" ? market.minimum_next_bid_minor : market.floor_minor;
+      const standard = standardPrice(market.standard_price_minor, ask);
+      if (standard) {
+        lines.push(
+          `- Standard price for the same block: ${money(standard.minor)} (stated by the seller; bids start lower)`,
+        );
+      }
+    }
     if (market.escrow) {
       lines.push("- Paid after work: money is released only after the slot happened.");
     }
@@ -499,6 +510,15 @@ export function renderProfileMarkdown(input: MarkdownProjection): string {
         `- Floor: from ${money(offer.floor_minor)} ${offer.currency} (${offer.floor_minor} minor units)`,
         `- Lead time: ${leadClause(offer.lead_offset_nanos)}`,
       );
+      const standard =
+        offer.mode === "auction"
+          ? standardPrice(offer.standard_price_minor, offer.floor_minor)
+          : null;
+      if (standard) {
+        lines.push(
+          `- Standard price: ${money(standard.minor)} ${offer.currency} for the same block (${standard.minor} minor units)`,
+        );
+      }
       // NOT restated when the market above already said it: both halves carry the escrow flag
       // and both are true, and a reader meeting the sentence twice reads two promises about one
       // sum of money.

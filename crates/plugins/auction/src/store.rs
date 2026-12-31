@@ -40,7 +40,8 @@ pub struct ListingRow {
     /// When a sold slot starts: after the queue, or at the first free operator window (FR-038).
     pub start_rule: crate::operator::StartRule,
     /// How the listing is sold, and — for a fixed price — its list price, hour-block offers and
-    /// billing mode (spec 037). An auction listing's pricing is [`Pricing::auction`].
+    /// billing mode (spec 037). An auction listing's pricing is [`Pricing::auction`], or that with
+    /// the standard price it states (spec 049).
     pub pricing: Pricing,
 }
 
@@ -120,7 +121,8 @@ pub struct ListedTerms {
     pub seller: String,
     /// `auction` or `fixed_price`, as stored.
     pub mode: String,
-    /// The hourly list price of a fixed-price listing; `None` for an auction.
+    /// The hourly list price: a fixed price's price, or the standard price an auction states beside
+    /// its floor (spec 049); `None` for an auction that states none.
     pub list_price_minor: Option<i64>,
     /// The floor of one block, in minor units.
     pub floor_minor: i64,
@@ -769,6 +771,37 @@ pub async fn record_sale(conn: &mut PgConnection, sale: &Sale<'_>) -> Result<()>
     .await
     .map_err(upstream)?;
     Ok(())
+}
+
+/// The floor of an auction listing that its latest sale by bids holds (the ratchet, D9): what that
+/// sale went for, or the stored floor where the seller has lowered it since. `None` when nothing was
+/// sold by bids yet, or for a fixed price, whose floor no sale moves (D122).
+///
+/// For a writer that restates a seller's terms from outside, a roster import, which must not undo
+/// what a buyer's bid did to the floor (D9: only the seller resets it).
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn floor_held_by_sale(
+    conn: &mut PgConnection,
+    listing: &ListingRow,
+) -> Result<Option<Money>> {
+    if listing.is_fixed_price() {
+        return Ok(None);
+    }
+    // A sale at a fixed price carries its lane; one by bids carries none.
+    let last_sale: Option<i64> = sqlx::query_scalar(
+        "SELECT amount_minor FROM p_auction.slot
+          WHERE seller = $1 AND currency = $2 AND lane IS NULL
+          ORDER BY created_at DESC, id DESC LIMIT 1",
+    )
+    .bind(&listing.seller)
+    .bind(listing.floor.currency().code())
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(upstream)?;
+    let held = last_sale.map(|amount| amount.min(listing.floor.minor()));
+    Ok(held.map(|minor| Money::from_minor(minor, listing.floor.currency())))
 }
 
 /// Records a fixed-price purchase on `lane` (spec 037 FR-013, FR-016): the slot, and the lane's

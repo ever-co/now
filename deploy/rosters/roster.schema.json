@@ -135,13 +135,18 @@
           }
         },
         "listing": {
-          "description": "A fixed-price listing: one-hour blocks at the hourly rate, and prepaid blocks at no discount.",
+          "description": "One-hour blocks at the hourly rate, and prepaid blocks at no discount. With `minimum_bid_minor` the hour is sold by bids from that amount up, the hourly rate is shown beside it as the standard price, and the prepaid blocks are off sale until it is removed.",
           "type": "object",
           "additionalProperties": false,
           "required": ["currency", "hourly_rate_minor"],
           "properties": {
             "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
             "hourly_rate_minor": { "type": "integer", "minimum": 1 },
+            "minimum_bid_minor": {
+              "description": "The least one hour may be bid at, under the hourly rate and at least the minimum sale.",
+              "type": "integer",
+              "minimum": 1
+            },
             "block_hours": {
               "type": "array",
               "maxItems": 5,

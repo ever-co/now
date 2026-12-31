@@ -81,6 +81,7 @@ use std::collections::HashSet;
 
 use ever_now_auth::workspace::{self, ActorKind, Workspace};
 use ever_now_moderation_api::Surface;
+use ever_now_plugin_auction::fixed::ListingMode;
 use ever_now_plugin_auction::store::ListingRow;
 use ever_now_plugin_profiles::store;
 use ever_now_storage_api::MediaKind;
@@ -235,6 +236,8 @@ pub struct SellerReport {
     /// Why a staff approval stopped, when one did. What it approved before that stands, and is
     /// in `approved`.
     pub staff_error: Option<String>,
+    /// Where the last sale holds the minimum bid above the roster's (D9): both amounts, in words.
+    pub floor_held: Option<String>,
 }
 
 impl SellerReport {
@@ -259,6 +262,7 @@ impl SellerReport {
             screen_rejected: Vec::new(),
             held_elsewhere: Vec::new(),
             staff_error: None,
+            floor_held: None,
         }
     }
 
@@ -280,6 +284,7 @@ impl SellerReport {
             screen_rejected: later.screen_rejected,
             held_elsewhere: later.held_elsewhere,
             staff_error: self.staff_error.or(later.staff_error),
+            floor_held: later.floor_held,
         }
     }
 
@@ -552,6 +557,9 @@ impl Report {
         }
         if let Some(error) = seller.staff_error.as_ref() {
             out.push(format!("{:<16} staff approval FAILED: {error}", ""));
+        }
+        if let Some(held) = seller.floor_held.as_ref() {
+            out.push(format!("{:<16} {held}", ""));
         }
         out
     }
@@ -1651,6 +1659,7 @@ impl Run<'_> {
         let (listing, selling) = self
             .listing(account_id.as_deref(), &handle, seller, deactivated)
             .await;
+        let floor_held = self.floor_held(&handle, seller).await;
         // A picture hangs off a card: with none (a save that was refused), there is nothing to
         // point at it.
         let avatar = if matches!(profile, Step::Failed(_)) {
@@ -1686,6 +1695,7 @@ impl Run<'_> {
             screen_rejected: Vec::new(),
             held_elsewhere: Vec::new(),
             staff_error: None,
+            floor_held,
         }
     }
 
@@ -2015,7 +2025,11 @@ impl Run<'_> {
             (None, None) => Some(true),
             (_, asked) => asked,
         };
-        let step = match listing_diff(seller, stored.as_ref(), pause) {
+        let floor_minor = match self.floor_to_write(seller, stored.as_ref()).await {
+            Ok(floor_minor) => floor_minor,
+            Err(error) => return (Step::Failed(error), selling_now),
+        };
+        let step = match listing_diff(seller, stored.as_ref(), pause, floor_minor) {
             Ok(step) => step,
             Err(error) => return (Step::Failed(error), selling_now),
         };
@@ -2085,6 +2099,34 @@ impl Run<'_> {
         })
     }
 
+    /// The floor this run writes for `seller` ([`held_floor`]), read outside a transaction.
+    async fn floor_to_write(
+        &self,
+        seller: &RosterSeller,
+        stored: Option<&ListingRow>,
+    ) -> Result<i64, String> {
+        let mut conn = self.pool.acquire().await.map_err(text)?;
+        held_floor(&mut conn, seller, stored).await
+    }
+
+    /// What the operator reads when the last sale holds the minimum bid above the roster's, so that
+    /// a lower amount in the file is not taken for a change that was made. A read that fails is the
+    /// listing step's to report.
+    async fn floor_held(&self, handle: &str, seller: &RosterSeller) -> Option<String> {
+        let stored = self.read_listing(handle).await.ok().flatten()?;
+        let held = self.floor_to_write(seller, Some(&stored)).await.ok()?;
+        let stated = seller.floor_minor();
+        if held <= stated {
+            return None;
+        }
+        let currency = stored.floor.currency();
+        Some(format!(
+            "minimum bid held at {} by the last sale (the roster says {}): only the seller lowers it",
+            ever_now_core::Money::from_minor(held, currency),
+            ever_now_core::Money::from_minor(stated, currency),
+        ))
+    }
+
     async fn read_listing(&self, handle: &str) -> Result<Option<ListingRow>, String> {
         let mut conn = self.pool.acquire().await.map_err(text)?;
         ever_now_plugin_auction::store::read_listing(&mut conn, handle)
@@ -2106,7 +2148,9 @@ impl Run<'_> {
         let mut conn = self.pool.acquire().await.map_err(text)?;
         let mut tx = conn.begin().await.map_err(text)?;
         let before = auction::lock_listing(&mut tx, handle).await.map_err(text)?;
-        crate::market::upsert_listing_for(&mut tx, handle, &listing_body(seller))
+        // Asked again under the lock: a sale between the comparison and this write moves the floor.
+        let floor_minor = held_floor(&mut tx, seller, before.as_ref()).await?;
+        crate::market::upsert_listing_for(&mut tx, handle, &listing_body(seller, floor_minor))
             .await
             .map_err(refusal)?;
         if let Some(paused) = pause {
@@ -2609,23 +2653,57 @@ fn stored_list(card: &Value, key: &str) -> Value {
     }
 }
 
-/// The body of the listing write for `seller`: one-hour blocks at the hourly rate, the prepaid
-/// blocks at no discount, sold from the queue — the default start rule, which needs no pushed
-/// windows.
-fn listing_body(seller: &RosterSeller) -> crate::market::ListingBody {
+/// The floor to hold for `seller`: what the roster states, or what the last sale holds it at where
+/// that is above the roster's minimum bid. The roster states where bidding starts; it does not take
+/// back what a buyer's bid did to the floor (D9). Lowering that is the seller's own reset.
+async fn held_floor(
+    conn: &mut sqlx::PgConnection,
+    seller: &RosterSeller,
+    stored: Option<&ListingRow>,
+) -> Result<i64, String> {
+    let stated = seller.floor_minor();
+    let Some(stored) = stored else {
+        return Ok(stated);
+    };
+    if seller.listing.minimum_bid_minor.is_none() {
+        return Ok(stated);
+    }
+    let held = ever_now_plugin_auction::store::floor_held_by_sale(conn, stored)
+        .await
+        .map_err(text)?;
+    Ok(held.map_or(stated, |held| held.minor().max(stated)))
+}
+
+/// The body of the listing write for `seller`: one-hour blocks, sold from the queue, the default
+/// start rule, which needs no pushed windows. Without a minimum bid the hour is a fixed price at the
+/// hourly rate with the prepaid blocks beside it at no discount; with one it is sold by bids from
+/// `floor_minor`, and the hourly rate is the standard price.
+fn listing_body(seller: &RosterSeller, floor_minor: i64) -> crate::market::ListingBody {
+    let sold_by_bids = seller.listing.minimum_bid_minor.is_some();
+    let mode = if sold_by_bids {
+        ListingMode::Auction
+    } else {
+        ListingMode::FixedPrice
+    };
+    let block_hours: &[i32] = if sold_by_bids {
+        &[]
+    } else {
+        &seller.listing.block_hours
+    };
+    let billing_mode = present(seller.listing.billing_mode.as_deref())
+        .filter(|_| !sold_by_bids)
+        .map(str::to_owned);
     crate::market::ListingBody {
         block_minutes: 60,
-        floor_minor: seller.listing.hourly_rate_minor,
+        floor_minor,
         currency: seller.listing.currency.trim().to_uppercase(),
         lead_minutes: 0,
         escrow: seller.listing.escrow,
         start_rule: Some("queue".to_owned()),
-        mode: Some("fixed_price".to_owned()),
+        mode: Some(mode.token().to_owned()),
         list_price_minor: Some(seller.listing.hourly_rate_minor),
         offers: Some(
-            seller
-                .listing
-                .block_hours
+            block_hours
                 .iter()
                 .map(|hours| crate::market::OfferBody {
                     hours: *hours,
@@ -2633,28 +2711,29 @@ fn listing_body(seller: &RosterSeller) -> crate::market::ListingBody {
                 })
                 .collect(),
         ),
-        billing_mode: present(seller.listing.billing_mode.as_deref()).map(str::to_owned),
+        billing_mode,
     }
 }
 
 /// Whether the stored listing already says what the roster says, and in which terms it does not.
-/// The pause is not a term the roster states: it is compared and written only when the run was
-/// asked for one (`pause`).
+/// `floor_minor` is the floor this run holds ([`held_floor`]). The pause is not a term the roster
+/// states: it is compared and written only when the run was asked for one (`pause`).
 fn listing_diff(
     seller: &RosterSeller,
     stored: Option<&ListingRow>,
     pause: Option<bool>,
+    floor_minor: i64,
 ) -> Result<Step, String> {
     let Some(stored) = stored else {
         return Ok(Step::Create);
     };
     let (currency, pricing) = seller.pricing()?;
-    let rate = ever_now_core::Money::from_minor(seller.listing.hourly_rate_minor, currency);
+    let floor = ever_now_core::Money::from_minor(floor_minor, currency);
     let checks = [
         ("block", stored.block == time::Duration::HOUR),
         (
             "price",
-            stored.floor == rate && stored.pricing.list_price == Some(rate),
+            stored.floor == floor && stored.pricing.list_price == pricing.list_price,
         ),
         ("mode", stored.pricing.mode == pricing.mode),
         ("blocks", stored.pricing.offers == pricing.offers),

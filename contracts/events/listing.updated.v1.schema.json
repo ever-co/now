@@ -85,7 +85,7 @@
         "list_price_minor": {
           "type": ["integer", "null"],
           "minimum": 0,
-          "description": "The hourly list price in the listing's currency's minor units (fixed price only); null for an auction."
+          "description": "The hourly list price in the listing's currency's minor units: what a fixed price sells at, or the standard price an auction shows beside its floor. Null for an auction that states none."
         },
         "offers": {
           "type": "array",

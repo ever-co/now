@@ -167,6 +167,9 @@ fn seller_from_row(row: &sqlx::postgres::PgRow) -> Result<Seller, (StatusCode, S
 /// knows is gone. The card's fields come through a `LEFT JOIN`, so a listing-only seller still
 /// matches by handle and still carries a kind: `p_profiles.profile.kind` defaults to 'human', and
 /// its absence must not read as an agent.
+///
+/// 🔒 A seller their workspace DEACTIVATED is excluded too (spec 034 US9.2): the profile answers `404`,
+/// so a result would point at a page that is not there. Reactivating brings the result back.
 macro_rules! seller_projection {
     () => {
         " SELECT c.handle,
@@ -176,7 +179,9 @@ macro_rules! seller_projection {
             FROM candidate c
             LEFT JOIN p_profiles.profile p ON p.handle = c.handle
             LEFT JOIN handle_retirement r ON r.handle = c.handle
-           WHERE r.handle IS NULL"
+           WHERE r.handle IS NULL
+             AND NOT EXISTS (SELECT 1 FROM account d
+                              WHERE d.handle = c.handle AND d.deactivated_at IS NOT NULL)"
     };
 }
 
@@ -510,6 +515,8 @@ macro_rules! published_eligible {
              SELECT handle FROM p_profiles.profile
              UNION
              SELECT seller AS handle FROM p_auction.listing
+             EXCEPT
+             SELECT handle FROM account WHERE deactivated_at IS NOT NULL
              UNION
              SELECT a.handle FROM workspace w JOIN account a ON a.id = w.page_account_id
               WHERE w.page_name IS NOT NULL AND w.suspended_at IS NULL
