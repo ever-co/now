@@ -130,7 +130,15 @@ impl FakeOpenRouter {
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(body.0);
                     match behaviour {
-                        Behaviour::Answer(content) => completion(&model, content),
+                        Behaviour::NoCredit(_) if !model.ends_with(":free") => (
+                            StatusCode::PAYMENT_REQUIRED,
+                            axum::Json(json!({
+                                "error": { "code": 402, "message": "Insufficient credits." }
+                            })),
+                        ),
+                        Behaviour::Answer(content) | Behaviour::NoCredit(content) => {
+                            completion(&model, content)
+                        }
                         Behaviour::Garbage => (
                             StatusCode::OK,
                             axum::Json(json!({
@@ -155,13 +163,6 @@ impl FakeOpenRouter {
                                 }
                             })),
                         ),
-                        Behaviour::NoCredit(_) if !model.ends_with(":free") => (
-                            StatusCode::PAYMENT_REQUIRED,
-                            axum::Json(json!({
-                                "error": { "code": 402, "message": "Insufficient credits." }
-                            })),
-                        ),
-                        Behaviour::NoCredit(content) => completion(&model, content),
                         Behaviour::EmptyContent => (
                             StatusCode::OK,
                             axum::Json(json!({
