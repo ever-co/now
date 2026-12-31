@@ -33,6 +33,7 @@ use ever_now_checkout::CheckoutDeps;
 use ever_now_checkout::backend::{
     GrantKind, GrantedPayee, PayeeRecord, RegisteredPayee, RevokeOutcome, RouteOutcome, payee_id,
 };
+use ever_now_checkout::payouts::{self, StartedFrom};
 use ever_now_core::PlatformEntity;
 use serde::Deserialize;
 use sqlx::Acquire as _;
@@ -397,14 +398,14 @@ pub async fn onboard(
         None => deps.web_url.clone(),
     };
     let now = OffsetDateTime::now_utc();
-    let started = ever_now_checkout::payouts::onboard_at(
+    let started = payouts::onboard_at(
         pool,
         deps,
         &owner.id,
         &profile_url,
         email,
         &body.country,
-        now,
+        StartedFrom::Workspace(&caller.workspace.id),
     )
     .await
     .map_err(service_unavailable)?;

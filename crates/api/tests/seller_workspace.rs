@@ -3969,7 +3969,7 @@ async fn a_seller_of_record_payee_is_registered_by_staff_and_attached_by_the_own
         "http://web.test",
         holder.email.as_deref().unwrap(),
         "US",
-        OffsetDateTime::now_utc(),
+        ever_now_checkout::payouts::StartedFrom::Payouts,
     )
     .await
     .unwrap()
@@ -4407,7 +4407,7 @@ async fn ownership_does_not_move_while_accounts_are_paid_into_the_owners_own_pay
         "http://web.test",
         holder.email.as_deref().unwrap(),
         "US",
-        OffsetDateTime::now_utc(),
+        ever_now_checkout::payouts::StartedFrom::Payouts,
     )
     .await
     .unwrap()

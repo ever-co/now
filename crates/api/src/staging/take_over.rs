@@ -42,7 +42,7 @@
 use ever_now_auth::workspace::{self, ActorKind, OwnedAccount, Workspace};
 use ever_now_checkout::CheckoutDeps;
 use ever_now_checkout::backend::{GrantKind, GrantedPayee, RouteOutcome, payee_id};
-use ever_now_checkout::payouts::{OnboardRefusal, onboard_at};
+use ever_now_checkout::payouts::{OnboardRefusal, StartedFrom, onboard_at};
 use ever_now_core::{EverNowError, PlatformEntity};
 use ever_now_payments_api::RailRef;
 use ever_now_plugin_auction::{listing, store as auction};
@@ -252,7 +252,7 @@ async fn onboard(
     owner: &ever_now_auth::Account,
     email: &str,
     country: &str,
-    now: OffsetDateTime,
+    workspace_id: &str,
 ) -> Result<String, StagingError> {
     let Some(pool) = state.pool.as_ref() else {
         return Err(StagingError::Failed("no database".to_owned()));
@@ -263,7 +263,8 @@ async fn onboard(
         Some(handle) => ever_now_core::profile_url(&deps.web_url, handle),
         None => deps.web_url.clone(),
     };
-    match onboard_at(pool, deps, &owner.id, &profile_url, email, country, now)
+    let from = StartedFrom::Workspace(workspace_id);
+    match onboard_at(pool, deps, &owner.id, &profile_url, email, country, from)
         .await
         .map_err(failed)?
     {
@@ -864,7 +865,7 @@ where
             &ready.owner,
             &ready.email,
             &ready.country,
-            now,
+            &ready.ws.id,
         )
         .await
         {

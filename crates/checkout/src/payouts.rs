@@ -340,6 +340,29 @@ pub async fn standing(
     }
 }
 
+/// The page an onboarding was started on, and so the one the rail sends the person back to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StartedFrom<'a> {
+    /// A seller's own payouts page.
+    Payouts,
+    /// The page of the workspace with this id. Its owner may hold no handle, and the payouts page
+    /// has nothing to show such a person.
+    Workspace(&'a str),
+}
+
+impl StartedFrom<'_> {
+    fn return_to(self, web_url: &str) -> ReturnTo {
+        let (page, separator) = match self {
+            Self::Payouts => (format!("{web_url}/dashboard/payouts"), '?'),
+            Self::Workspace(id) => (format!("{web_url}/dashboard/workspace?w={id}"), '&'),
+        };
+        ReturnTo {
+            success: format!("{page}{separator}return=1"),
+            cancel: format!("{page}{separator}refresh=1"),
+        }
+    }
+}
+
 /// Starts (or resumes) Express onboarding, returning the link the payee follows.
 ///
 /// The position is created on the first call and reused thereafter; only the link is new each
@@ -355,13 +378,13 @@ pub async fn onboard(
     handle: &str,
     contact: &str,
     country: &str,
-    now: OffsetDateTime,
 ) -> Result<std::result::Result<(String, OffsetDateTime), OnboardRefusal>> {
     // Built once and handed to BOTH the request and the key, so the two cannot drift: a key
     // derived from a differently-spelled profile URL than the one sent is a key that stops
     // matching the request it is supposed to identify.
     let profile_url = ever_now_core::profile_url(&deps.web_url, handle);
-    onboard_at(pool, deps, account_id, &profile_url, contact, country, now).await
+    let from = StartedFrom::Payouts;
+    onboard_at(pool, deps, account_id, &profile_url, contact, country, from).await
 }
 
 /// [`onboard`] for a payee whose public page is not a seller's own — a workspace's own payee
@@ -378,7 +401,7 @@ pub async fn onboard_at(
     profile_url: &str,
     contact: &str,
     country: &str,
-    now: OffsetDateTime,
+    from: StartedFrom<'_>,
 ) -> Result<std::result::Result<(String, OffsetDateTime), OnboardRefusal>> {
     let entity = deps.scope.platform_entity.clone();
     let existing = {
@@ -399,10 +422,7 @@ pub async fn onboard_at(
             profile_url: profile_url.clone(),
             country: country.to_ascii_uppercase(),
             position: existing.as_ref().map(|record| record.position.clone()),
-            return_to: ReturnTo {
-                success: format!("{}/dashboard/payouts?return=1", deps.web_url),
-                cancel: format!("{}/dashboard/payouts?refresh=1", deps.web_url),
-            },
+            return_to: from.return_to(&deps.web_url),
             // Per REQUEST, never per click: the link is disposable, the account is not, and a
             // seller who corrects their country — or their address, or their handle — is making a
             // different request rather than repeating the last one. See the module note on the
@@ -430,7 +450,6 @@ pub async fn onboard_at(
         deps.backend
             .remember_payee(&mut conn, &entity, account_id, &link.position)
             .await?;
-        let _ = now;
     }
     Ok(Ok((link.url, link.expires_at)))
 }
@@ -461,9 +480,35 @@ fn upstream(error: impl core::fmt::Display) -> EverNowError {
 #[cfg(test)]
 mod tests {
     use super::{
-        OUTSIDE_PAYOUT_REGIONS, OnboardRefusal, PAYEE_KIND, payee_idempotency_key, refusal_of,
+        OUTSIDE_PAYOUT_REGIONS, OnboardRefusal, PAYEE_KIND, StartedFrom, payee_idempotency_key,
+        refusal_of,
     };
     use ever_now_payments_api::RailError;
+
+    /// The rail sends a person back to the page they left. A workspace's owner sent to the seller's
+    /// payouts page is told to claim a handle, right after setting payouts up.
+    #[test]
+    fn the_rail_returns_a_person_to_the_page_they_started_on() {
+        let site = "https://now.ever.example";
+        let own = StartedFrom::Payouts.return_to(site);
+        assert_eq!(
+            own.success,
+            "https://now.ever.example/dashboard/payouts?return=1"
+        );
+        assert_eq!(
+            own.cancel,
+            "https://now.ever.example/dashboard/payouts?refresh=1"
+        );
+        let workspace = StartedFrom::Workspace("01JWORKSPACE").return_to(site);
+        assert_eq!(
+            workspace.success,
+            "https://now.ever.example/dashboard/workspace?w=01JWORKSPACE&return=1"
+        );
+        assert_eq!(
+            workspace.cancel,
+            "https://now.ever.example/dashboard/workspace?w=01JWORKSPACE&refresh=1"
+        );
+    }
 
     /// A country's refusal is the rails' own phrase and nothing else is taken for one.
     #[test]

@@ -143,17 +143,9 @@ pub async fn onboard(
                 .to_owned(),
         ));
     };
-    let started = payouts::onboard(
-        pool,
-        deps,
-        &account.id,
-        &handle,
-        email,
-        &body.country,
-        OffsetDateTime::now_utc(),
-    )
-    .await
-    .map_err(service_unavailable)?;
+    let started = payouts::onboard(pool, deps, &account.id, &handle, email, &body.country)
+        .await
+        .map_err(service_unavailable)?;
     match started {
         Ok((url, expires_at)) => Ok(Json(serde_json::json!({
             "url": url,
