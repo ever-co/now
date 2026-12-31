@@ -155,6 +155,18 @@ async fn a_screen_that_cannot_answer_logs_under_ever_now_moderation() {
         assert_eq!(seen[0], "ever_now.moderation", "{label}");
     }
 
+    // An account without credit logs that it needs a top-up, then the hold, both where the alert
+    // listens.
+    let broke = screen(Err(GatewayError::ClientError { status: 402 }));
+    let targets = Targets::default();
+    let guard = tracing::subscriber::set_default(targets.clone());
+    assert!(!broke.screen(&request).await.publishes());
+    drop(guard);
+    assert_eq!(
+        targets.seen(),
+        ["ever_now.moderation", "ever_now.moderation"]
+    );
+
     // The control: a screen that answers logs nothing, so the lines above are the failures'.
     let clean = screen(Ok(r#"{"verdict":"pass","categories":[]}"#));
     let targets = Targets::default();
