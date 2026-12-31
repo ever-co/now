@@ -23,6 +23,7 @@ const PAGES = [
   "/pricing",
   "/manifesto",
   "/start",
+  "/hire",
   "/tags",
   "/daily",
   "/stats",

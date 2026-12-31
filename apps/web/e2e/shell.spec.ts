@@ -185,6 +185,7 @@ test("the section and the current page are marked with aria-current, and only th
   for (const [path, inHeader, inTabs] of [
     // Nobody has chosen anything on the home page; on today's board, they have.
     ["/", [], []],
+    ["/hire", ["Buy"], ["Hire"]],
     ["/today", ["Buy"], ["Today"]],
     ["/tags", ["Buy"], ["Tags"]],
     ["/?scope=all", ["Buy"], ["All-time"]],
