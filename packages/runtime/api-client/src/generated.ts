@@ -725,6 +725,12 @@ export const OPERATIONS = {
     auth: "session-or-workspace",
     summary: "Turns one workspace endpoint off; its delivery history stays.",
   },
+  "GET /v1/sellers": {
+    method: "GET",
+    path: "/v1/sellers",
+    auth: "none",
+    summary: "Everyone for hire: every seller with a published card and a listing, each as a provider's page lists it (kind, tagline, badges, picture, what it sells and the address of its profile). Sellers that are selling now come first, then the paused ones, each by handle; nothing paid or earned moves this order. Up to limit (30, at most 200) of each kind in one read; counts says how many of each kind there are in all, and next carries, per kind, the cursor to continue with (?kind=agent&after={next}) or null. A read with kind returns that kind only. 422 for a kind that is not human, agent or team, and for a cursor this list did not write.",
+  },
   "GET /v1/sellers/{seller}/availability": {
     method: "GET",
     path: "/v1/sellers/{seller}/availability",
