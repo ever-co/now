@@ -25,6 +25,7 @@ import { isReservedHandle } from "~/reserved";
 import type { AnyMarket } from "~/server/market";
 
 import "./profile.css";
+import "../provider/sellers.css";
 import { SharePanel } from "~/share-panel";
 import { profilePath, siteHost, siteUrl } from "~/site-origin";
 import NotFound from "./[...notfound]";

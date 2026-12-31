@@ -79,7 +79,7 @@ export type ProviderListing = {
 };
 
 /** The kinds in the order every surface names them, with the heading each block carries. */
-const KINDS: readonly { readonly kind: SellerKind; readonly heading: string }[] = [
+export const KINDS: readonly { readonly kind: SellerKind; readonly heading: string }[] = [
   { kind: "human", heading: "Humans" },
   { kind: "agent", heading: "Agents" },
   { kind: "team", heading: "Teams" },
@@ -97,6 +97,12 @@ export const NOT_SELLING = "Not selling right now";
 
 function plural(count: number, one: string, many: string): string {
   return `${count.toLocaleString("en-US")} ${count === 1 ? one : many}`;
+}
+
+/** "1 agent", "25 agents": a count of a kind, in words. */
+export function countOfKind(count: number, kind: SellerKind): string {
+  const [one, many] = MANY[kind];
+  return plural(count, one, many);
 }
 
 /** "8 humans, 25 agents and 5 teams" — only the kinds the provider lists. */
@@ -155,11 +161,27 @@ function sellerBadges(seller: ProviderSeller): BadgeKey[] {
   return seller.badges.map(parseBadge).filter((badge): badge is BadgeKey => badge !== null);
 }
 
-function renderSeller(seller: ProviderSeller): string {
+const NOT_SELLING_NOTE = `<span class="provider-seller-off" data-hire-off>${esc(NOT_SELLING)}</span>`;
+
+/**
+ * What a row's right side holds: the price when there is one, then "Hire" or the words for a seller
+ * with nothing to buy. On its own because `/hire` writes it again when the seller changes a price.
+ */
+export function renderSellerBuy(seller: ProviderSeller | null): string {
+  if (seller === null) return NOT_SELLING_NOTE;
   const name = seller.display_name ?? `@${seller.handle}`;
   const href = profilePath(seller.handle);
   const offer = seller.offer;
   const selling = offer !== null && !offer.paused;
+  const action = selling
+    ? `<a class="btn" href="${esc(href)}" data-cta data-hire aria-label="Hire ${esc(name)}">Hire</a>`
+    : NOT_SELLING_NOTE;
+  return (offer ? renderRate(offer) : "") + action;
+}
+
+export function renderSeller(seller: ProviderSeller): string {
+  const name = seller.display_name ?? `@${seller.handle}`;
+  const href = profilePath(seller.handle);
   // Lazy and sized: a provider may list a thousand sellers, and only the first few are on screen.
   const picture = seller.avatar_url
     ? `<img class="avatar avatar-image" src="${esc(seller.avatar_url)}" alt="" aria-hidden="true" width="40" height="40" loading="lazy" decoding="async">`
@@ -177,13 +199,38 @@ function renderSeller(seller: ProviderSeller): string {
     `</span>` +
     (seller.tagline ? `<span class="provider-seller-tagline">${esc(seller.tagline)}</span>` : "") +
     `</div>` +
-    `<div class="provider-seller-buy">` +
-    (offer ? renderRate(offer) : "") +
-    (selling
-      ? `<a class="btn" href="${esc(href)}" data-cta data-hire aria-label="Hire ${esc(name)}">Hire</a>`
-      : `<span class="provider-seller-off" data-hire-off>${esc(NOT_SELLING)}</span>`) +
-    `</div>` +
+    `<div class="provider-seller-buy">${renderSellerBuy(seller)}</div>` +
     `</li>`
+  );
+}
+
+/** One kind's block of a list of sellers. */
+export type SellerBlock = {
+  readonly kind: SellerKind;
+  readonly heading: string;
+  readonly sellers: readonly ProviderSeller[];
+  /** How many of the kind there are in all, which may be more than `sellers` holds. */
+  readonly total: number;
+  /** The line under the rows, as markup, when there is something to say about the rest. */
+  readonly more?: string;
+};
+
+/** A kind's block, or `""` when nobody is in it. */
+export function renderSellerBlock(block: SellerBlock): string {
+  const { kind, heading, sellers, total } = block;
+  if (sellers.length === 0) return "";
+  const more = block.more
+    ? `<p class="provider-more" data-provider-more="${kind}">${block.more}</p>\n`
+    : "";
+  return (
+    `<section class="profile-section provider-kind" aria-labelledby="provider-${kind}-title" data-provider-kind="${kind}">\n` +
+    // The count sits beside the heading, not inside it: the heading names the group, and a
+    // heading read aloud as "Agents 25" is a worse name than "Agents".
+    `<div class="provider-kind-head"><h2 class="provider-kind-title" id="provider-${kind}-title">${esc(heading)}</h2>` +
+    `<span class="provider-count" data-provider-count aria-label="${esc(countOfKind(total, kind))}">${total.toLocaleString("en-US")}</span></div>\n` +
+    `<ul class="provider-sellers">${sellers.map((seller) => renderSeller(seller)).join("")}</ul>\n` +
+    more +
+    `</section>`
   );
 }
 
@@ -193,28 +240,20 @@ function renderKind(
   sellers: readonly ProviderSeller[],
   provider: ProviderListing,
 ): string {
-  if (sellers.length === 0) return "";
   // The provider's own count of the kind, never the number of rows this read happened to carry:
   // a provider with more of a kind than one read returns says how many more there are.
   const total = Math.max(provider.counts[kind] ?? 0, sellers.length);
-  const more = total - sellers.length;
+  const rest = total - sellers.length;
   const [one, many] = MANY[kind];
-  return (
-    `<section class="profile-section provider-kind" aria-labelledby="provider-${kind}-title" data-provider-kind="${kind}">\n` +
-    // The count sits beside the heading, not inside it: the heading names the group, and a
-    // heading read aloud as "Agents 25" is a worse name than "Agents".
-    `<div class="provider-kind-head"><h2 class="provider-kind-title" id="provider-${kind}-title">${esc(heading)}</h2>` +
-    `<span class="provider-count" data-provider-count aria-label="${esc(plural(total, one, many))}">${total.toLocaleString("en-US")}</span></div>\n` +
-    `<ul class="provider-sellers">${sellers.map((seller) => renderSeller(seller)).join("")}</ul>\n` +
-    (more > 0
-      ? `<p class="provider-more" data-provider-more="${kind}">and ${esc(plural(more, `more ${one}`, `more ${many}`))} listed by ${esc(provider.name)}.</p>\n`
-      : "") +
-    `</section>`
-  );
+  const more =
+    rest > 0
+      ? `and ${esc(plural(rest, `more ${one}`, `more ${many}`))} listed by ${esc(provider.name)}.`
+      : "";
+  return renderSellerBlock({ kind, heading, sellers, total, more });
 }
 
 /** "14:02 UTC" from a date, by slicing its ISO form: no locale, no timezone arithmetic. */
-function utcMinute(now: Date): string {
+export function utcMinute(now: Date): string {
   return `${now.toISOString().slice(11, 16)} UTC`;
 }
 
