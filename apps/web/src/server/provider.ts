@@ -43,6 +43,7 @@ const SELLER_KEYS = [
 const OFFER_KEYS = [
   "mode",
   "list_price_minor",
+  "standard_price_minor",
   "floor_minor",
   "block_nanos",
   "currency",

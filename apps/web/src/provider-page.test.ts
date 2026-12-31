@@ -269,6 +269,29 @@ describe("one seller's row", () => {
     expect(offerText(offer({ currency: "EUR", list_price_minor: 1_250 }))).toBe("12.50 EUR/h");
   });
 
+  it("states an auction's standard price under its lower floor, and nothing without one", () => {
+    const promo = offer({
+      mode: "auction",
+      list_price_minor: 4_900,
+      standard_price_minor: 4_900,
+      floor_minor: 1_500,
+    });
+    const page = mount({
+      ...PROVIDER,
+      sellers: [
+        seller("promo", { offer: promo }),
+        seller("passed", { offer: { ...promo, floor_minor: 5_000 } }),
+        seller("fixed", { offer: offer({ standard_price_minor: 2_900 }) }),
+      ],
+    });
+    const rate = row(page, "promo")?.querySelector("[data-rate]");
+    expect(rate?.textContent).toContain("from $15.00 · 1-hour block");
+    expect(rate?.querySelector("[data-standard-price]")?.textContent).toBe("standard $49.00");
+    // The controls: bidding has passed it, and a fixed price is its own standard price.
+    expect(row(page, "passed")?.querySelector("[data-standard-price]")).toBeNull();
+    expect(row(page, "fixed")?.querySelector("[data-standard-price]")).toBeNull();
+  });
+
   it("escapes what a seller wrote", () => {
     const page = mount({
       ...PROVIDER,

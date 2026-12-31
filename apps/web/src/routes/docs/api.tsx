@@ -338,7 +338,7 @@ const GROUPS: readonly Group[] = [
   },
   {
     section: S["seller-workspace"],
-    note: "A provider that lists many profiles opens one workspace: its people sign in as themselves, it owns any number of seller accounts that have one handle each and no e-mail or login of their own, and its Ever Ops instance acts through a workspace credential (Authorization: Bearer ever_now_ws_...). The credential acts only on /v1/seller-workspace, inside the scopes the owner chose: accounts.write, listing.write, availability.write, webhooks.write, events.read, payouts.route, payouts.read, usage.write, trial.decide. It never buys, signs in, or reaches /v1/my, staff, key, payee or membership routes, which answer 403 workspace_credential_not_accepted. A person who belongs to several workspaces names one in the Ever-Now-Workspace header. Owner-only actions need the owner's second factor in the Ever-Now-Second-Factor header. Every write is audited, and an account or credential of another workspace answers 404.",
+    note: "A provider that lists many profiles opens one workspace: its people sign in as themselves, it owns any number of seller accounts that have one handle each and no e-mail or login of their own, and its Ever Ops instance acts through a workspace credential (Authorization: Bearer ever_now_ws_...). The credential acts only on /v1/seller-workspace, inside the scopes the owner chose: accounts.write, listing.write, availability.write, webhooks.write, events.read, payouts.route, payouts.read, usage.write, trial.decide. It never buys, signs in, or reaches /v1/my, staff, key, payee or membership routes, which answer 403 workspace_credential_not_accepted. A person who belongs to several workspaces names one in the Ever-Now-Workspace header. Workspace two-factor authentication is optional for non-staff owners. Once enabled, owner-only actions require a current authenticator code in the Ever-Now-Second-Factor header. Every write is audited, and an account or credential of another workspace answers 404.",
     routes: [
       {
         method: "GET",
@@ -363,7 +363,7 @@ const GROUPS: readonly Group[] = [
       {
         method: "POST",
         path: "/v1/my/second-factor/enrol",
-        what: "Mints an authenticator seed and ten recovery codes, returned once. Replacing a factor you already have needs its current code in Ever-Now-Second-Factor. Refused naming EVER_NOW_TOTP_KEY on a deployment without one. At most five a minute for one account: the sixth answers 429 enrol_rate_limited with Retry-After and changes nothing, so the seed you began before it still stands. Each workspace you own gets a second_factor.enrol row in its audit log when you begin setting a factor up and when you replace a live one, not when you begin again over an enrolment you never confirmed.",
+        what: "Returns a one-time setup URI and ten recovery codes. Scan the QR code in your workspace or enter the key manually. Replacing a factor you already have needs its current code in Ever-Now-Second-Factor. Refused naming EVER_NOW_TOTP_KEY on a deployment without one. At most five a minute for one account: the sixth answers 429 enrol_rate_limited with Retry-After and changes nothing, so the seed you began before it still stands. Each workspace you own gets a second_factor.enrol row in its audit log when you begin setting a factor up and when you replace a live one, not when you begin again over an enrolment you never confirmed.",
         auth: "session required.",
       },
       {
@@ -376,7 +376,7 @@ const GROUPS: readonly Group[] = [
       {
         method: "POST",
         path: "/v1/my/second-factor/recover",
-        what: "For a person who has lost their authenticator: spends one of the ten recovery codes and ends the second factor, so a new one can be set up without the old code. In one step the code is spent, the factor is turned off and the lost authenticator's codes stop being accepted, every other session of the account is signed out, the account's address is mailed, and each workspace the person owns gets a second_factor.recover row in its audit log. Owner-only actions answer second_factor_required until a new factor is confirmed. A code works once; a wrong, used or superseded one answers 403 recovery_code_invalid and counts toward the same lockout as a wrong authenticator code (429 while locked, and a valid code is then refused unspent). With no factor enrolled it answers 409 second_factor_not_enrolled and spends nothing. Answers sessions_signed_out. GET /v1/seller-workspace reports the codes that can be spent under caller.second_factor.recovery_codes_left. A staff capability holder recovers on the admin site instead.",
+        what: "For a person who has lost their authenticator: spends one of the ten recovery codes and ends the second factor, so a new one can be set up without the old code. In one step the code is spent, the factor is turned off and the lost authenticator's codes stop being accepted, every other session of the account is signed out, the account's address is mailed, and each workspace the person owns gets a second_factor.recover row in its audit log. After recovery a non-staff owner can act without a code until a new factor is confirmed. A code works once; a wrong, used or superseded one answers 403 recovery_code_invalid and counts toward the same lockout as a wrong authenticator code (429 while locked, and a valid code is then refused unspent). With no factor enrolled it answers 409 second_factor_not_enrolled and spends nothing. Answers sessions_signed_out. GET /v1/seller-workspace reports the codes that can be spent under caller.second_factor.recovery_codes_left. A staff capability holder recovers on the admin site instead.",
         body: "code",
         auth: "session required.",
       },
@@ -450,13 +450,13 @@ const GROUPS: readonly Group[] = [
         path: "/v1/seller-workspace/credentials",
         what: "Mints a credential with the scopes you name and returns its token once; it carries no spend caps because it has no buy-side authority at all. A credential can never mint, widen or rotate a credential.",
         body: "name, scopes",
-        auth: "owner session with Ever-Now-Second-Factor.",
+        auth: "owner session, plus Ever-Now-Second-Factor if enrolled.",
       },
       {
         method: "POST",
         path: "/v1/seller-workspace/credentials/{id}/revoke",
         what: "Turns one off, immediately. Its row stays for the audit.",
-        auth: "owner session with Ever-Now-Second-Factor.",
+        auth: "owner session, plus Ever-Now-Second-Factor if enrolled.",
       },
       {
         method: "GET",
@@ -469,20 +469,20 @@ const GROUPS: readonly Group[] = [
         path: "/v1/seller-workspace/members",
         what: "Invites a person as admin or member, or changes a member's role, and sends a magic link to their own address. The invitation becomes a live role only when they accept it. Admins change what a credential can; members read.",
         body: "email, role (admin or member)",
-        auth: "owner session with Ever-Now-Second-Factor.",
+        auth: "owner session, plus Ever-Now-Second-Factor if enrolled.",
       },
       {
         method: "POST",
         path: "/v1/seller-workspace/members/{id}/remove",
         what: "Removes a non-owner member. The owner leaves only by transferring ownership first.",
-        auth: "owner session with Ever-Now-Second-Factor.",
+        auth: "owner session, plus Ever-Now-Second-Factor if enrolled.",
       },
       {
         method: "POST",
         path: "/v1/seller-workspace/ownership",
         what: "Hands the workspace to one of its admins; the old owner stays as an admin, so a workspace is never ownerless.",
         body: "to_account_id",
-        auth: "owner session with Ever-Now-Second-Factor.",
+        auth: "owner session, plus Ever-Now-Second-Factor if enrolled.",
       },
       {
         method: "GET",
@@ -554,20 +554,20 @@ const GROUPS: readonly Group[] = [
         path: "/v1/seller-workspace/payees",
         what: "Attaches a seller-of-record payee to the workspace. Refused without the terms version the owner was shown.",
         body: "payee_id, accept_terms_version",
-        auth: "owner session with Ever-Now-Second-Factor.",
+        auth: "owner session, plus Ever-Now-Second-Factor if enrolled.",
       },
       {
         method: "POST",
         path: "/v1/seller-workspace/payees/onboard",
         what: "Starts or resumes onboarding of the workspace's own payee at the payment rail and returns the rail's link. The KYC record is the owner's; the workspace holds it as its own payee from the first call.",
         body: "country (ISO-3166 alpha-2)",
-        auth: "owner session with Ever-Now-Second-Factor.",
+        auth: "owner session, plus Ever-Now-Second-Factor if enrolled.",
       },
       {
         method: "POST",
         path: "/v1/seller-workspace/payees/{id}/detach",
         what: "Detaches a payee. Refused with 409 payee_in_use while any account is routed to it.",
-        auth: "owner session with Ever-Now-Second-Factor.",
+        auth: "owner session, plus Ever-Now-Second-Factor if enrolled.",
       },
       {
         method: "PUT",
@@ -800,7 +800,7 @@ const GROUPS: readonly Group[] = [
       {
         method: "GET",
         path: "/v1/sellers/{seller}/market",
-        what: "What a purchase surface renders: the mode (buy_now, auction, fixed_price or paused), the currency, the floor and what a buy-now would charge or, on a live round, the leader, the minimum next bid, the scheduled close and the hard cap. The concrete slot start and end datetime is on the response either way. kind says what the seller IS (human or agent), and kind_source says on whose authority: declared when the seller wrote it on their card, boards when they never did and this is the segment of the first board they paid rank onto. Both fields are ABSENT for a seller who has neither declared a kind nor ranked anywhere; absence means nobody has said, and a reader that renders it as human is stating something Ever Now did not. A fixed-price listing answers mode fixed_price with its list_price_minor (per hour), every offer with its price_minor, what it would charge a buyer with no purchases this month (charged_at_price_minor), whether it reaches the minimum sale and its slot, the next start on the earliest of the seller's lanes, and, for a team, billing { mode, badge, sentence }. 404 when the seller lists no time.",
+        what: "What a purchase surface renders: the mode (buy_now, auction, fixed_price or paused), the currency, the floor and what a buy-now would charge or, on a live round, the leader, the minimum next bid, the scheduled close and the hard cap. The concrete slot start and end datetime is on the response either way. kind says what the seller IS (human or agent), and kind_source says on whose authority: declared when the seller wrote it on their card, boards when they never did and this is the segment of the first board they paid rank onto. Both fields are ABSENT for a seller who has neither declared a kind nor ranked anywhere; absence means nobody has said, and a reader that renders it as human is stating something Ever Now did not. A fixed-price listing answers mode fixed_price with its list_price_minor (per hour), every offer with its price_minor, what it would charge a buyer with no purchases this month (charged_at_price_minor), whether it reaches the minimum sale and its slot, the next start on the earliest of the seller's lanes, and, for a team, billing { mode, badge, sentence }. An auction whose seller states a standard price beside the floor adds list_price_minor (per hour) and standard_price_minor (the same price for the block on sale); neither is ever charged, and neither is present when the seller states none. 404 when the seller lists no time.",
         auth: "none.",
       },
       {
@@ -814,7 +814,7 @@ const GROUPS: readonly Group[] = [
       {
         method: "GET",
         path: "/v1/providers/{handle}",
-        what: "A provider's public page: a seller workspace that holds a handle of its own and lists its sellers. Returns { handle, name, href, counts: { human, agent, team }, sellers, per_kind, next: { human, agent, team } }, the sellers in the order the provider created them, each { handle, display_name, tagline, kind, badges, avatar_url, href, offer }. Every href is that handle's page, /@{handle}. offer is null for a seller that lists nothing, else { mode, list_price_minor (a fixed price's hourly rate; null for an auction), floor_minor, block_nanos, currency, paused }. One read carries at most per_kind (200) sellers of each kind. counts is how many of each kind the provider lists in all, so a count larger than the sellers of that kind in the read means there are more, and next names, per kind, the handle to continue after, or null when that kind is complete. A read with kind carries that kind only: its sellers, its count and its cursor, with the other two counts null. A seller its workspace deactivated or staff suspended is not listed. 404 for any handle that is not a provider's page, including a provider that staff suspended. 422 for a kind that is not one of the three. Answers If-None-Match with 304, as a profile does.",
+        what: "A provider's public page: a seller workspace that holds a handle of its own and lists its sellers. Returns { handle, name, href, counts: { human, agent, team }, sellers, per_kind, next: { human, agent, team } }, the sellers in the order the provider created them, each { handle, display_name, tagline, kind, badges, avatar_url, href, offer }. Every href is that handle's page, /@{handle}. offer is null for a seller that lists nothing, else { mode, list_price_minor (a fixed price's hourly rate, or the standard price an auction states beside its floor; null when it states none), standard_price_minor (only on an auction that states one: that price for the block), floor_minor, block_nanos, currency, paused }. One read carries at most per_kind (200) sellers of each kind. counts is how many of each kind the provider lists in all, so a count larger than the sellers of that kind in the read means there are more, and next names, per kind, the handle to continue after, or null when that kind is complete. A read with kind carries that kind only: its sellers, its count and its cursor, with the other two counts null. A seller its workspace deactivated or staff suspended is not listed. 404 for any handle that is not a provider's page, including a provider that staff suspended. 422 for a kind that is not one of the three. Answers If-None-Match with 304, as a profile does.",
         query:
           "kind (human, agent or team: that kind only), after (with kind: the next value of the previous read)",
         auth: "none.",
@@ -855,7 +855,7 @@ const GROUPS: readonly Group[] = [
       {
         method: "PUT",
         path: "/v1/sellers/{seller}/listing",
-        what: "Creates or updates the seller's listing and answers 204. A floor below the $5 minimum is refused with 422 here, at listing time, so no buyer can reach a checkout that could not complete. mode chooses how the listing sells: auction (the floor, raised to the winning price by every sale) or fixed_price (an hourly list_price_minor that no sale moves, the one-block offer at that price, and up to five hour-block offers, each { hours, discount_bps } with a discount of at most 9000 basis points, replaced wholesale on every save). Every offer, the one-block offer included, must reach the $5 minimum sale or the save is 422; an offer's price is rounded down to the cent. The four fields are written together and only with mode; a body without mode keeps what is stored. A mode change while a round is open is 409 with the round's own sentence and applies once it closes, and switching back to auction takes the floor from the same body. billing_mode team_rate says the list price is one rate for a team; per_member is 422 until usage reports exist (\"Billed per member charges each member's own minutes, which needs usage reports — not available yet\").",
+        what: "Creates or updates the seller's listing and answers 204. A floor below the $5 minimum is refused with 422 here, at listing time, so no buyer can reach a checkout that could not complete. mode chooses how the listing sells: auction (the floor, raised to the winning price by every sale, and an optional list_price_minor: the standard price per hour, shown beside the floor and never charged) or fixed_price (an hourly list_price_minor that no sale moves, the one-block offer at that price, and up to five hour-block offers, each { hours, discount_bps } with a discount of at most 9000 basis points, replaced wholesale on every save). Every offer, the one-block offer included, must reach the $5 minimum sale or the save is 422; an offer's price is rounded down to the cent. The four fields are written together and only with mode; a body without mode keeps what is stored. A mode change while a round is open is 409 with the round's own sentence and applies once it closes, and switching back to auction takes the floor from the same body. billing_mode team_rate says the list price is one rate for a team; per_member is 422 until usage reports exist (\"Billed per member charges each member's own minutes, which needs usage reports — not available yet\").",
         body: "block_minutes, floor_minor, currency, lead_minutes, escrow, start_rule (optional: queue or operator_slots), mode (optional: auction or fixed_price), list_price_minor, offers, billing_mode (optional: team_rate)",
         auth: OWNS_HANDLE,
       },

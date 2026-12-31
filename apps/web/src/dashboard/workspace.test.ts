@@ -36,7 +36,7 @@ const account = (over: Partial<WorkspaceAccount>): WorkspaceAccount => ({
   deactivated: false,
   suspended: false,
   payee: null,
-  listing_version: null,
+  listing_version: "v1",
   ...over,
 });
 
@@ -46,6 +46,22 @@ describe("filterAccounts", () => {
     account({ id: "2", kind: "human", paused: true, payee: null }),
     account({ id: "3", kind: "agent", paused: true, payee: "payee_b" }),
   ];
+
+  it("matches the displayed status and searches handles case-insensitively", () => {
+    const rows = [
+      ...accounts,
+      account({ id: "4", deactivated: true }),
+      account({ id: "5", suspended: true }),
+      account({ id: "6", handle: null }),
+      account({ id: "7", listing_version: null }),
+    ];
+    expect(filterAccounts(rows, { paused: "no", handle: "AGENT-A" }).map((row) => row.id)).toEqual([
+      "1",
+    ]);
+    expect(filterAccounts(rows, { paused: "suspended" }).map((row) => row.id)).toEqual(["5"]);
+    expect(filterAccounts(rows, { paused: "unlisted" }).map((row) => row.id)).toEqual(["6", "7"]);
+    expect(filterAccounts(rows, { handle: "other" })).toEqual([]);
+  });
 
   it("keeps everything with no filter (the control)", () => {
     expect(filterAccounts(accounts, {}).map((a) => a.id)).toEqual(["1", "2", "3"]);
@@ -241,19 +257,18 @@ describe("setupSteps", () => {
 
   it("lists, for an owner who has just taken over, what is left in the order it is done", () => {
     const steps = setupSteps(overview("owner", { terms: true }), [], fresh);
-    expect(steps.map((step) => step.key)).toEqual(["terms", "factor", "payee", "route", "resume"]);
+    expect(steps.map((step) => step.key)).toEqual(["terms", "payee", "route", "resume"]);
     expect(state(steps)).toEqual({
       terms: true,
-      factor: false,
       payee: false,
       route: false,
       resume: false,
     });
-    expect(steps[3]?.detail).toBe(
-      "2 accounts have no payee. A paused one cannot be put on sale until it is routed; one already on sale is charged and its share stays owed.",
+    expect(steps[2]?.detail).toBe(
+      "2 accounts have no payee. Assign a payee before resuming sales. Any existing proceeds stay owed.",
     );
-    expect(steps[4]?.detail).toBe(
-      "2 accounts are listed and paused: public, with a price, and not for sale.",
+    expect(steps[3]?.detail).toBe(
+      "2 accounts are listed and paused. Buyers can see the price but cannot buy yet.",
     );
     // Each unfinished step says where on the page it is done.
     expect(steps.filter((step) => !step.done).every((step) => step.href?.startsWith("#"))).toBe(
@@ -263,13 +278,13 @@ describe("setupSteps", () => {
 
   it("marks each step done by its own fact, one at a time", () => {
     const enrolled = { available: true, enrolled: true };
-    expect(
-      state(setupSteps(overview("owner", { terms: true, factor: enrolled }), [], fresh)).factor,
-    ).toBe(true);
+    expect(setupSteps(overview("owner", { terms: true, factor: enrolled }), [], fresh)).toEqual(
+      setupSteps(overview("owner", { terms: true }), [], fresh),
+    );
     // A payee that cannot receive yet is attached, and not done.
     const waiting = setupSteps(overview("owner"), [payee(false)], fresh);
     expect(state(waiting).payee).toBe(false);
-    expect(waiting[2]?.detail).toContain("cannot receive payouts yet");
+    expect(waiting[1]?.detail).toContain("cannot receive payouts yet");
     expect(state(setupSteps(overview("owner"), [payee(true)], fresh)).payee).toBe(true);
     const routed = fresh.map((row) => ({ ...row, payee: "payee_1" }));
     expect(state(setupSteps(overview("owner"), [payee(true)], routed)).route).toBe(true);
@@ -291,12 +306,11 @@ describe("setupSteps", () => {
     );
     expect(state(unread)).toEqual({
       terms: true,
-      factor: true,
       payee: true,
       route: false,
       resume: false,
     });
-    for (const step of [unread[3], unread[4]]) {
+    for (const step of [unread[2], unread[3]]) {
       expect(step?.detail).toBe(
         "The accounts could not be read just now, so this is not known. Reload the page.",
       );
@@ -312,18 +326,18 @@ describe("setupSteps", () => {
 
   it("counts one account in the singular", () => {
     const one = setupSteps(overview("owner"), [], [account({ payee: null, paused: true })]);
-    expect(one[3]?.detail).toContain("1 account has no payee");
-    expect(one[4]?.detail).toContain("1 account is listed and paused");
+    expect(one[2]?.detail).toContain("1 account has no payee");
+    expect(one[3]?.detail).toContain("1 account is listed and paused");
   });
 
-  it("says so when the deployment has no second factor to set up", () => {
+  it("never makes an unavailable factor a setup prerequisite", () => {
     const steps = setupSteps(
       overview("owner", { factor: { available: false, enrolled: false } }),
       [],
       fresh,
     );
     expect(steps[1]?.done).toBe(false);
-    expect(steps[1]?.detail).toContain("no second factor configured");
+    expect(steps.map((step) => step.key)).toEqual(["terms", "payee", "route", "resume"]);
   });
 
   it("treats a workspace opened by its owner as having accepted, and a set-up one as not", () => {

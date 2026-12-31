@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { isServer } from "solid-js/web";
 import { Icon } from "~/shell/icons";
 import { Launcher } from "~/shell/launcher";
 import { appTitle } from "~/shell/nav";
@@ -25,6 +26,7 @@ export function AppBar(props: { readonly path: string; readonly search: string }
         type="button"
         class="nav-icon desk-only"
         data-side-toggle
+        disabled={isServer || !document.documentElement.hasAttribute("data-app-ready")}
         aria-controls="site-drawer"
         aria-expanded="true"
         aria-label="Collapse or expand the sidebar"

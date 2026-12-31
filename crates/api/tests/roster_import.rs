@@ -842,6 +842,113 @@ async fn a_second_run_changes_nothing_and_a_changed_line_is_one_update() {
     assert_eq!(market["list_price_minor"], 3_900);
 }
 
+/// A roster's `minimum_bid_minor` sells the hour by bids beside the hourly rate, off its hour blocks;
+/// a sale that raised the floor is not undone by a re-run; and taking the line out puts the fixed
+/// price back. The control is the neighbour without one, which stays at its fixed price throughout.
+#[tokio::test]
+async fn a_minimum_bid_sells_the_hour_by_bids_and_a_rerun_keeps_what_a_sale_did() {
+    let Some(state) = app_state().await else {
+        return;
+    };
+    let mut fx = fixture();
+    fx.import(&state, false).await;
+    let market = async |handle: &str| {
+        let (status, market, _) = get(&state, &format!("/v1/sellers/{handle}/market")).await;
+        assert_eq!(status, StatusCode::OK, "{market}");
+        market
+    };
+    assert_eq!(market(&fx.human).await["list_price_minor"], 4_900);
+
+    // Both a person and a team: a team bills by its rate, which a minimum bid sets aside.
+    fx.roster["sellers"][0]["listing"]["minimum_bid_minor"] = json!(1_500);
+    fx.roster["sellers"][2]["listing"]["minimum_bid_minor"] = json!(2_000);
+    let set = fx.import(&state, false).await;
+    assert_eq!(set.problems(), 0, "{}", set.render());
+    let human = market(&fx.human).await;
+    assert_eq!(human["floor_minor"], 1_500, "{human}");
+    assert_eq!(human["standard_price_minor"], 4_900);
+    assert_eq!(market(&fx.team).await["floor_minor"], 2_000);
+    assert_eq!(market(&fx.agent).await["listing_mode"], "fixed_price");
+    // The provider's page states both amounts, and adds nothing to a fixed price.
+    let (_, page) = provider(&state, &fx.page).await;
+    let offer = |row: usize| &page["sellers"][row]["offer"];
+    assert_eq!(offer(0)["mode"], "auction", "{page}");
+    assert_eq!(offer(0)["floor_minor"], 1_500);
+    assert_eq!(offer(0)["standard_price_minor"], 4_900);
+    assert_eq!(offer(1)["mode"], "fixed_price");
+    assert!(offer(1).get("standard_price_minor").is_none(), "{page}");
+    let again = fx.import(&state, false).await;
+    assert_eq!(again.changes(), 0, "{}", again.render());
+
+    // A buyer pays $20 for the hour and the floor follows (D9). The roster still says $15.
+    let pool = state.pool.as_ref().expect("a pool");
+    sqlx::query(
+        "INSERT INTO p_auction.slot
+             (id, seller, buyer, amount_minor, currency, start_at, end_at, status, charged_minor,
+              capture_ref, release_state, settled_at)
+         VALUES ($1, $2, 'someone', 2000, 'USD', now(), now() + interval '1 hour', 'scheduled',
+                 2100, $1, 'none', now())",
+    )
+    .bind(unique("slot"))
+    .bind(&fx.human)
+    .execute(pool)
+    .await
+    .expect("a sale");
+    let raise = async |floor: i64| {
+        sqlx::query("UPDATE p_auction.listing SET floor_minor = $2 WHERE seller = $1")
+            .bind(&fx.human)
+            .bind(floor)
+            .execute(pool)
+            .await
+            .expect("a floor");
+    };
+    raise(2_000).await;
+    let kept = fx.import(&state, false).await;
+    assert_eq!(kept.changes(), 0, "{}", kept.render());
+    assert_eq!(market(&fx.human).await["floor_minor"], 2_000);
+    let held = step(&kept, &fx.human).floor_held.clone();
+    let words = held.expect("the run says why the roster's minimum is not the floor");
+    assert!(words.contains("2000") || words.contains("20.00"), "{words}");
+    assert!(words.contains("1500") || words.contains("15.00"), "{words}");
+    // What the seller set above the last sale is the roster's to restate, down to that sale and
+    // no further.
+    raise(3_000).await;
+    let restated = fx.import(&state, false).await;
+    assert_eq!(restated.changes(), 1, "{}", restated.render());
+    assert_eq!(market(&fx.human).await["floor_minor"], 2_000);
+    // The controls: a floor no sale explains is the roster's to state, and a sale at a fixed price
+    // is not one that bids made.
+    sqlx::query("UPDATE p_auction.slot SET lane = 0 WHERE seller = $1")
+        .bind(&fx.human)
+        .execute(pool)
+        .await
+        .expect("a sale at a fixed price");
+    raise(2_300).await;
+    let restated = fx.import(&state, false).await;
+    assert_eq!(restated.changes(), 1, "{}", restated.render());
+    assert!(step(&restated, &fx.human).floor_held.is_none());
+    assert_eq!(market(&fx.human).await["floor_minor"], 1_500);
+
+    let listing = &mut fx.roster["sellers"][0]["listing"];
+    listing
+        .as_object_mut()
+        .expect("a listing")
+        .remove("minimum_bid_minor");
+    fx.import(&state, false).await;
+    let back = market(&fx.human).await;
+    assert_eq!(back["listing_mode"], "fixed_price", "{back}");
+    assert_eq!(back["offers"].as_array().map(Vec::len), Some(4));
+
+    // Refused whole: a minimum that is no discount, and one under the minimum sale.
+    for (minimum, why) in [(4_900, "under hourly_rate_minor"), (100, "minimum sale")] {
+        fx.roster["sellers"][0]["listing"]["minimum_bid_minor"] = json!(minimum);
+        let refused = run::import(&state, &fx.parsed(), &fx.options(false), &fx.pictures)
+            .await
+            .expect_err("a minimum bid that breaks a rule");
+        assert!(refused.contains(why), "{refused}");
+    }
+}
+
 /// A dry run reads, compares and reports — and writes nothing: no owner, no workspace, no account.
 /// The control is the real run after it, which does what the dry run said it would.
 #[tokio::test]
@@ -1025,7 +1132,7 @@ async fn the_owner_accepts_the_terms_themselves_and_the_import_never_does() {
     // factor (the state has a key), and this owner has enrolled none yet (spec 047).
     assert_eq!(
         overview["caller"]["second_factor"],
-        json!({"available": true, "enrolled": false, "recovery_codes_left": 0}),
+        json!({"available": true, "staff": false, "enrolled": false, "recovery_codes_left": 0}),
         "{overview}"
     );
     let version: Option<String> =
@@ -3555,6 +3662,35 @@ async fn a_suspended_seller_is_not_listed_and_a_suspended_page_account_has_no_pa
         fx.page
     );
     assert!(in_sitemap().await);
+}
+
+/// A seller taken off the market takes their picture with them: the address stops answering. What a
+/// browser or a CDN already holds is not this route's to take back. The control is the neighbour, and the same address once the seller is back.
+#[tokio::test]
+async fn a_deactivated_seller_has_no_picture() {
+    use ever_now_api::deactivate_seller::deactivate_seller;
+
+    let Some(state) = app_state().await else {
+        return;
+    };
+    let fx = fixture();
+    fx.import(&state, false).await;
+    let picture = async |handle: &str| {
+        let (status, _, _) = get(&state, &format!("/v1/avatars/{handle}")).await;
+        status
+    };
+    assert_eq!(picture(&fx.human).await, StatusCode::OK);
+
+    deactivate_seller(&state, &fx.human, true, "left the team", None, true)
+        .await
+        .expect("off the market");
+    assert_eq!(picture(&fx.human).await, StatusCode::NOT_FOUND);
+    assert_eq!(picture(&fx.agent).await, StatusCode::OK);
+
+    deactivate_seller(&state, &fx.human, false, "back on the team", None, true)
+        .await
+        .expect("back");
+    assert_eq!(picture(&fx.human).await, StatusCode::OK);
 }
 
 /// The page's handle is held in the sellers' handle space and is not a seller: it has no profile,

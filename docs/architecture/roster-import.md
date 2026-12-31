@@ -7,7 +7,7 @@ writes and never writes, and what is left for the provider's owner. Spec:
 ## Why it exists
 
 A provider fills its seller workspace through `/v1/seller-workspace` with a workspace credential, and minting one
-takes the owner's session and second factor. The import is the operator's way to list a provider before its owner
+takes the owner's session and a code if enrolled. The import is the operator's way to list a provider before its owner
 has signed in: one file in, the workspace and its sellers out, written as staff through the
 same functions the routes call.
 
@@ -172,7 +172,7 @@ workspaces is refused too.
 | `workspace`, `workspace_member` | the workspace, with **no seller-terms acceptance** and the owner's membership **pending**; its page handle (held by an account that is not a seller) and its page name |
 | `workspace_account_request` | each seller's kind as declared at creation (write-once) |
 | `p_profiles.profile`, `link`, `team_member` | the card, its links and a team's members, through the card save |
-| `p_auction.listing` | a fixed-price listing: one-hour blocks at the hourly rate, prepaid blocks at no discount, sold from the queue |
+| `p_auction.listing` | a fixed-price listing: one-hour blocks at the hourly rate, prepaid blocks at no discount, sold from the queue. With `minimum_bid_minor`, an auction from that floor that states the hourly rate as its standard price |
 | the object store | the picture, under the avatar policy (PNG, JPEG or WebP, at most 512 KB) |
 | `p_moderation.*` | what the screen was asked, as on any save |
 | `ever_now_outbox` | `listing.updated`, as on any listing write |
@@ -191,6 +191,40 @@ Another encoding of the same picture, as a resizer may serve it on another day, 
 It accepts no terms, attaches no payee, mints no credential, retires no handle and moves no money. Those stay
 the owner's own acts, signed in. It resumes a listing only when asked, and only once the owner has accepted. It
 approves held content only under `--staff-approve`, and then only the roster's own lines.
+
+## Selling by bids from a lower minimum
+
+A seller whose listing has `minimum_bid_minor` is sold by the hour to bidders, from that amount, and the hourly
+rate is shown beside it as the standard price ([spec 049](../../specs/049-minimum-bid-and-standard-price/spec.md)):
+
+```json
+"listing": { "hourly_rate_minor": 4900, "currency": "USD", "minimum_bid_minor": 1500 }
+```
+
+It has to be under the hourly rate and at or above the $5 minimum sale, or the file is refused. The seller's prepaid
+hour blocks are not on sale while it is set. After a sale the floor follows the price paid. A later run never goes
+under that sale and says so on the seller's line: only the seller lowers it again. Taking the line out of the file
+puts the fixed price back.
+
+## Taking a seller off
+
+A seller who has left the roster is not removed by the import: it writes the sellers the file names and touches no
+other. **`ever-now-admin deactivate-seller`** takes one off, in the API pod:
+
+```bash
+kubectl exec -n <namespace> deploy/ever-now-api -- \
+  ever-now-admin deactivate-seller --handle <handle> \
+  --reason "<why>" --operator "<your name>" --dry-run
+```
+
+Without `--dry-run` it does what the workspace's own "deactivate" does, in one transaction with its audit row: the
+listing stops, and the seller leaves the provider's page, the search, the sitemap and the picture route. Nothing is
+deleted, sales already made stand and the handle stays held. A round people are bidding in still closes and its
+leader wins the hour; the command says when there is one. A picture was served as cacheable for a year, so a copy in
+front of the API (a CDN) goes only when its address is purged there. `--reactivate` undoes it and leaves the listing
+paused.
+Take the seller out of the roster file too: a run keeps writing the card of every seller the file names, and
+never reactivates one.
 
 ## Renaming a seller
 
@@ -291,11 +325,11 @@ All of it is on one page, `/dashboard/workspace` (spec 047):
 2. **Take the workspace over.** The page shows "{name} is yours to take over" with the Terms of Service linked
    and a box to tick. Until the owner accepts, they see nothing of the workspace and none of its seller mail
    reaches them.
-3. **Finish setting up**, in the order the page lists: set up a second factor (the setup key and ten recovery
-   codes are shown once), attach a payee, **Route all** accounts to it (only a payee that can receive payouts
+3. **Finish setting up**, by attaching a payee. Use **Route all** accounts to it (only a payee that can receive payouts
    is offered), and then **Resume selling on all**: the import leaves every listing paused, and the button
    resumes the accounts that are routed to a payee. While none is, there is no such button and the page says
-   what the listings wait for.
+   what the listings wait for. Optional two-factor authentication is available separately. Scan the QR code
+   in your authenticator app, save the ten recovery codes and confirm with a six-digit code.
 
 **An account goes on sale only once it can be paid.** This is the API's rule, not the import's alone,
 because a buyer must never be charged for a sale whose seller's share has nowhere to go. It holds on every way

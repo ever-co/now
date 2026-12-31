@@ -64,9 +64,9 @@ test("an owner takes over the workspace an import set up for them, and nothing g
 
   // What is left, in order: the terms are done, the rest is not.
   const setup = page.getByTestId("workspace-setup");
-  await expect(setup.locator("[data-step]")).toHaveCount(5);
+  await expect(setup.locator("[data-step]")).toHaveCount(4);
   await expect(setup.locator('[data-step="terms"]')).toHaveAttribute("data-done", "yes");
-  for (const step of ["factor", "payee", "route", "resume"]) {
+  for (const step of ["payee", "route", "resume"]) {
     await expect(setup.locator(`[data-step="${step}"]`)).toHaveAttribute("data-done", "no");
   }
   // This stack verifies no second factor, and the panel says so instead of offering a form.
@@ -84,7 +84,7 @@ test("an owner takes over the workspace an import set up for them, and nothing g
   const accounts = page.getByTestId("workspace-accounts");
   await expect(accounts.getByRole("button", { name: /Resume selling on/ })).toHaveCount(0);
   await expect(accounts.locator("[data-resume-waiting]")).toContainText(
-    "3 of them have no payee that can receive payouts yet",
+    "3 need a payee before sales can resume.",
   );
   await accounts
     .locator("tr", { hasText: `@${made.agent}` })

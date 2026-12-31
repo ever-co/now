@@ -67,7 +67,7 @@ export default function ReceiptPage() {
   });
 
   return (
-    <main class="receipt-page" id="main">
+    <main class="receipt-page">
       <Title>Receipt · Ever Now</Title>
       {/*
         Never indexed, and this matters more than the usual noindex: the URL carries a checkout id

@@ -30,6 +30,7 @@
     field.value = chip.textContent.trim();
     field.focus();
   });
+  for (const chip of form.querySelectorAll("[data-ask-say]")) chip.disabled = false;
   field.addEventListener("keydown", (event) => {
     if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
     event.preventDefault();

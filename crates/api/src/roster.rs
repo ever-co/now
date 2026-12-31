@@ -188,7 +188,8 @@ pub struct RosterMember {
     pub is_lead: bool,
 }
 
-/// A fixed-price listing: an hourly rate and prepaid hour blocks at no discount (ruling D122).
+/// What a seller sells: an hourly rate and prepaid hour blocks at no discount (ruling D122) or,
+/// with a minimum bid, hours sold by bids with that rate beside them as the standard price (D129).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RosterListing {
@@ -196,10 +197,17 @@ pub struct RosterListing {
     pub currency: String,
     /// The hourly list price, minor units.
     pub hourly_rate_minor: i64,
-    /// The prepaid blocks offered beside the single hour, in whole hours.
+    /// The least one hour may be bid at, minor units, under the hourly rate. Present, the hour is
+    /// sold by bids from here up and the hourly rate is shown as the standard price; absent, the
+    /// hour sells at the hourly rate.
+    #[serde(default)]
+    pub minimum_bid_minor: Option<i64>,
+    /// The prepaid blocks offered beside the single hour, in whole hours. They are sold at the
+    /// hourly rate, so they are off sale while a minimum bid is set and back when it is removed.
     #[serde(default)]
     pub block_hours: Vec<i32>,
-    /// A team's `team_rate`; absent is none.
+    /// A team's `team_rate`; absent is none. Said of the hourly rate, so not while a minimum bid is
+    /// set.
     #[serde(default)]
     pub billing_mode: Option<String>,
     /// "Paid after work"; absent is off.
@@ -291,11 +299,23 @@ impl RosterSeller {
                 format!("billing_mode must be `team_rate` or `per_member`, not `{token}`")
             })?),
         };
+        let list_price = Some(Money::from_minor(self.listing.hourly_rate_minor, currency));
+        if self.listing.minimum_bid_minor.is_some() {
+            return Ok((
+                currency,
+                Pricing {
+                    mode: ListingMode::Auction,
+                    list_price,
+                    offers: Vec::new(),
+                    billing_mode: None,
+                },
+            ));
+        }
         Ok((
             currency,
             Pricing {
                 mode: ListingMode::FixedPrice,
-                list_price: Some(Money::from_minor(self.listing.hourly_rate_minor, currency)),
+                list_price,
                 offers: self
                     .listing
                     .block_hours
@@ -308,6 +328,14 @@ impl RosterSeller {
                 billing_mode,
             },
         ))
+    }
+
+    /// The floor the roster states for one hour: the minimum bid, or the hourly rate without one.
+    #[must_use]
+    pub fn floor_minor(&self) -> i64 {
+        self.listing
+            .minimum_bid_minor
+            .unwrap_or(self.listing.hourly_rate_minor)
     }
 
     /// Every rule this seller's row breaks that needs no database.
@@ -391,6 +419,22 @@ impl RosterSeller {
             .any(|hours| !seen.insert(*hours))
         {
             found.push("block_hours lists one block twice".to_owned());
+        }
+        if let Some(minimum_bid) = self.listing.minimum_bid_minor {
+            let minimum_sale = crate::settings::minimum_sale();
+            if ever_now_plugin_auction::floor::below_minimum_sale(minimum_bid, minimum_sale) {
+                found.push(format!(
+                    "minimum_bid_minor is under the {} minimum sale",
+                    minimum_sale.amount()
+                ));
+            }
+            if minimum_bid >= self.listing.hourly_rate_minor {
+                found.push(
+                    "minimum_bid_minor has to be under hourly_rate_minor. Leave it out to sell the \
+                     hour at the hourly rate"
+                        .to_owned(),
+                );
+            }
         }
         match self.pricing() {
             Err(why) => found.push(why),

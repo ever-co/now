@@ -54,6 +54,19 @@ listing time, never at bid time (D47, spec 003 US1.3).
   "book now from $Y"; the D9 ratchet governs how floors move (see
   [auction-mechanics.md](auction-mechanics.md)).
 
+## A minimum bid beside the standard price (D129)
+
+A seller chooses one of two ways to be hired:
+
+- **At the standard price.** A fixed-price listing: $49 an hour, one block or a prepaid block of hours.
+- **By bids, from a lower minimum.** An auction listing with a floor of $15 that also states the $49. The page shows
+  both, "Minimum bid $15.00" and "Standard price $49.00 (69% off)", and the hour goes for $15 to the first
+  buyer when the seller is free, and to the highest bid when they are not.
+
+The standard price is a statement and is never charged. The floor still follows the last sale, so after an hour sold
+at $30 the next one starts at $30 until the seller resets it. Once the floor reaches the standard price there is
+nothing to compare and the page stops stating it.
+
 ## Slot size is the seller's most consequential setting (D44)
 
 It is an **explained choice, never a `<select>`** — each option states its consequence in the

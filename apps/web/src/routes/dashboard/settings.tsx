@@ -369,7 +369,7 @@ export default function DashboardSettings() {
   };
 
   return (
-    <main class="dash" id="main">
+    <main class="dash">
       {/* A middle dot, like every other title on the site (no em dashes a
           reader sees). A browser-tab title is one of the few places a reader sees two pages of
           the product side by side. */}

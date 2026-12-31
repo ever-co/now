@@ -393,6 +393,7 @@ export default function SellerMarket(props: { params: { handle: string } }) {
             : "no-slot";
     return profileBlocks(card, new Date(), {
       paused,
+      roundOpen: live?.mode === "auction",
       disclosure: live == null,
       listing,
       ...(reason ? { hireReason: reason } : {}),
