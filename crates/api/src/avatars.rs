@@ -21,17 +21,30 @@
 //! A version-less URL with a short max-age would be the usual compromise: stale for a while, and
 //! re-fetched for ever afterwards. This is neither.
 //!
-//! The query string is not read by the handler. It does not have to be: it is a cache key, and
-//! the bytes it names are whatever the store currently holds — which, because the version only
-//! moves when the store is written, is the picture that version refers to.
+//! `v` is not read by the handler. It does not have to be: it is a cache key, and the bytes it
+//! names are whatever the store currently holds — which, because the version only moves when the
+//! store is written, is the picture that version refers to.
+//!
+//! # `?size=96`: the picture a list draws
+//!
+//! A row draws a picture 40 pixels wide, and a stored one may be half a megabyte. `size=96` answers
+//! with the same picture at that size (spec 050 FR-010); any other value is the stored picture, as
+//! it always was.
+
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use axum::{
     body::Bytes,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{HeaderMap, StatusCode, header},
     response::IntoResponse,
 };
-use ever_now_storage_api::{MediaKind, MediaPolicy, ObjectKey, StoreError};
+use ever_now_plugin_share::card::CardImage;
+use ever_now_plugin_share::thumbnail::render_thumbnail;
+use ever_now_storage_api::{MediaKind, MediaPolicy, ObjectKey, ObjectStore, StoreError};
+use serde::Deserialize;
+use tokio::sync::Semaphore;
 
 use crate::AppState;
 
@@ -371,6 +384,136 @@ pub fn object_store_from_env()
     Ok(None)
 }
 
+/// Which picture a read asks for.
+#[derive(Debug, Default, Deserialize)]
+pub struct PictureQuery {
+    /// `96` for the small picture a list draws.
+    #[serde(default)]
+    pub size: Option<String>,
+}
+
+/// How a picture is answered when it is asked for small.
+#[derive(Clone)]
+enum SmallPicture {
+    Drawn(Bytes),
+    /// The stored picture: it is as small already, or it cannot be drawn. Remembered like a drawn
+    /// one, so that a file nothing can decode is not decoded again for every reader.
+    Stored,
+}
+
+/// How many small pictures one process keeps: a few megabytes at most.
+const KEPT_SMALL_PICTURES: usize = 256;
+
+/// How many pictures are decoded at one time. Decoding takes memory by the picture's size, and
+/// anybody may ask.
+static DRAWING: Semaphore = Semaphore::const_new(2);
+
+/// Small pictures by handle and card version. A version names exact bytes, so an entry is never
+/// out of date, and drawing the same picture for every reader of a list would be the list's
+/// largest cost.
+fn small_pictures() -> &'static Mutex<HashMap<(String, i64), SmallPicture>> {
+    static KEPT: OnceLock<Mutex<HashMap<(String, i64), SmallPicture>>> = OnceLock::new();
+    KEPT.get_or_init(Mutex::default)
+}
+
+fn kept_small_picture(name: &(String, i64)) -> Option<SmallPicture> {
+    small_pictures()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(name)
+        .cloned()
+}
+
+fn keep_small_picture(name: (String, i64), picture: SmallPicture) {
+    let mut kept = small_pictures()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    if kept.len() >= KEPT_SMALL_PICTURES {
+        kept.clear();
+    }
+    kept.insert(name, picture);
+}
+
+/// The stored picture drawn small, or the word to serve the stored one: drawing it would not make
+/// it smaller, or cannot be done.
+async fn drawn_small(kind: MediaKind, bytes: Bytes) -> SmallPicture {
+    let stored = bytes.len();
+    let drawn = tokio::task::spawn_blocking(move || {
+        render_thumbnail(&CardImage {
+            bytes: &bytes,
+            content_type: kind.content_type(),
+        })
+    })
+    .await;
+    match drawn {
+        Ok(Ok(small)) if small.len() < stored => SmallPicture::Drawn(Bytes::from(small)),
+        _ => SmallPicture::Stored,
+    }
+}
+
+/// The answer for the picture `name` stands for: the kept one, or one found out now, a few at a time.
+async fn small_or_stored(
+    name: (String, i64),
+    kind: MediaKind,
+    stored: Bytes,
+) -> Result<SmallPicture, (StatusCode, String)> {
+    let _turn = DRAWING.acquire().await.map_err(service_unavailable)?;
+    // Whoever had the turn before may have drawn this very picture.
+    if let Some(picture) = kept_small_picture(&name) {
+        return Ok(picture);
+    }
+    let picture = drawn_small(kind, stored).await;
+    keep_small_picture(name, picture.clone());
+    Ok(picture)
+}
+
+/// The picture under `key`, small when it can be. The store is read before the turn to draw is
+/// taken, so a slow store holds nobody else up.
+async fn small_picture(
+    store: &dyn ObjectStore,
+    key: &ObjectKey,
+    name: (String, i64),
+) -> Result<axum::response::Response, (StatusCode, String)> {
+    let kept = kept_small_picture(&name);
+    if let Some(SmallPicture::Drawn(bytes)) = kept {
+        return Ok(picture_response(MediaKind::Png, bytes));
+    }
+    let object = store.get(key).await.map_err(store_error)?;
+    let stored = Bytes::from(object.bytes);
+    let picture = match kept {
+        Some(picture) => picture,
+        None => small_or_stored(name, object.kind, stored.clone()).await?,
+    };
+    match picture {
+        SmallPicture::Drawn(bytes) => Ok(picture_response(MediaKind::Png, bytes)),
+        SmallPicture::Stored => Ok(picture_response(object.kind, stored)),
+    }
+}
+
+fn picture_response(kind: MediaKind, bytes: Bytes) -> axum::response::Response {
+    (
+        StatusCode::OK,
+        [
+            // A CONSTANT from the sniffed kind. The uploader's header never reaches this line,
+            // which is the difference between serving a picture and serving whatever they sent.
+            (header::CONTENT_TYPE, kind.content_type()),
+            // Immutable, because the URL the page emits carries the profile version: these exact
+            // bytes are what that version means, and a new picture is a new URL.
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+            // Belt and braces against the one thing a stored-file route must never do, even
+            // though the content type is already a constant from an allowlist.
+            (header::CONTENT_DISPOSITION, "inline; filename=\"avatar\""),
+            // And the third layer: a browser must not re-decide the type for itself. The
+            // allowlist and the constant above make the header right; `nosniff` is what makes
+            // the browser believe it, on the one route in this API whose body is bytes a
+            // stranger uploaded.
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ],
+        bytes,
+    )
+        .into_response()
+}
+
 /// GET `/v1/avatars/{handle}` — the picture, for anyone.
 ///
 /// # Errors
@@ -378,6 +521,7 @@ pub fn object_store_from_env()
 pub async fn get_avatar(
     State(state): State<AppState>,
     Path(handle): Path<String>,
+    Query(query): Query<PictureQuery>,
 ) -> Result<axum::response::Response, (StatusCode, String)> {
     // The same verdict the HTML route gives a name nobody holds. Checking the handle SHAPE before
     // touching the store keeps this route from becoming a probe against the object store.
@@ -417,32 +561,61 @@ pub async fn get_avatar(
     drop(conn);
 
     let key = ObjectKey::new(stored_key).map_err(store_error)?;
+    if query.size.as_deref() == Some("96") {
+        return small_picture(store.as_ref(), &key, (handle, card.version)).await;
+    }
     let object = store.get(&key).await.map_err(store_error)?;
-    Ok((
-        StatusCode::OK,
-        [
-            // A CONSTANT from the sniffed kind. The uploader's header never reaches this line,
-            // which is the difference between serving a picture and serving whatever they sent.
-            (header::CONTENT_TYPE, object.kind.content_type().to_owned()),
-            // Immutable, because the URL the page emits carries the profile version: these exact
-            // bytes are what that version means, and a new picture is a new URL.
-            (
-                header::CACHE_CONTROL,
-                "public, max-age=31536000, immutable".to_owned(),
-            ),
-            // Belt and braces against the one thing a stored-file route must never do, even
-            // though the content type is already a constant from an allowlist.
-            (
-                header::CONTENT_DISPOSITION,
-                "inline; filename=\"avatar\"".to_owned(),
-            ),
-            // And the third layer: a browser must not re-decide the type for itself. The
-            // allowlist and the constant above make the header right; `nosniff` is what makes
-            // the browser believe it, on the one route in this API whose body is bytes a
-            // stranger uploaded.
-            (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
-        ],
-        object.bytes,
-    )
-        .into_response())
+    Ok(picture_response(object.kind, Bytes::from(object.bytes)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SmallPicture, kept_small_picture, small_picture};
+    use ever_now_storage_api::{
+        MediaKind, MediaPolicy, ObjectKey, ObjectStore, StoreError, StoredObject,
+    };
+
+    /// A PNG header with nothing behind it: accepted as a picture, and impossible to draw.
+    const HEADER_ONLY: &[u8] = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR";
+
+    struct OnePicture;
+
+    #[async_trait::async_trait]
+    impl ObjectStore for OnePicture {
+        async fn put(
+            &self,
+            _: &ObjectKey,
+            _: &[u8],
+            _: &MediaPolicy,
+        ) -> Result<MediaKind, StoreError> {
+            Ok(MediaKind::Png)
+        }
+
+        async fn get(&self, _: &ObjectKey) -> Result<StoredObject, StoreError> {
+            Ok(StoredObject {
+                kind: MediaKind::Png,
+                bytes: HEADER_ONLY.to_vec(),
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn a_picture_that_cannot_be_drawn_is_tried_once() {
+        let key = ObjectKey::new("avatars/undrawable").expect("a key");
+        let name = ("undrawable".to_owned(), 1);
+        assert!(kept_small_picture(&name).is_none());
+        for _ in 0..2 {
+            let response = small_picture(&OnePicture, &key, name.clone())
+                .await
+                .expect("the stored picture");
+            let body = axum::body::to_bytes(response.into_body(), 1024)
+                .await
+                .expect("a body");
+            assert_eq!(&body[..], HEADER_ONLY);
+            assert!(matches!(
+                kept_small_picture(&name),
+                Some(SmallPicture::Stored)
+            ));
+        }
+    }
 }

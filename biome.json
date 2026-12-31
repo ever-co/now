@@ -18,6 +18,7 @@
       "!apps/web/public/search-boot.js",
       "!apps/web/public/search.js",
       "!apps/web/public/counters.js",
+      "!apps/web/public/hire.js",
       "!apps/web/public/market.js",
       "!apps/web/public/claim-quote.js",
       "!apps/web/public/checkout.js",

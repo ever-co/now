@@ -98,6 +98,7 @@ const MODULES: &[(&str, &str)] = &[
         include_str!("../src/seller_workspace/readback.rs"),
     ),
     ("settings", include_str!("../src/settings.rs")),
+    ("sellers", include_str!("../src/sellers.rs")),
     ("sign_in", include_str!("../src/sign_in.rs")),
     ("slots", include_str!("../src/slots.rs")),
     ("sse", include_str!("../src/sse.rs")),

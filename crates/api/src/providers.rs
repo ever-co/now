@@ -31,7 +31,7 @@ use ever_now_auth::workspace::{self, ProviderPage};
 use ever_now_core::{Currency, Money};
 use ever_now_plugin_auction::fixed::ListingMode;
 use ever_now_plugin_auction::store::ListedTerms;
-use ever_now_plugin_profiles::store::{LinkRow, ProfileRow};
+use ever_now_plugin_profiles::store::ProfileRow;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use time::OffsetDateTime;
@@ -134,8 +134,38 @@ fn seller_entry(card: &ProfileRow, pro: bool, offer: &Value) -> Value {
     })
 }
 
+/// A list's entry for each of `handles` that has a published card, by handle. Three reads however
+/// many there are: the cards, their Pro standing and their listed terms.
+///
+/// # Errors
+/// [`ever_now_core::EverNowError`] on storage failure.
+pub(crate) async fn seller_entries(
+    conn: &mut sqlx::PgConnection,
+    state: &AppState,
+    handles: &[String],
+) -> ever_now_core::Result<HashMap<String, Value>> {
+    // The published bulk read: a held field is not on a card it returns.
+    let cards = ever_now_plugin_profiles::store::profiles(&mut *conn, handles).await?;
+    let pro: HashSet<String> =
+        crate::fees::pro_sellers(&mut *conn, state, handles, OffsetDateTime::now_utc()).await?;
+    let terms: HashMap<String, ListedTerms> =
+        ever_now_plugin_auction::store::listed_terms(&mut *conn, handles)
+            .await?
+            .into_iter()
+            .map(|terms| (terms.seller.clone(), terms))
+            .collect();
+    Ok(cards
+        .into_iter()
+        .map(|(card, _)| {
+            let offer = offer(terms.get(&card.handle));
+            let entry = seller_entry(&card, pro.contains(&card.handle), &offer);
+            (card.handle, entry)
+        })
+        .collect())
+}
+
 /// The three kinds a page groups its sellers by, in the order every surface names them.
-const KINDS: [&str; 3] = ["human", "agent", "team"];
+pub(crate) const KINDS: [&str; 3] = ["human", "agent", "team"];
 
 /// Which part of a provider's page a read asks for.
 #[derive(Debug, Default, Deserialize)]
@@ -237,36 +267,19 @@ pub async fn provider(
     next.retain(|kind, _| taken.get(kind).copied().unwrap_or(0) > limit);
 
     let handles: Vec<String> = listed.iter().map(|row| row.handle.clone()).collect();
-    // The published bulk read: a held field is not on a card it returns.
-    let mut cards: HashMap<String, (ProfileRow, Vec<LinkRow>)> =
-        ever_now_plugin_profiles::store::profiles(&mut conn, &handles)
-            .await
-            .map_err(service_unavailable)?
-            .into_iter()
-            .map(|(card, links)| (card.handle.clone(), (card, links)))
-            .collect();
-    let pro: HashSet<String> =
-        crate::fees::pro_sellers(&mut conn, &state, &handles, OffsetDateTime::now_utc())
-            .await
-            .map_err(service_unavailable)?;
-    let terms: HashMap<String, ListedTerms> =
-        ever_now_plugin_auction::store::listed_terms(&mut conn, &handles)
-            .await
-            .map_err(service_unavailable)?
-            .into_iter()
-            .map(|terms| (terms.seller.clone(), terms))
-            .collect();
+    let mut entries = seller_entries(&mut conn, &state, &handles)
+        .await
+        .map_err(service_unavailable)?;
     let mut sellers = Vec::with_capacity(listed.len());
     for row in listed {
-        let Some((card, _)) = cards.remove(&row.handle) else {
+        let Some(entry) = entries.remove(&row.handle) else {
             // An account with no published card yet is not listed, and not counted.
             if let Some(total) = totals.get_mut(row.kind.as_str()) {
                 *total -= 1;
             }
             continue;
         };
-        let offer = offer(terms.get(&row.handle));
-        sellers.push(seller_entry(&card, pro.contains(&row.handle), &offer));
+        sellers.push(entry);
     }
     // A read of one kind says nothing about the other two: `null`, never a zero that is not true.
     let count = |kind: &str| match only {

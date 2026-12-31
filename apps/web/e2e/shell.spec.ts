@@ -18,7 +18,7 @@ import { frameTracesIn } from "./frame";
 import { E2E_HOME, E2E_WEB } from "./global-setup";
 import { signInBrowser, uniqueHandle } from "./helpers";
 
-const MARKET = ["Today", "All-time", "Daily", "Tags", "Stats"];
+const MARKET = ["Hire", "Today", "All-time", "Daily", "Tags", "Stats"];
 const DOCS = ["How it works", "Docs", "API", "MCP", "About"];
 
 /**
@@ -185,6 +185,7 @@ test("the section and the current page are marked with aria-current, and only th
   for (const [path, inHeader, inTabs] of [
     // Nobody has chosen anything on the home page; on today's board, they have.
     ["/", [], []],
+    ["/hire", ["Buy"], ["Hire"]],
     ["/today", ["Buy"], ["Today"]],
     ["/tags", ["Buy"], ["Tags"]],
     ["/?scope=all", ["Buy"], ["All-time"]],

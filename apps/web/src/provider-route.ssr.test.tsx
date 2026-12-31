@@ -195,6 +195,29 @@ describe("a handle with no market and no card", () => {
     expect(head).not.toContain("noindex");
   });
 
+  it.each([
+    { market: 5, profile: 5, held: 0, provider: 20 },
+    { market: 20, profile: 0, held: 0, provider: 20 },
+    { market: 0, profile: 20, held: 0, provider: 20 },
+    { market: 5, profile: 10, held: 30, provider: 5 },
+    { market: 5, profile: 10, held: 30, provider: 60 },
+  ])("is indexed whichever read answers first: %o", async (after) => {
+    // A tag the head was given is never taken back. When the handle's state arrived before the
+    // provider, the claimed page was on the document for that moment and its `noindex` stayed.
+    const later = <T,>(ms: number, value: T) => {
+      return () => new Promise<T>((resolve) => setTimeout(() => resolve(value), ms));
+    };
+    marketForSeller.mockImplementation(later(after.market, null));
+    profileForSeller.mockImplementation(later(after.profile, null));
+    handleState.mockImplementation(later(after.held, "held" as const));
+    providerFor.mockImplementation(later(after.provider, PROVIDER));
+    const { html, head, status } = await render();
+    expect(status).toBe(200);
+    expect(html).toContain('data-provider="northwind-studio"');
+    expect(head).toContain("Northwind Studio (@northwind-studio) on Ever Now");
+    expect(head).not.toContain("noindex");
+  });
+
   it("is still only the provider's page when the handle-state read failed", async () => {
     // `handleState` answers "available" when its read fails. That must not render the available
     // wall, and its 404, together with the provider's page.

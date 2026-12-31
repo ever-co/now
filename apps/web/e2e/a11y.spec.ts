@@ -79,6 +79,7 @@ test("the unclaimed-tag page passes axe", async ({ page }) => {
 
 for (const [name, path] of [
   ["home board", "/"],
+  ["everyone for hire", "/hire"],
   ["tag index", "/tags"],
   ["daily archive", "/daily"],
   ["stats", "/stats"],

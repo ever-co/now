@@ -186,6 +186,7 @@ describe("the palette (loaded on first use)", () => {
     input().focus();
     expect(input().getAttribute("aria-expanded")).toBe("true");
     expect(texts()).toEqual([
+      "/hire",
       "/today",
       "/all-time",
       "/daily",

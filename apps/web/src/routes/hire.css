@@ -1,0 +1,10 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Everyone for hire (spec 050). The rows are `provider/sellers.css`, the masthead is app.css and
+   the switch is `board/market-switch.css`: what is left is the end of the page. */
+.hire-order {
+  margin: 0;
+  max-width: var(--measure);
+}
+.hire-none {
+  margin: var(--space-5) 0;
+}

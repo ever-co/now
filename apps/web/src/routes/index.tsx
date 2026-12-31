@@ -50,6 +50,7 @@ import {
   utcStamp,
 } from "~/board-format";
 import { claimAction, claimField, loadClaimTarget } from "~/claim-door";
+import { HOME_ROWS, renderHomeHire, type SellerList } from "~/hire/view";
 import { minorToDollars } from "~/money-input";
 import type { ActivityEvent } from "~/server/activity";
 import type { GlobalBoard, RankQuote } from "~/server/boards";
@@ -61,6 +62,7 @@ import "./index.css";
 // it fits under the 32 KB ceiling; a component three routes render is not one
 // the whole market should carry.
 import "./figures.css";
+import "../provider/sellers.css";
 import { profilePath, siteUrl } from "~/site-origin";
 import { Unfurl } from "~/unfurl";
 
@@ -170,6 +172,24 @@ export const loadQuote = query(async (market: Market): Promise<RankQuote> => {
   return rankQuote(market);
 }, "rank-quote");
 
+/** How long the home page waits for the block under its board before it is sent without one. */
+const FOR_HIRE_WAIT_MS = 1_500;
+
+/**
+ * The first few sellers of the market the board shows, for the block under it (spec 050 FR-008).
+ * `null` when the list cannot be read in time: the board is this page, and it is neither taken down
+ * nor held up by a list that has a page of its own.
+ */
+export const loadForHire = query(async (market: Market): Promise<SellerList | null> => {
+  "use server";
+  const { sellersForHire } = await import("~/server/sellers");
+  try {
+    return await sellersForHire(market, null, HOME_ROWS, AbortSignal.timeout(FOR_HIRE_WAIT_MS));
+  } catch {
+    return null;
+  }
+}, "home-hire");
+
 export const loadActivity = query(async (): Promise<ActivityEvent[]> => {
   "use server";
   const { activity } = await import("~/server/activity");
@@ -193,6 +213,7 @@ export function preloadHome(
   // The quote belongs to today's board — the all-time aggregate is not something a claim can buy
   // a position on, so that view neither renders the widget nor pays for the query.
   if (scope === "today") loadQuote(market);
+  if (!askFilter(search).present) loadForHire(market);
   loadActivity();
 }
 
@@ -813,6 +834,15 @@ export function GlobalBoardPage() {
   const asked = () => askFilter(location.search);
   const filter = (): BoardFilter => (scope() === "today" ? (asked().filter ?? {}) : {});
   const feed = createAsync(() => loadActivity(), { deferStream: true });
+  // Not under a filtered board: these rows would not be the ones the filter asks for.
+  const forHire = createAsync(
+    () => (asked().present ? Promise.resolve(null) : loadForHire(market())),
+    { deferStream: true },
+  );
+  const hireBlock = () => {
+    const list = forHire();
+    return list ? renderHomeHire(list, market(), new Date()) : "";
+  };
   // The all-time view has no claim widget and names no day, so it asks for no quote: an unused
   // round trip on the most-requested URL in the product is not a rounding error.
   const quote = createAsync(
@@ -982,6 +1012,10 @@ export function GlobalBoardPage() {
         Every rank here was paid or earned; a paid rank lasts one day. Fees: 5% for buyers, 10% for
         sellers, lower past $1,000 a month.
       </p>
+
+      {/* Who there is to hire, whether or not they rank today (spec 050): the board above lists the
+          sellers who paid or earned a place, and on a quiet day that is nobody. */}
+      <Show when={hireBlock()}>{(html) => <div class="home-hire" innerHTML={html()} />}</Show>
 
       {/* The widget quotes against a LIVE board, so it belongs to today's view only: an
           all-time aggregate is not something a claim can buy a position on.

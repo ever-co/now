@@ -103,6 +103,7 @@
     const on = /^(agent|team)s?$/.exec(new URLSearchParams(location.search).get("market"));
     const keep = on ? `market=${on[1]}s` : "";
     return [
+      ["hire", "Everyone for hire", "/hire"],
       ["today", "Today's board", `/today${keep && `?${keep}`}`],
       ["all-time", "The all-time board", `/?scope=all${keep && `&${keep}`}`],
       ["daily", "Boards of past days", "/daily"],
