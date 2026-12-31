@@ -53,6 +53,12 @@ function seller(handle: string, floor: number, paused = false): ProviderSeller {
 let now: Map<string, ProviderSeller>;
 let reads: string[];
 let isDown: boolean;
+/** While set, a read's answer waits for `answer()`; what it says is what was true when it was asked. */
+let held: (() => void)[] | null;
+const answer = async () => {
+  held?.shift()?.();
+  await vi.advanceTimersByTimeAsync(0);
+};
 
 const stream = () => {
   const [source] = FakeEventSource.opened;
@@ -75,6 +81,7 @@ beforeEach(() => {
   FakeEventSource.opened = [];
   reads = [];
   isDown = false;
+  held = null;
   now = new Map(["ana", "ben", "cleo"].map((handle) => [handle, seller(handle, 6_000)]));
   vi.stubGlobal("EventSource", FakeEventSource);
   vi.stubGlobal(
@@ -84,6 +91,7 @@ beforeEach(() => {
       if (isDown) return new Response("down", { status: 503 });
       const handles = new URL(url, "http://ever.test").searchParams.get("handles")?.split(",");
       const cells = (handles ?? []).map((one) => [one, renderSellerBuy(now.get(one) ?? null)]);
+      if (held) await new Promise<void>((resolve) => held?.push(resolve));
       return Response.json(Object.fromEntries(cells));
     }),
   );
@@ -149,6 +157,23 @@ describe("the live list", () => {
     expect(reads).toEqual(["/api/hire-rows?handles=ana,ben"]);
   });
 
+  it("reads one at a time, so an older answer never lands on a newer one", async () => {
+    held = [];
+    now.set("ana", seller("ana", 6_000, true));
+    stream().emit("listing.updated", { seller: "ana" });
+    await settle();
+    now.set("ana", seller("ana", 1_500));
+    stream().emit("listing.updated", { seller: "ana" });
+    await settle(60_000);
+    expect(reads).toHaveLength(1);
+    await answer();
+    expect(text("ana")).toContain("Not selling right now");
+    await settle();
+    expect(reads).toHaveLength(2);
+    await answer();
+    expect(text("ana")).toBe("from $15.00 · 1-hour blockHire");
+  });
+
   it("keeps the keyboard on the row when its button is written again or goes away", async () => {
     row("ben").querySelector<HTMLElement>(".btn")?.focus();
     now.set("ben", seller("ben", 1_500));
@@ -184,6 +209,37 @@ describe("when it cannot keep up", () => {
     stream().emit("sys.resync");
     await settle();
     expect(reads.at(-1)).toBe("/api/hire-rows?handles=ana,ben,cleo");
+    expect(note()).toBeNull();
+  });
+
+  it("reads nothing between losing the stream and having it back", async () => {
+    stream().emit("sys.stale");
+    stream().emit("open");
+    stream().emit("sys.stale");
+    await settle(9_000);
+    expect(reads).toEqual([]);
+    stream().emit("sys.resync");
+    await settle();
+    expect(reads).toEqual(["/api/hire-rows?handles=ana,ben,cleo"]);
+  });
+
+  it("stays labelled while a seller whose read failed is still to be read", async () => {
+    isDown = true;
+    now.set("ben", seller("ben", 1_500));
+    stream().emit("listing.updated", { seller: "ben" });
+    await settle();
+    isDown = false;
+    held = [];
+    await settle(15_000);
+    // Read again, and before the answer another seller changes: that one is still old.
+    now.set("ana", seller("ana", 1_500));
+    stream().emit("listing.updated", { seller: "ana" });
+    await answer();
+    expect(text("ben")).toBe("from $15.00 · 1-hour blockHire");
+    expect(note()).not.toBeNull();
+    await settle();
+    await answer();
+    expect(text("ana")).toBe("from $15.00 · 1-hour blockHire");
     expect(note()).toBeNull();
   });
 

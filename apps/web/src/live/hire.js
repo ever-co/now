@@ -46,29 +46,35 @@
   };
 
   // Every reader of the page hears the same event at the same moment, so each waits its own short
-  // while, and a burst of changes is one read. A failed read is asked again, not forgotten.
+  // while, and a burst of changes is one read. One read at a time: of two, the older answer could
+  // arrive last. A failed read is asked again, not forgotten.
   const RETRY_MS = 15_000;
   const waiting = new Set();
   let timer = 0;
+  let isReading = false;
   let isBroken = false;
-  const schedule = (delay) => {
-    if (!timer) timer = setTimeout(read, delay);
+  const schedule = (delay = 200 + Math.random() * 1000) => {
+    if (waiting.size && !timer && !isReading) timer = setTimeout(read, delay);
   };
   const reread = (handles) => {
     for (const handle of handles) if (rows.has(handle)) waiting.add(handle);
-    if (waiting.size) schedule(200 + Math.random() * 1000);
+    schedule();
   };
   const read = () => {
     timer = 0;
+    isReading = true;
     const handles = [...waiting];
     waiting.clear();
     fetch(`/api/hire-rows?handles=${handles.join(",")}`)
       .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
       .then((cells) => {
+        isReading = false;
         for (const handle of handles) write(rows.get(handle), cells[handle]);
-        if (!isBroken) markLive();
+        if (!isBroken && !waiting.size) markLive();
+        schedule();
       })
       .catch(() => {
+        isReading = false;
         markStale();
         for (const handle of handles) waiting.add(handle);
         schedule(RETRY_MS);
@@ -93,6 +99,9 @@
   const broke = () => {
     isBroken = true;
     markStale();
+    // Every row is read once the stream is back, so nothing is read before.
+    clearTimeout(timer);
+    timer = 0;
   };
   source.addEventListener("open", recovered);
   source.addEventListener("sys.resync", () => {
