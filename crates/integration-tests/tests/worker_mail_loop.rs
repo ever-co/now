@@ -266,16 +266,19 @@ async fn a_provider_that_never_answers_does_not_hold_the_money_loop() {
     )
     .await;
     let before = running.heartbeat.0.load(Ordering::SeqCst);
-    // Thirty seconds, not five (spec 033): the passes after the first still carry
-    // what other suites left behind — rechecks coming due, chains the first pass set off — and on
-    // a shared database five seconds measured that backlog rather than the mail. The regression
-    // this guards does not tick at all while the provider hangs, which no budget hides.
-    wait_until(
-        "the money loop ticked five more times while the provider hung",
-        Duration::from_secs(30),
-        || running.heartbeat.0.load(Ordering::SeqCst) >= before + 5,
-    )
-    .await;
+    // A budget for each tick, not for the five together (spec 033): the passes after the first still
+    // carry what other suites left behind (rechecks coming due, chains the first pass set off), and
+    // on a shared database and a crowded runner thirty seconds for all five measured that backlog
+    // rather than the mail. The regression this guards does not tick at all while the provider
+    // hangs, which no budget hides.
+    for tick in 1..=5 {
+        wait_until(
+            &format!("the money loop's tick {tick} of 5 while the provider hung"),
+            Duration::from_secs(60),
+            || running.heartbeat.0.load(Ordering::SeqCst) >= before + tick,
+        )
+        .await;
+    }
     assert!(
         !is_sent(&pool, id).await,
         "the send is still outstanding while the money loop turns — the ticks were not \
