@@ -63,14 +63,17 @@ void _exhaustive;
 const only = (value: object, keys: readonly string[]): Record<string, unknown> =>
   Object.fromEntries(Object.entries(value).filter(([key]) => keys.includes(key)));
 
+/** A listed seller cut to the keys its types name. `/hire` lists sellers through it too. */
+export function publicSeller(seller: ProviderSeller): ProviderSeller {
+  const row = only(seller, SELLER_KEYS);
+  row.offer = seller.offer ? only(seller.offer, OFFER_KEYS) : null;
+  return row as ProviderSeller;
+}
+
 /** A provider payload cut to the keys its types name, seller by seller. */
 export function publicProvider(payload: ProviderListing): ProviderListing {
   const page = only(payload, PROVIDER_KEYS);
-  page.sellers = (Array.isArray(payload.sellers) ? payload.sellers : []).map((seller) => {
-    const row = only(seller, SELLER_KEYS);
-    row.offer = seller.offer ? only(seller.offer, OFFER_KEYS) : null;
-    return row;
-  });
+  page.sellers = (Array.isArray(payload.sellers) ? payload.sellers : []).map(publicSeller);
   return page as ProviderListing;
 }
 

@@ -53,6 +53,11 @@ const RUNTIME_FREE: readonly { readonly pattern: RegExp; readonly why: string }[
     why: "home board: server-rendered; the claim widget is a plain form driven by its own script",
   },
   {
+    // Everyone for hire (spec 050): a list and links. Its live prices are written by `hire.js`.
+    pattern: /^\/hire\/?$/,
+    why: "everyone for hire: server-rendered list; prices are patched by its own script",
+  },
+  {
     // The tag index: a server-filtered list (the search is a plain GET form) and links.
     pattern: /^\/tags\/?$/,
     why: "tag index: server-rendered list; the filter is a plain GET form",
