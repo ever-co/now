@@ -466,6 +466,21 @@ export default function DashboardWorkspace() {
             </section>
           }
         >
+          {/* The rail sends an owner back here from its form, with one of these two. */}
+          <Show when={params.return === "1"}>
+            <p class="dash-note" role="status" data-testid="workspace-payee-returned">
+              You are back from the payment rail. What it told us is under{" "}
+              <a href="#workspace-payees">Payees</a>. If it is still checking, nothing more is
+              needed from you.
+            </p>
+          </Show>
+          <Show when={params.refresh === "1"}>
+            <p class="dash-note" role="status" data-testid="workspace-payee-refresh">
+              That setup link had expired (they last a few minutes). Nothing was lost: start again
+              under <a href="#workspace-payees">Payees</a> and you will pick up where you left off.
+            </p>
+          </Show>
+
           <Show when={(list()?.workspaces.length ?? 0) > 1}>
             <nav class="dash-panel" aria-label="Your workspaces">
               <For each={list()?.workspaces ?? []}>

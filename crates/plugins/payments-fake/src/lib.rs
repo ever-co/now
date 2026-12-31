@@ -170,6 +170,8 @@ struct State {
     transfers_to: Vec<(String, Option<String>)>,
     /// How every onboarding ends, while a test has asked for it to end badly.
     onboarding_fault: Option<OnboardingFault>,
+    /// Whether a question about a payee's standing gets no answer at all.
+    is_standing_unanswered: bool,
 }
 
 /// The ways a provider's onboarding ends without a link.
@@ -197,6 +199,7 @@ impl State {
             payees: HashMap::new(),
             transfers_to: Vec::new(),
             onboarding_fault: None,
+            is_standing_unanswered: false,
         }
     }
 
@@ -408,6 +411,12 @@ impl FakeRail {
     pub fn lose_onboarding_answer(&self, message: Option<&str>) {
         self.lock().onboarding_fault =
             message.map(|message| OnboardingFault::UnansweredAfterCreate(message.to_owned()));
+    }
+
+    /// Makes every question about a payee's standing wait for ever, the way a provider that accepts
+    /// the connection and then says nothing does. `false` lifts it.
+    pub fn leave_standing_unanswered(&self, is_unanswered: bool) {
+        self.lock().is_standing_unanswered = is_unanswered;
     }
 
     /// How many receiving positions this rail has ever created.
@@ -1262,6 +1271,10 @@ impl CheckoutRail for FakeRail {
         _entity: &PlatformEntity,
         position: &RailRef,
     ) -> Result<PayeeStanding, RailError> {
+        let is_unanswered = self.lock().is_standing_unanswered;
+        if is_unanswered {
+            std::future::pending::<()>().await;
+        }
         self.lock()
             .payees
             .get(&position.id)

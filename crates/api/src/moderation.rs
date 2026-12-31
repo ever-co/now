@@ -357,9 +357,15 @@ pub fn held_message(surface: Surface) -> String {
         Surface::ProfileExperienceSummary => "That experience summary",
         Surface::ProfileTrackRecord => "That track record",
     };
+    // A held handle is not claimed (`crate::auth::claim`), and nothing tells the person when it has
+    // been approved, so the message says what is left for them to do.
+    let next = match surface {
+        Surface::Handle => " It is not yours yet: once it is approved, claim it again here.",
+        _ => "",
+    };
     format!(
         "{what} is waiting on a review before it goes public. We look at everything that does not \
-         clear the automatic screen, and the manifestly serious cases within 24 hours."
+         clear the automatic screen, and the manifestly serious cases within 24 hours.{next}"
     )
 }
 
