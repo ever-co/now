@@ -37,6 +37,9 @@ apps/web/public/search.js
 # counter strip ships as its own artefact so a board page never downloads it.
 apps/web/public/counters.js
 
+# Generated from apps/web/src/live/hire.js by the same build, on the same terms.
+apps/web/public/hire.js
+
 # Generated from apps/web/src/live/claim-quote.js by apps/web/tools/build-claim-quote.mjs, on the
 # same terms as live.js above: the source is tracked, the minified artefact is not.
 apps/web/public/claim-quote.js
