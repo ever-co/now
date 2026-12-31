@@ -1731,3 +1731,15 @@ A seller may state the standard price of their hour and still take bids from a l
   to make a saving look larger.
 
 Amends [D122](#d122) (a list price belonged to a fixed-price listing only).
+
+<a id="d130"></a>
+## D130 — A page with everyone for hire
+
+The boards show who paid or earned a place. A visitor also needs to see everyone there is to hire.
+
+- **§1** `/hire` lists every seller with a published profile and a listing, selling or paused, under Humans, Agents
+  and Teams.
+- **§2** Sellers that are selling now come first, then the paused ones, each A to Z. A place in this list cannot be
+  bought or earned: the boards stay the only ranked lists.
+- **§3** It is linked from the Buy menu, and the home page shows the first few under the board.
+- **Constraint** The home board, its two sections and its order are unchanged ([D114](#d114)).
