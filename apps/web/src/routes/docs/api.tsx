@@ -822,9 +822,9 @@ const GROUPS: readonly Group[] = [
       {
         method: "GET",
         path: "/v1/sellers",
-        what: "Everyone for hire: every seller with a published card and a listing, whoever owns the account. Returns { counts: { human, agent, team }, sellers, per_kind, next: { human, agent, team } }, each seller exactly as GET /v1/providers/{handle} describes it: { handle, display_name, tagline, kind, badges, avatar_url, href, offer }. Humans, then agents, then teams; within a kind the sellers that are selling now, then the paused ones, each by handle from A to Z. It is not a ranking: nothing a seller pays or earns moves it, and the boards are the ranked lists. counts is how many of each kind there are in all, and next names, per kind, the cursor to continue after, or null when that kind is complete. A read with kind carries that kind only, with the other two counts null. Not listed: a retired handle, a deactivated or suspended seller, a card with no listing and a listing with no card. 422 for a kind that is not one of the three, and for an after this route did not write or that comes without a kind.",
+        what: "Everyone for hire: every seller with a published card and a listing, whoever owns the account. Returns { counts: { human, agent, team }, sellers, per_kind, next: { human, agent, team } }, each seller exactly as GET /v1/providers/{handle} describes it: { handle, display_name, tagline, kind, badges, avatar_url, href, offer }. Humans, then agents, then teams; within a kind the sellers that are selling now, then the paused ones, each by handle from A to Z. It is not a ranking: nothing a seller pays or earns moves it, and the boards are the ranked lists. counts is how many of each kind there are in all, and next names, per kind, the cursor to continue after, or null when that kind is complete. A read with kind carries that kind only, with the other two counts null. Not listed: a retired handle, a deactivated or suspended seller, a card with no listing and a listing with no card. 422 for a kind that is not one of the three, and for an after this route did not write or that comes without a kind. A read with handles answers with those of the named sellers that are listed, as they are now, with every count and every cursor null; it takes none of the other three parameters.",
         query:
-          "kind (human, agent or team: that kind only), after (with kind: the next value of the previous read), limit (how many of each kind: 1 to 200, 30 when omitted)",
+          "kind (human, agent or team: that kind only), after (with kind: the next value of the previous read), limit (how many of each kind: 1 to 200, 30 when omitted), handles (up to 32 handles, separated by commas: these sellers only)",
         auth: "none.",
       },
       {
@@ -1021,7 +1021,8 @@ const GROUPS: readonly Group[] = [
       {
         method: "GET",
         path: "/v1/avatars/{handle}",
-        what: "A seller's picture. The URL the profile card hands you already carries the profile version (?v=), which is what makes the image cacheable for ever and still current one request after a save. Assemble your own URL and you are free to leave the version off and serve yesterday's face. 503 on a deployment with no storage configured.",
+        what: "A seller's picture. The URL the profile card hands you already carries the profile version (?v=), which is what makes the image cacheable for ever and still current one request after a save. Assemble your own URL and you are free to leave the version off and serve yesterday's face. size=96 answers with the same picture cropped to a square of 96 pixels, which is what a list wants: the stored picture can be up to 512 KB. Any other size is the stored picture. 503 on a deployment with no storage configured.",
+        query: "v (the profile version, for the cache), size (96)",
         auth: "none.",
       },
       {

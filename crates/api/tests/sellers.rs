@@ -330,16 +330,50 @@ async fn one_kind_is_read_to_its_end_whatever_changes_in_between() {
 }
 
 #[tokio::test]
+async fn named_sellers_are_read_as_they_are_now_and_the_rest_left_out() {
+    let Some(market) = Market::open("named").await else {
+        return;
+    };
+    for name in ["ana-sells", "ben-sells", "cleo-sells"] {
+        market.seller(name, "human", false).await;
+    }
+    market.seller("quill-agent", "agent", false).await;
+    market.set_paused("ben-sells", true).await;
+
+    // The one that paused, the one that is not a seller, and nobody who was not asked about.
+    let named = market
+        .list("?handles=quill-agent,ben-sells,nobody-here")
+        .await;
+    assert_eq!(handles(&named), ["ben-sells", "quill-agent"]);
+    assert_eq!(named["sellers"][0]["offer"]["paused"], true);
+    assert_eq!(named["sellers"][1]["offer"]["paused"], false);
+    assert_eq!(
+        named["counts"],
+        json!({ "human": null, "agent": null, "team": null })
+    );
+    assert_eq!(
+        named["next"],
+        json!({ "human": null, "agent": null, "team": null })
+    );
+    market.close().await;
+}
+
+#[tokio::test]
 async fn a_question_it_cannot_answer_is_refused() {
     let Some(market) = Market::open("refusals").await else {
         return;
     };
     market.seller("ana-sells", "human", false).await;
+    let too_many = format!("?handles={}", vec!["ana-sells"; 33].join(","));
     for query in [
         "?kind=robot",
         "?kind=human&after=ana-sells",
         "?kind=human&after=selling.%27%20OR%201=1",
         "?after=selling.ana-sells",
+        "?handles=ana-sells&kind=human",
+        "?handles=ana-sells,",
+        "?handles=ana-sells,Not%20One",
+        too_many.as_str(),
     ] {
         let (status, value) = market.get(query).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{query}: {value}");

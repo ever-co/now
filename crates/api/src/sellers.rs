@@ -35,6 +35,9 @@ fn refused(rule: &str) -> (StatusCode, String) {
     (StatusCode::UNPROCESSABLE_ENTITY, rule.to_owned())
 }
 
+/// The most sellers one read may name.
+const MAX_NAMED: usize = 32;
+
 /// Which part of the list a read asks for.
 #[derive(Debug, Default, Deserialize)]
 pub struct ListQuery {
@@ -47,6 +50,10 @@ pub struct ListQuery {
     /// How many of each kind, 1 to 200; 30 when omitted.
     #[serde(default)]
     pub limit: Option<i64>,
+    /// These sellers only, comma-separated, whichever of them are listed: what a page that shows
+    /// some rows asks when one of them changes. Not combined with the other three.
+    #[serde(default)]
+    pub handles: Option<String>,
 }
 
 /// Where a read ended: the last seller it listed and the half of the list that seller was in.
@@ -67,7 +74,8 @@ impl Cursor {
             "paused" => false,
             _ => return None,
         };
-        ever_now_core::is_claimable_handle(handle).then(|| Self {
+        // The shape only: a name reserved after a seller took it is still that seller's.
+        ever_now_core::is_well_formed_handle(handle).then(|| Self {
             selling,
             handle: handle.to_owned(),
         })
@@ -96,12 +104,19 @@ impl Listed {
     }
 }
 
-/// Up to `limit` sellers of each kind after `after`, each with how many of its kind there are in
-/// all: a card and a listing, on an account that may sell, under a name still in use.
+/// What a read lists: one kind or all of them, from where, and of which sellers.
+#[derive(Default)]
+struct Part<'a> {
+    kind: Option<&'a str>,
+    after: Option<Cursor>,
+    named: Option<Vec<String>>,
+}
+
+/// Up to `limit` sellers of each kind in `part`, each with how many of its kind there are in all: a
+/// card and a listing, on an account that may sell, under a name still in use.
 async fn listed(
     conn: &mut sqlx::PgConnection,
-    only: Option<&str>,
-    after: Option<&Cursor>,
+    part: &Part<'_>,
     limit: i64,
 ) -> Result<Vec<Listed>, sqlx::Error> {
     let rows = sqlx::query(
@@ -110,6 +125,7 @@ async fn listed(
                FROM p_auction.listing l
                JOIN p_profiles.profile p ON p.handle = l.seller
               WHERE ($1::TEXT IS NULL OR p.kind = $1)
+                AND ($5::TEXT[] IS NULL OR l.seller = ANY($5))
                 AND NOT EXISTS (SELECT 1 FROM handle_retirement r WHERE r.handle = l.seller)
                 AND NOT EXISTS (SELECT 1 FROM account a
                                  WHERE a.handle = l.seller
@@ -129,10 +145,11 @@ async fn listed(
           WHERE nth <= $4
           ORDER BY kind, nth",
     )
-    .bind(only)
-    .bind(after.map(|cursor| cursor.selling))
-    .bind(after.map(|cursor| cursor.handle.as_str()))
+    .bind(part.kind)
+    .bind(part.after.as_ref().map(|cursor| cursor.selling))
+    .bind(part.after.as_ref().map(|cursor| cursor.handle.as_str()))
     .bind(limit)
+    .bind(part.named.as_deref())
     .fetch_all(conn)
     .await?;
     rows.iter()
@@ -145,6 +162,52 @@ async fn listed(
             })
         })
         .collect()
+}
+
+fn stated(value: Option<&String>) -> Option<&str> {
+    value
+        .map(|text| text.trim())
+        .filter(|text| !text.is_empty())
+}
+
+/// The part of the list a query names, or why there is no such part.
+fn part_of(query: &ListQuery) -> Result<Part<'_>, (StatusCode, String)> {
+    let kind = stated(query.kind.as_ref());
+    let after = stated(query.after.as_ref());
+    if let Some(handles) = stated(query.handles.as_ref()) {
+        if kind.is_some() || after.is_some() || query.limit.is_some() {
+            return Err(refused("handles is not combined with kind, after or limit"));
+        }
+        let named: Vec<String> = handles
+            .split(',')
+            .map(|name| name.trim().to_owned())
+            .collect();
+        let are_handles = named
+            .iter()
+            .all(|name| ever_now_core::is_well_formed_handle(name));
+        if named.len() > MAX_NAMED || !are_handles {
+            return Err(refused("handles is 1 to 32 handles, separated by commas"));
+        }
+        return Ok(Part {
+            named: Some(named),
+            ..Part::default()
+        });
+    }
+    if kind.is_some_and(|kind| !KINDS.contains(&kind)) {
+        return Err(refused("kind is one of: human, agent, team"));
+    }
+    if after.is_some() && kind.is_none() {
+        return Err(refused("after continues one kind: send it with kind"));
+    }
+    let cursor = after.map(Cursor::parse);
+    if cursor == Some(None) {
+        return Err(refused("after is the next value of a previous read"));
+    }
+    Ok(Part {
+        kind,
+        after: cursor.flatten(),
+        named: None,
+    })
 }
 
 /// GET `/v1/sellers` — everyone for hire.
@@ -160,40 +223,26 @@ async fn listed(
 /// listed terms. The router has no rate limit on public reads; this bound is what limits the cost.
 ///
 /// # Errors
-/// `422` for a `kind` that is not one, and for an `after` that is not a cursor of this list or
-/// comes without a `kind`; `503` without a database.
+/// `422` for a `kind` that is not one, for an `after` that is not a cursor of this list or comes
+/// without a `kind`, and for `handles` that are too many, not handles, or beside any of the other
+/// three; `503` without a database.
 pub async fn sellers(
     State(state): State<AppState>,
     Query(query): Query<ListQuery>,
 ) -> Result<Json<Value>, (StatusCode, String)> {
-    let only = query
-        .kind
-        .as_deref()
-        .map(str::trim)
-        .filter(|kind| !kind.is_empty());
-    if only.is_some_and(|kind| !KINDS.contains(&kind)) {
-        return Err(refused("kind is one of: human, agent, team"));
-    }
-    let asked = query
-        .after
-        .as_deref()
-        .map(str::trim)
-        .filter(|after| !after.is_empty());
-    if asked.is_some() && only.is_none() {
-        return Err(refused("after continues one kind: send it with kind"));
-    }
-    let after = asked.map(Cursor::parse);
-    if after == Some(None) {
-        return Err(refused("after is the next value of a previous read"));
-    }
-    let after = after.flatten();
+    let part = part_of(&query)?;
     let limit = query.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
+    let limit = if part.named.is_some() {
+        MAX_LIMIT
+    } else {
+        limit
+    };
     let Some(pool) = state.pool.as_ref() else {
         return Err((StatusCode::SERVICE_UNAVAILABLE, "no database".to_owned()));
     };
     let mut conn = pool.acquire().await.map_err(service_unavailable)?;
     // One more than a page of each kind, so "there are more" is read rather than counted.
-    let rows = listed(&mut conn, only, after.as_ref(), limit + 1)
+    let rows = listed(&mut conn, &part, limit + 1)
         .await
         .map_err(service_unavailable)?;
 
@@ -212,15 +261,19 @@ pub async fn sellers(
         .filter_map(|row| entries.remove(&row.handle))
         .collect();
 
-    // A read of one kind says nothing about the other two: `null`, never a zero that is not true.
-    // Past the last seller of a kind there is no row to carry its count, and the count is `null` too.
-    let count = |kind: &str| match only {
-        Some(asked) if asked != kind => Value::Null,
-        _ => match of(kind).first() {
+    // A read of one kind says nothing about the other two, and a read of named sellers nothing about
+    // how many there are: `null`, never a number that is not true. Past the last seller of a kind
+    // there is no row to carry its count, and the count is `null` too.
+    let count = |kind: &str| {
+        let is_about = part.named.is_none() && part.kind.is_none_or(|asked| asked == kind);
+        if !is_about {
+            return Value::Null;
+        }
+        match of(kind).first() {
             Some(row) => json!(row.of_kind),
-            None if after.is_some() => Value::Null,
+            None if part.after.is_some() => Value::Null,
             None => json!(0),
-        },
+        }
     };
     let next = |kind: &str| -> Option<String> {
         let rows = of(kind);
@@ -261,7 +314,6 @@ mod tests {
             "open.maria",
             "selling.Maria",
             "selling.maria.jonas",
-            "paused.dashboard",
         ] {
             assert_eq!(Cursor::parse(text), None, "{text}");
         }
