@@ -106,6 +106,13 @@
   align-items: center;
   gap: var(--space-3);
   margin-left: auto;
+  /* The button's height, so a seller that pauses on an open page does not move the rows below. */
+  min-height: 2.25rem;
+}
+/* On a phone the words take two lines beside a two-line price: two even ones, not "right / now". */
+.provider-seller-off {
+  text-align: right;
+  text-wrap: balance;
 }
 .provider-seller-rate {
   font-size: var(--text-sm);
