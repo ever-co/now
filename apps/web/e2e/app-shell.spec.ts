@@ -359,6 +359,31 @@ test("the sidebar waits for its deferred script before accepting a click", async
   await context.close();
 });
 
+for (const path of ["/", "/sell"]) {
+  test(`the examples on ${path} wait for their deferred script before accepting a click`, async ({
+    page,
+  }) => {
+    let release!: () => void;
+    const ready = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/ask.js", async (route) => {
+      await ready;
+      await route.continue();
+    });
+    const prompt = page.locator(".ask");
+    const example = prompt.locator("[data-ask-say]").first();
+    try {
+      await page.goto(path, { waitUntil: "commit" });
+      await expect(example).toBeDisabled();
+    } finally {
+      release();
+    }
+    await example.click();
+    await expect(prompt.getByRole("textbox")).not.toHaveValue("");
+  });
+}
+
 test("between the website and the app a page is loaded, so what is on it works", async ({
   browser,
 }) => {

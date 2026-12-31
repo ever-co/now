@@ -20,7 +20,7 @@ export function AskBox(props: {
   /** What the box is for, for a reader who cannot see the headline over it. */
   readonly label: string;
   readonly placeholder: string;
-  /** Three or four things people ask for here. A press puts one in the box. */
+  /** Three or four things people ask for here. A press puts one in the box, once `/ask.js` runs. */
   readonly examples: readonly string[];
   /** One more, last in the row and filled: the one a visitor should not miss. */
   readonly highlight?: string;
@@ -53,14 +53,14 @@ export function AskBox(props: {
         <div class="ask-chips">
           <For each={props.examples}>
             {(example) => (
-              <button type="button" class="ask-chip" data-ask-say>
+              <button type="button" class="ask-chip" data-ask-say disabled>
                 {example}
               </button>
             )}
           </For>
           <Show when={props.highlight}>
             {(example) => (
-              <button type="button" class="ask-chip ask-chip-lead" data-ask-say>
+              <button type="button" class="ask-chip ask-chip-lead" data-ask-say disabled>
                 {example()}
               </button>
             )}
