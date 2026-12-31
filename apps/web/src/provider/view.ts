@@ -179,12 +179,17 @@ export function renderSellerBuy(seller: ProviderSeller | null): string {
   return (offer ? renderRate(offer) : "") + action;
 }
 
+/** The picture at the size a row draws it: the stored one can be half a megabyte (spec 050 FR-010). */
+function rowPicture(url: string): string {
+  return `${url}${url.includes("?") ? "&" : "?"}size=96`;
+}
+
 export function renderSeller(seller: ProviderSeller): string {
   const name = seller.display_name ?? `@${seller.handle}`;
   const href = profilePath(seller.handle);
   // Lazy and sized: a provider may list a thousand sellers, and only the first few are on screen.
   const picture = seller.avatar_url
-    ? `<img class="avatar avatar-image" src="${esc(seller.avatar_url)}" alt="" aria-hidden="true" width="40" height="40" loading="lazy" decoding="async">`
+    ? `<img class="avatar avatar-image" src="${esc(rowPicture(seller.avatar_url))}" alt="" aria-hidden="true" width="40" height="40" loading="lazy" decoding="async">`
     : `<span class="avatar" aria-hidden="true">${esc(initialOf(name))}</span>`;
   return (
     `<li class="provider-seller" data-seller="${esc(seller.handle)}" data-kind="${esc(seller.kind)}">` +
