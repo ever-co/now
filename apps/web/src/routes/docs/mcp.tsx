@@ -238,7 +238,8 @@ export default function McpDocsPage() {
       </p>
       <ul>
         <li>
-          Public, with no credential: the market state for any seller, carrying the mode, the price,
+          Public, with no credential: everyone there is to hire, with the price and state of each (
+          <code>/v1/sellers</code>); the market state for any seller, carrying the mode, the price,
           the fee-inclusive charge and the concrete slot start and end datetime being bought; every
           board and tag index; the rank quote (<code>/v1/boards/preview</code>), which answers what
           a given day-total would rank without reserving anything; the public identity card with its
