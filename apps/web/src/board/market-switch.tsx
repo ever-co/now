@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { Show } from "solid-js";
 import type { Market } from "~/board-format";
 
 import "./market-switch.css";
@@ -17,14 +18,28 @@ import "./market-switch.css";
  * `MARKET_LABEL` lookups, so the server writes each link as one plain element with no renderer
  * markers inside it.
  *
+ * `/hire` also has a view of all three at once, and passes `allHref` for it; there `market` is
+ * `null` while nobody has picked one.
+ *
  * Its own module and sheet, not `rows.tsx`: `/tags` wears the switch but renders no board row, and
  * importing the row module would inline the whole row sheet into that page for three links.
  * `rows.tsx` re-exports it, so the board pages import it from there as before.
  */
-export function MarketSwitch(props: { market: Market; hrefFor: (market: Market) => string }) {
+export function MarketSwitch(props: {
+  market: Market | null;
+  hrefFor: (market: Market) => string;
+  allHref?: string;
+}) {
   const current = (market: Market) => (props.market === market ? "page" : undefined);
   return (
     <nav class="market-pick" aria-label="Choose a market">
+      <Show when={props.allHref}>
+        {(href) => (
+          <a href={href()} aria-current={props.market === null ? "page" : undefined}>
+            All
+          </a>
+        )}
+      </Show>
       <a href={props.hrefFor("human")} aria-current={current("human")}>
         Humans
       </a>

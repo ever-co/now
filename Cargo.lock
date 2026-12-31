@@ -1453,6 +1453,7 @@ dependencies = [
  "async-trait",
  "ever-now-core",
  "ever-now-plugin-api",
+ "imagesize",
  "qrcode",
  "resvg",
  "serde",

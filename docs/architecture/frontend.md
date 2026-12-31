@@ -68,6 +68,7 @@ patchers, so each gets its own:
 |---|---|---|
 | `live.js` | `/` and `/tag/{slug}` — the boards and the feed | 2,304 B (raised under NFR-1 so the front page's "earned today" counter stays live, D114) |
 | `counters.js` | `/about` and `/stats` — the counter strip and the tile grid | 2,048 B |
+| `hire.js` | `/hire` — the price and state in each seller's row | 1,024 B |
 | `shell.js` | every page — theme, menus, drawer | 1,024 B |
 | `app-shell.js` | signed-in pages of the app — the sidebar, Ever SI | 3,072 B |
 | `ask.js` | `/` and `/sell` — the prompt | 640 B |
@@ -82,6 +83,7 @@ Each patcher attaches to the marker its page carries, and that element declares 
 |---|---|---|
 | `[data-live-list]` | the boards | a row's `[data-amount]`, then order (behind the pointer guard) |
 | `[data-live-counters]` | `/about`'s counter strip | each `[data-counter]`'s text and `data-raw` |
+| `[data-hire]` | `/hire`'s rows | a row's `.provider-seller-buy`, never its place |
 | `[data-live-counters]` | `/stats`'s tile grid | the same, on eight tiles — one bundle, two pages |
 
 **The strip is refreshed, not accumulated, and that is the design rather than a shortcut.** Nothing

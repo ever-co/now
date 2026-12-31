@@ -52,6 +52,7 @@ export const RESERVED_ROOT_NAMES: readonly string[] = [
   "blog",
   "about",
   "stats",
+  "hire",
   "tos",
   "privacy",
   "docs",

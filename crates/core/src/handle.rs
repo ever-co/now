@@ -52,6 +52,7 @@ const RESERVED: &[&str] = &[
     "blog",
     "about",
     "stats",
+    "hire",
     "tos",
     "privacy",
     "docs",
@@ -687,6 +688,7 @@ mod tests {
         assert!(!is_claimable_handle("badge"));
         // Feature 025: the market's header/footer pages entered the table before they shipped.
         assert!(!is_claimable_handle("sell"));
+        assert!(!is_claimable_handle("hire"));
         // The checkout lane reserved "activate" in the two web tables; the Rust table must agree.
         assert!(!is_claimable_handle("activate"));
         assert!(!is_claimable_handle("pricing"));

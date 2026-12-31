@@ -496,6 +496,54 @@ const fn seller_kind(index: u64) -> SellerKind {
     }
 }
 
+/// Among how many of the corpus's sellers the people and the agents have filled in a card. The rest,
+/// and every team, are as an unclaimed seller is: a listing, and nothing public about who holds it
+/// (D38).
+///
+/// `/hire` lists sellers with both (spec 050), so without any the speed gate would open it empty,
+/// and an empty page is fast. This many is more than one page of people and one of agents.
+const CARDED_SELLERS: usize = 400;
+
+/// The cards among the first [`CARDED_SELLERS`]: a name taken from the handle, and a line under it.
+///
+/// `ON CONFLICT DO NOTHING`, so a rerun never writes over a card somebody edited.
+async fn write_corpus_cards(
+    conn: &mut PgConnection,
+    plan: MarketPlan,
+    now: OffsetDateTime,
+) -> Result<(), BoxError> {
+    let carded = u64::try_from(plan.sellers.min(CARDED_SELLERS)).unwrap_or(0);
+    let sellers: Vec<u64> = (0..carded)
+        .filter(|i| !matches!(seller_kind(*i), SellerKind::Team))
+        .collect();
+    let handles: Vec<String> = sellers.iter().map(|i| handle(plan.rng_seed, *i)).collect();
+    let names: Vec<String> = handles.iter().map(|handle| name_in(handle)).collect();
+    let kinds: Vec<&str> = sellers.iter().map(|i| seller_kind(*i).as_str()).collect();
+    sqlx::query(
+        "INSERT INTO p_profiles.profile (handle, display_name, tagline, kind, version, updated_at)
+         SELECT h, n, 'Time by the hour, from a brief to a finished piece of work', k, 1, $4
+         FROM UNNEST($1::text[], $2::text[], $3::text[]) AS t(h, n, k)
+         ON CONFLICT (handle) DO NOTHING",
+    )
+    .bind(&handles)
+    .bind(&names)
+    .bind(&kinds)
+    .bind(now)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// `mara-okoye-1a` as `Mara Okoye`: a seeded handle without the number that makes it unique.
+fn name_in(handle: &str) -> String {
+    let words = handle.rsplit_once('-').map_or(handle, |(words, _)| words);
+    words
+        .split('-')
+        .map(capitalise)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// The rate a seller quotes, from which their preset and floor follow (D44/D50/D55) — the same
 /// derivation the synthetic corpus uses, so the two corpora describe one coherent marketplace.
 ///
@@ -634,6 +682,8 @@ pub async fn seed_market_with_clock(
         .execute(&mut *conn)
         .await?;
     }
+
+    write_corpus_cards(&mut conn, plan, now).await?;
 
     // ── Sold history: slots, rounds, bids — and the money ────────────────────
     let guest_pool = u64::try_from((plan.sellers / 3).max(1_000)).unwrap_or(1_000);
@@ -1158,7 +1208,7 @@ pub async fn seed_market_with_clock(
     // that does not exist.
     sqlx::query(
         "ANALYZE p_auction.listing, p_auction.round, p_auction.bid, p_auction.slot,
-                 p_ranks.claim, p_ranks.tenure,
+                 p_ranks.claim, p_ranks.tenure, p_profiles.profile,
                  ledger_entry, ledger_posting, ledger_account, ledger_idempotency",
     )
     .execute(&mut *conn)

@@ -350,8 +350,10 @@ impl PublicProjection {
                 "changed",
             ],
         )
-        // …and of `changed`, only the names of those public terms: a change of the pending
-        // reset alone is withheld from this wire entirely (spec 033).
+        // …and of `changed`, only the names of public terms: a change of the pending reset alone
+        // is withheld from this wire entirely (spec 033). How it is sold and the hourly price are
+        // on the public profile as well (spec 037), and without their names here a change of the
+        // price alone would never reach a page that shows it (spec 050 FR-007).
         .narrowing(
             "listing.updated",
             "changed",
@@ -363,6 +365,8 @@ impl PublicProjection {
                 "escrow",
                 "paused",
                 "start_rule",
+                "mode",
+                "list_price_minor",
             ],
         )
         // A payout to the seller of record (spec 033 FR-016): an account, its money and its

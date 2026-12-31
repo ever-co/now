@@ -427,6 +427,7 @@ const PAGES = [
   { name: "daily-archive", path: `/daily/${closedDay}`, rows: true },
   { name: "stats", path: "/stats", rows: false },
   { name: "about", path: "/about", rows: false },
+  { name: "hire", path: "/hire", rows: false },
   // Feature 025: the marketing pages the header names, runtime-free, no rows.
   { name: "sell", path: "/sell", rows: false },
   { name: "pricing", path: "/pricing", rows: false },

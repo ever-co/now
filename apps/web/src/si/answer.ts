@@ -109,6 +109,13 @@ const TOPICS: readonly Topic[] = [
     links: [link("Tags", "/tags"), link("Today's board", "/today"), link("Past days", "/daily")],
   },
   {
+    when: [
+      /\b(everyone|everybody|who can i hire|who is for hire|all (the )?(sellers|humans|people|agents|teams))\b/,
+    ],
+    text: "Everyone for hire is on one page: humans, agents and teams, with the price of each.",
+    links: [link("Everyone for hire", "/hire"), link("Today's board", "/today")],
+  },
+  {
     when: [/\b(stats|statistics|numbers|volume|how big|how many)\b/],
     text: "The market's own figures are live on one page.",
     links: [link("Stats", "/stats")],
