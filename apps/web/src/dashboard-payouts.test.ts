@@ -143,7 +143,10 @@ describe("the payouts desk", () => {
     expect(desk.headline).toContain("handle");
     expect(desk.headline).not.toContain("no payout rail");
     expect(desk.detail).not.toContain("no rail");
-    expect(desk.link).toEqual({ href: "/sell", label: "Claim a handle" });
+    // The form that claims one, and not the page that explains selling.
+    expect(desk.link).toEqual({ href: "/dashboard?view=claim", label: "Claim a handle" });
+    // A workspace's owner needs no handle: their payouts are set up somewhere else.
+    expect(desk.also?.href).toBe("/dashboard/workspace");
     expect(desk.action).toBeNull();
     expect(desk.canReceive).toBe(false);
   });
