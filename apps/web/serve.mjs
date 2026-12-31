@@ -100,6 +100,7 @@ const RESERVED = new Set([
   "blog",
   "about",
   "stats",
+  "hire",
   "tos",
   "privacy",
   "docs",
