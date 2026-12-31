@@ -42,8 +42,9 @@ use axum::{
 };
 use ever_now_plugin_share::card::CardImage;
 use ever_now_plugin_share::thumbnail::render_thumbnail;
-use ever_now_storage_api::{MediaKind, MediaPolicy, ObjectKey, StoreError};
+use ever_now_storage_api::{MediaKind, MediaPolicy, ObjectKey, ObjectStore, StoreError};
 use serde::Deserialize;
+use tokio::sync::Semaphore;
 
 use crate::AppState;
 
@@ -391,18 +392,31 @@ pub struct PictureQuery {
     pub size: Option<String>,
 }
 
+/// How a picture is answered when it is asked for small.
+#[derive(Clone)]
+enum SmallPicture {
+    Drawn(Bytes),
+    /// The stored picture: it is as small already, or it cannot be drawn. Remembered like a drawn
+    /// one, so that a file nothing can decode is not decoded again for every reader.
+    Stored,
+}
+
 /// How many small pictures one process keeps: a few megabytes at most.
 const KEPT_SMALL_PICTURES: usize = 256;
+
+/// How many pictures are decoded at one time. Decoding takes memory by the picture's size, and
+/// anybody may ask.
+static DRAWING: Semaphore = Semaphore::const_new(2);
 
 /// Small pictures by handle and card version. A version names exact bytes, so an entry is never
 /// out of date, and drawing the same picture for every reader of a list would be the list's
 /// largest cost.
-fn small_pictures() -> &'static Mutex<HashMap<(String, i64), Bytes>> {
-    static KEPT: OnceLock<Mutex<HashMap<(String, i64), Bytes>>> = OnceLock::new();
+fn small_pictures() -> &'static Mutex<HashMap<(String, i64), SmallPicture>> {
+    static KEPT: OnceLock<Mutex<HashMap<(String, i64), SmallPicture>>> = OnceLock::new();
     KEPT.get_or_init(Mutex::default)
 }
 
-fn kept_small_picture(name: &(String, i64)) -> Option<Bytes> {
+fn kept_small_picture(name: &(String, i64)) -> Option<SmallPicture> {
     small_pictures()
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -410,19 +424,19 @@ fn kept_small_picture(name: &(String, i64)) -> Option<Bytes> {
         .cloned()
 }
 
-fn keep_small_picture(name: (String, i64), bytes: Bytes) {
+fn keep_small_picture(name: (String, i64), picture: SmallPicture) {
     let mut kept = small_pictures()
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
     if kept.len() >= KEPT_SMALL_PICTURES {
         kept.clear();
     }
-    kept.insert(name, bytes);
+    kept.insert(name, picture);
 }
 
-/// The stored picture drawn small, or `None` when that would not be smaller or cannot be done: the
-/// stored one is then the answer.
-async fn drawn_small(kind: MediaKind, bytes: Bytes) -> Option<Bytes> {
+/// The stored picture drawn small, or the word to serve the stored one: drawing it would not make
+/// it smaller, or cannot be done.
+async fn drawn_small(kind: MediaKind, bytes: Bytes) -> SmallPicture {
     let stored = bytes.len();
     let drawn = tokio::task::spawn_blocking(move || {
         render_thumbnail(&CardImage {
@@ -432,9 +446,38 @@ async fn drawn_small(kind: MediaKind, bytes: Bytes) -> Option<Bytes> {
     })
     .await;
     match drawn {
-        Ok(Ok(small)) if small.len() < stored => Some(Bytes::from(small)),
-        _ => None,
+        Ok(Ok(small)) if small.len() < stored => SmallPicture::Drawn(Bytes::from(small)),
+        _ => SmallPicture::Stored,
     }
+}
+
+/// The picture `name` stands for, small: the kept answer, or one drawn now, a few at a time.
+async fn small_picture(
+    store: &dyn ObjectStore,
+    key: &ObjectKey,
+    name: (String, i64),
+) -> Result<axum::response::Response, (StatusCode, String)> {
+    let mut kept = kept_small_picture(&name);
+    let mut turn = None;
+    if kept.is_none() {
+        turn = Some(DRAWING.acquire().await.map_err(service_unavailable)?);
+        // Whoever had the turn before may have drawn this very picture.
+        kept = kept_small_picture(&name);
+    }
+    if let Some(SmallPicture::Drawn(bytes)) = kept {
+        return Ok(picture_response(MediaKind::Png, bytes));
+    }
+    let object = store.get(key).await.map_err(store_error)?;
+    let stored = Bytes::from(object.bytes);
+    if kept.is_none() {
+        let picture = drawn_small(object.kind, stored.clone()).await;
+        keep_small_picture(name, picture.clone());
+        if let SmallPicture::Drawn(bytes) = picture {
+            return Ok(picture_response(MediaKind::Png, bytes));
+        }
+    }
+    drop(turn);
+    Ok(picture_response(object.kind, stored))
 }
 
 fn picture_response(kind: MediaKind, bytes: Bytes) -> axum::response::Response {
@@ -507,17 +550,62 @@ pub async fn get_avatar(
     }
     drop(conn);
 
-    let small = query.size.as_deref() == Some("96");
-    let name = (handle, card.version);
-    if small && let Some(kept) = kept_small_picture(&name) {
-        return Ok(picture_response(MediaKind::Png, kept));
-    }
     let key = ObjectKey::new(stored_key).map_err(store_error)?;
-    let object = store.get(&key).await.map_err(store_error)?;
-    let bytes = Bytes::from(object.bytes);
-    if small && let Some(drawn) = drawn_small(object.kind, bytes.clone()).await {
-        keep_small_picture(name, drawn.clone());
-        return Ok(picture_response(MediaKind::Png, drawn));
+    if query.size.as_deref() == Some("96") {
+        return small_picture(store.as_ref(), &key, (handle, card.version)).await;
     }
-    Ok(picture_response(object.kind, bytes))
+    let object = store.get(&key).await.map_err(store_error)?;
+    Ok(picture_response(object.kind, Bytes::from(object.bytes)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SmallPicture, kept_small_picture, small_picture};
+    use ever_now_storage_api::{
+        MediaKind, MediaPolicy, ObjectKey, ObjectStore, StoreError, StoredObject,
+    };
+
+    /// A PNG header with nothing behind it: accepted as a picture, and impossible to draw.
+    const HEADER_ONLY: &[u8] = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR";
+
+    struct OnePicture;
+
+    #[async_trait::async_trait]
+    impl ObjectStore for OnePicture {
+        async fn put(
+            &self,
+            _: &ObjectKey,
+            _: &[u8],
+            _: &MediaPolicy,
+        ) -> Result<MediaKind, StoreError> {
+            Ok(MediaKind::Png)
+        }
+
+        async fn get(&self, _: &ObjectKey) -> Result<StoredObject, StoreError> {
+            Ok(StoredObject {
+                kind: MediaKind::Png,
+                bytes: HEADER_ONLY.to_vec(),
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn a_picture_that_cannot_be_drawn_is_tried_once() {
+        let key = ObjectKey::new("avatars/undrawable").expect("a key");
+        let name = ("undrawable".to_owned(), 1);
+        assert!(kept_small_picture(&name).is_none());
+        for _ in 0..2 {
+            let response = small_picture(&OnePicture, &key, name.clone())
+                .await
+                .expect("the stored picture");
+            let body = axum::body::to_bytes(response.into_body(), 1024)
+                .await
+                .expect("a body");
+            assert_eq!(&body[..], HEADER_ONLY);
+            assert!(matches!(
+                kept_small_picture(&name),
+                Some(SmallPicture::Stored)
+            ));
+        }
+    }
 }

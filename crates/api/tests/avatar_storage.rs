@@ -376,8 +376,8 @@ async fn a_list_reads_the_picture_small() {
             .with_storage(store);
         let handle = unique("maya");
         let token = seller(&state, &handle).await;
-        let stored = drawn("first");
-        let (status, _, _) = send(&state, upload(&token, &stored, "image/png")).await;
+        let uploaded = drawn("first");
+        let (status, _, _) = send(&state, upload(&token, &uploaded, "image/png")).await;
         assert_eq!(status, StatusCode::OK, "[{label}]");
 
         let (status, small, kind) = send(&state, sized(&handle, "96")).await;
@@ -385,13 +385,13 @@ async fn a_list_reads_the_picture_small() {
         assert_eq!(kind.as_deref(), Some("image/png"), "[{label}]");
         // The width and height in a PNG's header.
         assert_eq!(small[16..24], [0, 0, 0, 96, 0, 0, 0, 96], "[{label}]");
-        assert!(small.len() < stored.len(), "[{label}] {}", small.len());
+        assert!(small.len() < uploaded.len(), "[{label}] {}", small.len());
         let (_, again, _) = send(&state, sized(&handle, "96")).await;
         assert_eq!(again, small, "[{label}] the kept copy is the drawn one");
         let (_, full, _) = send(&state, fetch(&handle)).await;
-        assert_eq!(full, stored, "[{label}]");
+        assert_eq!(full, uploaded, "[{label}]");
         let (_, other, _) = send(&state, sized(&handle, "4000")).await;
-        assert_eq!(other, stored, "[{label}] a size this route does not draw");
+        assert_eq!(other, uploaded, "[{label}] a size this route does not draw");
 
         let (status, _, _) = send(
             &state,
