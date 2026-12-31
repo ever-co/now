@@ -22,7 +22,7 @@ shows the first few under the board.
 
 - **FR-001: Who is listed.** Every seller with a published card and a listing, whoever owns the account. A paused
   seller is listed with its price and "Not selling right now". Not listed: a retired handle, a deactivated or
-  suspended account, a card with no listing (it states no price) and a listing with no card (there is nothing to
+  suspended account, an account of a suspended workspace, a card with no listing (it states no price) and a listing with no card (there is nothing to
   say about it yet).
 - **FR-002: The order.** Sellers that are selling now, then the paused ones; by handle, A to Z, within each. The
   page says so. Nobody pays for a place in this list, and nothing here is a rank.
@@ -34,7 +34,8 @@ shows the first few under the board.
   one of the three is `422`, and so is an `after` that is not the shape of a cursor this route writes.
   `?handles=a,b` reads 1 to 32 named sellers instead, as they are now, and leaves out whoever is no longer listed;
   `counts` and `next` are then `null`, and it combines with nothing else.
-- **FR-004: Bounded.** Four queries, however many sellers there are and however many are listed. The cursor carries
+- **FR-004: Bounded.** Five queries, however many sellers are shown; four of them read only those. The first counts
+  and orders every listed seller of the kinds asked for, so it is the one that grows with the market. The cursor carries
   the state its last seller was listed in, so a seller that pauses between two reads moves nobody else. Measured on
   100,000 sellers: 235 ms for ten of each kind, 130 ms for the home page's five, 100 ms for a later page of one kind.
 - **FR-005: The page.** `/hire` shows up to 10 of each kind, and a kind with more links to all of it.
@@ -51,8 +52,9 @@ shows the first few under the board.
   A dropped stream or a failed read is said on the page with the time the values are from, and every row is read again
   once it is back.
 - **FR-008: The home page.** Under the board: the first five of the kind the board shows, and a link to all of them.
-  The board, its order and its rule stay as they are (**D114**). With nobody of that kind, or when the read fails,
-  there is no section. A filtered board has none either: the filter speaks for ranks, and this list has none.
+  `/today` and the all-time board are the same page at two more addresses and have it too. The board, its order and
+  its rule stay as they are (**D114**). With nobody of that kind, or when the read fails or takes longer than 1.5
+  seconds, there is no section: the board does not wait for it. A filtered board has none either: the filter speaks for ranks, and this list has none.
 - **FR-009: Found.** `/hire` is in the Buy menu, the section's tabs, the app's sidebar, the footer, the search box's
   commands, `llms.txt` and the sitemap. Its canonical is itself; a page of one kind canonicalises to the first page
   of that kind. `hire` is a reserved name.
@@ -60,7 +62,9 @@ shows the first few under the board.
 - **FR-010: Small pictures.** `GET /v1/avatars/{handle}?v=…&size=96` answers a picture of 96 px a side: a row draws
   it 40 px wide, so it is sharp on a dense screen. An uploaded photo can be several hundred kilobytes, and a list shows
   thirty. The stored picture is served when the small one would not be smaller or the file cannot be drawn, and for any
-  other `size`, as without one.
+  other `size`, as without one. So is a photo its metadata turns, which the renderer would draw on its side, and one
+  above 8 million pixels. Anybody may ask, so a process draws two at a time, and remembers the answer, "serve the stored
+  one" included.
 
 ## Open points and the defaults taken
 
