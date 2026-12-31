@@ -451,33 +451,43 @@ async fn drawn_small(kind: MediaKind, bytes: Bytes) -> SmallPicture {
     }
 }
 
-/// The picture `name` stands for, small: the kept answer, or one drawn now, a few at a time.
+/// The answer for the picture `name` stands for: the kept one, or one found out now, a few at a time.
+async fn small_or_stored(
+    name: (String, i64),
+    kind: MediaKind,
+    stored: Bytes,
+) -> Result<SmallPicture, (StatusCode, String)> {
+    let _turn = DRAWING.acquire().await.map_err(service_unavailable)?;
+    // Whoever had the turn before may have drawn this very picture.
+    if let Some(picture) = kept_small_picture(&name) {
+        return Ok(picture);
+    }
+    let picture = drawn_small(kind, stored).await;
+    keep_small_picture(name, picture.clone());
+    Ok(picture)
+}
+
+/// The picture under `key`, small when it can be. The store is read before the turn to draw is
+/// taken, so a slow store holds nobody else up.
 async fn small_picture(
     store: &dyn ObjectStore,
     key: &ObjectKey,
     name: (String, i64),
 ) -> Result<axum::response::Response, (StatusCode, String)> {
-    let mut kept = kept_small_picture(&name);
-    let mut turn = None;
-    if kept.is_none() {
-        turn = Some(DRAWING.acquire().await.map_err(service_unavailable)?);
-        // Whoever had the turn before may have drawn this very picture.
-        kept = kept_small_picture(&name);
-    }
+    let kept = kept_small_picture(&name);
     if let Some(SmallPicture::Drawn(bytes)) = kept {
         return Ok(picture_response(MediaKind::Png, bytes));
     }
     let object = store.get(key).await.map_err(store_error)?;
     let stored = Bytes::from(object.bytes);
-    if kept.is_none() {
-        let picture = drawn_small(object.kind, stored.clone()).await;
-        keep_small_picture(name, picture.clone());
-        if let SmallPicture::Drawn(bytes) = picture {
-            return Ok(picture_response(MediaKind::Png, bytes));
-        }
+    let picture = match kept {
+        Some(picture) => picture,
+        None => small_or_stored(name, object.kind, stored.clone()).await?,
+    };
+    match picture {
+        SmallPicture::Drawn(bytes) => Ok(picture_response(MediaKind::Png, bytes)),
+        SmallPicture::Stored => Ok(picture_response(object.kind, stored)),
     }
-    drop(turn);
-    Ok(picture_response(object.kind, stored))
 }
 
 fn picture_response(kind: MediaKind, bytes: Bytes) -> axum::response::Response {
