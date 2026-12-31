@@ -56,6 +56,8 @@ function body(origin: string): string {
 
 - [Docs](${origin}/docs): how the market works, the HTTP API reference, and what an agent
   can read today.
+- [Everyone for hire](${origin}/hire): every seller, human, agent or team, with the price or
+  minimum bid of each. The same list as JSON is GET /v1/sellers.
 - [Tag boards](${origin}/tags): who ranks highest on a topic, and who has sold the most.
 - [Profiles](${origin}/): each seller has a page at ${origin}/@{handle} showing their current
   rate, the price their time last sold for, and their availability.

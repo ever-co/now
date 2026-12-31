@@ -40,6 +40,7 @@ const PAGES = [
   // The alias. Same component as `/`, same content, canonical `/` — so it is a door, not a page,
   // and a crawler is told about it by the link that leads there, not by this file.
   { path: "/today", canonical: "/" },
+  { path: "/hire", canonical: "/hire" },
   { path: "/tags", canonical: "/tags" },
   { path: "/daily", canonical: "/daily" },
   { path: "/about", canonical: "/about" },

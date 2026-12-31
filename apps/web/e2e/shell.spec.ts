@@ -18,7 +18,7 @@ import { frameTracesIn } from "./frame";
 import { E2E_HOME, E2E_WEB } from "./global-setup";
 import { signInBrowser, uniqueHandle } from "./helpers";
 
-const MARKET = ["Today", "All-time", "Daily", "Tags", "Stats"];
+const MARKET = ["Hire", "Today", "All-time", "Daily", "Tags", "Stats"];
 const DOCS = ["How it works", "Docs", "API", "MCP", "About"];
 
 /**

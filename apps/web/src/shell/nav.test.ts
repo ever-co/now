@@ -33,6 +33,7 @@ describe("sectionOf", () => {
   it("puts the boards, the archive, the tags, profiles and stats in the buyer's market", () => {
     for (const path of [
       "/",
+      "/hire",
       "/today",
       "/daily",
       "/daily/2026-08-30",
@@ -102,6 +103,7 @@ describe("isAppRoute", () => {
   it("is the market and the dashboard", () => {
     for (const path of [
       "/",
+      "/hire",
       "/today",
       "/daily/2026-08-30",
       "/tags",
@@ -141,10 +143,10 @@ describe("isAppRoute", () => {
 describe("tabsOf", () => {
   const tabs = (path: string, search = "") => tabsOf(path, search).map((item) => item.label);
 
-  const BUYING = ["Today", "All-time", "Daily", "Tags", "Stats"];
+  const BUYING = ["Hire", "Today", "All-time", "Daily", "Tags", "Stats"];
 
   it("carries the buyer's pages on the boards, and the drafts on the legal pages", () => {
-    for (const path of ["/today", "/daily", "/tags", "/tag/rust", "/stats"]) {
+    for (const path of ["/hire", "/today", "/daily", "/tags", "/tag/rust", "/stats"]) {
       expect(tabs(path), path).toEqual(BUYING);
     }
     expect(tabs("/sell/tags")).toEqual([
@@ -209,7 +211,7 @@ describe("appNav", () => {
   it("groups the market, buying, selling and the account", () => {
     expect(appNav("/", "").map((group) => [group.title, group.items.map((i) => i.label)])).toEqual([
       ["", ["Overview"]],
-      ["Market", ["Today", "All-time", "Daily", "Tags", "Stats"]],
+      ["Market", ["Hire", "Today", "All-time", "Daily", "Tags", "Stats"]],
       ["Buying", ["Purchases", "Bids"]],
       ["Selling", ["Sell", "Boards", "Profile", "Sales", "Wallet"]],
       ["Account", ["Developers", "Workspace", "Settings", "Preferences"]],
@@ -273,7 +275,7 @@ describe("headerItems", () => {
     const menus = Object.fromEntries(
       headerItems("/").map((item) => [item.label, item.menu.map((row) => row.label)]),
     );
-    expect(menus["Buy"]).toEqual(["Today", "All-time", "Daily", "Tags", "Stats"]);
+    expect(menus["Buy"]).toEqual(["Hire", "Today", "All-time", "Daily", "Tags", "Stats"]);
     expect(menus["Sell"]).toEqual(labels("/sell"));
     expect(menus["Docs"]).toEqual(labels("/docs"));
     expect(menus["Pricing"]).toEqual([]);
@@ -312,7 +314,7 @@ describe("headerItems", () => {
 describe("navItems", () => {
   it("carries the buyer's five pages on the buyer's pages, in reading order", () => {
     for (const path of ["/", "/today", "/tag/rust", "/maria", "/stats"]) {
-      expect(labels(path), path).toEqual(["Today", "All-time", "Daily", "Tags", "Stats"]);
+      expect(labels(path), path).toEqual(["Hire", "Today", "All-time", "Daily", "Tags", "Stats"]);
     }
   });
 

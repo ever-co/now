@@ -183,7 +183,7 @@ export function hasPrompt(pathname: string, search: string): boolean {
 /**
  * Whether a signed-in person reads this page inside the app, beside its sidebar and Ever SI.
  *
- * The app is the market itself (boards, tags, the archive, sellers' pages, search) and the
+ * The app is the market itself (the list of everyone for hire, boards, tags, the archive, sellers' pages, search) and the
  * dashboard. The reading pages (pricing, selling, the docs, the manifesto, the legal documents,
  * the two sign-in doors) stay on the website for everybody: they are written to be read at a
  * page's width, and an account changes nothing on them.
@@ -267,6 +267,7 @@ const never = () => false;
  * page that answers "what did this look like yesterday", and the e2e suite pins the link.
  */
 const BUY: readonly Rule[] = [
+  { label: "Hire", href: "/hire", is: (w) => w.path === "/hire" },
   {
     label: "Today",
     href: "/today",
@@ -557,6 +558,7 @@ export function hasToc(pathname: string): boolean {
 
 /** The icons the app's sidebar draws (`~/shell/icons`). */
 export type AppIcon =
+  | "hire"
   | "today"
   | "all-time"
   | "daily"
@@ -589,6 +591,7 @@ export type AppNavItem = NavItem & {
 export type AppNavGroup = { readonly title: string; readonly items: readonly AppNavItem[] };
 
 const APP_ICONS: Record<string, AppIcon> = {
+  Hire: "hire",
   Today: "today",
   "All-time": "all-time",
   Daily: "daily",
