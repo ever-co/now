@@ -65,6 +65,10 @@
   margin: var(--space-3) 0 0;
   max-width: var(--measure);
 }
+/* Everyone for hire's first few, a block like the claim card below it. */
+.home-hire {
+  margin-top: var(--space-5);
+}
 .claim-quote {
   margin: var(--space-4) 0 0;
   min-height: 1.5rem;
