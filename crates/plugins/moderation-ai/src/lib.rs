@@ -594,7 +594,7 @@ mod tests {
             let plugin = ModerationPlugin::with_gateway_and_policy(gateway, policy);
             assert!(plugin.screen().is_none());
             assert_eq!(
-                screen_or_hold(None, &request()).await,
+                screen_or_hold(None, &request()).await.verdict,
                 Verdict::Unavailable {
                     class: FailureClass::Unconfigured
                 }
@@ -607,6 +607,7 @@ mod tests {
         assert!(
             screen_or_hold(Some(screen.as_ref()), &request())
                 .await
+                .verdict
                 .publishes()
         );
         assert_eq!(wired.policy_version().as_deref(), Some("test-policy-1"));

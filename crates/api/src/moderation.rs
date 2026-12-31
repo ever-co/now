@@ -245,7 +245,8 @@ async fn decide_inner(
         return Ok(waiting(judged, None));
     }
 
-    let verdict = screen_or_hold(state.screen.as_deref(), &screen_request(submission)).await;
+    let screened = screen_or_hold(state.screen.as_deref(), &screen_request(submission)).await;
+    let verdict = screened.verdict;
     // An outage hold, asked again, and the screen still cannot answer: the review that is open is
     // the review. A second `unavailable` filed over the first would be the same question with a
     // new deadline, once per retry, for as long as the outage lasts.
@@ -257,7 +258,10 @@ async fn decide_inner(
     Ok(Decision {
         verdict,
         meta: ScreenMeta {
-            model: ever_now_plugin_moderation_ai::MODEL.to_owned(),
+            model: screened
+                .model
+                .unwrap_or(ever_now_plugin_moderation_ai::MODEL)
+                .to_owned(),
             provider: None,
             policy_version: state
                 .policy_version
