@@ -123,6 +123,13 @@ fn font_database() -> Arc<usvg::fontdb::Database> {
 
 /// Renders any card SVG to the PNG the scraper fetches.
 pub(crate) fn render_svg(svg: &str) -> Result<Vec<u8>> {
+    draw_svg(svg, WIDTH, HEIGHT)?
+        .encode_png()
+        .map_err(|error| EverNowError::internal(format!("og png encode failed: {error}")))
+}
+
+/// Draws an SVG onto a canvas of the given size.
+pub(crate) fn draw_svg(svg: &str, width: u32, height: u32) -> Result<tiny_skia::Pixmap> {
     let options = usvg::Options {
         fontdb: font_database(),
         font_family: "DejaVu Sans".to_owned(),
@@ -130,12 +137,10 @@ pub(crate) fn render_svg(svg: &str) -> Result<Vec<u8>> {
     };
     let tree = usvg::Tree::from_str(svg, &options)
         .map_err(|error| EverNowError::internal(format!("og svg failed to parse: {error}")))?;
-    let mut pixmap = tiny_skia::Pixmap::new(WIDTH, HEIGHT)
+    let mut pixmap = tiny_skia::Pixmap::new(width, height)
         .ok_or_else(|| EverNowError::internal("og pixmap allocation failed"))?;
     resvg::render(&tree, tiny_skia::Transform::default(), &mut pixmap.as_mut());
-    pixmap
-        .encode_png()
-        .map_err(|error| EverNowError::internal(format!("og png encode failed: {error}")))
+    Ok(pixmap)
 }
 
 /// The shared chrome: background, the logo, and the address line at the bottom.
@@ -226,7 +231,7 @@ pub fn render_profile_card(card: &ProfileCard<'_>) -> Result<Vec<u8>> {
 /// review under `cargo deny`, and a supply-chain surface — for an encoder whose whole
 /// specification is "three bytes become four characters" and which is exercised by the card tests
 /// on every render.
-fn base64(bytes: &[u8]) -> String {
+pub(crate) fn base64(bytes: &[u8]) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {

@@ -21,17 +21,29 @@
 //! A version-less URL with a short max-age would be the usual compromise: stale for a while, and
 //! re-fetched for ever afterwards. This is neither.
 //!
-//! The query string is not read by the handler. It does not have to be: it is a cache key, and
-//! the bytes it names are whatever the store currently holds — which, because the version only
-//! moves when the store is written, is the picture that version refers to.
+//! `v` is not read by the handler. It does not have to be: it is a cache key, and the bytes it
+//! names are whatever the store currently holds — which, because the version only moves when the
+//! store is written, is the picture that version refers to.
+//!
+//! # `?size=96`: the picture a list draws
+//!
+//! A row draws a picture 40 pixels wide, and a stored one may be half a megabyte. `size=96` answers
+//! with the same picture at that size (spec 050 FR-010); any other value is the stored picture, as
+//! it always was.
+
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use axum::{
     body::Bytes,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{HeaderMap, StatusCode, header},
     response::IntoResponse,
 };
+use ever_now_plugin_share::card::CardImage;
+use ever_now_plugin_share::thumbnail::render_thumbnail;
 use ever_now_storage_api::{MediaKind, MediaPolicy, ObjectKey, StoreError};
+use serde::Deserialize;
 
 use crate::AppState;
 
@@ -371,6 +383,84 @@ pub fn object_store_from_env()
     Ok(None)
 }
 
+/// Which picture a read asks for.
+#[derive(Debug, Default, Deserialize)]
+pub struct PictureQuery {
+    /// `96` for the small picture a list draws.
+    #[serde(default)]
+    pub size: Option<String>,
+}
+
+/// How many small pictures one process keeps: a few megabytes at most.
+const KEPT_SMALL_PICTURES: usize = 256;
+
+/// Small pictures by handle and card version. A version names exact bytes, so an entry is never
+/// out of date, and drawing the same picture for every reader of a list would be the list's
+/// largest cost.
+fn small_pictures() -> &'static Mutex<HashMap<(String, i64), Bytes>> {
+    static KEPT: OnceLock<Mutex<HashMap<(String, i64), Bytes>>> = OnceLock::new();
+    KEPT.get_or_init(Mutex::default)
+}
+
+fn kept_small_picture(name: &(String, i64)) -> Option<Bytes> {
+    small_pictures()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(name)
+        .cloned()
+}
+
+fn keep_small_picture(name: (String, i64), bytes: Bytes) {
+    let mut kept = small_pictures()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    if kept.len() >= KEPT_SMALL_PICTURES {
+        kept.clear();
+    }
+    kept.insert(name, bytes);
+}
+
+/// The stored picture drawn small, or `None` when that would not be smaller or cannot be done: the
+/// stored one is then the answer.
+async fn drawn_small(kind: MediaKind, bytes: Bytes) -> Option<Bytes> {
+    let stored = bytes.len();
+    let drawn = tokio::task::spawn_blocking(move || {
+        render_thumbnail(&CardImage {
+            bytes: &bytes,
+            content_type: kind.content_type(),
+        })
+    })
+    .await;
+    match drawn {
+        Ok(Ok(small)) if small.len() < stored => Some(Bytes::from(small)),
+        _ => None,
+    }
+}
+
+fn picture_response(kind: MediaKind, bytes: Bytes) -> axum::response::Response {
+    (
+        StatusCode::OK,
+        [
+            // A CONSTANT from the sniffed kind. The uploader's header never reaches this line,
+            // which is the difference between serving a picture and serving whatever they sent.
+            (header::CONTENT_TYPE, kind.content_type()),
+            // Immutable, because the URL the page emits carries the profile version: these exact
+            // bytes are what that version means, and a new picture is a new URL.
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+            // Belt and braces against the one thing a stored-file route must never do, even
+            // though the content type is already a constant from an allowlist.
+            (header::CONTENT_DISPOSITION, "inline; filename=\"avatar\""),
+            // And the third layer: a browser must not re-decide the type for itself. The
+            // allowlist and the constant above make the header right; `nosniff` is what makes
+            // the browser believe it, on the one route in this API whose body is bytes a
+            // stranger uploaded.
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        ],
+        bytes,
+    )
+        .into_response()
+}
+
 /// GET `/v1/avatars/{handle}` — the picture, for anyone.
 ///
 /// # Errors
@@ -378,6 +468,7 @@ pub fn object_store_from_env()
 pub async fn get_avatar(
     State(state): State<AppState>,
     Path(handle): Path<String>,
+    Query(query): Query<PictureQuery>,
 ) -> Result<axum::response::Response, (StatusCode, String)> {
     // The same verdict the HTML route gives a name nobody holds. Checking the handle SHAPE before
     // touching the store keeps this route from becoming a probe against the object store.
@@ -416,33 +507,17 @@ pub async fn get_avatar(
     }
     drop(conn);
 
+    let small = query.size.as_deref() == Some("96");
+    let name = (handle, card.version);
+    if small && let Some(kept) = kept_small_picture(&name) {
+        return Ok(picture_response(MediaKind::Png, kept));
+    }
     let key = ObjectKey::new(stored_key).map_err(store_error)?;
     let object = store.get(&key).await.map_err(store_error)?;
-    Ok((
-        StatusCode::OK,
-        [
-            // A CONSTANT from the sniffed kind. The uploader's header never reaches this line,
-            // which is the difference between serving a picture and serving whatever they sent.
-            (header::CONTENT_TYPE, object.kind.content_type().to_owned()),
-            // Immutable, because the URL the page emits carries the profile version: these exact
-            // bytes are what that version means, and a new picture is a new URL.
-            (
-                header::CACHE_CONTROL,
-                "public, max-age=31536000, immutable".to_owned(),
-            ),
-            // Belt and braces against the one thing a stored-file route must never do, even
-            // though the content type is already a constant from an allowlist.
-            (
-                header::CONTENT_DISPOSITION,
-                "inline; filename=\"avatar\"".to_owned(),
-            ),
-            // And the third layer: a browser must not re-decide the type for itself. The
-            // allowlist and the constant above make the header right; `nosniff` is what makes
-            // the browser believe it, on the one route in this API whose body is bytes a
-            // stranger uploaded.
-            (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
-        ],
-        object.bytes,
-    )
-        .into_response())
+    let bytes = Bytes::from(object.bytes);
+    if small && let Some(drawn) = drawn_small(object.kind, bytes.clone()).await {
+        keep_small_picture(name, drawn.clone());
+        return Ok(picture_response(MediaKind::Png, drawn));
+    }
+    Ok(picture_response(object.kind, bytes))
 }

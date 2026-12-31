@@ -26,6 +26,7 @@ pub mod kit;
 mod lockup;
 pub mod moment;
 pub mod qr;
+pub mod thumbnail;
 
 use ever_now_plugin_api::{
     Capability, Plugin, PluginContext, PluginManifest, PluginResult, Registrar, Registration,

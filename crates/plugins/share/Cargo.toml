@@ -20,6 +20,9 @@ async-trait = { workspace = true }
 # An earlier pin was the MPL-2.0-era 0.44, which the licence allow-list refuses — the workspace
 # members note exists to stop that exact downgrade.
 resvg = { version = "0.48", default-features = false, features = ["text", "raster-images"] }
+# A picture's width and height from its header, before anything is decoded (`thumbnail`). MIT, and
+# already in the tree: it is the reader `resvg` uses for the same question.
+imagesize = "0.15"
 # The QR encoder behind the share panel. MIT OR Apache-2.0 — both already on the allow-list, so
 # no exception is needed. `default-features = false` drops its image/render back-ends: this crate
 # only ever asks it for the module matrix and draws the SVG itself, because an SVG we emit is one

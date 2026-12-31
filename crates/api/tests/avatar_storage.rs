@@ -342,6 +342,76 @@ async fn an_avatar_round_trips_through_the_api_on_every_provider() {
     }
 }
 
+/// `?size=96` is the stored picture drawn small, and it follows a replacement like the stored one.
+///
+/// # The controls
+///
+/// The read without a size, and one with a size this route does not draw, are the stored bytes. A
+/// picture that cannot be drawn is answered with the stored one, never with nothing.
+#[tokio::test]
+async fn a_list_reads_the_picture_small() {
+    let Some(pool) = pool().await else { return };
+    let Some(stores) = both_stores().await else {
+        return;
+    };
+    // A real picture: a card, 1200 by 630. `PNG` above is a header and nothing else.
+    let drawn = |tag: &str| {
+        ever_now_plugin_share::card::render_tag_card(&ever_now_plugin_share::card::TagCard {
+            host: "now.ever.example",
+            tag,
+            claims_line: "a picture",
+            top: &[],
+        })
+        .expect("a picture")
+    };
+    let sized = |handle: &str, size: &str| {
+        Request::builder()
+            .uri(format!("/v1/avatars/{handle}?v=1&size={size}"))
+            .body(Body::empty())
+            .expect("a well-formed request")
+    };
+    for (label, store) in stores {
+        let state = AppState::new(Hub::new())
+            .with_pool(pool.clone())
+            .with_storage(store);
+        let handle = unique("maya");
+        let token = seller(&state, &handle).await;
+        let stored = drawn("first");
+        let (status, _, _) = send(&state, upload(&token, &stored, "image/png")).await;
+        assert_eq!(status, StatusCode::OK, "[{label}]");
+
+        let (status, small, kind) = send(&state, sized(&handle, "96")).await;
+        assert_eq!(status, StatusCode::OK, "[{label}]");
+        assert_eq!(kind.as_deref(), Some("image/png"), "[{label}]");
+        // The width and height in a PNG's header.
+        assert_eq!(small[16..24], [0, 0, 0, 96, 0, 0, 0, 96], "[{label}]");
+        assert!(small.len() < stored.len(), "[{label}] {}", small.len());
+        let (_, again, _) = send(&state, sized(&handle, "96")).await;
+        assert_eq!(again, small, "[{label}] the kept copy is the drawn one");
+        let (_, full, _) = send(&state, fetch(&handle)).await;
+        assert_eq!(full, stored, "[{label}]");
+        let (_, other, _) = send(&state, sized(&handle, "4000")).await;
+        assert_eq!(other, stored, "[{label}] a size this route does not draw");
+
+        let (status, _, _) = send(
+            &state,
+            upload(&token, &drawn("another picture"), "image/png"),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "[{label}]");
+        let (_, replaced, _) = send(&state, sized(&handle, "96")).await;
+        assert_ne!(
+            replaced, small,
+            "[{label}] the new picture, not the kept one"
+        );
+
+        let (status, _, _) = send(&state, upload(&token, PNG, "image/png")).await;
+        assert_eq!(status, StatusCode::OK, "[{label}]");
+        let (_, undrawable, _) = send(&state, sized(&handle, "96")).await;
+        assert_eq!(undrawable, PNG, "[{label}]");
+    }
+}
+
 /// A replacement is visible on the next read, and the version moves with it.
 ///
 /// This is the promise that "the public card updates within one request" — and it is only true if
