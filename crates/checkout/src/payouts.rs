@@ -150,7 +150,11 @@ pub fn payee_idempotency_key(
 /// Short, because the one moment it matters is a seller returning from the rail's onboarding page
 /// expecting to see the result; long enough that a page refreshed repeatedly does not become a
 /// stream of API calls.
-pub const STANDING_FRESH_FOR: Duration = Duration::minutes(5);
+pub const STANDING_FRESH_FOR: Duration = Duration::minutes(1);
+
+/// How long a page waits for the rail to say how a payee stands. After it the page shows the stored
+/// standing: the rails set no deadline of their own.
+pub const STANDING_ANSWER_WITHIN: std::time::Duration = std::time::Duration::from_secs(3);
 
 /// Where a payee stands, in the words a page renders.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
@@ -289,7 +293,7 @@ impl OnboardRefusal {
 /// # Errors
 /// [`EverNowError::Upstream`] on storage failure. A rail that will not answer is NOT an error: the
 /// stored standing is returned and the failure is logged, because a seller's page showing a
-/// five-minute-old truth beats a seller's page showing an error.
+/// truth a little out of date beats a seller's page showing an error.
 pub async fn standing(
     pool: &PgPool,
     deps: &CheckoutDeps,
@@ -308,14 +312,21 @@ pub async fn standing(
         return Ok(PayoutStanding::of(&record));
     }
     // Stale and not yet enabled: ask the rail. This is the path a seller returning from
-    // onboarding takes, before `account.updated` has arrived.
-    match deps
-        .backend
-        .rail()
-        .payee_standing(entity, &record.position)
-        .await
-    {
+    // onboarding takes, before `account.updated` has arrived. The connection goes back to the pool
+    // first: a slow rail must not hold one that every other page needs.
+    drop(conn);
+    let rail = deps.backend.rail();
+    let asked = rail.payee_standing(entity, &record.position);
+    let Ok(answer) = tokio::time::timeout(STANDING_ANSWER_WITHIN, asked).await else {
+        warn!(
+            account = account_id,
+            "payee standing not answered in time; serving the stored copy"
+        );
+        return Ok(PayoutStanding::of(&record));
+    };
+    match answer {
         Ok(read) => {
+            let mut conn = pool.acquire().await.map_err(upstream)?;
             deps.backend
                 .update_payee(&mut conn, entity, &read, now)
                 .await?;

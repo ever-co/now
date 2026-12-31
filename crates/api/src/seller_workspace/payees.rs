@@ -181,8 +181,23 @@ pub(super) async fn account_payee_id(
         .map(|position| payee_id(&entity, &position)))
 }
 
+/// Asks the rail how the workspace's own payee stands, while it cannot be paid yet: the owner who
+/// comes back from the rail's form lands on a page that shows this list, and the rail's own
+/// message can be late or lost. No answer leaves the stored standing, which the list then shows.
+async fn refresh_own_payee(state: &AppState, pool: &sqlx::PgPool, caller: &Caller) {
+    let Some(deps) = state.checkout.as_ref() else {
+        return;
+    };
+    let owner = &caller.workspace.owner_account_id;
+    let read = payouts::standing(pool, deps, owner, OffsetDateTime::now_utc()).await;
+    if let Err(error) = read {
+        tracing::warn!(workspace = caller.workspace.id, %error, "own payee's standing not read");
+    }
+}
+
 /// GET `/v1/seller-workspace/payees` — the payees the workspace may route payouts to, each with its
-/// KYC state and how many accounts are routed there.
+/// KYC state and how many accounts are routed there. The state of the workspace's own payee is read
+/// from the rail when what is stored is old and says it cannot be paid.
 ///
 /// # Errors
 /// As [`resolve`].
@@ -194,6 +209,7 @@ pub async fn list(
     let Some(pool) = state.pool.as_ref() else {
         return Err((StatusCode::SERVICE_UNAVAILABLE, "no database".to_owned()));
     };
+    refresh_own_payee(&state, pool, &caller).await;
     let mut conn = pool.acquire().await.map_err(service_unavailable)?;
     let payees = workspace_payees_json(&mut conn, &state, &caller).await?;
     Ok(Json(serde_json::json!({ "payees": payees })))

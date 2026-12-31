@@ -66,6 +66,14 @@ fn seed_key() -> SeedKey {
 /// The launch posture with a second-factor key and a screen that passes, so a held submission is
 /// never mistaken for one of this file's refusals.
 async fn app_state() -> Option<AppState> {
+    app_state_and_rail().await.map(|(state, _)| state)
+}
+
+/// [`app_state`], and the rail behind it, for a test that acts as the rail.
+async fn app_state_and_rail() -> Option<(
+    AppState,
+    std::sync::Arc<ever_now_plugin_payments_fake::FakeRail>,
+)> {
     // A fake rail, so the checkout lane is reachable and its refusal of a workspace credential is
     // the credential's refusal — not "this deployment has no checkout rail".
     let scope = ever_now_plugin_host::MoneyScope::from_parts(None, None).expect("scope");
@@ -74,17 +82,20 @@ async fn app_state() -> Option<AppState> {
         .with_pool(pool().await?)
         .with_totp_key(Some(seed_key()))
         .with_checkout(ever_now_checkout::CheckoutDeps {
-            backend: std::sync::Arc::new(ever_now_checkout::backend::FakeBackend::new(rail)),
+            backend: std::sync::Arc::new(ever_now_checkout::backend::FakeBackend::new(
+                rail.clone(),
+            )),
             scope,
             web_url: "http://web.test".to_owned(),
         });
     state.require_auth = true;
-    Some(state.with_screen(
+    let state = state.with_screen(
         Some(std::sync::Arc::new(
             ever_now_moderation_api::fake::FixedScreen::pass(),
         )),
         Some("test-policy".to_owned()),
-    ))
+    );
+    Some((state, rail))
 }
 
 fn unique(label: &str) -> String {
@@ -3812,6 +3823,78 @@ async fn audit_count(state: &AppState, workspace_id: &str) -> i64 {
         .fetch_one(state.pool.as_ref().unwrap())
         .await
         .unwrap()
+}
+
+/// The owner comes back from the rail's form to a page that shows this list. It says the payee can be
+/// paid because the rail says so, with no message from the rail having arrived. The control is the
+/// same list for an owner who did not finish.
+#[tokio::test]
+async fn an_owner_back_from_the_rail_sees_what_the_rail_says_now() {
+    let Some((state, rail)) = app_state_and_rail().await else {
+        return;
+    };
+    for is_finished in [true, false] {
+        let fx = workspace(&state, "back").await;
+        onboard_own_payee(&state, &fx).await;
+        let deps = state.checkout.as_ref().unwrap();
+        let mut conn = state.pool.as_ref().unwrap().acquire().await.unwrap();
+        let held = deps
+            .backend
+            .payee(&mut conn, &deps.scope.platform_entity, &fx.owner.id)
+            .await
+            .unwrap()
+            .expect("the owner's payee");
+        drop(conn);
+        assert!(!held.can_receive, "nothing told this server otherwise");
+        if is_finished {
+            assert!(rail.complete_onboarding(&held.position.id));
+        }
+        let (status, listed, text) = Call::new("GET", "/v1/seller-workspace/payees")
+            .session(&fx.owner_session)
+            .header("ever-now-workspace", fx.workspace_id.clone())
+            .send(&state)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{text}");
+        assert_eq!(
+            listed["payees"][0]["kyc"]["can_receive"],
+            json!(is_finished),
+            "{text}"
+        );
+    }
+}
+
+/// A rail that takes the question and never answers does not hold the page: the list comes back with
+/// what is stored. The control is the same list once the rail answers again.
+#[tokio::test]
+async fn a_rail_that_never_answers_does_not_hold_the_list_of_payees() {
+    let Some((state, rail)) = app_state_and_rail().await else {
+        return;
+    };
+    let fx = workspace(&state, "silent").await;
+    onboard_own_payee(&state, &fx).await;
+    let list = || async {
+        Call::new("GET", "/v1/seller-workspace/payees")
+            .session(&fx.owner_session)
+            .header("ever-now-workspace", fx.workspace_id.clone())
+            .send(&state)
+            .await
+    };
+
+    rail.leave_standing_unanswered(true);
+    let patience = ever_now_checkout::payouts::STANDING_ANSWER_WITHIN * 3;
+    let (status, listed, text) = tokio::time::timeout(patience, list())
+        .await
+        .expect("the list waits for the rail without an end");
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let stored = &listed["payees"][0]["kyc"];
+    assert_eq!(stored["can_receive"], json!(false), "{text}");
+    assert_eq!(stored["last_read_at"], json!(null), "{text}");
+
+    rail.leave_standing_unanswered(false);
+    let (status, listed, text) = list().await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let read = &listed["payees"][0]["kyc"]["last_read_at"];
+    assert_ne!(read, &json!(null), "{text}");
 }
 
 /// A7 / US5 / SC-006: thirty workspace accounts routed to one attached payee all resolve to that one

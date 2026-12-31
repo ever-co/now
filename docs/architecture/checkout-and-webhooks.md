@@ -820,10 +820,14 @@ Under D92 the top tier's guard is `guard_hours(2) = 0`: no guard after window cl
   the seller clicks "Set up payouts"; the account is created once.
 - **`GET /v1/my/payouts`** → `{ state: none|onboarding|restricted|enabled, payouts_enabled,
   details_submitted, requirements_due: [..], disabled_reason, tier, guard_hours, next_transfer_at?
-  }` from the `payee` row; when `state != enabled` and `last_read_at` is older than 5 min the
-  handler re-reads `payee_standing` (cheap GET) so a seller returning from Stripe sees the truth
+  }` from the `payee` row; when `state != enabled` and `last_read_at` is older than 1 min the
+  handler re-reads `payee_standing` (cheap GET, given up after 3 s for the stored row, with no
+  database connection held meanwhile) so a seller returning from Stripe sees the truth
   even if the `account.updated` webhook is late. **The `account.updated` webhook is the primary
   updater**; the re-read is the honest fallback, never the only path.
+- **A workspace's own payee** (spec 034 FR-027) is onboarded through the same link, which returns its owner to
+  `{web}/dashboard/workspace?w={workspace}` with the same `return=1` or `refresh=1`: an owner may hold no handle, and
+  the seller's payouts page has nothing to show them. `GET /v1/seller-workspace/payees` re-reads it the same way.
 - Web: `/dashboard/payouts` (hydrating page) with the state, the button, and the D2 copy: Stripe
   holds the seller's money; Ever Now renders it. No bank data ever touches Ever Now.
 - Tier 0 for everyone at launch (`p_wallet.seller.tier` default 0). D91(a)'s Ever Now-funded Identity
