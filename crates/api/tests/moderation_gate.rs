@@ -78,6 +78,18 @@ enum Behaviour {
     EmptyContent,
 }
 
+/// A completion as `OpenRouter` sends one, by the model that was asked.
+fn completion(model: &str, content: &str) -> (StatusCode, axum::Json<Value>) {
+    (
+        StatusCode::OK,
+        axum::Json(json!({
+            "model": model,
+            "provider": "fake",
+            "choices": [{ "message": { "content": content } }]
+        })),
+    )
+}
+
 struct FakeOpenRouter {
     base_url: String,
     calls: Arc<AtomicUsize>,
@@ -118,14 +130,7 @@ impl FakeOpenRouter {
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(body.0);
                     match behaviour {
-                        Behaviour::Answer(content) => (
-                            StatusCode::OK,
-                            axum::Json(json!({
-                                "model": "openai/gpt-5.6-luna",
-                                "provider": "fake",
-                                "choices": [{ "message": { "content": content } }]
-                            })),
-                        ),
+                        Behaviour::Answer(content) => completion(&model, content),
                         Behaviour::Garbage => (
                             StatusCode::OK,
                             axum::Json(json!({
@@ -156,14 +161,7 @@ impl FakeOpenRouter {
                                 "error": { "code": 402, "message": "Insufficient credits." }
                             })),
                         ),
-                        Behaviour::NoCredit(content) => (
-                            StatusCode::OK,
-                            axum::Json(json!({
-                                "model": model,
-                                "provider": "fake",
-                                "choices": [{ "message": { "content": content } }]
-                            })),
-                        ),
+                        Behaviour::NoCredit(content) => completion(&model, content),
                         Behaviour::EmptyContent => (
                             StatusCode::OK,
                             axum::Json(json!({
