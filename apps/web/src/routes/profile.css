@@ -271,6 +271,12 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+/* An auction's standard price, on its own line under the lower "from" it compares with. */
+.provider-seller-standard {
+  display: block;
+  color: var(--muted);
+  text-align: right;
+}
 .provider-as-of {
   margin: 0 0 var(--space-4);
 }

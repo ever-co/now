@@ -7,6 +7,13 @@
 //! with a discount the seller chooses. A buyer takes an offer; the price is the seller's,
 //! never the buyer's.
 //!
+//! # The standard price beside a minimum bid (spec 049, D129)
+//!
+//! An auction listing may carry an hourly list price too. There it is the seller's **standard
+//! price**: what an hour of their time normally costs, shown beside the floor so a buyer sees what a
+//! bid is measured against. It sells nothing by itself. The floor, the ratchet and the rounds are the
+//! auction's, untouched, and hour-block offers and billing modes still belong to a fixed price.
+//!
 //! # What a fixed price is NOT
 //!
 //! - It is not ratcheted. A fixed-price sale never writes the floor, the pending reset or the list
@@ -175,7 +182,8 @@ pub struct HourOffer {
 pub struct Pricing {
     /// How the listing is sold.
     pub mode: ListingMode,
-    /// The hourly list price (fixed price only).
+    /// The hourly list price: what a fixed price sells at or, on an auction listing, the standard
+    /// price shown beside the floor (spec 049). `None` on an auction that states none.
     pub list_price: Option<Money>,
     /// The hour-block offers, in the seller's order (fixed price only).
     pub offers: Vec<HourOffer>,
@@ -373,10 +381,42 @@ pub fn priced_offers(
     Ok(priced)
 }
 
+/// What one block of `block` costs at the standard price of an auction listing (spec 049 FR-003):
+/// the figure a floor or a minimum bid for that same block is compared with. `None` for a listing
+/// that states no standard price.
+///
+/// # Errors
+/// As [`offer_price`].
+pub fn standard_block_price(pricing: &Pricing, block: Duration) -> Result<Option<Money>> {
+    pricing
+        .list_price
+        .map(|list_price| offer_price(list_price, block, 0))
+        .transpose()
+}
+
+/// The rules every list price obeys, whichever mode carries it: positive, and in the listing's
+/// currency. `Some` is the sentence the seller reads.
+fn list_price_refusal(list_price: Money, currency: Currency) -> Option<String> {
+    if list_price.minor() <= 0 {
+        return Some("the hourly list price must be positive".to_owned());
+    }
+    if list_price.currency() != currency {
+        return Some(format!(
+            "the list price is in {}, so it has to be in the listing's currency, {}",
+            list_price.currency().code(),
+            currency.code()
+        ));
+    }
+    None
+}
+
 /// Validates a listing's pricing as written (FR-001–FR-008, FR-022): a fixed price has a positive
 /// list price in the listing's currency, at most five distinct hour offers of 1–1000 hours at most
 /// 90 % off, and every offer — the one-block offer included — reaches the minimum sale (D55). An
-/// auction carries none of a fixed price's terms.
+/// auction may state its standard price (spec 049) and carries none of a fixed price's other terms.
+///
+/// A standard price is NOT required to be above the floor. The ratchet (D9) can lift a floor past it,
+/// and a seller re-saving an unrelated term must not be refused for what buyers did.
 ///
 /// # Errors
 /// The first rule broken, as the sentence a seller reads (`Err(String)`); [`EverNowError::Money`] only
@@ -389,17 +429,21 @@ pub fn validate(
 ) -> Result<std::result::Result<(), String>> {
     match pricing.mode {
         ListingMode::Auction => {
-            if pricing.list_price.is_some()
-                || !pricing.offers.is_empty()
-                || pricing.billing_mode.is_some()
-            {
+            if !pricing.offers.is_empty() || pricing.billing_mode.is_some() {
                 return Ok(Err(
-                    "a list price, hour-block offers and a billing mode belong to a \
-                               fixed-price listing. Choose mode `fixed_price`, or leave them out \
-                               for an auction"
+                    "hour-block offers and a billing mode belong to a fixed-price listing. \
+                     Choose mode `fixed_price`, or leave them out for an auction"
                         .to_owned(),
                 ));
             }
+            let refusal = pricing
+                .list_price
+                .and_then(|list_price| list_price_refusal(list_price, currency));
+            if let Some(refusal) = refusal {
+                return Ok(Err(refusal));
+            }
+            // Priced here so that a price no page could state is refused, not stored.
+            standard_block_price(pricing, block)?;
             Ok(Ok(()))
         }
         ListingMode::FixedPrice => {
@@ -408,15 +452,8 @@ pub fn validate(
                     "a fixed-price listing needs its hourly list price".to_owned()
                 ));
             };
-            if list_price.minor() <= 0 {
-                return Ok(Err("the hourly list price must be positive".to_owned()));
-            }
-            if list_price.currency() != currency {
-                return Ok(Err(format!(
-                    "the list price is in {}, so it has to be in the listing's currency, {}",
-                    list_price.currency().code(),
-                    currency.code()
-                )));
+            if let Some(refusal) = list_price_refusal(list_price, currency) {
+                return Ok(Err(refusal));
             }
             if pricing.offers.len() > MAX_HOUR_OFFERS {
                 return Ok(Err(format!(

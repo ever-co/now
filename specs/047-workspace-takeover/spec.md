@@ -4,18 +4,18 @@
 Stacked on specs 045 and 046.
 
 **Source**: spec 045 lets an operator list a provider before its owner has signed in, and leaves the owner three
-acts nobody else may do: accept the seller terms, enrol a second factor, attach a payee. The first was one API
+acts nobody else may do: accept the seller terms, optionally enrol a second factor, attach a payee. The first was one API
 call with no screen; the second was two API calls with no screen; the third had a screen that asks for a code the
 owner had no way to get. An owner could not finish what the import starts. Rulings this stands on: **D120**
-(seller workspaces; owner-only actions behind the owner's second factor), **D97** (the second factor's
+(seller workspaces; owner-only actions protected once enrolled), **D97** (the second factor's
 machinery), **D86** (no seller mail to a person who has not accepted).
 
 ## What the owner sees
 
 Signed in with the address the workspace was set up under, `/dashboard/workspace` shows one panel: *"{name} is
 yours to take over"*, what accepting means, the Terms of Service linked, a box to tick, **Accept and take over**.
-After that the console opens on the workspace with **Finish setting up**: the seller terms (done), a second
-factor, a payee, a route for every account, and nothing left paused — in that order, each with a link to where on
+After that the console opens on the workspace with **Finish setting up**: the seller terms (done),
+a payee, a route for every account, and nothing left paused — in that order, each with a link to where on
 the page it is done.
 
 ## Requirements
@@ -35,14 +35,14 @@ the page it is done.
   workspace" is not offered: a second workspace of the same name beside the one set up for them is the mistake
   to avoid. With nothing pending the page is unchanged.
 - **FR-005 — What is left, in order.** For the owner, and only the owner, while anything is unfinished: the seller
-  terms; a second factor; a payee that can receive; every account that sells routed to a payee; no account
+  terms; a payee that can receive; every account that sells routed to a payee; no account
   paused. Each step says what is left in one sentence with its count, and an unfinished one links to where on
   the page it is done. When nothing is left the panel is gone.
 - **FR-006 — The overview says whether the person has a second factor.** `GET /v1/seller-workspace` adds
-  `caller.second_factor: { available, enrolled }` for a signed-in caller: whether this deployment can verify
-  one, and whether this person has completed enrolling one. A yes or a no; nothing about the factor.
-- **FR-007 — The second factor is enrolled in the console.** **Set up a second factor** calls
-  `POST /v1/my/second-factor/enrol`; the answer's setup key and ten recovery codes are shown on the page that
+  `caller.second_factor: { available, enrolled, staff }` for a signed-in caller: whether this deployment can verify
+  one, whether this person has completed enrolling one, and whether staff rules apply. A yes or a no; nothing about the factor.
+- **FR-007 — Optional workspace 2FA.** **Set up a second factor** calls
+  `POST /v1/my/second-factor/enrol`; the answer's locally generated QR code, manual key and ten recovery codes are shown on the page that
   answered the form and on no page after, with a link an authenticator on the same device can open. **Confirm**
   takes a live code and a required "I saved the recovery codes" and calls `POST /v1/my/second-factor/confirm`.
   Replacing a live factor asks for its current code first. Where the deployment verifies no second factor the
@@ -108,7 +108,7 @@ the page it is done.
   - **Retiring the seed needs no migration.** A code is accepted by one compare-and-set on the row's replay
     step. A recovery sets that step past every step there is, and only a new enrolment, which writes a new
     seed, resets it. The seed column is `NOT NULL` and the function is handed no key to seal a new one with.
-  - **Afterwards** every owner-only action answers `second_factor_required`, and "Set up a second factor"
+  - **Afterwards** a non-staff owner can act without a code, and "Set up a second factor"
     works again with no old code: a new seed and ten new codes.
   - **One code, once.** A code is spent by a single conditional write, so two requests racing on one code spend
     it once. A wrong, used or superseded code answers `403 recovery_code_invalid`.
@@ -149,7 +149,7 @@ the page it is done.
 
 | # | Point | Default |
 |---|---|---|
-| OP-047-1 | The seed has no scannable code. | The setup key is printed and linked (`otpauth://`). Drawing a QR needs a renderer this build does not have on that page; a follow-up. |
+| OP-047-1 | How do owners add an authenticator? | Scan a QR generated locally from the provisioning URI, enter the key manually, or follow the same-device link. |
 | OP-047-2 | The seed and the recovery codes travel in the action's result, as a freshly minted credential's token does. | Same path as the credential (spec 034): shown once on the page that answered the form. With JavaScript off, the framework carries an action's result to that page in a short-lived cookie; the credential already does. |
 | OP-047-3 | "Resume selling on all" also resumes an account its workspace paused on purpose. | Yes, when the API takes the resume (FR-008a); the button says its count. An account to keep paused is paused again from its editor. |
 | OP-047-4 | The owner is not sent a mail saying a workspace is waiting. | Not built. The operator tells the owner; the page is where they land. |

@@ -68,7 +68,9 @@ pub struct ListingBody {
     /// the stored mode and every term below; present, the four are written together, wholesale.
     #[serde(default)]
     pub mode: Option<String>,
-    /// The hourly list price in minor units — required for `fixed_price`, refused for `auction`.
+    /// The hourly list price in minor units — required for `fixed_price`. For `auction` it is
+    /// optional and is the seller's standard price, shown beside the floor and never sold at
+    /// (spec 049).
     #[serde(default)]
     pub list_price_minor: Option<i64>,
     /// Up to five hour-block offers, replacing the stored ones; the one-block offer at list price
@@ -739,11 +741,11 @@ pub(crate) async fn upsert_listing_for(
     } else if let Some(stored) = existing
         .as_ref()
         .map(|listing| &listing.pricing)
-        .filter(|stored| stored.mode == ListingMode::FixedPrice)
+        .filter(|stored| stored.list_price.is_some())
     {
-        // A save that names no mode keeps the stored fixed price, and its offers are priced on
-        // the block this save writes: a 60-minute fixed price re-saved with a 15-minute block must
-        // be refused if an offer would fall under the minimum sale (FR-008).
+        // A save that names no mode keeps the stored list price, and it is priced on the block this
+        // save writes: a 60-minute fixed price re-saved with a 15-minute block must be refused if an
+        // offer would fall under the minimum sale (FR-008).
         refuse_unpriceable(stored, block, currency)?;
     }
 
@@ -792,7 +794,7 @@ fn pricing_of(
             ));
         }
         if let Some(listing) = existing
-            && listing.is_fixed_price()
+            && listing.pricing.list_price.is_some()
             && listing.floor.currency() != currency
         {
             return Err(unprocessable(format!(

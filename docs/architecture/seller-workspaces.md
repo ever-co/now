@@ -64,10 +64,12 @@ then they read nothing and receive no seller mail — an owner's typo must not r
 details to a stranger (D86). Owners and admins write what a credential writes; members read. A
 staff-suspended person reads and writes nothing (D78 §2), and a staff-suspended workspace-owned account's
 profile and listing cannot change. Owner-only actions (mint or revoke a
-credential, change membership, transfer ownership) need the owner's TOTP code in `Ever-Now-Second-Factor`,
+credential, change membership, transfer ownership) need an enrolled owner's TOTP code in `Ever-Now-Second-Factor`,
 verified with the account-level factor machinery staff already use (D97 §1), in a transaction committed on
-both paths so a wrong code is counted toward the lockout. Without `EVER_NOW_TOTP_KEY` they are refused, naming
-the key. Enrolment on the public site is `/v1/my/second-factor/enrol|confirm`.
+both paths so a wrong code is counted toward the lockout. Staff grant holders always need a factor. Other owners may
+work without one, even when the deployment has no key. A missing key never turns off an enrolled factor.
+The console calls `/v1/my/second-factor/enrol|confirm` and uses `qrcode-generator` in the workspace to
+encode the exact provisioning URI. The QR, key and recovery codes stay in the one-time setup response.
 
 An owner who has lost the authenticator spends one of the ten recovery codes at
 `POST /v1/my/second-factor/recover` (spec 047 FR-010). The code does not stand in for the factor: it ends it. In
@@ -116,12 +118,12 @@ is one, else the account's own payee — so a personal seller is paid at the pay
 `account.updated` updates every routed account at once (FR-030). Tier, guard and refusal window stay the
 selling account's own (FR-031).
 
-- **Own payee.** The owner starts Express onboarding with the second factor
+- **Own payee.** The owner starts Express onboarding with a code if enrolled
   (`POST /v1/seller-workspace/payees/onboard`); the KYC record is the owner's account's, so an owner who
   already sells personally resumes the same position rather than creating a second.
 - **Seller-of-record payee.** Staff holding `payee.register` registers a position that already exists
   (`POST /v1/staff/accounts/{id}/seller-of-record`, audited with a reason); an owner attaches it with the
-  second factor and the terms version they were shown. It is attachable only under the entity it was
+  second factor if enrolled and the terms version they were shown. It is attachable only under the entity it was
   onboarded with (FR-032).
 - **Routing** is `payouts.route` (or an owner/admin session): `PUT …/accounts/{id}/payee`. A payee the
   workspace does not hold answers `422 payee_not_attached` and writes nothing; detaching a payee is refused
@@ -210,7 +212,7 @@ route, pause, and the operator windows as `start, end, capacity` lines; payees (
 seller-of-record offers with their terms, detach); credentials (the raw token shown once, on the page
 that minted it, and kept nowhere); people and roles; sales, payouts and the audit log. Every control is
 a form that posts to an API route a credential could call too, as the signed-in person, and every
-refusal is the API's own sentence. Owner-only forms carry the owner's code in `Ever-Now-Second-Factor`.
+refusal is the API's own sentence. Once enrolled, owner-only forms carry the owner's code in `Ever-Now-Second-Factor`.
 
 The workspace's Gauzy time feed (spec 041) is a section of the same console: `GauzyPanel`
 (`src/dashboard/gauzy-panel.tsx`, server half `src/server/gauzy.ts`, pure half `src/dashboard/gauzy.ts`),

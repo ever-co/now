@@ -11,7 +11,8 @@ can be checked mechanically.
 | Paying for board position | **claim** (non-refundable) | boost, sponsor — and **never "bid"** |
 | Instant purchase, no competition | **take it now** | buy now |
 | Profile-level call to action (D117, spec 038) | **Hire** — a link to the page's buy block, never the label of a payment control | Book, Buy now, Order |
-| Seller's minimum | **floor** | starting price |
+| Seller's minimum | **floor**; **minimum bid** to a buyer, where a standard price stands beside it (D129) | starting price |
+| What an hour normally costs, beside a lower minimum bid (D129) | **standard price** | regular price, original price, "was" |
 | Profile price (= last bid won) | **current rate** | asking price |
 | The money floor | **"Minimum sale on Ever Now: $5"** (D55) | any derived phrase — "min block", computed minimums, `T_min` (D50) |
 | Topic label | **tag** | category |

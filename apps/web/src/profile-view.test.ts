@@ -853,6 +853,29 @@ describe("what the seller sells", () => {
     expect(strip?.querySelector(".offer-lead")?.textContent).toBe("starts within 1 hour");
   });
 
+  it("states an auction's standard price beside its lower floor, and only then", () => {
+    const promo = { ...OFFER, mode: "auction", floor_minor: 1_500, standard_price_minor: 4_900 };
+    mount(renderProfileCard({ ...CARD, offer: promo }, NOW));
+    expect(document.querySelector(".offer-floor")?.textContent).toBe("from $15.00");
+    expect(document.querySelector("[data-standard-price]")?.textContent).toBe(
+      "standard $49.00 (up to 69% off)",
+    );
+    // While people are bidding the floor is not what the next bid costs, so there is no percentage.
+    mount(renderProfileCard({ ...CARD, offer: promo }, NOW, { roundOpen: true }));
+    expect(document.querySelector("[data-standard-price]")?.textContent).toBe("standard $49.00");
+    // The controls: none stated, bidding at or past it, and a fixed price, whose floor follows it.
+    for (const offer of [
+      { ...promo, standard_price_minor: null },
+      { ...promo, floor_minor: 4_900 },
+      { ...promo, mode: "fixed_price" },
+      OFFER,
+    ]) {
+      mount(renderProfileCard({ ...CARD, offer }, NOW));
+      expect(document.querySelector(".profile-offer")).not.toBeNull();
+      expect(document.querySelector("[data-standard-price]")).toBeNull();
+    }
+  });
+
   it("says nothing at all for a seller with no listing", () => {
     // Absent, not zeroed (018 FR-008). "0-minute blocks from $0.00" would be a fact this page
     // invented; the route's own note already says the seller is not selling.

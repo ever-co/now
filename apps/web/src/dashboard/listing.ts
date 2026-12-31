@@ -33,6 +33,9 @@ export const MAX_OFFERS = 5;
 export const PRICING_FIELDS = {
   mode: "mode",
   listPrice: "list_price",
+  /** An auction's standard price per hour (spec 049), and whether the listing held one. */
+  standardPrice: "standard_price",
+  hadStandardPrice: "had_standard_price",
   offerHours: (row: number) => `offer_${row}_hours`,
   offerDiscount: (row: number) => `offer_${row}_discount`,
   billing: "billing",
@@ -86,6 +89,8 @@ export type OfferDraft = { readonly hours: string; readonly discount: string };
 export type ListingDraft = {
   readonly mode: ListingMode;
   readonly listPrice: string;
+  /** An auction's standard price per hour, or "" for none. */
+  readonly standardPrice: string;
   /** Always {@link MAX_OFFERS} rows; the empty ones are blank. */
   readonly offers: readonly OfferDraft[];
   readonly billing: BillingChoice;
@@ -101,7 +106,14 @@ function bpsToPercent(bps: number): string {
 export function listingDraft(listing: ListingView | null): ListingDraft {
   const blank = Array.from({ length: MAX_OFFERS }, () => ({ hours: "", discount: "" }));
   if (!listing || !isFixedPrice(listing)) {
-    return { mode: "auction", listPrice: "", offers: blank, billing: "" };
+    const standard = listing?.list_price_minor;
+    return {
+      mode: "auction",
+      listPrice: "",
+      standardPrice: standard == null ? "" : minorToDollars(standard),
+      offers: blank,
+      billing: "",
+    };
   }
   const written = listing.offers
     .filter((offer) => offer.hours != null)
@@ -111,6 +123,7 @@ export function listingDraft(listing: ListingView | null): ListingDraft {
   return {
     mode: "fixed_price",
     listPrice: listing.list_price_minor == null ? "" : minorToDollars(listing.list_price_minor),
+    standardPrice: "",
     offers: [...written, ...blank].slice(0, MAX_OFFERS),
     billing: billing === "team_rate" || billing === "per_member" ? billing : "",
   };
@@ -142,8 +155,9 @@ function percentToBps(input: string): number | null {
  * The submitted form's pricing.
  *
  * `pricing: null` means "send no mode", which keeps what is stored: an auction seller who never
- * touched the mode re-saves exactly as before this editor existed. A fixed price, or a switch back
- * to an auction from one, sends the four fields together, as the API requires.
+ * touched the mode re-saves exactly as before this editor existed. A fixed price, a switch back to
+ * an auction from one, or an auction's standard price (set, changed or cleared) sends the mode with
+ * its fields, as the API requires.
  *
  * @param field reads one submitted field ("" when absent)
  * @param wasFixed whether the listing as held is a fixed price
@@ -159,7 +173,17 @@ export function parsePricing(
     return { ok: false, error: "pick how you sell: an auction or a fixed price" };
   }
   if (mode === "auction") {
-    return { ok: true, pricing: wasFixed ? { mode: "auction" } : null };
+    const standardText = field(PRICING_FIELDS.standardPrice).trim();
+    if (standardText === "") {
+      const clears = field(PRICING_FIELDS.hadStandardPrice) === "1";
+      return { ok: true, pricing: wasFixed || clears ? { mode: "auction" } : null };
+    }
+    const standard = parseDollarsToMinor(standardText);
+    if (!standard.ok) return { ok: false, error: `standard price per hour: ${standard.error}` };
+    if (standard.minor <= 0) {
+      return { ok: false, error: "set a standard price per hour above zero, or leave it empty" };
+    }
+    return { ok: true, pricing: { mode: "auction", list_price_minor: standard.minor } };
   }
 
   const price = parseDollarsToMinor(field(PRICING_FIELDS.listPrice));

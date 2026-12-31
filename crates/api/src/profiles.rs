@@ -287,7 +287,7 @@ async fn offer_json(
         // read as "terms we could not fetch" (018 FR-008).
         return Ok(serde_json::Value::Null);
     };
-    Ok(serde_json::json!({
+    let mut offer = serde_json::json!({
         // Nanoseconds, because time is the only unit (D31) and every other machine boundary in
         // this product spells a duration the same way.
         "block_nanos": listing.block.whole_nanoseconds().to_string(),
@@ -301,7 +301,21 @@ async fn offer_json(
         // The seller's intention (D43), which is not the same thing as the market's mode — a
         // pause cannot cancel a live round, so it lands at the next boundary.
         "paused": listing.paused,
-    }))
+    });
+    if listing.pricing.mode == ever_now_plugin_auction::fixed::ListingMode::Auction {
+        // The standard price for the block above (spec 049), so it compares with the floor beside
+        // it. No other listing gets these keys. A price that cannot be worked out is left out: it
+        // is not worth the seller's whole page.
+        let hourly = listing.pricing.list_price;
+        let priced =
+            ever_now_plugin_auction::fixed::standard_block_price(&listing.pricing, listing.block);
+        if let (Some(hourly), Ok(Some(standard))) = (hourly, priced) {
+            offer["mode"] = serde_json::json!(listing.pricing.mode.token());
+            offer["list_price_minor"] = serde_json::json!(hourly.minor());
+            offer["standard_price_minor"] = serde_json::json!(standard.minor());
+        }
+    }
+    Ok(offer)
 }
 
 /// What this seller has actually DONE — counted facts only.

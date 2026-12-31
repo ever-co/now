@@ -4,13 +4,7 @@
  * workspace in the console, an account the workspace owns is created through the API, the console
  * shows it, a console edit lands, and the API pull returns the console's value (FR-025, SC-004).
  *
- * # What this stack cannot show, and what it shows instead
- *
- * This stack runs with no `EVER_NOW_TOTP_KEY` (see `payout-tiers.spec.ts`), so owner-only actions —
- * minting a credential among them — are refused. The account is therefore created through the API
- * with the OWNER'S session, which the same route accepts (owners and admins write what a
- * credential writes), and the credential's refusal is asserted as what it is: the console carries
- * the API's sentence naming the missing key, instead of a blank or a generic error.
+ * A deployment without a factor key still serves an unenrolled owner.
  */
 
 import { expect, test } from "@playwright/test";
@@ -53,12 +47,29 @@ test("a workspace opened in the console shows its accounts, and a console edit i
   await page.reload();
   const row = page.locator(`[data-account="${account.id}"]`);
   await expect(row).toContainText(`@${handle}`);
-  await expect(row).toContainText("None — its sales wait for one");
+  await expect(row).toContainText("No payee");
+  await expect(row).toContainText("Unlisted");
+  await page.locator(".dash-filters").getByLabel("Handle").fill(`@${handle.toUpperCase()}`);
+  await page.locator(".dash-filters").getByRole("button", { name: "Filter" }).click();
+  await expect(page).toHaveURL(/handle=/);
+  await row.getByRole("link", { name: "Edit" }).click();
+  await expect(page.getByTestId("workspace-account-editor")).toBeVisible();
+  await page.getByTestId("workspace-account-editor").getByRole("link", { name: "Close" }).click();
+  await expect(page.locator(".dash-filters").getByLabel("Handle")).toHaveValue(
+    handle.toUpperCase(),
+  );
+  await expect(row).toBeVisible();
 
   // The control on the filter: the unrouted filter keeps it, a kind it is not hides it.
   await page.goto(`/dashboard/workspace?w=${workspaceId}&payee=none`);
   await expect(page.locator(`[data-account="${account.id}"]`)).toBeVisible();
-  await page.goto(`/dashboard/workspace?w=${workspaceId}&kind=human`);
+  const filters = page.locator(".dash-filters");
+  await expect(filters.getByLabel("Payee")).toHaveValue("none");
+  await filters.getByLabel("Kind").selectOption("human");
+  await filters.getByRole("button", { name: "Filter" }).click();
+  await expect(filters.getByLabel("Kind")).toHaveValue("human");
+  await expect(page.getByText("No accounts match these filters.")).toBeVisible();
+  await expect(filters.getByLabel("Payee")).toHaveValue("none");
   await expect(page.locator(`[data-account="${account.id}"]`)).toHaveCount(0);
 
   // A console edit, and what the API then returns. The account lists first, PAUSED: a workspace
@@ -80,6 +91,9 @@ test("a workspace opened in the console shows its accounts, and a console edit i
   const listed = await listing({ paused: true });
   expect(listed.ok, await listed.clone().text()).toBe(true);
 
+  await page.getByRole("link", { name: "Clear filters" }).click();
+  await expect(row).toBeVisible();
+
   // The edit: "Resume selling" in the account's editor. The console shows the API's refusal in
   // its own words, and the API's own read still says paused.
   await page.goto(`/dashboard/workspace?w=${workspaceId}&account=${account.id}`);
@@ -95,11 +109,11 @@ test("a workspace opened in the console shows its accounts, and a console edit i
   expect(pulled.status).toBe(200);
   expect(((await pulled.json()) as { paused: boolean }).paused).toBe(true);
 
-  // Minting a credential is owner-only with the second factor; on a stack with no TOTP key the
-  // console says so in the API's own words rather than failing silently.
+  // Optional protection leaves the owner free to issue a credential on this stack.
   const credentials = page.getByTestId("workspace-credentials");
   await credentials.getByLabel("Name").fill("ever-ops");
-  await credentials.getByLabel("Your second-factor code").fill("000000");
+  await expect(credentials.getByLabel("Your second-factor code")).toHaveCount(0);
+  await credentials.locator('input[value="events.read"]').check();
   await credentials.getByRole("button", { name: "Mint a credential" }).click();
-  await expect(credentials.getByRole("alert")).toContainText("EVER_NOW_TOTP_KEY");
+  await expect(page.getByTestId("workspace-token")).toBeVisible();
 });

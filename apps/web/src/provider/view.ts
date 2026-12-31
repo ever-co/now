@@ -28,6 +28,7 @@
  * a number that is not live.
  */
 
+import { standardPrice } from "../market/standard";
 import { blockLabel, esc, moneyMinor } from "../market/view";
 import { type BadgeKey, badgesHtml, parseBadge } from "../profile/badges";
 import { parseKind, type SellerKind } from "../profile/kind";
@@ -37,8 +38,10 @@ import { profilePath } from "../site-origin";
 /** What a listed seller sells, as the provider read states it. */
 export type ProviderOffer = {
   readonly mode: string;
-  /** The hourly list price of a fixed-price listing; `null` for an auction. */
+  /** The hourly list price of a fixed-price listing, or an auction's standard price; else `null`. */
   readonly list_price_minor: number | null;
+  /** The same price for the listing's block (spec 049). Absent on an older payload. */
+  readonly standard_price_minor?: number | null;
   readonly floor_minor: number;
   readonly block_nanos: string;
   readonly currency: string;
@@ -132,6 +135,22 @@ export function offerText(offer: ProviderOffer): string {
   return `from ${moneyMinor(offer.floor_minor, offer.currency)} · ${blockLabel(Number(offer.block_nanos))}`;
 }
 
+/** An auction's standard price, for the line under its "from", or `null` when there is none above it. */
+export function standardText(offer: ProviderOffer): string | null {
+  if (offer.mode !== "auction") return null;
+  const standard = standardPrice(offer.standard_price_minor, offer.floor_minor);
+  if (standard === null) return null;
+  return `standard ${moneyMinor(standard.minor, offer.currency)}`;
+}
+
+function renderRate(offer: ProviderOffer): string {
+  const standard = standardText(offer);
+  const note = standard
+    ? `<span class="provider-seller-standard" data-standard-price>${esc(standard)}</span>`
+    : "";
+  return `<span class="provider-seller-rate" data-rate>${esc(offerText(offer))}${note}</span>`;
+}
+
 function sellerBadges(seller: ProviderSeller): BadgeKey[] {
   return seller.badges.map(parseBadge).filter((badge): badge is BadgeKey => badge !== null);
 }
@@ -159,7 +178,7 @@ function renderSeller(seller: ProviderSeller): string {
     (seller.tagline ? `<span class="provider-seller-tagline">${esc(seller.tagline)}</span>` : "") +
     `</div>` +
     `<div class="provider-seller-buy">` +
-    (offer ? `<span class="provider-seller-rate" data-rate>${esc(offerText(offer))}</span>` : "") +
+    (offer ? renderRate(offer) : "") +
     (selling
       ? `<a class="btn" href="${esc(href)}" data-cta data-hire aria-label="Hire ${esc(name)}">Hire</a>`
       : `<span class="provider-seller-off" data-hire-off>${esc(NOT_SELLING)}</span>`) +

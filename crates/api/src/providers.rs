@@ -28,6 +28,8 @@ use axum::{
     http::StatusCode,
 };
 use ever_now_auth::workspace::{self, ProviderPage};
+use ever_now_core::{Currency, Money};
+use ever_now_plugin_auction::fixed::ListingMode;
 use ever_now_plugin_auction::store::ListedTerms;
 use ever_now_plugin_profiles::store::{LinkRow, ProfileRow};
 use serde::Deserialize;
@@ -87,16 +89,34 @@ fn offer(terms: Option<&ListedTerms>) -> Value {
     let Some(terms) = terms else {
         return Value::Null;
     };
-    json!({
+    let mut offer = json!({
         "mode": terms.mode,
-        // The hourly list price of a fixed-price listing; `null` for an auction, whose price is
-        // the floor of one block.
+        // The hourly list price of a fixed-price listing. For an auction, whose price is the floor
+        // of one block, it is the standard price the seller states beside it, or `null` (spec 049).
         "list_price_minor": terms.list_price_minor,
         "floor_minor": terms.floor_minor,
         "block_nanos": terms.block_nanos.to_string(),
         "currency": terms.currency,
         "paused": terms.paused,
-    })
+    });
+    if let Some(standard) = standard_price_minor(terms) {
+        offer["standard_price_minor"] = json!(standard);
+    }
+    offer
+}
+
+/// An auction's standard price for the listing's own block, which is what its floor is for (spec
+/// 049). `None` for a fixed price, for an auction that states none, and for a currency or a sum this
+/// build cannot price.
+fn standard_price_minor(terms: &ListedTerms) -> Option<i64> {
+    if terms.mode != ListingMode::Auction.token() {
+        return None;
+    }
+    let currency = Currency::from_code(&terms.currency).ok()?;
+    let hourly = Money::from_minor(terms.list_price_minor?, currency);
+    let block = time::Duration::nanoseconds(terms.block_nanos);
+    let price = ever_now_plugin_auction::fixed::offer_price(hourly, block, 0).ok()?;
+    Some(price.minor())
 }
 
 fn seller_entry(card: &ProfileRow, pro: bool, offer: &Value) -> Value {

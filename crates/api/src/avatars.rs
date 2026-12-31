@@ -407,6 +407,13 @@ pub async fn get_avatar(
     let Some(stored_key) = card.avatar_key else {
         return Err((StatusCode::NOT_FOUND, "no picture".to_owned()));
     };
+    // A seller their workspace deactivated leaves every public surface (spec 034 US9.2).
+    if crate::seller_workspace::is_deactivated(&mut conn, &handle)
+        .await
+        .map_err(service_unavailable)?
+    {
+        return Err((StatusCode::NOT_FOUND, "no picture".to_owned()));
+    }
     drop(conn);
 
     let key = ObjectKey::new(stored_key).map_err(store_error)?;
