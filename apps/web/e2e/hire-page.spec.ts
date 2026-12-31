@@ -105,6 +105,12 @@ test("a price, a pause and a resume reach the open page in the seller's own row"
     await expect(row.locator("[data-rate]")).toContainText("from $15.00", { timeout: 4_000 });
   }).toPass();
   await expect(row.locator("[data-standard-price]")).toHaveText("standard $49.00");
+  // The standard price alone, with the minimum where it was.
+  await putListing(handle, {
+    floorMinor: 1_500,
+    pricing: { mode: "auction", list_price_minor: 5_900 },
+  });
+  await expect(row.locator("[data-standard-price]")).toHaveText("standard $59.00");
 
   await setPaused(handle, true);
   await expect(row.locator("[data-hire-off]")).toHaveText("Not selling right now");
