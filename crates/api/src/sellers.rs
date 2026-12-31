@@ -128,9 +128,11 @@ async fn listed(
                 AND ($5::TEXT[] IS NULL OR l.seller = ANY($5))
                 AND NOT EXISTS (SELECT 1 FROM handle_retirement r WHERE r.handle = l.seller)
                 AND NOT EXISTS (SELECT 1 FROM account a
+                                  LEFT JOIN workspace w ON w.id = a.workspace_id
                                  WHERE a.handle = l.seller
                                    AND (a.deactivated_at IS NOT NULL
-                                        OR a.suspended_at IS NOT NULL))
+                                        OR a.suspended_at IS NOT NULL
+                                        OR w.suspended_at IS NOT NULL))
          ), counted AS (
              SELECT e.*, count(*) OVER (PARTITION BY e.kind) AS of_kind FROM eligible e
          ), placed AS (
@@ -217,10 +219,12 @@ fn part_of(query: &ListQuery) -> Result<Part<'_>, (StatusCode, String)> {
 /// many of each kind there are in all, and `next` carries, per kind with more, the cursor to
 /// continue with (`?kind=agent&after=<next>`).
 ///
-/// # Bounded, whatever the market's size
+/// # What it costs
 ///
-/// Four queries for any number of sellers: the list, their cards, their Pro standing and their
-/// listed terms. The router has no rate limit on public reads; this bound is what limits the cost.
+/// Five queries for any number of sellers: the list, their cards, the cards' links, their Pro
+/// standing and their listed terms. The last four read only the sellers shown. The first counts and
+/// orders every listed seller of the kinds asked for, so it grows with the market (spec 050 FR-004
+/// has the figures); a read of named sellers does not.
 ///
 /// # Errors
 /// `422` for a `kind` that is not one, for an `after` that is not a cursor of this list or comes

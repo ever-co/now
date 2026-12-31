@@ -134,6 +134,30 @@ impl Market {
         .expect("an account");
     }
 
+    /// The account of `handle` held by a workspace, which has an owner with an account of their own.
+    async fn account_in_a_workspace(&self, handle: &str, is_suspended: bool) {
+        self.account(&format!("owner-of-{handle}"), "active").await;
+        sqlx::query(
+            "INSERT INTO workspace
+                 (id, name, owner_account_id, platform_entity, tos_version, tos_accepted_at,
+                  suspended_at)
+             VALUES ('ws-' || $1, $1, 'acct-owner-of-' || $1, 'test', '1', now(),
+                     CASE WHEN $2 THEN now() END)",
+        )
+        .bind(handle)
+        .bind(is_suspended)
+        .execute(&self.pool)
+        .await
+        .expect("a workspace");
+        sqlx::query(
+            "INSERT INTO account (id, handle, workspace_id) VALUES ('acct-' || $1, $1, 'ws-' || $1)",
+        )
+        .bind(handle)
+        .execute(&self.pool)
+        .await
+        .expect("an account in the workspace");
+    }
+
     async fn set_paused(&self, handle: &str, paused: bool) {
         sqlx::query("UPDATE p_auction.listing SET paused = $2 WHERE seller = $1")
             .bind(handle)
@@ -207,9 +231,11 @@ async fn everyone_with_a_card_and_a_price_is_listed_and_nobody_else() {
     market.seller("ben-paused", "human", true).await;
     market.seller("quill-agent", "agent", false).await;
     market.seller("stack-team", "team", true).await;
-    // An account in good standing changes nothing; the two states that stop a seller do.
+    // An account and a workspace in good standing change nothing; the states that stop a seller do.
     market.seller("cleo-active", "human", false).await;
-    market.account("cleo-active", "active").await;
+    market.account_in_a_workspace("cleo-active", false).await;
+    market.seller("ida-closed", "human", false).await;
+    market.account_in_a_workspace("ida-closed", true).await;
     market.seller("dan-left", "human", false).await;
     market.account("dan-left", "deactivated").await;
     market.seller("eve-suspended", "human", false).await;
