@@ -643,22 +643,17 @@ test("a seller past the panel cap is told how many sales there really are", asyn
 
   // One past the cap — the boundary where a flag derived from `rows.length === limit` alone
   // would be right for the wrong reason.
-  for (let index = 0; index < 51; index += 1) {
-    await sql(
-      `INSERT INTO p_auction.slot
-         (id, seller, buyer, amount_minor, currency, start_at, end_at, status, release_state,
-          settled_at)
-       VALUES ($1, $2, 'cap-buyer', 9000, 'USD',
-               now() - ($3 || ' hours')::interval, now() - ($4 || ' hours')::interval,
-               'done', 'none', now() - interval '1 hour')`,
-      [
-        `slot-${index}-${Math.random().toString(36).slice(2)}-${Date.now().toString(36)}`,
-        handle,
-        String(index + 2),
-        String(index + 1),
-      ],
-    );
-  }
+  // One statement: a round trip per row ran past the test's 30 s on a crowded machine.
+  await sql(
+    `INSERT INTO p_auction.slot
+       (id, seller, buyer, amount_minor, currency, start_at, end_at, status, release_state,
+        settled_at)
+     SELECT 'slot-' || past || '-' || $1::text, $1, 'cap-buyer', 9000, 'USD',
+            now() - (past + 1) * interval '1 hour', now() - past * interval '1 hour',
+            'done', 'none', now() - interval '1 hour'
+       FROM generate_series(1, 51) AS past`,
+    [handle],
+  );
 
   await gotoDashboard(page, "sales");
   const ceiling = page.locator("[data-dash-sales] [data-panel-ceiling]");
