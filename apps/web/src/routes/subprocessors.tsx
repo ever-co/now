@@ -24,8 +24,10 @@ import { siteUrl } from "~/site-origin";
  *  - OpenRouter and OpenAI: the moderation screen. Text submitted for publication goes through the
  *    gateway (crates/plugins/model-openrouter) to the model `openai/gpt-5.6-luna`
  *    (crates/plugins/moderation-ai), with zero-retention and no-training filters on every request.
- *    `/privacy` has named both since D85 required it, and this page — which calls itself the whole
- *    list — names both too. `legal.spec.ts` holds every processor `/privacy` names
+ *    When the account has no credit for it, the free model `z-ai/glm-5.3:free` answers, and the one
+ *    provider that serves it under those filters is Decart.
+ *    `/privacy` names them because D85 requires it, and this page — which calls itself the whole
+ *    list — names them too. `legal.spec.ts` holds every processor `/privacy` names
  *    to a row here. The upstream is named as `/privacy` and D85's disclosure name it; D104 binding
  *    constraint 6 records that under the zero-retention filter the request was served from Azure,
  *    and leaves reconciling that name to the ruling on the assistant's hosts. Nothing for the
@@ -54,7 +56,7 @@ export default function SubprocessorsPage() {
 
       <h1>Sub-processors</h1>
       <p class="version-line" id="v1">
-        Version 1 (draft), 2026-09-17
+        Version 1 (draft), 2026-12-31
       </p>
 
       <p>
@@ -114,6 +116,14 @@ export default function SubprocessorsPage() {
             <tr>
               <td>OpenAI</td>
               <td>The model that screens text submitted for publication</td>
+              <td>The submitted text only, as above</td>
+              <td>United States</td>
+            </tr>
+            <tr>
+              <td>Decart</td>
+              <td>
+                The model that screens text submitted for publication when OpenAI's is not available
+              </td>
               <td>The submitted text only, as above</td>
               <td>United States</td>
             </tr>

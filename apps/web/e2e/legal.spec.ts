@@ -217,10 +217,10 @@ test("every processor /privacy names is on /subprocessors", async () => {
     /id="processors"[\s\S]*/.exec(privacy)?.[0] ??
     "";
   const named = [...section.matchAll(/<strong>([^<]+)<\/strong>/g)].map((m) => prose(m[1] ?? ""));
-  // THE CONTROL: the moderation screen's two sub-processors are named there today. An extractor
+  // THE CONTROL: the moderation screen's sub-processors are named there today. An extractor
   // that found nothing would make the comparison below vacuously true.
   expect(named, "the extractor found no processor on /privacy").toEqual(
-    expect.arrayContaining(["OpenRouter", "OpenAI"]),
+    expect.arrayContaining(["OpenRouter", "OpenAI", "Decart"]),
   );
 
   const subprocessors = await html("/subprocessors");

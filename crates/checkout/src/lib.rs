@@ -86,9 +86,9 @@ pub const LEGAL_VERSIONS: LegalVersions = LegalVersions {
     tos: "2026-12-13",
     // The privacy policy says what the OTHER PARTY to a sale is given (D86: the buyer email, at
     // settlement), as the checkout disclosure beside it does; it lists the published profile and
-    // its picture, and says the moderation screen reads text and never the picture (D109; D112
-    // binding constraint 5).
-    privacy: "2026-12-06",
+    // its picture, says the moderation screen reads text and never the picture (D109; D112
+    // binding constraint 5), and names every provider that can answer that screen (D85 §1).
+    privacy: "2026-12-31",
     // The disclosures carry the off-session mandate sentence (D93 / AUP 7.3), the refusal
     // sentence, and D35's no-quality-warranty sentence on the time-purchase SKU — the one thing the
     // ruling's own copy says must be shown "every time, not once", so it is on the surface a buyer
