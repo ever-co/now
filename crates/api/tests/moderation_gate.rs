@@ -65,6 +65,9 @@ enum Behaviour {
     /// code and NO `choices`. This is how `OpenRouter` tunnels an upstream rate limit or outage, and
     /// the status gate never sees it. A gateway that only reads the HTTP status files it as `parse`.
     ErrorEnvelope(u16),
+    /// An account with no credit: the paid model is refused with a 402, and the free model gives
+    /// this verdict.
+    NoCredit(&'static str),
     /// Accept the connection and never answer — the gateway's own deadline must fire.
     Hang,
     /// Answer 200 with something that is not a verdict.
@@ -110,6 +113,7 @@ impl FakeOpenRouter {
                 let recorded = Arc::clone(&recorded);
                 async move {
                     seen.fetch_add(1, Ordering::SeqCst);
+                    let model = body.0["model"].as_str().unwrap_or_default().to_owned();
                     *recorded
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(body.0);
@@ -144,6 +148,20 @@ impl FakeOpenRouter {
                                     "message": "openai/gpt-5.6-luna is temporarily rate-limited \
                                                 upstream. Please retry shortly."
                                 }
+                            })),
+                        ),
+                        Behaviour::NoCredit(_) if !model.ends_with(":free") => (
+                            StatusCode::PAYMENT_REQUIRED,
+                            axum::Json(json!({
+                                "error": { "code": 402, "message": "Insufficient credits." }
+                            })),
+                        ),
+                        Behaviour::NoCredit(content) => (
+                            StatusCode::OK,
+                            axum::Json(json!({
+                                "model": model,
+                                "provider": "fake",
+                                "choices": [{ "message": { "content": content } }]
                             })),
                         ),
                         Behaviour::EmptyContent => (
@@ -719,6 +737,49 @@ async fn an_upstream_error_in_a_200_body_holds_as_its_real_class_not_parse() {
         "THE CONTROL: a working screen publishes what the rate-limited one held"
     );
     let _ = handle;
+}
+
+/// An account without credit does not hold every seller's words: the free model decides, through
+/// the same retention filters, and the record names it (D85 §b, §2).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn without_credit_the_free_model_screens_and_is_recorded() {
+    let clean = FakeOpenRouter::start(Behaviour::NoCredit(PASS));
+    let Some((state, pool)) = state_with(Some(clean.screen())).await else {
+        return;
+    };
+    let mut conn = pool.acquire().await.expect("connection");
+    let (_, handle, token) = seller(&mut conn, "nocredit").await;
+    let bio = json!({ "bio": "I repair bicycles." });
+
+    let (status, body) = request(&state, put_profile(&token, &bio)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["bio"], "I repair bicycles.");
+    assert_eq!(clean.calls(), 2, "the paid model once, then the free one");
+
+    let sent = clean.last_body().expect("the fake saw a request");
+    assert_eq!(sent["model"], "z-ai/glm-5.3:free");
+    assert_eq!(sent["provider"]["data_collection"], "deny");
+    assert_eq!(sent["provider"]["zdr"], true);
+    assert_eq!(sent["response_format"]["type"], "json_schema");
+
+    let model: String = sqlx::query_scalar(
+        "SELECT c.model FROM p_moderation.screen c
+           JOIN p_moderation.submission s ON s.id = c.submission_id WHERE s.subject_id = $1",
+    )
+    .bind(&handle)
+    .fetch_one(&mut *conn)
+    .await
+    .expect("a screen row");
+    assert_eq!(model, "z-ai/glm-5.3:free");
+
+    // The control: the free model's refusal holds, so the pass above was its answer and not a gate
+    // that opens when the credit runs out.
+    let dirty = FakeOpenRouter::start(Behaviour::NoCredit(FAIL));
+    let state = state.with_screen(Some(dirty.screen()), None);
+    let (_, _, token) = seller(&mut conn, "nocreditfail").await;
+    let (_, body) = request(&state, put_profile(&token, &bio)).await;
+    assert!(body["bio"].is_null(), "{body}");
+    assert_eq!(body["held"], json!(["profile.bio"]));
 }
 
 /// A deployment with no screen at all holds everything — the same rule as an outage, and
