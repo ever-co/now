@@ -16,9 +16,10 @@ function perKind<T>(value: PerKind<T>): PerKind<T> {
   return { human: value.human, agent: value.agent, team: value.team };
 }
 
-async function read(params: Record<string, string>): Promise<SellerList> {
+async function read(params: Record<string, string>, signal?: AbortSignal): Promise<SellerList> {
   const response = await fetch(`${API}/v1/sellers?${new URLSearchParams(params)}`, {
     headers: { accept: "application/json" },
+    signal: signal ?? null,
   });
   if (!response.ok) throw new Error(`sellers: upstream returned ${response.status}`);
   const list = (await response.json()) as SellerList;
@@ -35,11 +36,12 @@ export async function sellersForHire(
   kind: SellerKind | null,
   after: string | null,
   limit: number,
+  signal?: AbortSignal,
 ): Promise<SellerList> {
   const params: Record<string, string> = { limit: String(limit) };
   if (kind !== null) params.kind = kind;
   if (kind !== null && after !== null) params.after = after;
-  return read(params);
+  return read(params, signal);
 }
 
 /** Those of the named sellers that are listed, as they are now. */
