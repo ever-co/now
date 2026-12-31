@@ -69,7 +69,7 @@ export default function PosterPage(props: { params: { handle?: string } }) {
               <h1>Nobody sells under @{handle()}</h1>
               <p>
                 A poster points at a seller's page, and there is no seller here yet.{" "}
-                <a href="/sell">Claim the handle</a> and this page fills in.
+                <a href="/dashboard?view=claim">Claim the handle</a> and this page fills in.
               </p>
             </div>
           </Show>
