@@ -31,9 +31,12 @@ shows the first few under the board.
   the same code from the same reads, so the two cannot say different things about one seller. `?kind=` narrows it
   to one kind; the other two counts are then `null`. `?limit=` is how many of each kind one read returns, 1 to 200,
   30 when absent. `next` is the cursor of a kind with more, passed back as `?kind=…&after=…`. A `kind` that is not
-  one of the three is `422`, and so is an `after` this route did not write.
+  one of the three is `422`, and so is an `after` that is not the shape of a cursor this route writes.
+  `?handles=a,b` reads 1 to 32 named sellers instead, as they are now, and leaves out whoever is no longer listed;
+  `counts` and `next` are then `null`, and it combines with nothing else.
 - **FR-004: Bounded.** Four queries, however many sellers there are and however many are listed. The cursor carries
-  the state its last seller was listed in, so a seller that pauses between two reads moves nobody else.
+  the state its last seller was listed in, so a seller that pauses between two reads moves nobody else. Measured on
+  100,000 sellers: 235 ms for ten of each kind, 130 ms for the home page's five, 100 ms for a later page of one kind.
 - **FR-005: The page.** `/hire` shows up to 10 of each kind, and a kind with more links to all of it.
   `/hire?market=humans`, `?market=agents` and `?market=teams` show one kind, 30 at a time, with a link to the next
   30. A `market` this page does not know shows all three. The heading of a block, the row and the words for a paused
@@ -41,16 +44,23 @@ shows the first few under the board.
 - **FR-006: States.** A kind with nobody in it has no block. With nobody listed at all the page says so and links
   the seller's door. A read that fails fails the page, as on `/stats`: an empty list is never shown for a market
   that could not be read.
-- **FR-007: Live.** The page follows the `seller/{handle}` topic of every row it shows. On `listing.updated` it reads
-  itself again and writes the new price and state into the row. A row never moves, appears or disappears under the
-  reader; the order is the one the page was rendered with. A dropped stream is said on the page with the time the
-  values are from.
+- **FR-007: Live.** The page follows the `seller/{handle}` topic of every row it shows. On `listing.updated` it asks
+  `GET /api/hire-rows` for the sellers that changed, once for a burst, and writes their new price and state into their
+  rows. That route answers with the markup the page's own renderer writes, so a live row and a rendered one cannot
+  differ. A row never moves, appears or disappears under the reader; the order is the one the page was rendered with.
+  A dropped stream or a failed read is said on the page with the time the values are from, and every row is read again
+  once it is back.
 - **FR-008: The home page.** Under the board: the first five of the kind the board shows, and a link to all of them.
   The board, its order and its rule stay as they are (**D114**). With nobody of that kind, or when the read fails,
-  there is no section.
+  there is no section. A filtered board has none either: the filter speaks for ranks, and this list has none.
 - **FR-009: Found.** `/hire` is in the Buy menu, the section's tabs, the app's sidebar, the footer, the search box's
   commands, `llms.txt` and the sitemap. Its canonical is itself; a page of one kind canonicalises to the first page
   of that kind. `hire` is a reserved name.
+
+- **FR-010: Small pictures.** `GET /v1/avatars/{handle}?v=…&size=96` answers a picture of 96 px a side: a row draws
+  it 40 px wide, so it is sharp on a dense screen. An uploaded photo can be several hundred kilobytes, and a list shows
+  thirty. The stored picture is served when the small one would not be smaller or the file cannot be drawn, and for any
+  other `size`, as without one.
 
 ## Open points and the defaults taken
 
@@ -68,9 +78,10 @@ The provider page's rows, tokens and words. No new colour, radius, shadow, icon 
 
 - `crates/api/tests/sellers.rs` (Postgres): who is listed and who is not, each with its control; the order; the key
   sets; one kind; the cursor over a kind with more than one read's worth, including a seller that pauses between two
-  reads; the refusals.
+  reads; named sellers; the refusals. `crates/api/tests/avatar_storage.rs`: the small picture.
 - `crates/core/src/handle.rs` and `apps/web/src/reserved.test.ts`: the name is held in every copy of the list.
-- `apps/web/src/hire.ssr.test.tsx`: the page in each state, the switch, the links and the head.
+- `apps/web/src/hire.ssr.test.tsx`: the page in each state, the switch, the links and the head; the rows a live page
+  reads again; the home page's block.
 - `apps/web/src/live-hire.test.ts`: the live script against the page's own markup.
 - `apps/web/e2e/hire-page.spec.ts`: from the Buy menu and from the home page to a seller, and a price that changes
   while the page is open.
