@@ -3269,6 +3269,55 @@ async fn the_import_gives_the_provider_a_page_that_lists_its_sellers() {
     assert_eq!(snapshot(&state, &fx).await, before);
 }
 
+/// A change of a seller's price is published a second time on the provider's topic, which is what the
+/// provider's open page follows (FR-012). A seller with no published card is on no page, so its
+/// change is on its own topic only: the other one would say whose it is.
+#[tokio::test]
+async fn a_listing_change_is_also_on_the_topic_of_the_page_that_lists_the_seller() {
+    let Some(state) = app_state().await else {
+        return;
+    };
+    let mut fx = fixture();
+    fx.import(&state, false).await;
+    let pool = state.pool.as_ref().expect("a pool");
+    let on = async |topic: String| -> Vec<Value> {
+        sqlx::query_scalar(
+            "SELECT data FROM ever_now_outbox
+              WHERE topic = $1 AND event_type = 'listing.updated' ORDER BY id",
+        )
+        .bind(topic)
+        .fetch_all(pool)
+        .await
+        .expect("the events")
+    };
+    let page = format!("provider/{}", fx.page);
+    let before = on(page.clone()).await.len();
+
+    fx.roster["sellers"][1]["listing"]["hourly_rate_minor"] = json!(3_900);
+    fx.import(&state, false).await;
+    let followed = on(page.clone()).await;
+    assert_eq!(followed.len(), before + 1, "{followed:?}");
+    let own = on(format!("seller/{}", fx.agent)).await;
+    assert_eq!(followed.last(), own.last(), "the same event, whole");
+    assert_eq!(followed[before]["seller"], fx.agent);
+
+    sqlx::query("DELETE FROM p_profiles.profile WHERE handle = $1")
+        .bind(&fx.agent)
+        .execute(pool)
+        .await
+        .expect("no card");
+    let mut conn = pool.acquire().await.expect("a connection");
+    let unlisted = ever_now_plugin_api::Effects::none().event(ever_now_core::PendingEvent::new(
+        format!("seller/{}", fx.agent),
+        "listing.updated",
+        json!({ "seller": fx.agent }),
+    ));
+    let filled = ever_now_checkout::sale_facts::fill(&mut conn, unlisted)
+        .await
+        .expect("filled");
+    assert_eq!(filled.len(), 1, "{filled:?}");
+}
+
 /// What the page leaves out and when it is not there at all: a seller its workspace deactivated is
 /// not listed, a paused one is listed as paused, a suspended workspace has no page and its sellers
 /// name no provider — and each is undone by undoing its cause.
