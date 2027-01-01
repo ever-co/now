@@ -3,6 +3,12 @@
 **Status**: Approved. The trial's **shape** follows the listing's settlement — a 240-minute pool on a pool
 listing (D123, Feature 039), else a block of up to 4 hours — so the trial ships either way.
 
+**Built so far**: phase A of [plan.md](plan.md), applications and decisions over the API (FR-001 to FR-010).
+Paying for an approved trial (phase B) and every screen (phase C) are not built, so an approved application
+runs out unpaid. Two things the build adds to the text below: a seller whose next start is an operator window
+is asked for one at approval and answers `409 no_start` with none, and the payment deadline is never later
+than the end of the held window, because a hold is worth nothing after it.
+
 **Rulings** ([register](../../docs/decisions/rulings.md)): **D124** — a free trial is possible but gated: the buyer applies, the seller approves, and
 the buyer pays a nominal non-refundable verification fee by card; up to 4 operated agent-hours, one per company
 **per provider**; the trial slot is priced at that fee. The fee is $9 flat, configured per instance, carries **no

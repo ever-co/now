@@ -89,6 +89,20 @@ it again with the database — see `EVER_NOW_DATABASE_RECOVERY` below. A plain `
 | `EVER_NOW_HANDOFF_RETURN_ORIGINS` | None | Set the exact HTTPS origins a checkout's `return_to` may name (spec 043), for example `https://shop.example,https://app.example`. Omit paths, wildcards and IP addresses. Invalid values prevent startup. Unset or empty disables returns. Before upgrading, explicitly list any origins you still need, including those used by pending checkouts. |
 | `RUST_LOG`             | `info,ever_now=debug`        | Tracing filter.                                                                             |
 
+#### Trials (spec 040)
+
+What a trial costs on this deployment and how long each side has. Set these on the **API**; the
+worker reads none of them, because each application keeps its own deadlines. Nobody offers a trial until a seller turns it on for their listing, so the defaults change nothing.
+
+| Variable                       | Default | Meaning                                                                                   |
+| ------------------------------ | ------- | ----------------------------------------------------------------------------------------- |
+| `EVER_NOW_TRIAL_FEE_MINOR`     | `900`   | The flat fee, in minor units. Below the minimum sale the API refuses to start.             |
+| `EVER_NOW_TRIAL_FEE_CURRENCY`  | `USD`   | The fee's currency. A listing in another currency cannot offer a trial.                   |
+| `EVER_NOW_TRIAL_MAX_MINUTES`   | `240`   | The longest trial a listing may offer.                                                    |
+| `EVER_NOW_TRIAL_VALIDITY_DAYS` | `30`    | How long a paid trial can be used, from its start.                                        |
+| `EVER_NOW_TRIAL_PAY_BY_HOURS`  | `48`    | How long an approved applicant has to pay. Then the application expires and the start is free again. |
+| `EVER_NOW_TRIAL_DECIDE_BY_DAYS` | `14`   | How long a seller has to decide. Then the application expires.                            |
+
 #### Sign in with Ever ID (spec 044)
 
 An OIDC client registered at Ever ID (ZITADEL): a confidential web client, authorization code + PKCE S256,
