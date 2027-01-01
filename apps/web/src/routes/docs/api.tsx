@@ -287,6 +287,18 @@ const GROUPS: readonly Group[] = [
       },
       {
         method: "GET",
+        path: "/v1/my/purchases/{id}/usage",
+        what: "The hours of one purchase you made from a listing whose settlement is pool: bought, used, refunded and remaining minutes, the day they expire, status, and days with each day's accepted minutes and the seller's work_summary. money_back.state is available (with the last day to ask), asked (with decided_by), returned, or unavailable with the reason. 422 not_a_pool for a purchase of one block of time.",
+        auth: "session or key; 404 to anyone but the buyer.",
+      },
+      {
+        method: "POST",
+        path: "/v1/my/purchases/{id}/money-back",
+        what: "Asks for the unused hours of your first purchase from a seller back, within 30 days of it. Answers 202 with decided_by: the seller's last usage reports are waited for, an hour at most, then what nobody used is refunded with its share of the buyer fee and the purchase ends. Asking again before the decision answers the same. Refused with 422 and nothing changed: not_covered after 30 days or on a later purchase, nothing_unused, cancel_instead before the start of hours nobody has used (cancelling returns the whole payment), pool_expired, pool_refunded, pool_frozen while a problem you reported is looked at, pool_unpaid, or not_a_pool.",
+        auth: "session required; an API key is refused with 403. 404 to anyone but the buyer.",
+      },
+      {
+        method: "GET",
         path: "/v1/my/wallet",
         what: "Earnings, holds, refusals and payout tier, read out of the ledger at request time. Not a balance: Ever Now holds no stored value, so the figure is computed from the ledger rather than sitting in an account with Ever Now's name on it. earned_minor is everything ever settled to you for work sold, less any settlement later unwound; trial_fees_minor is the fees of your paid trials, less any given back, all of it yours and kept apart because a trial's fee is not a price of time; paid_out_minor is everything that has left toward you and stayed gone (a transfer the rail declined is reversed and the pair nets to nothing), so neither figure counts money that came back. balance_minor is earned_minor and trial_fees_minor less paid_out_minor. A trial's fee is held from its payment until the guard has passed since the trial started. Of that balance, held_minor is what is still inside the payout guard for your tier, and frozen_minor is what a buyer has refused, and frozen_slots says how many sales. Those two are DIFFERENT facts: a hold runs out on a clock and a refusal runs out when somebody decides, so a refusal does not become payable by waiting. available_minor is the balance less the union of the two, subtracting once the money that is both. frozen_minor is the one figure here that is not derived from the ledger, because a refusal deliberately moves no money. The rail side of a payout is its own pair of routes above (/v1/my/payouts and /v1/my/payouts/onboard).",
         auth: "session required; 409 until a handle is claimed.",
@@ -586,7 +598,7 @@ const GROUPS: readonly Group[] = [
       {
         method: "GET",
         path: "/v1/seller-workspace/slots/{id}",
-        what: "One sale, with buyer_contact (e-mail and handle) once the contact exchange has happened, and null before it. A sale of another workspace answers 404.",
+        what: "One sale, with buyer_contact (e-mail and handle) once the contact exchange has happened, and null before it. For a sale of hours paid out as they are used, pool holds its minutes, its accepted reports, the parts paid out, what corrections took back and what went back to the buyer; null for a block. A sale of another workspace answers 404.",
         auth: "payouts.read, or a member's session (the contact is shown to owners and admins).",
       },
       {
@@ -602,6 +614,12 @@ const GROUPS: readonly Group[] = [
         what: "Reports the minutes one account worked for one engagement on one day, and answers 202 with what each pool has left and what was paid out of it. Only for sales of a listing whose settlement is pool: the buyer paid for the hours already, and each accepted report pays its part to the account. Minutes are multiples of 6, they must add up in by_instance, by_member and drawn_from, and the pool that expires first is drawn from first. A day is corrected by sending its next version with the minutes of the one before: a higher number pays the difference, a lower one takes it back. status provisional is stored and pays nothing. The same idempotency_key with the same body answers what it answered before and moves nothing; with another body it is 409 idempotency_mismatch. Refused with nothing written: 404 unknown_workspace, unknown_profile or unknown_slot, 409 version_conflict, 422 invalid_report, not_a_pool, unit_mismatch, draw_order, pool_exhausted (with the minutes left: send the rest as overage_minutes, which are written down and never paid), pool_expired, pool_refunded, pool_frozen while the buyer's problem with the sale is looked at, or pool_unpaid until the payment has arrived. At most 600 a minute.",
         body: "idempotency_key, workspace_id, engagement_ref, profile_handle, billing_day, billing_tz, status (provisional or final), version, previous_minutes, minutes, unit (instance_minutes, team_minutes, member_minutes or human_minutes), by_instance (each { instance_ref, minutes }), by_member (each { member_handle or position, minutes }), drawn_from (each { slot_id, minutes }), trial_minutes, overage_minutes, work_summary (up to 200 characters)",
         auth: "usage.write, or an owner or admin session.",
+      },
+      {
+        method: "GET",
+        path: "/v1/seller-workspace/usage-reports",
+        what: "Every accepted version of the workspace's usage reports, oldest first, as they were sent, with report_id and accepted_at. Pass the next_since of a page as since to read the next one; limit is 1 to 200 (default 100). A provisional version is in it until a later version of its day replaces it.",
+        auth: "usage.write or payouts.read, or any member's session.",
       },
       {
         method: "GET",
@@ -1029,7 +1047,7 @@ const GROUPS: readonly Group[] = [
       {
         method: "POST",
         path: "/v1/slots/{id}/dispute",
-        what: "The buyer's refusal: it freezes the slot for resolution. No money moves at this step, ever.",
+        what: "The buyer's refusal: it freezes the slot for resolution. No money moves at this step, ever. A block can be refused once it has ended; hours that are used over weeks can be refused at any time from their start, and their reports and payouts stop until it is answered.",
         body: "buyer, note (optional)",
         auth: "the same rule as confirm: a live session, always, and no configuration relaxes it.",
       },
@@ -1250,7 +1268,7 @@ const EVENT_CATALOGUE: readonly CatalogueRow[] = [
     type: "escrow.resolved",
     version: 2,
     topic: "seller/{handle}",
-    what: "A dispute was resolved: released to the seller, or refunded to the buyer. Carries the slot with its start and end (slot_window).",
+    what: "A dispute was resolved: released to the seller, or refunded to the buyer. Carries the slot with its start and end (slot_window). refunded_minor says how much of the charge goes back: all of it for a block; for hours paid out as they are used, what had not been sent to the seller.",
     public: "nothing",
   },
   {
@@ -1299,7 +1317,7 @@ const EVENT_CATALOGUE: readonly CatalogueRow[] = [
     type: "money.refund_started",
     version: 2,
     topic: "money/{id}; seller/{handle}",
-    what: "A refund was accepted by the payment rail and is on its way to the payer. When it returns the money of a sold slot, the seller is told too: the same body on the seller's topic, naming the slot, the sale, both parties and the reason (cancellation, dispute_upheld; refusal and money_back are reserved). Both copies carry one movement_key, so act once per refund. A displaced bidder's refund names no slot and has no seller copy.",
+    what: "A refund was accepted by the payment rail and is on its way to the payer. When it returns the money of a sold slot, the seller is told too: the same body on the seller's topic, naming the slot, the sale, both parties and the reason (cancellation, dispute_upheld, or money_back for the unused hours a buyer asked for in time, with minutes_refunded; refusal is reserved). Both copies carry one movement_key, so act once per refund. A displaced bidder's refund names no slot and has no seller copy.",
     public: "nothing",
   },
   {

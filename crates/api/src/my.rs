@@ -534,6 +534,12 @@ async fn purchase_json(
     // card but configured nothing answers `configured: false` instead — the page owes that
     // buyer a sentence, not a blank.
     row["seller_access"] = access.unwrap_or(serde_json::Value::Null);
+    // The hours of a purchase that is used over weeks (spec 039 FR-025); null for one block of time.
+    row["pool"] =
+        ever_now_plugin_auction::pool::held_by_buyer(conn, &slot.id, OffsetDateTime::now_utc())
+            .await
+            .map_err(service_unavailable)?
+            .unwrap_or(serde_json::Value::Null);
     Ok(row)
 }
 

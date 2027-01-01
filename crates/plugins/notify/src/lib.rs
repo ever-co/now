@@ -820,7 +820,14 @@ async fn addressed_for(
                 return Ok(out);
             };
             let upheld = outcome == "refunded";
-            let charged = charged_of(data, "charged_minor");
+            // What goes back, which for hours paid out as they were used is not all that was charged.
+            // A body queued before it said so is a block's, whose whole charge goes back.
+            let returned = if data["refunded_minor"].is_null() {
+                "charged_minor"
+            } else {
+                "refunded_minor"
+            };
+            let charged = charged_of(data, returned);
             // D97 §2 / D76 c.3: a ruling decides the RECORD. Where the money is, is the rail's
             // fact — so an upheld refusal reads the refund's movement here, exactly like the
             // outbid and refund lanes above, instead of asserting an outcome from the verdict.

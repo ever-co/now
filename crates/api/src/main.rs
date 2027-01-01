@@ -96,6 +96,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // any sale under it is refused.
     let trial_policy =
         ever_now_plugin_trials::TrialPolicy::from_env(ever_now_api::settings::minimum_sale())?;
+    let refund_report_wait = ever_now_api::purchases::wait_from_env()?;
     let doors: Vec<&str> = sign_in.offered().iter().map(|door| door.id()).collect();
     info!(
         ?doors,
@@ -137,7 +138,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_gauzy(gauzy)
         .with_sign_in(sign_in)
         .with_handoff_origins(handoff_origins)
-        .with_trial_policy(trial_policy);
+        .with_trial_policy(trial_policy)
+        .with_refund_report_wait(refund_report_wait);
     // D114: the boards' earned sections are cached until earnings move, and every move reaches this
     // process's hub as `earnings.settled` (the relay publishes it, whichever pod marked it). Subscribed
     // before anything can publish, so no settlement can slip between a computation and its cache.

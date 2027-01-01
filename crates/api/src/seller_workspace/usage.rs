@@ -14,7 +14,7 @@
 
 use axum::{
     Json,
-    extract::State,
+    extract::{Query, State},
     http::{HeaderMap, StatusCode},
 };
 use ever_now_auth::workspace::{self, Scope};
@@ -24,7 +24,10 @@ use serde::{Deserialize, Serialize};
 use sqlx::Acquire as _;
 use time::{Date, OffsetDateTime};
 
-use super::{Caller, Refusal, Refused, refuse, refuse_over_rate, resolve, service_unavailable};
+use super::readback::{READBACK_MAX, SinceQuery};
+use super::{
+    Caller, Refusal, Refused, Who, refuse, refuse_over_rate, resolve, service_unavailable,
+};
 use crate::AppState;
 
 /// How many reports one workspace may send in a minute (FR-012): one a day per engagement is the
@@ -319,6 +322,52 @@ pub async fn report(
     audit(&mut tx, &caller, &report, &recorded, now).await?;
     tx.commit().await.map_err(service_unavailable)?;
     Ok((StatusCode::ACCEPTED, Json(recorded.acknowledgement)))
+}
+
+/// GET `/v1/seller-workspace/usage-reports?since=` — every accepted version of the workspace's reports
+/// in the order they were accepted, a page at a time (FR-024). For a caller that reports, or one that
+/// reads the money the reports move.
+///
+/// # Errors
+/// As [`resolve`]; `403 missing_scope` for a credential with neither `usage.write` nor `payouts.read`.
+pub async fn accepted(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<SinceQuery>,
+) -> Result<Json<serde_json::Value>, Refusal> {
+    let caller = resolve(&state, &headers).await?;
+    if let Who::Credential { name, scopes, .. } = &caller.who
+        && !scopes.contains(&Scope::UsageWrite)
+        && !scopes.contains(&Scope::PayoutsRead)
+    {
+        return Err(refuse(
+            StatusCode::FORBIDDEN,
+            "missing_scope",
+            &format!(
+                "the credential `{name}` holds neither `{}` nor `{}`. The workspace owner mints a \
+                 credential with one of them in the console.",
+                Scope::UsageWrite.token(),
+                Scope::PayoutsRead.token()
+            ),
+        ));
+    }
+    let Some(db) = state.pool.as_ref() else {
+        return Err((StatusCode::SERVICE_UNAVAILABLE, "no database".to_owned()));
+    };
+    let mut conn = db.acquire().await.map_err(service_unavailable)?;
+    let limit = query.limit.unwrap_or(100).clamp(1, READBACK_MAX);
+    let since = query.since.unwrap_or_default();
+    let (ids, reports): (Vec<String>, Vec<serde_json::Value>) =
+        pool::reports_since(&mut conn, &caller.workspace.id, &since, limit)
+            .await
+            .map_err(service_unavailable)?
+            .into_iter()
+            .unzip();
+    Ok(Json(serde_json::json!({
+        "usage_reports": reports,
+        "next_since": ids.last(),
+        "limit": limit,
+    })))
 }
 
 /// Writes down what a report said, once: a replay said nothing new.

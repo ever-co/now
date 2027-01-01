@@ -524,6 +524,18 @@ pub const OPERATIONS: &[Operation] = &[
         "The live meter's sync for a running block on the Ever Pay rail, for its two parties.",
         "session-or-key",
     ),
+    op(
+        "GET",
+        "/v1/my/purchases/{id}/usage",
+        "The hours of a purchase you made: bought, used each day, returned and left, and whether the unused ones can go back.",
+        "session-or-key",
+    ),
+    op(
+        "POST",
+        "/v1/my/purchases/{id}/money-back",
+        "Asks for the unused hours of a first purchase back, within 30 days; answers 202 and is decided within the hour.",
+        "session",
+    ),
     // ── The developer desk ────────────────────────────────────────────────────────────────────
     op(
         "GET",
@@ -923,6 +935,12 @@ pub const OPERATIONS: &[Operation] = &[
         "POST",
         "/v1/seller-workspace/usage-reports",
         "Reports the minutes an account worked on one day, which pays out its pools (scope usage.write).",
+        "session-or-workspace",
+    ),
+    op(
+        "GET",
+        "/v1/seller-workspace/usage-reports",
+        "Every accepted version of the workspace's usage reports, oldest first, a page at a time (scope usage.write or payouts.read).",
         "session-or-workspace",
     ),
     op(

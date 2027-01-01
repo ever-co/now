@@ -49,7 +49,7 @@
 
 use ever_now_core::{MoneyCommand, PendingEvent};
 use ever_now_db::outbox::OutboxWriter;
-use ever_now_plugin_auction::{MANIFEST as AUCTION, engine, store};
+use ever_now_plugin_auction::{MANIFEST as AUCTION, engine, pool, store};
 use sqlx::PgConnection;
 
 /// A refund has been accepted by the rail and is on its way to the buyer.
@@ -93,6 +93,8 @@ pub struct RefundedSale {
     pub buyer: String,
     /// `cancellation` | `refusal` | `dispute_upheld` | `money_back`.
     pub reason: &'static str,
+    /// The minutes of a pool it returns; `None` for a block, which comes back whole.
+    pub minutes: Option<i32>,
 }
 
 /// The sold slot the ORIGINATING refund command names, or `None` when it names none — a refund
@@ -120,15 +122,17 @@ pub async fn refunded_sale(
     let Some((slot_id, reason)) = engine::sale_refund(idempotency_key) else {
         return Ok(None);
     };
-    Ok(store::sale_parties(conn, slot_id, capture_id)
-        .await?
-        .map(|(seller, buyer)| RefundedSale {
-            slot_id: slot_id.to_owned(),
-            sale: capture_id.clone(),
-            seller,
-            buyer,
-            reason: reason.token(),
-        }))
+    let Some((seller, buyer)) = store::sale_parties(conn, slot_id, capture_id).await? else {
+        return Ok(None);
+    };
+    Ok(Some(RefundedSale {
+        slot_id: slot_id.to_owned(),
+        sale: capture_id.clone(),
+        seller,
+        buyer,
+        reason: reason.token(),
+        minutes: pool::minutes_refunded(conn, idempotency_key).await?,
+    }))
 }
 
 /// Publishes one refund-lifecycle fact, inside the caller's transaction: the payer's copy on
@@ -160,9 +164,8 @@ pub async fn publish_refund(
         "seller": sale.map(|sale| sale.seller.as_str()),
         "buyer": sale.map(|sale| sale.buyer.as_str()),
         "reason": sale.map(|sale| sale.reason),
-        // A block refund returns the whole block, so no minutes are counted; a pool's partial
-        // money-back (Feature 039) fills this.
-        "minutes_refunded": serde_json::Value::Null,
+        // A block comes back whole, so no minutes are counted (spec 039 FR-020).
+        "minutes_refunded": sale.and_then(|sale| sale.minutes),
     });
     append(
         tx,

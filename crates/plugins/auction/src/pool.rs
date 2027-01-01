@@ -38,6 +38,16 @@ use ulid::Ulid;
 use crate::engine::wire;
 use crate::store::upstream;
 
+mod read;
+mod refund;
+
+pub use read::{for_buyer, for_workspace, held_by_buyer, reports_since};
+pub use refund::{
+    Decision, MONEY_BACK_DAYS, MONEY_BACK_JOB, MONEY_BACK_RULE, Request, ask_money_back,
+    decide_money_back, minutes_refunded,
+};
+pub(crate) use refund::{cancel, uphold};
+
 /// The days a pool stays valid: what a seller may choose.
 pub const VALIDITY_DAYS: core::ops::RangeInclusive<i32> = 30..=365;
 /// What a pool listing gets when the seller names no validity (OP-039-4).
@@ -251,6 +261,18 @@ pub struct Pool {
     pub settled_price: Money,
     /// What they paid of the buyer fee.
     pub settled_fee: Money,
+    /// The minutes that went back to the buyer.
+    pub refunded_minutes: i32,
+    /// What went back of the price.
+    pub refunded_price: Money,
+    /// What went back of the buyer fee.
+    pub refunded_fee: Money,
+    /// When it was sold.
+    pub sold_at: OffsetDateTime,
+    /// Whether it is its buyer's first from this workspace, which is what the money-back covers.
+    pub first_purchase: bool,
+    /// When its buyer asked for the unused hours back, and when that is decided at the latest.
+    pub money_back: Option<(OffsetDateTime, OffsetDateTime)>,
     /// The scheduled start.
     pub starts_at: OffsetDateTime,
     /// The last instant it can be drawn.
@@ -264,24 +286,36 @@ pub struct Pool {
 }
 
 impl Pool {
-    /// Whether any of it has been used or paid out.
-    #[must_use]
-    pub const fn has_paid(&self) -> bool {
-        self.drawn_minutes > 0 || self.settled_price.minor() > 0
-    }
-
     /// The minutes still to be used.
     #[must_use]
     pub const fn minutes_left(&self) -> i32 {
-        self.minutes_total - self.drawn_minutes
+        self.minutes_total - self.drawn_minutes - self.refunded_minutes
     }
 
-    /// The price still to be paid out.
+    /// The price neither paid out nor returned.
     ///
     /// # Errors
-    /// [`EverNowError::Money`], never in practice: the schema keeps what is settled within the price.
+    /// [`EverNowError::Money`], never in practice: the schema keeps both within the price.
     pub fn value_left(&self) -> Result<Money> {
-        self.price.checked_sub(self.settled_price)
+        self.price
+            .checked_sub(self.settled_price)?
+            .checked_sub(self.refunded_price)
+    }
+
+    /// The buyer fee neither paid out nor returned.
+    fn fee_left(&self) -> Result<Money> {
+        self.buyer_fee
+            .checked_sub(self.settled_fee)?
+            .checked_sub(self.refunded_fee)
+    }
+
+    /// Where it stands, as its parties read it: a reported problem stops it whatever it was.
+    #[must_use]
+    pub const fn standing(&self) -> Status {
+        match self.status {
+            Status::Active if self.disputed => Status::Frozen,
+            status => status,
+        }
     }
 
     /// The pool as an acknowledgement states it.
@@ -290,9 +324,10 @@ impl Pool {
             "slot_id": self.slot_id,
             "minutes_total": self.minutes_total,
             "drawn_minutes": self.drawn_minutes,
+            "refunded_minutes": self.refunded_minutes,
             "value_remaining_minor": self.value_left()?.minor(),
             "expires_at": wire(self.expires_at),
-            "status": self.status.token(),
+            "status": self.standing().token(),
         }))
     }
 
@@ -413,6 +448,8 @@ macro_rules! select_pool {
             "SELECT p.id, p.slot_id, s.seller, s.buyer, s.capture_ref, p.workspace_id, p.currency,
                     p.price_minor, p.buyer_fee_minor, p.unit, p.minutes_total, p.drawn_minutes,
                     p.settled_price_minor, p.settled_fee_minor, p.starts_at, p.expires_at, p.status,
+                    p.refunded_minutes, p.refunded_price_minor, p.refunded_fee_minor, p.created_at,
+                    p.first_purchase, p.money_back_asked_at, p.money_back_due_at,
                     p.closed_at, s.release_state = 'disputed' AS disputed
                FROM p_auction.pool p JOIN p_auction.slot s ON s.id = p.slot_id ",
             $rest
@@ -449,6 +486,15 @@ fn pool_from(row: &sqlx::postgres::PgRow) -> Result<Pool> {
         drawn_minutes: row.try_get("drawn_minutes").map_err(upstream)?,
         settled_price: money("settled_price_minor")?,
         settled_fee: money("settled_fee_minor")?,
+        refunded_minutes: row.try_get("refunded_minutes").map_err(upstream)?,
+        refunded_price: money("refunded_price_minor")?,
+        refunded_fee: money("refunded_fee_minor")?,
+        sold_at: row.try_get("created_at").map_err(upstream)?,
+        first_purchase: row.try_get("first_purchase").map_err(upstream)?,
+        money_back: row
+            .try_get::<Option<OffsetDateTime>, _>("money_back_asked_at")
+            .map_err(upstream)?
+            .zip(row.try_get("money_back_due_at").map_err(upstream)?),
         starts_at: row.try_get("starts_at").map_err(upstream)?,
         expires_at: row.try_get("expires_at").map_err(upstream)?,
         status: Status::parse(&status)
@@ -471,6 +517,23 @@ pub async fn of_slot(conn: &mut PgConnection, slot_id: &str) -> Result<Option<Po
         .as_ref()
         .map(pool_from)
         .transpose()
+}
+
+/// Whether the hours of this sale are being used: it is a pool that started and has not ended. Its
+/// buyer may report a problem then, without waiting for its last day (FR-022).
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub(crate) async fn is_running(
+    conn: &mut PgConnection,
+    slot_id: &str,
+    now: OffsetDateTime,
+) -> Result<bool> {
+    let pool = of_slot(conn, slot_id).await?;
+    Ok(pool.is_some_and(|pool| {
+        let has_begun = now >= pool.starts_at || pool.drawn_minutes > 0;
+        pool.status == Status::Active && has_begun && now < pool.expires_at
+    }))
 }
 
 /// Locks the sales and reads their pools, the first to expire first.
@@ -501,7 +564,8 @@ async fn save(
     sqlx::query(
         "UPDATE p_auction.pool
             SET unit = $2, drawn_minutes = $3, settled_price_minor = $4, settled_fee_minor = $5,
-                status = $6, closed_at = $7, last_report_at = COALESCE($8, last_report_at)
+                status = $6, closed_at = $7, last_report_at = COALESCE($8, last_report_at),
+                refunded_minutes = $9, refunded_price_minor = $10, refunded_fee_minor = $11
           WHERE id = $1",
     )
     .bind(&pool.id)
@@ -512,14 +576,17 @@ async fn save(
     .bind(pool.status.token())
     .bind(pool.closed_at)
     .bind(reported)
+    .bind(pool.refunded_minutes)
+    .bind(pool.refunded_price.minor())
+    .bind(pool.refunded_fee.minor())
     .execute(&mut *conn)
     .await
     .map_err(upstream)?;
     Ok(())
 }
 
-/// Marks the pool of a sale that will not happen: cancelled before its start, or never paid for.
-/// Nothing is settled from it any more. A block has no pool and nothing changes.
+/// Marks the pool of a sale that was never paid for. Nothing is settled from it any more and nothing
+/// goes back. A block has no pool and nothing changes.
 ///
 /// # Errors
 /// [`EverNowError::Upstream`] on storage failure.
@@ -981,9 +1048,13 @@ async fn write_report(
     now: OffsetDateTime,
 ) -> Result<()> {
     sqlx::query(
-        "DELETE FROM p_auction.usage_report
-          WHERE workspace_id = $1 AND engagement_ref = $2 AND profile_handle = $3
-            AND billing_day = $4 AND status = 'provisional'",
+        "WITH superseded AS (
+             SELECT id FROM p_auction.usage_report
+              WHERE workspace_id = $1 AND engagement_ref = $2 AND profile_handle = $3
+                AND billing_day = $4 AND status = 'provisional'),
+              draws AS (
+             DELETE FROM p_auction.pool_draw WHERE version_id IN (SELECT id FROM superseded))
+         DELETE FROM p_auction.usage_report WHERE id IN (SELECT id FROM superseded)",
     )
     .bind(workspace_id)
     .bind(&report.engagement_ref)
@@ -1067,8 +1138,18 @@ async fn provisional(
     let ids = ids_of(conn, workspace_id, report).await?;
     let answer = acknowledgement(&ids.report, report, pools, &[], now)?;
     write_report(conn, workspace_id, &ids, report, &answer, now).await?;
+    // What it names is kept out of a money-back until the day's final version says.
+    for pool in pools {
+        let named = report
+            .drawn_from
+            .iter()
+            .find(|draw| draw.name == pool.slot_id);
+        if let Some(draw) = named.filter(|draw| draw.minutes > 0) {
+            write_draw(conn, &ids.version, &pool.id, draw.minutes).await?;
+        }
+    }
     Ok(Recorded {
-        effects: Effects::none(),
+        effects: refund::answer_now(Effects::none(), pools),
         acknowledgement: answer,
         ended: Vec::new(),
         replayed: false,
@@ -1144,16 +1225,7 @@ async fn settle(
                 give_back(conn, &mut change.pool, minutes, &ids.version, now, effects).await?;
         }
         if change.drawn > 0 {
-            sqlx::query(
-                "INSERT INTO p_auction.pool_draw (version_id, pool_id, minutes)
-                 VALUES ($1, $2, $3)",
-            )
-            .bind(&ids.version)
-            .bind(&change.pool.id)
-            .bind(change.drawn)
-            .execute(&mut *conn)
-            .await
-            .map_err(upstream)?;
+            write_draw(conn, &ids.version, &change.pool.id, change.drawn).await?;
         }
     }
     let pools: Vec<Pool> = changes.into_iter().map(|change| change.pool).collect();
@@ -1166,18 +1238,37 @@ async fn settle(
         .await
         .map_err(upstream)?;
     Ok(Ok(Recorded {
-        effects: effects.event(accepted(&ids.report, report)),
+        effects: refund::answer_now(effects.event(accepted(&ids.report, report)), &pools),
         acknowledgement: answer,
         ended,
         replayed: false,
     }))
 }
 
+/// Writes what a version draws from one pool, whole.
+async fn write_draw(
+    conn: &mut PgConnection,
+    version_id: &str,
+    pool_id: &str,
+    minutes: i32,
+) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO p_auction.pool_draw (version_id, pool_id, minutes) VALUES ($1, $2, $3)",
+    )
+    .bind(version_id)
+    .bind(pool_id)
+    .bind(minutes)
+    .execute(&mut *conn)
+    .await
+    .map_err(upstream)?;
+    Ok(())
+}
+
 /// The captures of the pools this report closed.
 fn changes_that_ended(pools: &[Pool], now: OffsetDateTime) -> Vec<String> {
     pools
         .iter()
-        .filter(|pool| pool.status == Status::Closed && pool.closed_at == Some(now))
+        .filter(|pool| pool.status != Status::Active && pool.closed_at == Some(now))
         .map(|pool| pool.capture_ref.clone())
         .collect()
 }
@@ -1204,7 +1295,7 @@ async fn admits(
         Status::Refunded => {
             return refuse(
                 "pool_refunded",
-                format!("`{slot}` was refunded, so its hours cannot be used"),
+                format!("the unused hours of `{slot}` went back to its buyer, so none can be used"),
             );
         }
         Status::Expired => return Ok(Err(expired(pool))),
@@ -1387,7 +1478,13 @@ async fn draw(
         "currency": price.currency().code(),
     }));
     if pool.minutes_left() == 0 {
-        use_up(conn, pool, now).await?;
+        // The rest of it may have gone back to the buyer before its last minute was reported.
+        let ended = if pool.refunded_minutes > 0 {
+            Status::Refunded
+        } else {
+            Status::Closed
+        };
+        end(conn, pool, ended, now).await?;
     }
     save(conn, pool, Some(now)).await?;
     counted(conn, &pool.slot_id, now).await?;
@@ -1405,10 +1502,15 @@ async fn counted(conn: &mut PgConnection, slot_id: &str, now: OffsetDateTime) ->
     Ok(())
 }
 
-/// Ends a pool whose last minute was used: its sale ends now, so its buyer's right to say the time was
-/// not given runs from here and not from the last day it could have been used.
-async fn use_up(conn: &mut PgConnection, pool: &mut Pool, now: OffsetDateTime) -> Result<()> {
-    pool.status = Status::Closed;
+/// Ends a pool with no minute left: its sale ends now, so its buyer's right to say the time was not
+/// given runs from here and not from the last day it could have been used.
+async fn end(
+    conn: &mut PgConnection,
+    pool: &mut Pool,
+    status: Status,
+    now: OffsetDateTime,
+) -> Result<()> {
+    pool.status = status;
     pool.closed_at = Some(now);
     sqlx::query(
         "UPDATE p_auction.slot SET end_at = GREATEST($2, start_at + INTERVAL '1 minute')
@@ -1430,6 +1532,39 @@ struct Standing {
     buyer_fee: i64,
     reversed_price: i64,
     transferred: bool,
+}
+
+impl Standing {
+    fn read(row: &sqlx::postgres::PgRow) -> Result<Self> {
+        Ok(Self {
+            id: row.try_get("id").map_err(upstream)?,
+            minutes: row.try_get("minutes").map_err(upstream)?,
+            price: row.try_get("price").map_err(upstream)?,
+            buyer_fee: row.try_get("buyer_fee").map_err(upstream)?,
+            reversed_price: row.try_get("reversed_price_minor").map_err(upstream)?,
+            transferred: row.try_get("transferred").map_err(upstream)?,
+        })
+    }
+}
+
+/// The money of one step back: `price` and `buyer_fee` of `slice` are owed to the buyer again.
+fn reversal(
+    pool: &Pool,
+    slice: &Standing,
+    id: &str,
+    price: Money,
+    buyer_fee: Money,
+) -> MoneyCommand {
+    MoneyCommand::ReverseSlice {
+        capture_id: pool.capture_ref.clone(),
+        payer: pool.buyer.clone(),
+        payee: pool.seller.clone(),
+        price,
+        buyer_fee,
+        reversed_before: Money::from_minor(slice.reversed_price, price.currency()),
+        slice_key: slice_key(&slice.id),
+        idempotency_key: reversal_key(id),
+    }
 }
 
 /// Gives `minutes` back to a pool (FR-015): the value returns from the day's own slices, the newest
@@ -1465,7 +1600,7 @@ async fn give_back(
             conn,
             &slice,
             &id,
-            version_id,
+            Some(version_id),
             (back_minutes, back_price, back_fee),
             now,
         )
@@ -1473,16 +1608,13 @@ async fn give_back(
         if back_price == 0 && back_fee == 0 {
             continue;
         }
-        effects = effects.money(MoneyCommand::ReverseSlice {
-            capture_id: pool.capture_ref.clone(),
-            payer: pool.buyer.clone(),
-            payee: pool.seller.clone(),
-            price: Money::from_minor(back_price, currency),
-            buyer_fee: Money::from_minor(back_fee, currency),
-            reversed_before: Money::from_minor(slice.reversed_price, currency),
-            slice_key: slice_key(&slice.id),
-            idempotency_key: reversal_key(&id),
-        });
+        effects = effects.money(reversal(
+            pool,
+            &slice,
+            &id,
+            Money::from_minor(back_price, currency),
+            Money::from_minor(back_fee, currency),
+        ));
     }
     if left_minutes != 0 || left_price != 0 || left_fee != 0 {
         return Err(EverNowError::internal(format!(
@@ -1522,26 +1654,15 @@ async fn standing(conn: &mut PgConnection, pool: &Pool, version_id: &str) -> Res
     .fetch_all(&mut *conn)
     .await
     .map_err(upstream)?;
-    rows.iter()
-        .map(|row| {
-            Ok(Standing {
-                id: row.try_get("id").map_err(upstream)?,
-                minutes: row.try_get("minutes").map_err(upstream)?,
-                price: row.try_get("price").map_err(upstream)?,
-                buyer_fee: row.try_get("buyer_fee").map_err(upstream)?,
-                reversed_price: row.try_get("reversed_price_minor").map_err(upstream)?,
-                transferred: row.try_get("transferred").map_err(upstream)?,
-            })
-        })
-        .collect()
+    rows.iter().map(Standing::read).collect()
 }
 
-/// Writes one step of a correction down, on the slice and beside it.
+/// Writes one step back, on the slice and beside it: a correction's, or staff's when no version says so.
 async fn take_back(
     conn: &mut PgConnection,
     slice: &Standing,
     id: &str,
-    version_id: &str,
+    version_id: Option<&str>,
     (minutes, price, buyer_fee): (i32, i64, i64),
     now: OffsetDateTime,
 ) -> Result<()> {
@@ -1653,12 +1774,16 @@ pub async fn expire(conn: &mut PgConnection, slot_id: &str) -> Result<Expiry> {
     if !crate::service::is_paid(conn, &pool.capture_ref).await? {
         return Ok(Expiry::Later(now + Duration::hours(1)));
     }
+    // A buyer who asked for these hours in time gets them before they become the seller's.
+    if pool.open_request().is_some() {
+        return Ok(Expiry::Later(now + Duration::hours(1)));
+    }
     let slice = NewSlice {
         id: Ulid::new().to_string(),
         version_id: None,
         minutes: pool.minutes_left(),
-        price: pool.price.checked_sub(pool.settled_price)?,
-        buyer_fee: pool.buyer_fee.checked_sub(pool.settled_fee)?,
+        price: pool.value_left()?,
+        buyer_fee: pool.fee_left()?,
     };
     // A trial's pool has no price, so its end settles nothing and writes no part.
     let effects = if slice.price.is_zero() && slice.buyer_fee.is_zero() {
@@ -1666,8 +1791,8 @@ pub async fn expire(conn: &mut PgConnection, slot_id: &str) -> Result<Expiry> {
     } else {
         book_slice(conn, &pool, &slice, now, Effects::none()).await?
     };
-    pool.settled_price = pool.price;
-    pool.settled_fee = pool.buyer_fee;
+    pool.settled_price = pool.settled_price.checked_add(slice.price)?;
+    pool.settled_fee = pool.settled_fee.checked_add(slice.buyer_fee)?;
     pool.status = Status::Expired;
     pool.closed_at = Some(now);
     save(conn, &pool, None).await?;
@@ -2046,6 +2171,12 @@ mod tests {
             drawn_minutes: 0,
             settled_price: usd(0),
             settled_fee: usd(0),
+            refunded_minutes: 0,
+            refunded_price: usd(0),
+            refunded_fee: usd(0),
+            sold_at: datetime!(2027-01-02 15:00 UTC),
+            first_purchase: true,
+            money_back: None,
             starts_at: datetime!(2027-01-04 09:00 UTC),
             expires_at: datetime!(2027-04-04 09:00 UTC),
             status: Status::Active,

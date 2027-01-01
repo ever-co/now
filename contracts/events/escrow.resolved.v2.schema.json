@@ -28,6 +28,10 @@
     "charged_minor": {
       "$ref": "#/$defs/minor"
     },
+    "refunded_minor": {
+      "$ref": "#/$defs/minor",
+      "description": "On an upheld dispute, what of the charge goes back: all of it for a block; for hours paid out as they are used, what had not been sent to the seller. Absent from bodies written before it existed, where it is the whole charge."
+    },
     "currency": {
       "$ref": "#/$defs/currency"
     },

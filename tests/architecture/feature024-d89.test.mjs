@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
@@ -72,6 +73,36 @@ test("the current product inventories contain no forbidden MVP metered-settlemen
     assert.match(inventory.digest, /^sha256:[a-f0-9]{64}$/);
     assert.equal(inventory.fileList.length, inventory.files);
   }
+});
+
+test("the minutes of a pool are counted where D123 has them, and forbidden everywhere else", () => {
+  const surface = "crates/plugins/auction/src/pool/read.rs";
+  const words = (times) => `"remaining_minutes": 60,\n`.repeat(times);
+  const verdict = (file, source) => {
+    const root = mkdtempSync(path.join(tmpdir(), "d89-"));
+    try {
+      mkdirSync(path.join(root, path.dirname(file)), { recursive: true });
+      writeFileSync(path.join(root, file), source);
+      return reportFor(root);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  };
+
+  const counted = verdict(surface, words(2));
+  assert.equal(counted.code, 0, counted.err);
+  assert.deepEqual(counted.report.exemptions, [
+    { file: surface, rule: "remaining-meter-state", count: 2, ruling: "D123" },
+  ]);
+  for (const times of [0, 1, 3]) {
+    assert.equal(verdict(surface, words(times)).code, 1, `${times} uses passed`);
+  }
+  assert.equal(verdict("crates/plugins/auction/src/service.rs", words(2)).code, 1);
+  const otherRule = verdict(surface, `${words(2)}struct PricingMode;\n`);
+  assert.deepEqual(
+    otherRule.report.violations.map((violation) => violation.rule),
+    ["pricing-mode"],
+  );
 });
 
 test("whole-block evidence charges the captured winning bid once and refunds no unused time", async () => {
