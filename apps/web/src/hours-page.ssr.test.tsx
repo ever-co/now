@@ -145,7 +145,11 @@ describe("a buyer's hours", () => {
   it("answers 404 for somebody else's purchase, and says when one is a block", async () => {
     answer = {
       status: 404,
-      body: { code: "not_found", detail: "not_found: purchase", status: 404 },
+      body: {
+        code: "unknown_purchase",
+        detail: "unknown_purchase: you bought nothing with that id",
+        status: 404,
+      },
     };
     expect((await page()).body.textContent).toContain("You have no purchase at this address");
     expect(statuses).toContain(404);
