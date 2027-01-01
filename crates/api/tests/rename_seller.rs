@@ -423,6 +423,25 @@ async fn gauzy_maps(pool: &PgPool, workspace: &str, handle: &str) -> String {
     connection
 }
 
+/// Two applications for a trial with `handle`: one from before it had a workspace, one under it.
+async fn trial_applications(pool: &PgPool, workspace: &str, handle: &str) {
+    for owner in [None, Some(workspace)] {
+        sqlx::query(
+            "INSERT INTO p_trials.application
+                 (id, seller_handle, workspace_id, provider_key, buyer_account, work_email,
+                  company_key, free_mail, what_they_want_to_do, hours, decide_by)
+             VALUES ($1, $2, $3, COALESCE($3, $2), $1, 'ana@acme.example', 'acme.example', false,
+                     'Port our worker.', 4, now() + interval '3 days')",
+        )
+        .bind(unique("trial"))
+        .bind(handle)
+        .bind(owner)
+        .execute(pool)
+        .await
+        .expect("an application");
+    }
+}
+
 /// A record on `feed` of another seller's time, naming `worker` as its worker of `kind`
 /// (`account`, `member` or `instance`).
 async fn gauzy_record(pool: &PgPool, feed: &str, kind: &str, worker: &str) {
@@ -471,6 +490,7 @@ async fn a_listed_seller_is_renamed_and_the_old_name_retired() {
         .expect("the import created the seller");
     let workspace = workspace_of(&pool, &account).await;
     let feed = gauzy_maps(&pool, &workspace, &fx.human).await;
+    trial_applications(&pool, &workspace, &fx.human).await;
 
     let dry = rename_seller(
         &state,
@@ -493,6 +513,8 @@ async fn a_listed_seller_is_renamed_and_the_old_name_retired() {
         ("team memberships", 1),
         ("Gauzy worker mappings", 2),
         ("workspace record", 1),
+        ("trial applications", 2),
+        ("trial applications (one per company)", 1),
     ] {
         assert!(moved.contains(&kind), "{kind:?} in {moved:?}");
     }
@@ -537,6 +559,21 @@ async fn a_listed_seller_is_renamed_and_the_old_name_retired() {
         "the same account"
     );
     assert_eq!(holder(&pool, &fx.human).await, None);
+
+    // The seller still finds who applied for a trial, and a company's one trial still counts.
+    let applications: Vec<(String, String)> = sqlx::query_as(
+        "SELECT seller_handle, provider_key FROM p_trials.application
+          WHERE seller_handle IN ($1, $2) ORDER BY workspace_id NULLS FIRST",
+    )
+    .bind(&fx.human)
+    .bind(&to)
+    .fetch_all(&pool)
+    .await
+    .expect("the applications");
+    assert_eq!(
+        applications,
+        [(to.clone(), to.clone()), (to.clone(), workspace.clone())]
+    );
 
     // The Gauzy feed finds the seller under the new name; the instance ref is not a handle.
     assert_eq!(mapped_kinds(&pool, &feed, &to).await, ["account", "member"]);
