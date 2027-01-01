@@ -1327,6 +1327,42 @@ pub async fn winning_bid_key(conn: &mut PgConnection, slot_id: &str) -> Result<O
         .map(str::to_owned))
 }
 
+/// The idempotency key of the request that bought each of `slot_ids`, as `(slot id, key)`. A slot
+/// whose money names no request is absent.
+///
+/// A buy-now's and a fixed-price sale's capture names its own request; a slot an auction sold is
+/// captured by the close, so its key is the winning bid's ([`winning_bid_key`]).
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn sale_request_keys(
+    conn: &mut PgConnection,
+    slot_ids: &[String],
+) -> Result<Vec<(String, String)>> {
+    let rows: Vec<(String, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT s.id, s.capture_ref, r.leader_money_ref
+           FROM p_auction.slot s
+           LEFT JOIN p_auction.round r ON r.id = s.round_id AND r.leader_bidder = s.buyer
+          WHERE s.id = ANY($1)",
+    )
+    .bind(slot_ids)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(upstream)?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(slot, capture, leader)| {
+            let capture = capture.as_deref();
+            let key = capture
+                .and_then(engine::bid_key_of)
+                .or_else(|| capture.and_then(engine::purchase_key_of))
+                .or_else(|| leader.as_deref().and_then(engine::bid_key_of))?
+                .to_owned();
+            Some((slot, key))
+        })
+        .collect())
+}
+
 /// Reads one sold slot as a billing block by its capture reference (the sale's identity). `None`
 /// if no slot carries it.
 ///

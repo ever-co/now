@@ -47,6 +47,7 @@ use ever_now_test_utils::event_schema;
 use serde_json::{Value, json};
 use sqlx::Acquire as _;
 use time::{Duration, OffsetDateTime};
+use tower::ServiceExt as _;
 
 fn unique(label: &str) -> String {
     static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -403,6 +404,68 @@ async fn close(pool: &PgPool, desk: &Desk) -> Value {
     .fetch_one(pool)
     .await
     .expect("the close's sale")
+}
+
+/// The one purchase on the dashboard of whoever paid for `checkout`.
+async fn bought_with(pool: &PgPool, checkout: &str) -> Value {
+    let buyer: String = sqlx::query_scalar("SELECT account_id FROM checkout_intent WHERE id = $1")
+        .bind(checkout)
+        .fetch_one(pool)
+        .await
+        .expect("the buyer's account");
+    let mut conn = pool.acquire().await.expect("connection");
+    let session = ever_now_auth::create_session(&mut conn, &buyer, OffsetDateTime::now_utc())
+        .await
+        .expect("a session");
+    let state = ever_now_api::AppState::new(ever_now_realtime::Hub::new()).with_pool(pool.clone());
+    let response = ever_now_api::router(state)
+        .oneshot(
+            axum::http::Request::builder()
+                .uri("/v1/my/overview")
+                .header("x-ever-now-session", session.raw)
+                .body(axum::body::Body::empty())
+                .expect("a request"),
+        )
+        .await
+        .expect("the router");
+    assert_eq!(response.status(), axum::http::StatusCode::OK);
+    let bytes = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+        .await
+        .expect("a body");
+    let overview: Value = serde_json::from_slice(&bytes).expect("JSON");
+    let purchases = overview["purchases"].as_array().expect("purchases");
+    assert_eq!(purchases.len(), 1, "{overview}");
+    purchases[0].clone()
+}
+
+/// A purchase on its buyer's dashboard names the receipt of the checkout that paid for it, whether
+/// it was bought now or won at the close, and the same keys open nothing for anybody else.
+#[tokio::test]
+async fn a_purchase_names_its_receipt_to_its_buyer_and_to_nobody_else() {
+    let Some(pool) = pool().await else { return };
+    let desk = desk(&pool).await;
+    let (bought, _) = book(&pool, &desk, None).await;
+    let (won, _) = book(&pool, &desk, None).await;
+    close(&pool, &desk).await;
+
+    for paid in [&bought.checkout, &won.checkout] {
+        let row = bought_with(&pool, &paid.id).await;
+        assert_eq!(
+            row["receipt"],
+            json!({ "id": paid.id, "token": paid.public_token }),
+            "{row}"
+        );
+    }
+
+    let keys = [
+        bought.checkout.idempotency_key.clone(),
+        won.checkout.idempotency_key.clone(),
+    ];
+    let mut conn = pool.acquire().await.expect("connection");
+    let others = ever_now_checkout::store::receipt_links(&mut conn, "somebody-else", &keys)
+        .await
+        .expect("a read");
+    assert_eq!(others, []);
 }
 
 /// A bid booked through the checkout only LEADS; the close sells it
