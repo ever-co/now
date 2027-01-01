@@ -148,6 +148,10 @@ p.dash-quiet {
 .dash-check:has(.dash-check-text) {
   align-items: flex-start;
 }
+/* A long explanation never squeezes the control it belongs to. */
+.dash-check > input {
+  flex: none;
+}
 .dash-check-text {
   display: flex;
   flex-direction: column;
