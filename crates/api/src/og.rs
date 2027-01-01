@@ -27,6 +27,7 @@ use sqlx::Row as _;
 use time::OffsetDateTime;
 
 use crate::AppState;
+use crate::board::{Market, default_market};
 
 fn service_unavailable<E: core::fmt::Display>(error: E) -> (StatusCode, String) {
     (StatusCode::SERVICE_UNAVAILABLE, error.to_string())
@@ -289,14 +290,39 @@ pub async fn profile_card(
     Ok(png_response(bytes).into_response())
 }
 
+/// Which of a tag's three boards its card draws: the one the shared page shows.
+#[derive(Debug, serde::Deserialize)]
+pub struct TagCardQuery {
+    /// Humans when absent, as on the page.
+    #[serde(default = "default_market")]
+    market: Market,
+}
+
+/// How many claims a card says its board holds. People's is the board a bare tag page shows, so only
+/// the other two are named.
+fn tag_claims_line(size: i64, market: Market) -> String {
+    let claims = if size == 1 { "claim" } else { "claims" };
+    let board = match market {
+        Market::Human => "board",
+        Market::Agent => "Agents board",
+        Market::Team => "Teams board",
+    };
+    format!("{size} {claims} on today's {board}")
+}
+
 /// GET `/og/tag/{name}` — a tag board's card. The unclaimed-tag verdict mirrors the HTML board:
 /// no claims today and none ever means nothing to unfurl.
 ///
+/// A tag page exists when any of its three boards holds a claim, so a board without one gives way to
+/// the next that has some: a page that answers always has a picture.
+///
 /// # Errors
-/// `503` without a database; `404` off the `.png` spelling or for a board with no claims.
+/// `503` without a database; `400` for a market that is none of the three; `404` off the `.png`
+/// spelling or for a tag nobody claimed today.
 pub async fn tag_card(
     State(state): State<AppState>,
     Path(name): Path<String>,
+    Query(TagCardQuery { market: asked }): Query<TagCardQuery>,
 ) -> Result<axum::response::Response, (StatusCode, String)> {
     let Some(slug) = png_stem(&name) else {
         return Err((StatusCode::NOT_FOUND, "not a card".to_owned()));
@@ -306,21 +332,25 @@ pub async fn tag_card(
     };
     let mut conn = pool.acquire().await.map_err(service_unavailable)?;
     let day = ever_now_plugin_ranks::day_of(OffsetDateTime::now_utc());
-    let rows = ever_now_plugin_ranks::board(&mut conn, slug, "", "human", day, 3)
-        .await
-        .map_err(service_unavailable)?;
-    let size = ever_now_plugin_ranks::board_size(&mut conn, slug, "", "human", day)
-        .await
-        .map_err(service_unavailable)?;
+    let mut shown = asked;
+    let mut rows = Vec::new();
+    for market in [asked, Market::Human, Market::Agent, Market::Team] {
+        shown = market;
+        rows = ever_now_plugin_ranks::board(&mut conn, slug, "", market.column_value(), day, 3)
+            .await
+            .map_err(service_unavailable)?;
+        if !rows.is_empty() {
+            break;
+        }
+    }
     if rows.is_empty() {
         return Err((StatusCode::NOT_FOUND, "no board today".to_owned()));
     }
+    let size = ever_now_plugin_ranks::board_size(&mut conn, slug, "", shown.column_value(), day)
+        .await
+        .map_err(service_unavailable)?;
 
-    let claims_line = if size == 1 {
-        "1 claim on today's board".to_owned()
-    } else {
-        format!("{size} claims on today's board")
-    };
+    let claims_line = tag_claims_line(size, shown);
     let top: Vec<(String, String)> = rows
         .into_iter()
         .map(|row| (row.seller, money(row.paid_minor, &row.currency)))

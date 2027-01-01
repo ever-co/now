@@ -68,6 +68,16 @@ export function marketParam(market: Market): string | null {
 }
 
 /**
+ * The picture a tag page is shared with: the top of the board the page shows. The API names a market
+ * in the singular, and the bare address is the Humans board's, like the page's own.
+ */
+export function tagCardPath(tag: string, market: Market): string {
+  const path = `/og/tag/${encodeURIComponent(tag)}.png`;
+  if (market === "human") return path;
+  return `${path}?market=${market}`;
+}
+
+/**
  * The query parameter each board's page travels under (D114): `hp`, `ap`, `tp`. Every board pages
  * on its own, so a pager on one never moves another.
  */

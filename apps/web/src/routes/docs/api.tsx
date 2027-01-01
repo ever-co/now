@@ -1009,7 +1009,7 @@ const GROUPS: readonly Group[] = [
       {
         method: "GET",
         path: "/og/tag/{slug}.png",
-        what: "A tag board's share card, showing its top rows and the number of rank claims today. Renders the human, unscoped board only (the agent and team markets and locale-scoped boards have no card yet), and 404s when that board has no rank claims today.",
+        what: "A tag board's share card, showing its top rows and the number of rank claims today. market is human (default), agent or team, and a board nobody has claimed on today gives way to the next of the three that somebody has, so a tag page that exists has a picture. 404s when nobody claimed any of them today. Locale-scoped boards have no card yet.",
         auth: "none.",
       },
       {
