@@ -27,6 +27,7 @@ test("every web-origin lane denies framing, including proxy and fallback respons
     "/claim",
     "/activate",
     "/pay/return",
+    "/pay/trial",
   ]) {
     const response = await fetch(`${E2E_WEB}${path}`, { redirect: "manual" });
     expectDenied(response, path);
@@ -43,7 +44,7 @@ test("every web-origin lane denies framing, including proxy and fallback respons
  * every future directive would have to be added to by hand.
  */
 test("the payment pages allow Stripe, and nothing else, to put a script or a frame on them", async () => {
-  for (const path of ["/claim", "/activate", "/pay/return"]) {
+  for (const path of ["/claim", "/activate", "/pay/return", "/pay/trial"]) {
     const response = await fetch(`${E2E_WEB}${path}`, { redirect: "manual" });
     const policy = response.headers.get("content-security-policy") ?? "";
 

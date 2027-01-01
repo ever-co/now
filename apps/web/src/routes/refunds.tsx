@@ -59,7 +59,7 @@ export default function RefundsPage() {
       <Title>Refund Policy · Ever Now</Title>
       <Meta
         name="description"
-        content="When money comes back on Ever Now: a beaten bid, a booking called off before it starts, a slot that was not given, and the two things that are never refunded."
+        content="When money comes back on Ever Now: a beaten bid, a booking called off before it starts, a slot that was not given, and the three things that are not refunded."
       />
       {/* noindex is deliberate while this is a draft — see the header comment. */}
       <Meta name="robots" content="noindex" />
@@ -67,12 +67,12 @@ export default function RefundsPage() {
 
       <h1>Refund Policy</h1>
       <p class="version-line" id="v1">
-        Version 1 (draft), 2026-09-17 · applies to now.ever.co and its subdomains
+        Version 1 (draft), 2027-01-01 · applies to now.ever.co and its subdomains
       </p>
 
       <H2 s={S.scope}>1. What this policy covers</H2>
       <p>
-        When money comes back to a buyer on Ever Now, and the two cases where it does not. It sits
+        When money comes back to a buyer on Ever Now, and the three cases where it does not. It sits
         under the <a href="/tos">Terms</a>, which govern if the two ever disagree, and beside{" "}
         <a href="/pricing">the pricing page</a>, which says what you are charged in the first place.
       </p>
@@ -144,6 +144,12 @@ export default function RefundsPage() {
         <strong>A rank you bought.</strong> Ranking on a board is a purchase of placement for one
         UTC day, it takes effect immediately, and it is not refundable. It is also not a sale of
         time, so none of the sections above apply to it.
+      </p>
+      <p>
+        <strong>The fee of a trial.</strong> The seller approves a trial before you pay for it, and
+        once you have paid, the fee is not refundable. Sections 3 to 5 do not apply to it. There is
+        one exception: if the seller cancels before the trial starts, you get all of it back. A
+        request that is declined, or an approval you do not pay in time, charges nothing.
       </p>
 
       <H2 s={S.costs}>7. What a refund costs you</H2>

@@ -69,6 +69,7 @@ async fn pool() -> Option<PgPool> {
         ("p_auction", ever_now_plugin_auction::MIGRATIONS),
         ("p_profiles", ever_now_plugin_profiles::MIGRATIONS),
         ("p_ranks", ever_now_plugin_ranks::MIGRATIONS),
+        ("p_trials", ever_now_plugin_trials::MIGRATIONS),
     ] {
         apply_migrations(&pool, &MigrationSet { schema, migrations })
             .await

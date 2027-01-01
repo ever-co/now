@@ -114,7 +114,7 @@ const RUNTIME_FREE: readonly { readonly pattern: RegExp; readonly why: string }[
     // They qualify on the ordinary grounds too: the markup is server-rendered by
     // `checkout/view.ts`, and the one control is driven by the plain checkout script, which has
     // its own byte budget. `/pay/return` has no control at all — it reads state and says it.
-    pattern: /^\/(claim|activate|pay\/return)\/?$/,
+    pattern: /^\/(claim|activate|pay\/(return|trial))\/?$/,
     why: "payment pages: server-rendered; the checkout script drives them, and no framework script means the CSP needs no 'unsafe-inline'",
   },
 ];

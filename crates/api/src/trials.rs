@@ -151,15 +151,41 @@ async fn offer_of(
         .await
         .map_err(service_unavailable)?
         .ok_or_else(none)?;
-    let hours = listing
-        .trial_hours
-        .filter(|hours| {
-            policy
-                .refuses_offer(*hours, listing.floor.currency())
-                .is_none()
-        })
-        .ok_or_else(none)?;
+    let hours = offered_hours(&listing, policy).ok_or_else(none)?;
     Ok((listing, hours))
+}
+
+/// How long the listing's trial lasts, or `None` when it offers none this deployment can sell.
+fn offered_hours(listing: &ListingRow, policy: &TrialPolicy) -> Option<i16> {
+    listing.trial_hours.filter(|hours| {
+        policy
+            .refuses_offer(*hours, listing.floor.currency())
+            .is_none()
+    })
+}
+
+/// The trial a seller offers, as every surface that shows their listing states it (FR-019), or
+/// `None` when they offer none.
+///
+/// # Errors
+/// `503` on storage failure.
+pub(crate) async fn offered(
+    conn: &mut PgConnection,
+    seller: &str,
+    policy: &TrialPolicy,
+) -> Result<Option<serde_json::Value>, Refusal> {
+    let listing = listings::read_listing(conn, seller)
+        .await
+        .map_err(service_unavailable)?;
+    let hours = listing.and_then(|listing| offered_hours(&listing, policy));
+    Ok(hours.map(|hours| {
+        serde_json::json!({
+            "offered": true,
+            "hours": hours,
+            "fee_minor": policy.fee.minor(),
+            "currency": policy.fee.currency().code(),
+        })
+    }))
 }
 
 /// The start the seller's market offers now, or `None` when it offers none.

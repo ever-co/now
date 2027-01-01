@@ -30,6 +30,7 @@ import type { EverOpsLink, OperatedBody } from "~/dashboard/operated";
 import type { PanelCursors, PanelPage } from "~/dashboard/panels";
 import type { OwnedTeamMember } from "~/profile/members";
 import type { OperatedBy, TrackRecordEntry } from "~/profile/operated";
+import type { TrialOffer } from "~/trials/application";
 
 import type { AnyMarket } from "./market";
 // `silentFailure` is not imported here: every site that needs it goes through `refusalText`,
@@ -64,7 +65,11 @@ export type Account = {
  * it). Known gaps, noted rather than papered over: the auction-mode view has no `block_nanos`,
  * and no mode echoes `lead_minutes` back — the edit form states both defaults at the use site.
  */
-export type ListingView = AnyMarket & { readonly escrow: boolean };
+export type ListingView = AnyMarket & {
+  readonly escrow: boolean;
+  /** The trial they offer (spec 040); absent when they offer none. */
+  readonly trial?: TrialOffer;
+};
 
 /**
  * The buyer's contact details, as their SELLER may see them — and only after settlement (D86).
@@ -211,6 +216,8 @@ export type SlotSummary = {
    * on a sale row: the receipt is the buyer's.
    */
   readonly receipt?: ReceiptAccess | null;
+  /** The application a trial was sold for (spec 040); `null` on every other booking. */
+  readonly trial_application_id?: string | null;
 };
 
 /** The two halves of a receipt's address. */
@@ -495,6 +502,8 @@ export type Overview = {
     readonly bids: PanelPage;
   };
   readonly purchases: readonly SlotSummary[];
+  /** Trials that wait on this account: requests to answer, and approved ones to pay for (spec 040). */
+  readonly trials?: { readonly to_decide: number; readonly to_pay: number };
   /**
    * The account's own bids. Not nullable: bidding needs no handle, so this panel exists for
    * every signed-in account from its first bid — unlike `sales`, which is a seller surface.
@@ -686,6 +695,9 @@ export type ListingBody = {
   readonly currency: string;
   readonly lead_minutes: number;
   readonly escrow: boolean;
+  /** Sent together or not at all: a body without them keeps the trial as it is (spec 040 FR-001). */
+  readonly trial_offered?: boolean;
+  readonly trial_hours?: number;
 };
 
 /**

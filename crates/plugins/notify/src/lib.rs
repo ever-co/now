@@ -371,6 +371,70 @@ async fn slot_cancelled(
     Ok(out)
 }
 
+/// A trial application moved (spec 040): the seller is told about a request, and the applicant about
+/// the answer.
+///
+/// Keyed on the application and the event, so an approval that is answered twice mails once.
+async fn trial_application(
+    conn: &mut PgConnection,
+    web_url: &str,
+    event_type: &str,
+    data: &serde_json::Value,
+) -> Result<Vec<Addressed>> {
+    let mut out = Vec::new();
+    let (Some(application), Some(seller), Some(buyer), Some(hours)) = (
+        str_field(data, "application_id"),
+        str_field(data, "seller_handle"),
+        str_field(data, "buyer"),
+        i64_field(data, "hours"),
+    ) else {
+        return Ok(out);
+    };
+    let (role, who) = match event_type {
+        "trial.applied" => (Role::Seller, seller),
+        _ => (Role::Buyer, buyer),
+    };
+    let (Some(entry), Some(account)) = (
+        entry_for(event_type, role),
+        account_for(conn, role, who).await?,
+    ) else {
+        return Ok(out);
+    };
+    let mail = match event_type {
+        "trial.applied" => {
+            let from = str_field(data, "work_email").unwrap_or("Somebody");
+            let desk = str_field(data, "workspace_id").map_or_else(
+                || "/dashboard?view=sales".to_owned(),
+                |workspace| format!("/dashboard/workspace?w={workspace}"),
+            );
+            templates::trial_requested(entry, from, hours, &format!("{web_url}{desk}"))
+        }
+        "trial.approved" => {
+            let (Some(fee), Some(pay_by)) = (data.get("fee"), str_field(data, "pay_by")) else {
+                return Ok(out);
+            };
+            let terms = templates::TrialApproved {
+                seller,
+                hours,
+                fee: charged_of(fee, "amount_minor"),
+                pay_by: &ever_now_core::utc_stamp(pay_by),
+                pay_url: &format!("{web_url}/pay/trial?application={application}"),
+            };
+            templates::trial_approved(entry, &terms)
+        }
+        _ => templates::trial_declined(entry, seller, str_field(data, "reason"), web_url),
+    };
+    for recipient in recipients(conn, &account).await? {
+        out.push(Addressed {
+            entry,
+            source_key: format!("{application}:{event_type}"),
+            recipient,
+            mail: name_account(&account, mail.clone()),
+        });
+    }
+    Ok(out)
+}
+
 /// Every mailbox one notification about `account` goes to (spec 034 FR-046).
 ///
 /// A person: their own address, exactly as before. A seller account a workspace owns has no
@@ -415,6 +479,9 @@ async fn addressed_for(
     match event_type {
         "gauzy.needs_credentials" => {
             out.extend(gauzy_needs_credentials(conn, web_url, data).await?);
+        }
+        "trial.applied" | "trial.approved" | "trial.declined" => {
+            out.extend(trial_application(conn, web_url, event_type, data).await?);
         }
         "time.slot_won" => {
             let (Some(seller), Some(buyer)) = (str_field(data, "seller"), str_field(data, "buyer"))

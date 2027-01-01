@@ -56,6 +56,7 @@ import {
   type PanelPage,
   panelHref,
   panelNote,
+  trialRequestsHref,
 } from "~/dashboard/panels";
 import { gateOffer, refusalDeadlineAhead, refusalState } from "~/dashboard/refusal";
 import { relayAuthor } from "~/dashboard/relay";
@@ -106,6 +107,9 @@ import "../profile.css";
 // ceiling; a component three routes render is not one the whole market carries.
 import "../figures.css";
 import { profilePath, siteHost } from "~/site-origin";
+import { hoursText, TRIAL_HOURS, TRIAL_OFFER_FIELDS, trialOfferFrom } from "~/trials/application";
+import { TrialRequests } from "~/trials/received";
+import { SentTrials } from "~/trials/sent";
 
 /**
  * The dashboard at `/dashboard`: the signed-in surface — identity, the listing you sell, the
@@ -311,6 +315,7 @@ const saveListingAction = action(async (form: FormData) => {
     currency: "USD",
     lead_minutes: Number.parseInt(leadRaw, 10),
     escrow: form.get("escrow") === "on",
+    ...trialOfferFrom(form),
     ...pricing,
   });
 }, "save-listing");
@@ -1214,6 +1219,36 @@ function ListingForm(props: { handle: string; listing: ListingView | null; profi
             </small>
           </span>
         </label>
+        <fieldset class="dash-links" data-listing-trial-editor>
+          <legend>Trial</legend>
+          <input type="hidden" name={TRIAL_OFFER_FIELDS.editor} value="1" />
+          <label class="dash-check">
+            <input
+              type="checkbox"
+              name={TRIAL_OFFER_FIELDS.offered}
+              checked={props.listing?.trial !== undefined}
+            />
+            <span class="dash-check-text">
+              Offer a trial
+              <small class="field-hint">
+                A company asks for it on your page and you approve or decline each request. Once
+                approved, they pay a small fee that is all yours. Each company gets one.
+              </small>
+            </span>
+          </label>
+          <span class="field">
+            <label for="listing-trial-hours">How long it lasts</label>
+            <select id="listing-trial-hours" name={TRIAL_OFFER_FIELDS.hours}>
+              <For each={TRIAL_HOURS}>
+                {(hours) => (
+                  <option value={hours} selected={hours === (props.listing?.trial?.hours ?? 4)}>
+                    {hoursText(hours)}
+                  </option>
+                )}
+              </For>
+            </select>
+          </span>
+        </fieldset>
         <button type="submit" disabled={saving.pending}>
           {props.listing ? "Save listing" : "Create listing"}
         </button>
@@ -2979,7 +3014,10 @@ function SaleRow(props: { slot: SlotSummary }) {
         direction and where the answer lives.
       */}
       <p class="dash-quiet" data-sale-net>
-        This is the sale price. Ever Now's seller fee comes out of it, and{" "}
+        {/* A trial's fee is passed on whole (D124), so the sentence about our fee would be false. */}
+        {props.slot.trial_application_id
+          ? "This is the trial's fee. All of it is yours, and "
+          : "This is the sale price. Ever Now's seller fee comes out of it, and "}
         <a href={viewHref("wallet")}>your wallet</a> shows what you earned and when it becomes
         payable.
       </p>
@@ -4661,6 +4699,17 @@ export default function Dashboard() {
                 the empty array is the honest reading of "no sales to show".
               */}
               <Match when={view() === "sales"}>
+                <Show when={ov().account.handle}>
+                  {(handle) => (
+                    <TrialRequests
+                      desk={{ kind: "seller", id: handle() }}
+                      offered={ov().listing?.trial !== undefined}
+                      canWrite
+                      before={oneParam(location.query.trials_before)}
+                      pageHref={trialRequestsHref}
+                    />
+                  )}
+                </Show>
                 <SalesPanel
                   sales={ov().sales ?? []}
                   panel={ov().panels?.sales}
@@ -4689,6 +4738,7 @@ export default function Dashboard() {
                 </ErrorBoundary>
               </Match>
               <Match when={view() === "purchases"}>
+                <SentTrials />
                 <PurchasesPanel
                   accountId={ov().account.id}
                   purchases={ov().purchases}

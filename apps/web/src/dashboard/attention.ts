@@ -67,6 +67,32 @@ export function attentionItems(overview: Overview, now: Date = new Date()): Atte
     }
   }
 
+  // Trials waiting on this account (spec 040): each has a deadline after which it is gone.
+  const toPay = overview.trials?.to_pay ?? 0;
+  if (toPay > 0) {
+    items.push({
+      key: "trials-to-pay",
+      text:
+        toPay === 1
+          ? "A trial you asked for is approved. Pay its fee to book it."
+          : `${toPay} trials you asked for are approved. Pay their fees to book them.`,
+      href: `${viewHref("purchases")}#trials`,
+      cta: "Pay",
+    });
+  }
+  const toDecide = overview.trials?.to_decide ?? 0;
+  if (toDecide > 0) {
+    items.push({
+      key: "trials-to-decide",
+      text:
+        toDecide === 1
+          ? "Somebody asked you for a trial. Nothing is charged until you approve it."
+          : `${toDecide} people asked you for a trial. Nothing is charged until you approve one.`,
+      href: `${viewHref("sales")}#trial-requests`,
+      cta: "Answer",
+    });
+  }
+
   // 2 — lost standing: boards where someone now sits above you. Rank is bought, so this is a
   // standing that has been passed, not a bid that has been beaten.
   for (const position of overview.claims ?? []) {

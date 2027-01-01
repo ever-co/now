@@ -32,7 +32,8 @@ import { siteHost } from "../site-origin";
 
 /** What is being paid for. The API's `kind`, verbatim — this is sent back to it. */
 /** `purchase`: one offer of a fixed-price listing (spec 037), at the quote frozen when it is prepared. */
-export type CheckoutKind = "bid" | "claim" | "activation" | "purchase";
+/** `trial`: the fee of an approved trial application (spec 040). */
+export type CheckoutKind = "bid" | "claim" | "activation" | "purchase" | "trial";
 
 /** How this deployment takes payment, as `GET /v1/checkout/terms` reports it. */
 export type CheckoutMode = "element" | "direct";
@@ -79,6 +80,7 @@ const TITLE: Record<CheckoutKind, string> = {
   claim: "Pay for this rank",
   activation: "Activate your account",
   purchase: "Pay for this offer",
+  trial: "Pay the trial fee",
 };
 
 /**
@@ -342,8 +344,18 @@ function handleField(): string {
  * let somebody type a number would be offering a purchase the API is going to refuse.
  */
 export function renderActivationCheckout(panel: CheckoutPanel): string {
+  return renderPricedCheckout(panel, "");
+}
+
+/** An approved trial's entry (spec 040 FR-011): the fee its approval froze, and one button. */
+export function renderTrialCheckout(panel: CheckoutPanel, application: string): string {
+  return renderPricedCheckout(panel, ` data-checkout-trial="${esc(application)}"`);
+}
+
+/** A checkout whose price is the API's, so its entry is a button with no amount to type. */
+function renderPricedCheckout(panel: CheckoutPanel, attributes: string): string {
   return `
-  <form class="checkout-entry" data-checkout-form>
+  <form class="checkout-entry" data-checkout-form${attributes}>
     <button type="submit" class="checkout-continue" data-checkout-continue>Continue to payment</button>
   </form>
 ${renderCheckout(panel)}`;

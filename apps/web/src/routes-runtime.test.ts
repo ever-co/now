@@ -128,6 +128,8 @@ describe("route classification", () => {
       "/activate/",
       "/pay/return",
       "/pay/return/",
+      "/pay/trial",
+      "/pay/trial/",
     ]) {
       expect(isRuntimeFree(path), `${path} is a payment page and must ship no framework`).toBe(
         true,
@@ -137,6 +139,7 @@ describe("route classification", () => {
     // so it cannot accidentally cover a route somebody adds under these prefixes later.
     expect(isRuntimeFree("/pay")).toBe(false);
     expect(isRuntimeFree("/pay/return/receipt")).toBe(false);
+    expect(isRuntimeFree("/pay/trial/receipt")).toBe(false);
     expect(isRuntimeFree("/claim/rust")).toBe(false);
     // And the page that must NEVER host card entry keeps its runtime, as it always has.
     expect(isRuntimeFree("/dashboard")).toBe(false);

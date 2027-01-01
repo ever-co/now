@@ -2115,11 +2115,7 @@ async fn void_unpaid(
     pool::end_without_use(conn, &slot.id, now).await?;
     Ok(Timing::Due(Placed {
         effects: crate::trial::named(
-            engine::decide_capture_declined(
-                &slot.pending,
-                window.end - window.block,
-                window.end,
-            ),
+            engine::decide_capture_declined(&slot.pending, window.end - window.block, window.end),
             slot,
         ),
         response: json!({ "outcome": "capture_declined", "slot_id": slot.id }),

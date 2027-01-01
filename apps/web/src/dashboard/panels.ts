@@ -75,6 +75,13 @@ export function panelHref(view: PanelName, cursor: string | null): string {
   return `?${params}`;
 }
 
+/** The Sales view with its trial requests resumed at `before`, or at the newest when `null`. */
+export function trialRequestsHref(before: string | null): string {
+  const params = new URLSearchParams({ view: "sales" });
+  if (before) params.set("trials_before", before);
+  return `?${params}#trial-requests`;
+}
+
 /**
  * The sentence a panel puts under its heading, or `null` when there is nothing to say.
  *

@@ -129,6 +129,8 @@ const DASH_ROUTES = [
   "/dashboard/payouts",
   "/dashboard/preferences",
   "/dashboard/workspace",
+  "/dashboard/trial",
+  "/pay/trial",
 ] as const;
 
 /**

@@ -14,6 +14,7 @@ import type { FeeBand } from "../money-input";
  */
 
 import type { KindSource } from "../profile/kind";
+import type { TrialOffer } from "../trials/application";
 
 const API = process.env.EVER_NOW_API_URL ?? "http://127.0.0.1:8080";
 
@@ -36,6 +37,8 @@ export type Slot = {
 /** Fields every mode carries. Money is minor units — an integer on the wire, never a float. */
 type MarketBase = {
   readonly seller: string;
+  /** The trial they offer (spec 040); absent when they offer none. */
+  readonly trial?: TrialOffer;
   readonly floor_minor: number;
   /** ISO 4217, e.g. "USD". */
   readonly currency: string;

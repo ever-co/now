@@ -22,7 +22,7 @@ export type Receipt = {
   readonly receipt_id: string;
   readonly paid_at: string | null;
   readonly buyer_email: string;
-  readonly kind: "bid" | "claim" | "activation" | "purchase";
+  readonly kind: "bid" | "claim" | "activation" | "purchase" | "trial";
   readonly seller: string | null;
   readonly tag: string | null;
   readonly market: string | null;
@@ -82,6 +82,8 @@ export function boughtWhat(receipt: Receipt): string {
       const what = hours ? `${hours} ${hours === 1 ? "hour" : "hours"}` : "One block";
       return receipt.seller ? `${what} of ${receipt.seller}'s time` : `${what} of a seller's time`;
     }
+    case "trial":
+      return receipt.seller ? `Trial of ${receipt.seller}` : "Trial of a seller";
     default:
       // The API may learn a fourth kind before this file does. Naming the raw value beats
       // rendering an empty line on a document somebody is filing.

@@ -74,6 +74,7 @@ async fn pool() -> Option<PgPool> {
         ("p_notify", ever_now_plugin_notify::MIGRATIONS),
         ("p_profiles", ever_now_plugin_profiles::MIGRATIONS),
         ("p_ranks", ever_now_plugin_ranks::MIGRATIONS),
+        ("p_trials", ever_now_plugin_trials::MIGRATIONS),
     ] {
         apply_migrations(&pool, &MigrationSet { schema, migrations })
             .await
@@ -578,7 +579,7 @@ async fn the_overview_stamps_its_own_shape_and_the_moment_it_was_assembled() {
     let after = OffsetDateTime::now_utc();
 
     assert_eq!(
-        first["schema_version"], 5,
+        first["schema_version"], 6,
         "the payload does not declare its shape: {first}"
     );
     let stamp = first["as_of"].as_str().expect("as_of is a string");

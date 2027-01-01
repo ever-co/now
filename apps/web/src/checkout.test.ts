@@ -28,6 +28,7 @@ import {
   renderCheckout,
   renderClaimCheckout,
   renderReturn,
+  renderTrialCheckout,
 } from "./checkout/view";
 
 const SCRIPT = readFileSync(join(import.meta.dirname, "live", "checkout.js"), "utf8");
@@ -1214,6 +1215,23 @@ describe("the entry forms", () => {
     expect(posted()[0] ?? {}).toMatchObject({ kind: "activation" });
     expect(posted()[0] ?? {}).not.toHaveProperty("amount_minor");
     // No amount field exists to type one into, either.
+    expect(document.querySelector("[data-checkout-amount-input]")).toBeNull();
+  });
+});
+
+describe("an approved trial's entry form (spec 040)", () => {
+  it("sends the application and no amount, because the approval froze the price", async () => {
+    fetchMock.mockReturnValueOnce(ok({ ...prepared(), kind: "trial" }));
+    mount(
+      renderTrialCheckout({ ...PANEL, kind: "trial", signedIn: true, hidden: false }, "01JTR1A1"),
+    );
+    document
+      .querySelector("[data-checkout-form]")
+      ?.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+    await flush();
+
+    expect(posted()[0]).toMatchObject({ kind: "trial", trial_application_id: "01JTR1A1" });
+    expect(posted()[0]).not.toHaveProperty("amount_minor");
     expect(document.querySelector("[data-checkout-amount-input]")).toBeNull();
   });
 });

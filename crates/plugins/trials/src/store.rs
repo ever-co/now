@@ -509,6 +509,46 @@ pub async fn for_sellers(
     .collect()
 }
 
+/// What waits on one account: the applications its seller has to answer, and the approved ones it
+/// has to pay for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Waiting {
+    /// Sent to this seller, undecided, and still inside the time to decide.
+    pub to_decide: i64,
+    /// Sent by this account, approved, and still inside the time to pay.
+    pub to_pay: i64,
+}
+
+/// Counts what waits on `account`, who sells as `seller` when they have a handle.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn waiting(
+    conn: &mut PgConnection,
+    account: &str,
+    seller: Option<&str>,
+    now: OffsetDateTime,
+) -> Result<Waiting> {
+    let row = sqlx::query(
+        "SELECT count(*) FILTER (WHERE seller_handle = $2 AND status = 'applied' AND decide_by > $3)
+                  AS to_decide,
+                count(*) FILTER (WHERE buyer_account = $1 AND status = 'approved' AND pay_by > $3)
+                  AS to_pay
+           FROM p_trials.application
+          WHERE buyer_account = $1 OR seller_handle = $2",
+    )
+    .bind(account)
+    .bind(seller)
+    .bind(now)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(upstream)?;
+    Ok(Waiting {
+        to_decide: row.try_get("to_decide").map_err(upstream)?,
+        to_pay: row.try_get("to_pay").map_err(upstream)?,
+    })
+}
+
 /// The applications an account sent, newest first.
 ///
 /// # Errors
