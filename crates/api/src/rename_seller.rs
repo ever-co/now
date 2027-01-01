@@ -15,6 +15,8 @@
 //! key the card already names, so it needs no copy. Everything else about the seller is keyed on
 //! the account id and does not move: the workspace, a payee, sessions.
 //!
+//! The applications for a trial move too. Under a name that is gone nobody could decide or pay one.
+//!
 //! # What it refuses
 //!
 //! - a new name that is not claimable (shape, reserved word, look-alike of a reserved word or of a
@@ -158,6 +160,19 @@ const MOVED: &[Keyed] = &[
     keyed("p_auction.block_offer", "seller", "block offers"),
     keyed("p_auction.listing_lane", "seller", "listing lanes"),
     keyed("p_wallet.seller", "handle", "seller tier"),
+    keyed(
+        "p_trials.application",
+        "seller_handle",
+        "trial applications",
+    ),
+    // A workspace counts "one trial per company" under its id, and a seller without one under the handle.
+    Keyed {
+        table: "p_trials.application",
+        column: "provider_key",
+        prefix: "",
+        filter: "AND workspace_id IS NULL",
+        what: "trial applications (one per company)",
+    },
     // A Gauzy owner maps a worker to an employee by the seller's handle (`account`) or a member's
     // (`member`); an `instance` ref is a usage report's own name and is not a handle.
     Keyed {
