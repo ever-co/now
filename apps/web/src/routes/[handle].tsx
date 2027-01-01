@@ -590,6 +590,9 @@ export default function SellerMarket(props: { params: { handle: string } }) {
                 <Meta name="twitter:card" content="summary_large_image" />
                 <Link rel="canonical" href={siteUrl(profilePath(page().handle))} />
                 <div class="profile-block" innerHTML={renderProvider(page())} />
+                <Show when={page().sellers.length > 0}>
+                  <script src="/hire.js" defer />
+                </Show>
               </>
             )}
           </Show>

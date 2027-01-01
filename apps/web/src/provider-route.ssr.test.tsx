@@ -184,6 +184,7 @@ describe("a handle with no market and no card", () => {
     expect(html).toContain('data-provider="northwind-studio"');
     expect(html).toContain('data-seller="mara-l"');
     expect(html).toContain('data-seller="quill-archer"');
+    expect(html).toContain('src="/hire.js"');
     expect(head).toMatch(
       /rel="canonical"[^>]*href="https:\/\/origin-under-test\.example\/@northwind-studio"/,
     );

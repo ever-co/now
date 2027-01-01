@@ -305,11 +305,20 @@ describe("one seller's row", () => {
   });
 });
 
-describe("the page is not live, and says when its prices were read", () => {
+describe("the list is live, and says when its prices were read", () => {
   it("prints the time in UTC under the list", () => {
     expect(mount(PROVIDER).querySelector("[data-as-of]")?.textContent).toBe(
-      "Rates as of 14:02 UTC. Each seller's page has the live price and the next start.",
+      "Rates as of 14:02 UTC, updated here as they change. Each seller's page has the next start.",
     );
+  });
+
+  it("follows the provider on one topic, around every row and not around the header", () => {
+    const list = mount(PROVIDER).querySelector("[data-provider-live]");
+    expect(list?.getAttribute("data-live-topics")).toBe("provider/northwind-studio");
+    expect(list?.querySelectorAll("[data-seller]")).toHaveLength(SELLERS.length);
+    expect(list?.querySelector("h1")).toBeNull();
+    const empty = mount({ ...PROVIDER, counts: { human: 0, agent: 0, team: 0 }, sellers: [] });
+    expect(empty.querySelector("[data-provider-live]")).toBeNull();
   });
 });
 

@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { hireTopics, renderHire, type SellerList } from "./hire/view";
-import { type ProviderSeller, renderSellerBuy } from "./provider/view";
+import { type ProviderSeller, renderProvider, renderSellerBuy } from "./provider/view";
 
 const SCRIPT = readFileSync(join(import.meta.dirname, "live", "hire.js"), "utf8");
 
@@ -90,6 +90,7 @@ beforeEach(() => {
       reads.push(url);
       if (isDown) return new Response("down", { status: 503 });
       const handles = new URL(url, "http://ever.test").searchParams.get("handles")?.split(",");
+      if ((handles?.length ?? 0) > 32) return new Response("too many", { status: 422 });
       const cells = (handles ?? []).map((one) => [one, renderSellerBuy(now.get(one) ?? null)]);
       if (held) await new Promise<void>((resolve) => held?.push(resolve));
       return Response.json(Object.fromEntries(cells));
@@ -253,6 +254,47 @@ describe("when it cannot keep up", () => {
     isDown = false;
     await settle(15_000);
     expect(text("ben")).toBe("from $15.00 · 1-hour blockHire");
+    expect(note()).toBeNull();
+  });
+});
+
+describe("a provider's page", () => {
+  const handles = Array.from({ length: 40 }, (_, nth) => `seller-${nth}`);
+
+  beforeEach(() => {
+    FakeEventSource.opened = [];
+    now = new Map(handles.map((handle) => [handle, seller(handle, 6_000)]));
+    document.body.innerHTML = renderProvider({
+      handle: "northwind-studio",
+      name: "Northwind Studio",
+      href: "/@northwind-studio",
+      counts: { human: 40, agent: 0, team: 0 },
+      sellers: [...now.values()],
+    });
+    new Function(SCRIPT)();
+  });
+
+  it("follows one topic for more sellers than a stream may name, and writes the one that changed", async () => {
+    expect(decodeURIComponent(stream().url)).toBe("/rt/sse?topics=provider/northwind-studio");
+    now.set("seller-39", seller("seller-39", 6_000, true));
+    stream().emit("listing.updated", { seller: "seller-39" });
+    await settle();
+    expect(reads).toEqual(["/api/hire-rows?handles=seller-39"]);
+    expect(text("seller-39")).toContain("Not selling right now");
+  });
+
+  it("reads a long list again in turns, and stays labelled until the last of them", async () => {
+    held = [];
+    stream().emit("sys.resync");
+    await settle();
+    expect(reads).toHaveLength(1);
+    await answer();
+    expect(note()).not.toBeNull();
+    await settle();
+    await answer();
+    const asked = reads.map((url) => url.split("=")[1]?.split(",") ?? []);
+    expect(asked.map((one) => one.length)).toEqual([32, 8]);
+    expect(asked.flat()).toEqual(handles);
     expect(note()).toBeNull();
   });
 });

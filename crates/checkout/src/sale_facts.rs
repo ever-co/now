@@ -55,7 +55,7 @@ struct Seller {
 pub async fn fill(conn: &mut PgConnection, effects: Effects) -> Result<Effects> {
     let mut filled = Vec::with_capacity(effects.len());
     for effect in effects.as_slice() {
-        filled.push(match effect {
+        let effect = match effect {
             Effect::Event(event) if event.event_type == SLOT_WON => {
                 let mut event = event.clone();
                 fill_sale(conn, &mut event.data).await?;
@@ -72,9 +72,41 @@ pub async fn fill(conn: &mut PgConnection, effects: Effects) -> Result<Effects> 
                 Effect::Event(event)
             }
             other => other.clone(),
-        });
+        };
+        let copy = for_provider_page(conn, &effect).await?;
+        filled.push(effect);
+        filled.extend(copy);
     }
     Ok(filled.into_iter().collect())
+}
+
+/// The copy of a filled `listing.updated` that the seller's provider page follows (spec 046
+/// FR-012), on `provider/{handle}`: one stream may name 32 topics, and a provider lists more
+/// sellers than that. `None` for any other event, and for a seller no provider's page lists.
+///
+/// A seller with no published card is one of those: which workspace it belongs to is not public
+/// yet, and the topic is.
+async fn for_provider_page(conn: &mut PgConnection, effect: &Effect) -> Result<Option<Effect>> {
+    let Effect::Event(event) = effect else {
+        return Ok(None);
+    };
+    let is_workspace_listing =
+        event.event_type == LISTING_UPDATED && !event.data["workspace_id"].is_null();
+    if !is_workspace_listing {
+        return Ok(None);
+    }
+    let handle = text(&event.data, "seller");
+    let Some(page) = ever_now_auth::workspace::provider_of_seller(&mut *conn, &handle).await?
+    else {
+        return Ok(None);
+    };
+    let card = ever_now_plugin_profiles::store::profile(&mut *conn, &handle).await?;
+    if card.is_none() {
+        return Ok(None);
+    }
+    let mut copy = event.clone();
+    copy.topic = format!("provider/{}", page.handle);
+    Ok(Some(Effect::Event(copy)))
 }
 
 /// Copies a checkout's opaque `ref` into the sale's `time.slot_won.engagement_ref` (spec 033 FR-009);
