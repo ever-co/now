@@ -266,6 +266,8 @@ A refused money-back request moves no money and emits nothing.
 - **FR-011** `time.slot_ended`, `time.slot_cancelled`, `escrow.released`, `escrow.disputed`,
   `escrow.resolved` and `feedback.revealed` MUST add `schema_version` and `slot_id`; `escrow.disputed` MUST
   add `buyer`, `sale`, `charged_minor`, `currency`. Existing fields are kept with their meaning.
+  *Additive within version 2:* `escrow.disputed` and `escrow.resolved` carry `slot_window` (`{start, end}`), which
+  is how the mails about a refusal name the booking.
   A
   sale whose capture the rail declined or failed for good publishes `time.slot_cancelled` version 2 with
   `outcome: "cancelled"` and the additive `why: "capture_declined"`, and `movement_key` naming the capture

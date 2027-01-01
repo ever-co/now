@@ -219,6 +219,18 @@ fn slot_line(data: &serde_json::Value, pointer: &str) -> String {
     templates::slot_line(start, end)
 }
 
+/// The block a case or a message is about: its hours, or the slot's id for an event queued before
+/// its payload carried them.
+fn block_named(data: &serde_json::Value, slot_id: &str) -> String {
+    if data
+        .get("slot_window")
+        .is_some_and(serde_json::Value::is_object)
+    {
+        return slot_line(data, "/slot_window");
+    }
+    slot_id.to_owned()
+}
+
 /// The entry for a role, or nothing — a role this build has not enabled writes no mail.
 fn entry_for(event_type: &str, role: Role) -> Option<&'static Entry> {
     catalogue::entry(event_type, role)
@@ -564,7 +576,8 @@ async fn addressed_for(
             // instant to every other surface; deriving it a second time here is how the mail and
             // the dashboard come to disagree about when a buyer's right ends. Without it there is
             // no mail worth sending, so its absence is silence rather than a vaguer sentence.
-            let Some(closes) = str_field(data, "refusal_closes") else {
+            let Some(closes) = str_field(data, "refusal_closes").map(ever_now_core::utc_stamp)
+            else {
                 return Ok(out);
             };
             let escrow = data
@@ -583,7 +596,9 @@ async fn addressed_for(
                         recipient,
                         mail: name_account(
                             &account,
-                            templates::block_ended_for_buyer(entry, seller, &slot, closes, web_url),
+                            templates::block_ended_for_buyer(
+                                entry, seller, &slot, &closes, web_url,
+                            ),
                         ),
                     });
                 }
@@ -598,7 +613,7 @@ async fn addressed_for(
                         recipient,
                         mail: name_account(
                             &account,
-                            templates::block_ended_for_seller(entry, &slot, closes, escrow),
+                            templates::block_ended_for_seller(entry, &slot, &closes, escrow),
                         ),
                     });
                 }
@@ -785,12 +800,13 @@ async fn addressed_for(
             // be refused twice. The same reasoning covers `escrow.resolved` below, whose own guard
             // is `release_state == "disputed"`. If either guard is ever relaxed, this key must
             // grow the thing that distinguishes the two events.
+            let block = block_named(data, slot_id);
             for recipient in recipients(conn, &account).await? {
                 out.push(Addressed {
                     entry,
                     source_key: slot_id.to_owned(),
                     recipient,
-                    mail: name_account(&account, templates::appeal_opened(entry, slot_id, web_url)),
+                    mail: name_account(&account, templates::appeal_opened(entry, &block, web_url)),
                 });
             }
         }
@@ -826,6 +842,7 @@ async fn addressed_for(
             } else {
                 MoneyPosition::Unknown
             };
+            let block = block_named(data, slot_id);
             for role in [Role::Seller, Role::Buyer] {
                 let who = match role {
                     Role::Seller => seller.to_owned(),
@@ -861,7 +878,7 @@ async fn addressed_for(
                                 &account,
                                 templates::appeal_ruled(
                                     entry,
-                                    slot_id,
+                                    &block,
                                     upheld,
                                     &money_state,
                                     web_url,
@@ -897,6 +914,7 @@ async fn addressed_for(
             } else {
                 "the seller"
             };
+            let block = block_named(data, &message.slot_id);
             for recipient in recipients(conn, &account).await? {
                 out.push(Addressed {
                     entry,
@@ -904,14 +922,7 @@ async fn addressed_for(
                     recipient,
                     mail: name_account(
                         &account,
-                        templates::relay(
-                            entry,
-                            from,
-                            role,
-                            &message.slot_id,
-                            &message.body,
-                            web_url,
-                        ),
+                        templates::relay(entry, from, role, &block, &message.body, web_url),
                     ),
                 });
             }

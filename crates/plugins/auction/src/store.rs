@@ -1270,6 +1270,8 @@ fn slot_row_from(row: &sqlx::postgres::PgRow) -> Result<SlotRow> {
                 .try_get::<Option<String>, _>("capture_ref")
                 .map_err(upstream)?
                 .ok_or_else(|| EverNowError::invalid("slot has no capture reference"))?,
+            start_at: row.try_get("start_at").map_err(upstream)?,
+            end_at: row.try_get("end_at").map_err(upstream)?,
         },
         id,
         release_state: row.try_get("release_state").map_err(upstream)?,
@@ -1285,7 +1287,7 @@ fn slot_row_from(row: &sqlx::postgres::PgRow) -> Result<SlotRow> {
 pub async fn lock_slot(conn: &mut PgConnection, slot_id: &str) -> Result<Option<SlotRow>> {
     let Some(row) = sqlx::query(
         "SELECT id, seller, buyer, amount_minor, currency, charged_minor, capture_ref,
-                release_state, release_at, trial_application_id
+                release_state, release_at, start_at, end_at, trial_application_id
          FROM p_auction.slot WHERE id = $1 FOR UPDATE",
     )
     .bind(slot_id)
@@ -1511,7 +1513,7 @@ pub async fn lock_slot_by_capture(
 ) -> Result<Option<SlotRow>> {
     let Some(row) = sqlx::query(
         "SELECT id, seller, buyer, amount_minor, currency, charged_minor, capture_ref,
-                release_state, release_at, trial_application_id
+                release_state, release_at, start_at, end_at, trial_application_id
          FROM p_auction.slot WHERE capture_ref = $1 FOR UPDATE",
     )
     .bind(capture_ref)

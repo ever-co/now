@@ -98,6 +98,8 @@ pub struct Party {
     pub counterparty: Option<String>,
     /// Whether the sale's contact exchange has happened (`p_auction.slot.contact_exchanged_at`).
     pub settled: bool,
+    /// When the sold block starts and ends: how the mail names the booking.
+    pub window: (OffsetDateTime, OffsetDateTime),
 }
 
 /// One message in a thread, as a party reads it.
@@ -238,6 +240,7 @@ pub async fn send(
             "message_id": id,
             "slot": party.slot_id,
             "to_role": party.side.other().token(),
+            "slot_window": { "start": rfc3339(party.window.0), "end": rfc3339(party.window.1) },
         }),
     );
     OutboxWriter::append(&mut tx, &event)

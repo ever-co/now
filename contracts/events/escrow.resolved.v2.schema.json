@@ -48,6 +48,10 @@
       "type": "string",
       "minLength": 1,
       "description": "The sold slot's id (p_auction.slot.id). Private: it joins to the buyer."
+    },
+    "slot_window": {
+      "$ref": "#/$defs/window",
+      "description": "The sold block. Added within version 2, so a body written before it has none."
     }
   },
   "$defs": {
@@ -71,6 +75,23 @@
       "type": "string",
       "minLength": 1,
       "description": "A seller's public handle."
+    },
+    "datetime": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "window": {
+      "type": "object",
+      "description": "A purchased block: when it starts and when it ends.",
+      "required": ["start", "end"],
+      "properties": {
+        "start": {
+          "$ref": "#/$defs/datetime"
+        },
+        "end": {
+          "$ref": "#/$defs/datetime"
+        }
+      }
     }
   }
 }

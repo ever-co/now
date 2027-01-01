@@ -280,10 +280,10 @@ pub fn refund(entry: &Entry, headline: &str, money_state: &str, web_url: &str) -
 /// And it told the seller to "appeal and attach evidence" against a `?view=sales` link. There is
 /// no appeal endpoint, no evidence field and no staff role in this product — `Principal::Staff` is
 /// a type no account carries (D76 c.4) — so that was a 72-hour deadline pointed at a control that
-/// does not exist. D87 also amends D78 §3's wording: evidence is **links**, never an upload, and
-/// "attach" sends a reader looking for a file picker. What the seller is told now is the ruled
-/// right, the honest state of the surface for it, and the one channel that does exist and IS the
-/// record a review would read (D86 c.5).
+/// does not exist. D109 allows evidence files beside links, and nothing takes one yet, so the mail
+/// says that no file can be sent here and sends the reader to no file picker. What the seller is
+/// told now is the ruled right, the honest state of the surface for it, and the one channel that
+/// does exist and IS the record a review would read (D86 c.5).
 #[must_use]
 pub fn appeal_opened(entry: &Entry, slot: &str, web_url: &str) -> Mail {
     render(
@@ -293,9 +293,9 @@ pub fn appeal_opened(entry: &Entry, slot: &str, web_url: &str) -> Mail {
             "The buyer of your slot {slot} has told us the time was not given, inside the refusal \
              window they have to say so. That stops the payment being released to you while it is \
              looked at; no money has moved either way.\n\n\
-             Ever Now's rules give you 72 hours to contest a refusal, with links to evidence that the \
-             time was given, such as a recording, a calendar entry or a transcript. Links only: Ever Now \
-             accepts no uploads.\n\n\
+             Ever Now's rules give you 72 hours to contest a refusal, with evidence that the time was \
+             given, such as a recording, a calendar entry or a transcript. There is no place to send \
+             an evidence file yet, so share links to it.\n\n\
              The surface that review runs on is not built yet, and neither is the staff role that \
              would read it, so there is nothing for you to submit today and we will not hold those \
              72 hours against you for a form that does not exist. Reply on this booking's Ever Now \

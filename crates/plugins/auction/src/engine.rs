@@ -1253,6 +1253,18 @@ pub struct PendingRelease {
     pub charged: Money,
     /// The capture the deferred settle or the refund names.
     pub capture_ref: String,
+    /// When the sold block starts.
+    pub start_at: OffsetDateTime,
+    /// When it ends.
+    pub end_at: OffsetDateTime,
+}
+
+impl PendingRelease {
+    /// The sold block as the events about it carry it. A mail names the block by this: the slot's id
+    /// says nothing to the two people it is about.
+    fn window(&self) -> serde_json::Value {
+        serde_json::json!({ "start": wire(self.start_at), "end": wire(self.end_at) })
+    }
 }
 
 /// The transfer job for one sale, due no earlier than the refusal window's close.
@@ -1448,6 +1460,7 @@ pub fn decide_dispute(pending: &PendingRelease) -> Effects {
             "sale": pending.capture_ref,
             "charged_minor": pending.charged.minor(),
             "currency": pending.charged.currency().code(),
+            "slot_window": pending.window(),
         }),
     ))
 }
@@ -1780,6 +1793,7 @@ pub fn decide_dismissal_after_sale_settle(pending: &PendingRelease) -> Effects {
                 "charged_minor": pending.charged.minor(),
                 "currency": pending.charged.currency().code(),
                 "outcome": "released",
+                "slot_window": pending.window(),
             }),
         ))
 }
@@ -1813,6 +1827,7 @@ pub fn decide_resolution(pending: &PendingRelease, upheld: bool) -> Effects {
         "charged_minor": pending.charged.minor(),
         "currency": pending.charged.currency().code(),
         "outcome": if upheld { "refunded" } else { "released" },
+        "slot_window": pending.window(),
     });
     if upheld {
         // Only the upheld branch returns money to the buyer, so only it has a movement to point
@@ -1917,6 +1932,7 @@ fn reject(reason: impl Into<String>) -> Decision {
 #[cfg(test)]
 mod tests {
     use ever_now_core::{Currency, Money, MoneyCommand};
+    use time::macros::datetime;
 
     use super::{
         PendingRelease, SaleRefund, bid_key_of, caller_key, decide_buyer_cancellation,
@@ -1950,6 +1966,8 @@ mod tests {
             amount: usd(6_000),
             charged: usd(6_300),
             capture_ref: "bid:k1:capture".to_owned(),
+            start_at: datetime!(2026-09-01 15:00 UTC),
+            end_at: datetime!(2026-09-01 16:00 UTC),
         };
         let start = time::macros::datetime!(2026-09-20 14:00 UTC);
         let end = start + time::Duration::hours(1);

@@ -55,14 +55,17 @@ struct Sale {
     seller_handle: String,
     buyer_account: String,
     settled: bool,
+    window: (OffsetDateTime, OffsetDateTime),
 }
 
 async fn sale(conn: &mut PgConnection, slot_id: &str) -> Result<Option<Sale>, sqlx::Error> {
-    let row =
-        sqlx::query("SELECT seller, buyer, contact_exchanged_at FROM p_auction.slot WHERE id = $1")
-            .bind(slot_id)
-            .fetch_optional(&mut *conn)
-            .await?;
+    let row = sqlx::query(
+        "SELECT seller, buyer, contact_exchanged_at, start_at, end_at
+               FROM p_auction.slot WHERE id = $1",
+    )
+    .bind(slot_id)
+    .fetch_optional(&mut *conn)
+    .await?;
     Ok(match row {
         Some(row) => Some(Sale {
             seller_handle: row.try_get("seller")?,
@@ -70,6 +73,7 @@ async fn sale(conn: &mut PgConnection, slot_id: &str) -> Result<Option<Sale>, sq
             settled: row
                 .try_get::<Option<OffsetDateTime>, _>("contact_exchanged_at")?
                 .is_some(),
+            window: (row.try_get("start_at")?, row.try_get("end_at")?),
         }),
         None => None,
     })
@@ -96,6 +100,7 @@ async fn party(
             side: Side::Seller,
             counterparty: buyer.map(|buyer| buyer.id),
             settled: sale.settled,
+            window: sale.window,
         }));
     }
     if account.id == sale.buyer_account {
@@ -108,6 +113,7 @@ async fn party(
             side: Side::Buyer,
             counterparty: seller.map(|seller| seller.id),
             settled: sale.settled,
+            window: sale.window,
         }));
     }
     Ok(None)
