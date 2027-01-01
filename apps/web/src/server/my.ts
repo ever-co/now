@@ -28,6 +28,7 @@ import { weightNotice } from "~/dashboard/feedback";
 import type { MemberBody } from "~/dashboard/members";
 import type { EverOpsLink, OperatedBody } from "~/dashboard/operated";
 import type { PanelCursors, PanelPage } from "~/dashboard/panels";
+import type { BoughtHours } from "~/pools/hours";
 import type { OwnedTeamMember } from "~/profile/members";
 import type { OperatedBy, TrackRecordEntry } from "~/profile/operated";
 import type { TrialOffer } from "~/trials/application";
@@ -214,6 +215,9 @@ export type SlotSummary = {
   /** The application a trial was sold for (spec 040); `null` on every other booking. */
   readonly trial_application_id?: string | null;
 };
+
+/** A slot on its buyer's list, with the hours of a purchase that is used over weeks (spec 039). */
+export type PurchaseSummary = SlotSummary & { readonly pool?: BoughtHours | null };
 
 /**
  * One of the signed-in account's own bids — the dashboard's bids panel (`BidSummary` in
@@ -490,7 +494,7 @@ export type Overview = {
     readonly purchases: PanelPage;
     readonly bids: PanelPage;
   };
-  readonly purchases: readonly SlotSummary[];
+  readonly purchases: readonly PurchaseSummary[];
   /** Trials that wait on this account: requests to answer, and approved ones to pay for (spec 040). */
   readonly trials?: { readonly to_decide: number; readonly to_pay: number };
   /**
