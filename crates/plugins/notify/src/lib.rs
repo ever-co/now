@@ -420,12 +420,16 @@ async fn addressed_for(
             let slot = slot_line(data, "/slot");
             // A trial (spec 040): its fee is no bid, and it has no refusal window to remind of.
             let trial = str_field(data, "trial_application_id").is_some();
+            // Hours that are used over weeks (spec 039): the slot is when they can be used.
+            let hours = i64_field(data, "pool_minutes");
 
             if let Some(entry) = entry_for(event_type, Role::Buyer)
                 && let Some(account) = account_for(conn, Role::Buyer, buyer).await?
             {
                 let mail = if trial {
                     templates::trial_booked(entry, seller, &slot, paid, web_url)
+                } else if let Some(minutes) = hours {
+                    templates::hours_booked(entry, seller, minutes, &slot, paid, web_url)
                 } else {
                     templates::won(entry, seller, &slot, paid, escrow, web_url)
                 };
@@ -443,6 +447,8 @@ async fn addressed_for(
             {
                 let mail = if trial {
                     templates::trial_sold(entry, &slot, paid, web_url)
+                } else if let Some(minutes) = hours {
+                    templates::hours_sold(entry, minutes, &slot, paid, web_url)
                 } else {
                     templates::sold(entry, &slot, paid, web_url)
                 };
@@ -559,34 +565,40 @@ async fn addressed_for(
                 .and_then(serde_json::Value::as_bool)
                 .unwrap_or(false);
             let slot = slot_line(data, "/slot");
+            let hours = i64_field(data, "pool_minutes");
 
             if let Some(entry) = entry_for(event_type, Role::Buyer)
                 && let Some(account) = account_for(conn, Role::Buyer, buyer).await?
             {
+                let mail = match (hours, str_field(data, "slot_id")) {
+                    (Some(minutes), Some(slot_id)) => {
+                        let hours_url = format!("{web_url}/dashboard/hours?purchase={slot_id}");
+                        templates::hours_ended_for_buyer(entry, seller, minutes, closes, &hours_url)
+                    }
+                    _ => templates::block_ended_for_buyer(entry, seller, &slot, closes, web_url),
+                };
                 for recipient in recipients(conn, &account).await? {
                     out.push(Addressed {
                         entry,
                         source_key: source_key.clone(),
                         recipient,
-                        mail: name_account(
-                            &account,
-                            templates::block_ended_for_buyer(entry, seller, &slot, closes, web_url),
-                        ),
+                        mail: name_account(&account, mail.clone()),
                     });
                 }
             }
             if let Some(entry) = entry_for(event_type, Role::Seller)
                 && let Some(account) = account_for(conn, Role::Seller, seller).await?
             {
+                let mail = match hours {
+                    Some(minutes) => templates::hours_ended_for_seller(entry, minutes, closes),
+                    None => templates::block_ended_for_seller(entry, &slot, closes, escrow),
+                };
                 for recipient in recipients(conn, &account).await? {
                     out.push(Addressed {
                         entry,
                         source_key: source_key.clone(),
                         recipient,
-                        mail: name_account(
-                            &account,
-                            templates::block_ended_for_seller(entry, &slot, closes, escrow),
-                        ),
+                        mail: name_account(&account, mail.clone()),
                     });
                 }
             }

@@ -241,6 +241,102 @@ const QUALITY_REMINDER: &str = "One thing we said at checkout, because it matter
                                 given, tell us inside the window after the slot and we will not \
                                 release the payment.";
 
+/// "10 hours", "90 minutes": what was bought, as a person counts it.
+fn hours_bought(minutes: i64) -> String {
+    match (minutes / 60, minutes % 60) {
+        (1, 0) => "1 hour".to_owned(),
+        (hours, 0) => format!("{hours} hours"),
+        _ => format!("{minutes} minutes"),
+    }
+}
+
+/// N7 for hours that are used as they are needed (spec 039): the buyer has them for weeks, so the time
+/// they can be used in is not a slot, and no day of it is when they are given.
+#[must_use]
+pub fn hours_booked(
+    entry: &Entry,
+    seller: &str,
+    minutes: i64,
+    usable: &str,
+    price: Money,
+    web_url: &str,
+) -> Mail {
+    let hours = hours_bought(minutes);
+    render(
+        entry,
+        format!("You bought {hours} of {seller}'s time"),
+        format!(
+            "You bought {hours} with {seller} for {}.\n\nYou can use them: {usable}.\n\n\
+             Unused hours of your first block are refundable within 30 days. Unused hours expire on \
+             the last day and are paid to the seller.\n\n\
+             One thing we said at checkout, because it matters more now: Ever Now does not \
+             guarantee the quality of anybody's work. If you are not given the hours that are \
+             counted, tell us, and the seller is paid nothing more until that is answered.\n\n\
+             See what was used, day by day: {web_url}/dashboard?view=purchases\n",
+            money(price)
+        ),
+    )
+}
+
+/// N4 for the same sale, to whoever sold the hours.
+#[must_use]
+pub fn hours_sold(entry: &Entry, minutes: i64, usable: &str, price: Money, web_url: &str) -> Mail {
+    let hours = hours_bought(minutes);
+    render(
+        entry,
+        format!("You sold {hours} of your time"),
+        format!(
+            "A buyer bought {hours} for {}.\n\nThey can use them: {usable}.\n\n\
+             You are paid for each day's hours after they are reported.\n\n\
+             You will be given the buyer's contact details once their payment settles, and we will \
+             mail you again then.\n\n\
+             Your sales: {web_url}/dashboard?view=sales\n",
+            money(price)
+        ),
+    )
+}
+
+/// N10 for the same sale, to its buyer: the hours are used up, or their last day is over.
+#[must_use]
+pub fn hours_ended_for_buyer(
+    entry: &Entry,
+    seller: &str,
+    minutes: i64,
+    closes: &str,
+    hours_url: &str,
+) -> Mail {
+    let hours = hours_bought(minutes);
+    render(
+        entry,
+        format!("Your {hours} with {seller} have ended"),
+        format!(
+            "Nothing is left of the {hours} you bought from {seller}: they were used, returned to \
+             you or have expired.\n\n\
+             What was used, day by day: {hours_url}\n\n\
+             If {seller} gave you the hours that are counted there, there is nothing to do.\n\n\
+             If they did NOT, tell us before {closes}. After it the sale stands and the money goes \
+             to {seller}. We are asking whether the time was given, never whether it was good.\n"
+        ),
+    )
+}
+
+/// N10 for the same sale, to its seller.
+#[must_use]
+pub fn hours_ended_for_seller(entry: &Entry, minutes: i64, closes: &str) -> Mail {
+    let hours = hours_bought(minutes);
+    render(
+        entry,
+        format!("The {hours} you sold have ended"),
+        format!(
+            "Nothing is left of the {hours} you sold: they were used, returned to your buyer or \
+             have expired.\n\n\
+             The money you have not been sent yet follows, unless your buyer tells us before \
+             {closes} that the time was not given.\n\n\
+             Nothing is needed from you.\n"
+        ),
+    )
+}
+
 /// N4 — the seller's slot sold.
 #[must_use]
 pub fn sold(entry: &Entry, slot: &str, paid: Money, web_url: &str) -> Mail {
