@@ -11,6 +11,7 @@
 //!
 //! Text a model has judged, in this submission or an earlier one of the same bytes: asking until it
 //! says something else is how a held line gets past a screen ([`crate::moderation::decide_once`]).
+//! Nor text a person refused the same owner elsewhere.
 //!
 //! # Several processes
 //!
@@ -22,8 +23,8 @@ use std::time::Duration;
 use axum::http::StatusCode;
 use ever_now_core::EverNowError;
 use ever_now_moderation_api::FailureClass;
-use ever_now_plugin_moderation_ai::store::{self, UnjudgedHold};
-use sqlx::Acquire as _;
+use ever_now_plugin_moderation_ai::store::{self, NewSubmission, PendingVersion, UnjudgedHold};
+use sqlx::{Acquire as _, PgConnection};
 use time::OffsetDateTime;
 use tokio_util::sync::CancellationToken;
 
@@ -44,7 +45,8 @@ pub enum Rechecked {
         /// Whether it is live now.
         published: bool,
     },
-    /// The screen judged it and it did not pass: it waits for a person, under that verdict.
+    /// The screen judged it, and it waits for a person under that verdict: it did not pass, or it
+    /// passed and has nowhere to go any more.
     HeldForAPerson,
     /// The screen still cannot answer. Nothing changed.
     StillNoAnswer(FailureClass),
@@ -77,6 +79,9 @@ pub async fn recheck(
         Err(EverNowError::Conflict(_)) => return Ok(Rechecked::Overtaken),
         Err(error) => return Err(unavailable(error)),
     };
+    if refused_meanwhile(&mut tx, &hold.submission).await? {
+        return Ok(Rechecked::Overtaken);
+    }
     let judged = store::judge(&mut tx, &pending, &verdict, &meta, now)
         .await
         .map_err(unavailable)?;
@@ -94,16 +99,66 @@ pub async fn recheck(
     .map_err(unavailable)?;
 
     let outcome = if verdict.publishes() {
-        let published = crate::staff_moderation::publish_cleared(&mut tx, &pending, now).await?;
-        store::settle_cleared(&mut tx, &pending.submission_id, published, ACTOR, NOTE, now)
-            .await
-            .map_err(unavailable)?;
-        Rechecked::Cleared { published }
+        clear(&mut tx, &pending, now).await?
     } else {
         Rechecked::HeldForAPerson
     };
     tx.commit().await.map_err(unavailable)?;
     Ok(outcome)
+}
+
+/// Whether a person refused these words to this owner while the screen was being asked.
+async fn refused_meanwhile(
+    tx: &mut PgConnection,
+    submission: &NewSubmission,
+) -> Result<bool, (StatusCode, String)> {
+    let prior = store::prior_decision(
+        tx,
+        submission.surface,
+        &submission.subject_id,
+        submission.subject_owner.as_deref(),
+        &submission.content,
+    )
+    .await
+    .map_err(unavailable)?;
+    Ok(prior.is_some_and(|prior| !prior.publishes()))
+}
+
+/// Publishes a text that passed. One that has nowhere to go any more, a page that is gone for
+/// instance, is left to a person: asked about again, it would pass and fail here for ever.
+async fn clear(
+    tx: &mut PgConnection,
+    pending: &PendingVersion,
+    now: OffsetDateTime,
+) -> Result<Rechecked, (StatusCode, String)> {
+    let mut attempt = tx.begin().await.map_err(unavailable)?;
+    let published = match crate::staff_moderation::publish_cleared(&mut attempt, pending, now).await
+    {
+        Ok(published) => published,
+        Err((status, error)) if status.is_client_error() => {
+            attempt.rollback().await.map_err(unavailable)?;
+            tracing::warn!(
+                target: "ever_now.moderation",
+                submission_id = pending.submission_id.as_str(),
+                %error,
+                "a held text passed and could not be published"
+            );
+            return Ok(Rechecked::HeldForAPerson);
+        }
+        Err(error) => return Err(error),
+    };
+    store::settle_cleared(
+        &mut attempt,
+        &pending.submission_id,
+        published,
+        ACTOR,
+        NOTE,
+        now,
+    )
+    .await
+    .map_err(unavailable)?;
+    attempt.commit().await.map_err(unavailable)?;
+    Ok(Rechecked::Cleared { published })
 }
 
 fn unavailable(error: impl std::fmt::Display) -> (StatusCode, String) {

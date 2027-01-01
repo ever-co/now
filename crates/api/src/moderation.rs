@@ -292,7 +292,8 @@ fn screen_request(submission: &NewSubmission) -> ScreenRequest {
 /// Records a decision **inside the caller's transaction** and applies its outbox effects.
 ///
 /// A replay writes nothing: the record already exists, and minting a second submission for bytes a
-/// human already ruled on would put a duplicate in the queue every time somebody pressed save.
+/// human already ruled on would put a duplicate in the queue every time somebody pressed save. What
+/// it does do is withdraw the version it replaces ([`withdraw_replaced`]).
 ///
 /// # Errors
 /// `503` on a storage failure, or when the effects cannot be applied — and the caller's transaction
@@ -305,6 +306,7 @@ pub async fn record(
     now: OffsetDateTime,
 ) -> Result<Option<store::Recorded>, (StatusCode, String)> {
     if decision.is_replay() {
+        withdraw_replaced(tx, submission, decision, now).await?;
         return Ok(None);
     }
     let recorded = store::record(&mut *tx, submission, &decision.verdict, &decision.meta, now)
@@ -320,6 +322,26 @@ pub async fn record(
     .await
     .map_err(|error| (StatusCode::SERVICE_UNAVAILABLE, error.to_string()))?;
     Ok(Some(recorded))
+}
+
+/// Withdraws the version a replay of a person's decision leaves behind, and says how many there were.
+///
+/// A new version supersedes the one waiting, and a replay files none: a submitter who goes back to
+/// words a person already decided would leave the newer words open, to be published over them. Words
+/// that are themselves what is waiting stay.
+///
+/// # Errors
+/// As [`withdraw`].
+pub async fn withdraw_replaced(
+    tx: &mut PgConnection,
+    submission: &NewSubmission,
+    decision: &Decision,
+    now: OffsetDateTime,
+) -> Result<usize, (StatusCode, String)> {
+    if decision.waiting || !decision.is_replay() {
+        return Ok(0);
+    }
+    withdraw(tx, submission.surface, &submission.subject_id, now).await
 }
 
 /// Withdraws whatever is still open for a surface+subject, **inside the caller's transaction**.

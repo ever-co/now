@@ -21,8 +21,8 @@ use axum::{
 use ever_now_api::recheck::{ACTOR, Rechecked, recheck};
 use ever_now_api::{AppState, plugins, router};
 use ever_now_db::{PgPool, apply as apply_migrations, connect};
-use ever_now_moderation_api::{Category, FailureClass, Verdict, fake::FixedScreen};
-use ever_now_plugin_moderation_ai::store::{self, UnjudgedHold};
+use ever_now_moderation_api::{Category, FailureClass, Surface, Verdict, fake::FixedScreen};
+use ever_now_plugin_moderation_ai::store::{self, NewSubmission, ScreenMeta, UnjudgedHold};
 use ever_now_realtime::Hub;
 use serde_json::{Value, json};
 use sqlx::{Acquire as _, PgConnection, Row as _};
@@ -461,4 +461,132 @@ async fn every_waiting_text_gets_its_turn() {
         .expect("the queue")
         .expect("a hold");
     assert!(past_the_end.submission_id <= ids[0], "and starts again");
+}
+
+/// Files a text straight into the store, held by an outage.
+async fn filed(conn: &mut PgConnection, submission: &NewSubmission) -> String {
+    let meta = ScreenMeta {
+        model: "test-model".to_owned(),
+        provider: None,
+        policy_version: "test-policy".to_owned(),
+        latency_ms: None,
+    };
+    store::record(conn, submission, &OUTAGE, &meta, OffsetDateTime::now_utc())
+        .await
+        .expect("a filed text")
+        .submission_id
+}
+
+/// A person who refuses a label refuses it on the seller's other link too: the screen is not asked
+/// about that one, and an answer on its way when they refused publishes nothing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_text_a_person_refused_elsewhere_is_not_published() {
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+    let owner = unique("rctwin");
+    let label = |link: String| {
+        NewSubmission::new(Surface::ExternalLink, "link.label", link, "The same words.")
+            .owned_by(&owner)
+    };
+    let one = filed(&mut conn, &label(unique("link"))).await;
+    let two = filed(&mut conn, &label(unique("link"))).await;
+    let asked = offered(&mut conn, &two).await.expect("offered so far");
+
+    let no = Some("Not on a public page.");
+    store::settle(
+        &mut conn,
+        &one,
+        false,
+        "staff",
+        no,
+        OffsetDateTime::now_utc(),
+    )
+    .await
+    .expect("a refusal");
+
+    assert!(offered(&mut conn, &two).await.is_none());
+    let outcome = recheck(&answering(&pool, Verdict::Pass), &asked)
+        .await
+        .expect("asked");
+    assert_eq!(outcome, Rechecked::Overtaken);
+    let record = record(&mut conn, &two).await;
+    assert_eq!(
+        (record.state.as_str(), record.verdict.as_str()),
+        ("held", "unavailable")
+    );
+}
+
+/// Going back to words a person approved withdraws the newer ones still waiting: they are not put in
+/// their place later.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn going_back_to_approved_words_withdraws_the_ones_waiting() {
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+    let (handle, token) = seller(&mut conn, "rcback").await;
+    let down = answering(&pool, OUTAGE);
+    let up = answering(&pool, Verdict::Pass);
+    for verdict in [true, false] {
+        let (first, newer) = (
+            format!("Decided by a person: {verdict}."),
+            format!("Written in the outage: {verdict}."),
+        );
+        save_bio(&down, &token, &first).await;
+        let (id, _) = held(&mut conn, "profile.bio", &handle).await;
+        let why = Some("Say what you do.");
+        store::settle(
+            &mut conn,
+            &id,
+            verdict,
+            "staff",
+            why,
+            OffsetDateTime::now_utc(),
+        )
+        .await
+        .expect("a decision");
+        save_bio(&up, &token, "What is live.").await;
+        save_bio(&down, &token, &newer).await;
+        let (waiting, hold) = held(&mut conn, "profile.bio", &handle).await;
+
+        save_bio(&down, &token, &first).await;
+
+        assert_eq!(record(&mut conn, &waiting).await.state, "superseded");
+        let outcome = recheck(&up, &hold.expect("offered")).await.expect("asked");
+        assert_eq!(outcome, Rechecked::Overtaken);
+        let live = if verdict {
+            first.as_str()
+        } else {
+            "What is live."
+        };
+        assert_eq!(public_bio(&up, &handle).await, live);
+    }
+}
+
+/// A text that passes and has nowhere to go is a person's to close. It is not asked about for ever.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_text_that_cannot_be_published_is_asked_about_once() {
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+    let gone = unique("rcgone");
+    let name = NewSubmission::new(
+        Surface::ProfileDisplayName,
+        "provider.page_name",
+        &gone,
+        "A page that is gone",
+    )
+    .owned_by(&gone);
+    let id = filed(&mut conn, &name).await;
+    let hold = offered(&mut conn, &id).await.expect("offered");
+
+    let outcome = recheck(&answering(&pool, Verdict::Pass), &hold)
+        .await
+        .expect("asked");
+
+    assert_eq!(outcome, Rechecked::HeldForAPerson);
+    let record = record(&mut conn, &id).await;
+    assert_eq!(
+        (record.state.as_str(), record.verdict.as_str()),
+        ("held", "pass")
+    );
+    assert_eq!(record.review, "open");
+    assert!(offered(&mut conn, &id).await.is_none());
 }

@@ -718,6 +718,22 @@ pub async fn open_for(conn: &mut PgConnection, owner: &str) -> Result<Vec<OpenIt
         .collect()
 }
 
+/// Whether a person's last word on the bytes of `s`, for this subject or this owner, was no: as SQL,
+/// what [`prior_decision`] finds.
+macro_rules! refused_before {
+    () => {
+        "COALESCE((
+            SELECT e.state = 'rejected'
+              FROM p_moderation.submission e
+             WHERE e.surface = s.surface AND e.digest = s.digest
+               AND (e.subject_id = s.subject_id
+                    OR (s.subject_owner IS NOT NULL AND e.subject_owner = s.subject_owner))
+               AND e.state IN ('approved', 'rejected')
+             ORDER BY (e.subject_id = s.subject_id) DESC, e.created_at DESC
+             LIMIT 1), false)"
+    };
+}
+
 /// An open review nobody has judged: the screen could not answer when the text was filed.
 #[derive(Debug, Clone)]
 pub struct UnjudgedHold {
@@ -731,8 +747,8 @@ pub struct UnjudgedHold {
 /// empty `after` starts at the oldest. Going round is what keeps one text the screen cannot read
 /// from standing in front of every other.
 ///
-/// Bytes the screen ever answered `fail` for are not offered ([`OpenItem::failed_before`]): they
-/// were judged, and stay with a person.
+/// Bytes the screen ever answered `fail` for are not offered ([`OpenItem::failed_before`]), nor are
+/// bytes a person refused this owner elsewhere: they were judged, and stay with a person.
 ///
 /// # Errors
 /// [`EverNowError::Upstream`] on storage failure.
@@ -743,6 +759,8 @@ pub async fn next_unjudged(conn: &mut PgConnection, after: &str) -> Result<Optio
            JOIN p_moderation.screen c ON c.submission_id = s.id
           WHERE s.state = 'held' AND c.verdict = 'unavailable' AND NOT ",
         failed_before!(),
+        " AND NOT ",
+        refused_before!(),
         " ORDER BY (s.id > $1) DESC, s.id LIMIT 1",
     ))
     .bind(after)

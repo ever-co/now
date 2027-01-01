@@ -1725,6 +1725,22 @@ pub(crate) async fn save_profile_for(
         .map(|card| (card, true))
 }
 
+/// Files one screening, or withdraws what it replaces when it is a replay and files nothing. Returns how
+/// many versions were withdrawn.
+async fn write_record(
+    state: &AppState,
+    tx: &mut sqlx::PgConnection,
+    submission: &NewSubmission,
+    decision: &Decision,
+    now: OffsetDateTime,
+) -> Result<usize, (StatusCode, String)> {
+    if decision.is_replay() {
+        return crate::moderation::withdraw_replaced(tx, submission, decision, now).await;
+    }
+    crate::moderation::record(state, tx, submission, decision, now).await?;
+    Ok(0)
+}
+
 impl ScreenLog {
     /// Whether this pass FILED anything for review — a save that did is never a no-op, even when the
     /// card it leaves behind looks unchanged (a held field keeps the live value). Withdrawals are
@@ -1776,7 +1792,7 @@ impl ScreenLog {
                 crate::moderation::withdraw(tx, item.surface, &item.subject_id, now).await?;
         }
         withdrew += self.withdraw_removed_links(tx, live, saved, now).await?;
-        self.record_all(state, tx, handle, saved, now).await?;
+        withdrew += self.record_all(state, tx, handle, saved, now).await?;
         Ok(withdrew)
     }
 
@@ -1794,6 +1810,8 @@ impl ScreenLog {
     /// The label rides on a derived subject ([`store::label_subject`]) because
     /// `p_moderation.submission` permits one open version per `(surface, subject_id)` and a held label
     /// must not supersede a held destination.
+    ///
+    /// Returns how many waiting versions a replay withdrew.
     async fn record_all(
         &self,
         state: &AppState,
@@ -1801,10 +1819,11 @@ impl ScreenLog {
         handle: &str,
         saved: &[LinkRow],
         now: OffsetDateTime,
-    ) -> Result<(), (StatusCode, String)> {
+    ) -> Result<usize, (StatusCode, String)> {
         let links = &self.links;
+        let mut withdrew = 0;
         for (submission, decision) in &self.recorded {
-            crate::moderation::record(state, tx, submission, decision, now).await?;
+            withdrew += write_record(state, tx, submission, decision, now).await?;
         }
         for (index, screen) in links.iter().enumerate() {
             let Some(row) = saved.get(index) else {
@@ -1814,7 +1833,7 @@ impl ScreenLog {
                 let submission =
                     NewSubmission::new(Surface::ExternalLink, "link", &row.id, &row.url)
                         .owned_by(handle);
-                crate::moderation::record(state, tx, &submission, decision, now).await?;
+                withdrew += write_record(state, tx, &submission, decision, now).await?;
             }
             if let Some((text, decision)) = screen.label.as_ref() {
                 let submission = NewSubmission::new(
@@ -1824,10 +1843,10 @@ impl ScreenLog {
                     text.as_str(),
                 )
                 .owned_by(handle);
-                crate::moderation::record(state, tx, &submission, decision, now).await?;
+                withdrew += write_record(state, tx, &submission, decision, now).await?;
             }
         }
-        Ok(())
+        Ok(withdrew)
     }
 
     /// Withdraws every open submission a link no longer has a submitter behind.
