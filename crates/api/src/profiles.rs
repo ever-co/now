@@ -26,6 +26,7 @@ use ever_now_plugin_profiles::{
     store::{self, ClickCounts, LinkRow, NewLink, ProfileRow},
     verify,
 };
+use ever_now_plugin_trials::TrialPolicy;
 use serde::Deserialize;
 use time::format_description::well_known::Rfc3339;
 use time::{Duration, OffsetDateTime};
@@ -246,7 +247,11 @@ pub async fn public_profile(
     let listing = ever_now_plugin_auction::store::read_listing(&mut conn, &card.handle)
         .await
         .map_err(service_unavailable)?;
-    value["offer"] = serde_json::json!(listing.as_ref().map(offer_json));
+    value["offer"] = serde_json::json!(
+        listing
+            .as_ref()
+            .map(|listing| offer_json(listing, &state.trial_policy))
+    );
     let next = NextStart::of(&mut conn, listing.as_ref(), card.concurrency).await;
     value["start"] = next.start_json();
     value["availability"] = serde_json::json!(next.availability());
@@ -289,7 +294,10 @@ pub async fn public_profile(
 /// A seller who lists nothing has no terms, and the caller sends `null` for them: `{}` would read as
 /// "terms we could not fetch" (018 FR-008). A price that cannot be worked out is left out: it is not
 /// worth the seller's whole page.
-fn offer_json(listing: &ever_now_plugin_auction::store::ListingRow) -> serde_json::Value {
+fn offer_json(
+    listing: &ever_now_plugin_auction::store::ListingRow,
+    trial_policy: &TrialPolicy,
+) -> serde_json::Value {
     let pricing = &listing.pricing;
     let mut offer = serde_json::json!({
         // Nanoseconds, because time is the only unit (D31) and every other machine boundary in
@@ -310,6 +318,8 @@ fn offer_json(listing: &ever_now_plugin_auction::store::ListingRow) -> serde_jso
         // How the seller is paid: for the block once it is over, or as its hours are used (spec 039).
         // No purchase's minutes are ever on this card.
         "settlement": listing.settlement.token(),
+        // The trial they offer (spec 040), or `null`.
+        "trial": crate::trials::offer_json(listing, trial_policy),
     });
     if pricing.mode == fixed::ListingMode::FixedPrice {
         offer["list_price_minor"] = serde_json::json!(pricing.list_price.map(Money::minor));

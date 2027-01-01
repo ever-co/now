@@ -1,9 +1,9 @@
 # Feature 042: Listing fields on the public projection and the `<ever-now-card>` — what a listing site renders
 
 **Status**: Approved. **Built on `GET /v1/profiles/{handle}` and MCP `get_profile`**: `offer.mode`, `list_price_minor`,
-`blocks[]`, `billing_mode` with its sentence, `settlement`, `start` and `availability`. The profile page, its Markdown and its
-JSON-LD already state the price and the start from the market read. `offer.trial` waits for Feature 040, and the card
-contract's version 2 (FR-005, FR-008) for spec 024's card. This feature amends **spec 024**'s profile-card contract (a new projection version) and **spec 018**'s public profile; it adds no new API. The pointers in specs 024 and 018 land with the build.
+`blocks[]`, `billing_mode` with its sentence, `settlement`, `trial`, `start` and `availability`. The profile page, its Markdown
+and its JSON-LD state the price, the start and the trial from the market read. The card contract's version 2 (FR-005, FR-008)
+waits for spec 024's card. This feature amends **spec 024**'s profile-card contract (a new projection version) and **spec 018**'s public profile; it adds no new API. The pointers in specs 024 and 018 land with the build.
 
 **Rulings** ([register](../../docs/decisions/rulings.md)): **D126** — new fields on the existing `<ever-now-card>` embed projection (spec 024), not a
 new API. Northwind Studio integrates with Ever Now only; its site renders Ever Now profiles (rates, starts, badges, the

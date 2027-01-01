@@ -177,14 +177,17 @@ pub(crate) async fn offered(
     let listing = listings::read_listing(conn, seller)
         .await
         .map_err(service_unavailable)?;
-    let hours = listing.and_then(|listing| offered_hours(&listing, policy));
-    Ok(hours.map(|hours| {
-        serde_json::json!({
-            "offered": true,
-            "hours": hours,
-            "fee_minor": policy.fee.minor(),
-            "currency": policy.fee.currency().code(),
-        })
+    Ok(listing.and_then(|listing| offer_json(&listing, policy)))
+}
+
+/// The trial `listing` offers, in the one shape of every public read (spec 042), or `None`.
+pub(crate) fn offer_json(listing: &ListingRow, policy: &TrialPolicy) -> Option<serde_json::Value> {
+    let hours = offered_hours(listing, policy)?;
+    Some(serde_json::json!({
+        "offered": true,
+        "hours": hours,
+        "fee_minor": policy.fee.minor(),
+        "currency": policy.fee.currency().code(),
     }))
 }
 
