@@ -53,6 +53,7 @@ use crate::{AppState, auth::Credential};
 pub mod payees;
 pub mod readback;
 pub mod trials;
+pub mod usage;
 
 type Refusal = (StatusCode, String);
 

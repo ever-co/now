@@ -725,6 +725,12 @@ export const OPERATIONS = {
     auth: "session-or-workspace",
     summary: "Approves or declines a trial application for one of the workspace's accounts (scope trial.decide).",
   },
+  "POST /v1/seller-workspace/usage-reports": {
+    method: "POST",
+    path: "/v1/seller-workspace/usage-reports",
+    auth: "session-or-workspace",
+    summary: "Reports the minutes an account worked on one day, which pays out its pools (scope usage.write).",
+  },
   "GET /v1/seller-workspace/webhooks": {
     method: "GET",
     path: "/v1/seller-workspace/webhooks",

@@ -761,7 +761,9 @@
                 "offers",
                 "billing_mode",
                 "trial_offered",
-                "trial_hours"
+                "trial_hours",
+                "settlement",
+                "pool_validity_days"
               ]
             },
             "minItems": 1,
@@ -848,6 +850,22 @@
                 "type": [
                   "integer",
                   "null"
+                ]
+              },
+              "pool_validity_days": {
+                "description": "How many days a pool's hours can be used for, from the sale's start; null for a listing paid by the block.",
+                "maximum": 365,
+                "minimum": 30,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "settlement": {
+                "description": "How a sale is paid out: `block`, when the hours sold are over; `pool`, as their use is reported (spec 039). Absent on events written before pools existed.",
+                "enum": [
+                  "block",
+                  "pool"
                 ]
               },
               "start_rule": {
@@ -1548,7 +1566,7 @@
             "$ref": "#/$defs/currency"
           },
           "lines": {
-            "description": "What the amount paid for, one line per slot today; they sum to amount_minor, so there is always at least one.",
+            "description": "What the amount paid for; they sum to amount_minor, so there is always at least one.",
             "items": {
               "properties": {
                 "amount_minor": {
@@ -1556,7 +1574,7 @@
                   "type": "integer"
                 },
                 "kind": {
-                  "description": "sale, a sold block's net; trial_fee, a trial's verification fee; usage, a pool's reported minutes; adjustment and refund_clawback, corrections. Only sale and adjustment are written today.",
+                  "description": "sale, a sold block's net; trial_fee, a trial's verification fee; usage, minutes of a pool: one accepted report's, or what was left when the pool expired; adjustment and refund_clawback, corrections, an adjustment with a report_id being minutes a later report took back. trial_fee and refund_clawback are not written today.",
                   "enum": [
                     "sale",
                     "trial_fee",
@@ -1570,6 +1588,13 @@
                   "minimum": 0,
                   "type": [
                     "integer",
+                    "null"
+                  ]
+                },
+                "report_id": {
+                  "description": "The usage report a usage line pays for or an adjustment corrects, as its acknowledgement names it. Null for a line no report caused, such as the minutes nobody used before the pool expired. Absent on events written before pools existed.",
+                  "type": [
+                    "string",
                     "null"
                   ]
                 },
@@ -2611,7 +2636,7 @@
             ]
           },
           "expires_at": {
-            "description": "Null on a block sale.",
+            "description": "The pool's last day: hours unused by then are paid to the seller. Null for a block.",
             "format": "date-time",
             "type": [
               "string",
@@ -2681,14 +2706,14 @@
             "type": "array"
           },
           "pool_id": {
-            "description": "Null until minute pools (spec 039).",
+            "description": "How many minutes the pool holds, or null for a block.",
             "type": [
               "string",
               "null"
             ]
           },
           "pool_minutes": {
-            "description": "Null until minute pools (spec 039).",
+            "description": "The pool of hours this sale became, or null for a block.",
             "minimum": 0,
             "type": [
               "integer",
@@ -2826,7 +2851,7 @@
             "description": "The seller's handle — the same value as `seller`."
           },
           "settlement": {
-            "description": "`block` today; `pool` once minute pools exist (spec 039).",
+            "description": "How the seller is paid: `block`, when the hours sold are over; `pool`, as their use is reported (spec 039).",
             "enum": [
               "block",
               "pool"
@@ -4079,6 +4104,180 @@
           "created_at"
         ],
         "title": "trial.expired v1",
+        "type": "object"
+      },
+      "usage.accepted.v1": {
+        "$defs": {
+          "handle": {
+            "description": "A seller's public handle.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "minutes": {
+            "description": "Whole minutes.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "$id": "urn:ever-now:events:usage.accepted:v1",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "A workspace's usage report was accepted: the final minutes of one engagement for one billing day, and the sales they were drawn from. Published once per accepted final version, in the transaction that settles it; a provisional report publishes nothing. A later version replaces the one before it, and previous_minutes says what that one held. It names no buyer and no amount.",
+        "properties": {
+          "billing_day": {
+            "description": "The day worked.",
+            "format": "date",
+            "type": "string"
+          },
+          "billing_tz": {
+            "description": "The IANA time zone that day is counted in.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "by_instance": {
+            "description": "Which instances worked them; empty when the report named none.",
+            "items": {
+              "properties": {
+                "instance_ref": {
+                  "description": "The workspace's own name for the instance.",
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "minutes": {
+                  "$ref": "#/$defs/minutes"
+                }
+              },
+              "required": [
+                "instance_ref",
+                "minutes"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "by_member": {
+            "description": "Which members worked them, each named by member_handle or by position; empty when the report named none.",
+            "items": {
+              "properties": {
+                "member_handle": {
+                  "description": "The member's handle.",
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "minutes": {
+                  "$ref": "#/$defs/minutes"
+                },
+                "position": {
+                  "description": "The member's position in the team.",
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "minutes"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "drawn_from": {
+            "description": "The sales the day's minutes are drawn from, the one that expires first ahead.",
+            "items": {
+              "properties": {
+                "minutes": {
+                  "$ref": "#/$defs/minutes"
+                },
+                "slot_id": {
+                  "description": "The sale (time.slot_won's slot_id).",
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "slot_id",
+                "minutes"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "engagement_ref": {
+            "description": "The engagement, in the workspace's own words.",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "minutes": {
+            "description": "The day's minutes now.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "overage_minutes": {
+            "description": "Those of the minutes no sale had room for: written down, never paid.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "previous_minutes": {
+            "description": "The minutes of the version before this one; 0 for the first.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "report_id": {
+            "description": "The accepted version, as the report's acknowledgement names it. Each version has its own.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "schema_version": {
+            "description": "The version of the shape this body was written at — at least 1, so a body written at a later version (a strict superset) still validates against this one.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "seller_handle": {
+            "$ref": "#/$defs/handle"
+          },
+          "unit": {
+            "description": "Whose minutes they are.",
+            "enum": [
+              "instance_minutes",
+              "team_minutes",
+              "member_minutes",
+              "human_minutes"
+            ]
+          },
+          "version": {
+            "description": "1 for the day's first final version, then one more for each correction.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "work_summary": {
+            "description": "The workspace's line about the work, or null. Private to the seller and the buyer.",
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "schema_version",
+          "report_id",
+          "seller_handle",
+          "version",
+          "previous_minutes",
+          "minutes",
+          "unit",
+          "billing_day",
+          "billing_tz",
+          "engagement_ref",
+          "by_instance",
+          "by_member",
+          "drawn_from",
+          "overage_minutes",
+          "work_summary"
+        ],
+        "title": "usage.accepted v1",
         "type": "object"
       }
     }
@@ -5447,6 +5646,17 @@
           }
         },
         "summary": "Approves or declines a trial application for one of the workspace's accounts (scope trial.decide).",
+        "x-ever-now-auth": "session-or-workspace"
+      }
+    },
+    "/v1/seller-workspace/usage-reports": {
+      "post": {
+        "responses": {
+          "default": {
+            "description": "See /docs/api; bodies are not described here yet."
+          }
+        },
+        "summary": "Reports the minutes an account worked on one day, which pays out its pools (scope usage.write).",
         "x-ever-now-auth": "session-or-workspace"
       }
     },
@@ -7009,6 +7219,53 @@
         "x-ever-now-topics": [
           "seller/",
           "workspace/"
+        ]
+      }
+    },
+    "usage.accepted": {
+      "post": {
+        "description": "Signed to the Standard Webhooks specification: verify webhook-id, webhook-timestamp and webhook-signature with any off-the-shelf library before reading the body. The body's id is the event (dedupe on it); webhook-id is this delivery.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "data": {
+                    "$ref": "#/components/schemas/usage.accepted.v1"
+                  },
+                  "id": {
+                    "description": "The event's id (the outbox row's ULID): the same on every attempt, every endpoint and /v1/events.",
+                    "type": "string"
+                  },
+                  "timestamp": {
+                    "description": "When the event was committed, in Unix seconds.",
+                    "type": "integer"
+                  },
+                  "type": {
+                    "const": "usage.accepted"
+                  }
+                },
+                "required": [
+                  "id",
+                  "type",
+                  "timestamp",
+                  "data"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "description": "Delivered. Any other answer is an attempt, and the ladder tries again."
+          }
+        },
+        "summary": "A usage report's final version was accepted: the day's minutes, the version it replaces and the sales they are drawn from. Once per version; a provisional report publishes nothing.",
+        "x-ever-now-schema-version": 1,
+        "x-ever-now-topics": [
+          "seller/"
         ]
       }
     }

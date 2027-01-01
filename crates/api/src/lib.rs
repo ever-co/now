@@ -695,6 +695,10 @@ fn trial_routes() -> Router<AppState> {
             "/v1/seller-workspace/trial-applications/{id}/cancel",
             post(seller_workspace::trials::cancellation),
         )
+        .route(
+            "/v1/seller-workspace/usage-reports",
+            post(seller_workspace::usage::report),
+        )
 }
 
 /// The seller workspace's operator windows, payees, payout routing and money read-back (spec 034
