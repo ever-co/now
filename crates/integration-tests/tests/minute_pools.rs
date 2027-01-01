@@ -437,6 +437,15 @@ impl World {
             )
             .await;
         assert_eq!(status, StatusCode::CREATED, "{body}");
+        let valid_days: Option<i16> =
+            sqlx::query_scalar("SELECT valid_days FROM p_trials.application WHERE id = $1")
+                .bind(id)
+                .fetch_one(&self.pool)
+                .await
+                .expect("the application");
+        let bought = valid_days.map_or("one 4-hour trial", |_| "4 hours, to use within 30 days");
+        let said = body["disclosures"]["block_is_the_unit"].as_str();
+        assert!(said.is_some_and(|said| said.contains(bought)), "{body}");
         let payment: String =
             sqlx::query_scalar("SELECT rail_ref FROM checkout_intent WHERE id = $1")
                 .bind(body["checkout_id"].as_str().expect("an id"))

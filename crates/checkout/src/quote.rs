@@ -51,6 +51,9 @@ pub struct Quote {
     pub lane: Lane,
     /// The block a bid buys, for the disclosures.
     pub block: Option<Duration>,
+    /// For how many days from its start a trial's hours can be used, when they are used over time; for
+    /// the disclosures.
+    pub valid_days: Option<i16>,
     /// What the next legal bid would be, for the sheet.
     pub minimum_next_bid: Option<Money>,
 }
@@ -142,6 +145,7 @@ pub async fn quote_bid(
         charged,
         lane,
         block: Some(block),
+        valid_days: None,
         minimum_next_bid: Some(policy.minimum_to_displace(amount)?),
     }))
 }
@@ -236,6 +240,7 @@ pub async fn quote_purchase(
             charged,
             lane,
             block: Some(priced.length),
+            valid_days: None,
             minimum_next_bid: None,
         },
         frozen,
@@ -391,6 +396,7 @@ pub async fn quote_claim(
         charged: request.amount,
         lane: Lane::Capture,
         block: None,
+        valid_days: None,
         minimum_next_bid: None,
     }))
 }
@@ -416,6 +422,7 @@ pub fn quote_activation(
         charged: price,
         lane: Lane::Capture,
         block: None,
+        valid_days: None,
         minimum_next_bid: None,
     })
 }

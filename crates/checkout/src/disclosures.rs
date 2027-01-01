@@ -328,6 +328,20 @@ pub fn for_trial(seller: &str, length: Duration, lane: Lane, charged: Money) -> 
     }
 }
 
+impl Disclosures {
+    /// [`for_trial`] when the trial's hours are used as they are needed (spec 040 US5): the one thing
+    /// that differs is how long they can be used, and that the others expire.
+    #[must_use]
+    pub fn for_trial_hours(mut self, length: Duration, days: i16) -> Self {
+        self.block_is_the_unit = Some(format!(
+            "You are paying for a trial of {}, to use within {days} days of its start. Hours you have \
+             not used by then expire and are not refunded.",
+            block_duration_words(length)
+        ));
+        self
+    }
+}
+
 /// The disclosures for a rank claim.
 ///
 /// `tag` is an `Option` because the checkout row's is: `CheckoutRow::tag` is nullable, and

@@ -67,7 +67,7 @@ export default function RefundsPage() {
 
       <h1>Refund Policy</h1>
       <p class="version-line" id="v1">
-        Version 1 (draft), 2027-01-02 · applies to now.ever.co and its subdomains
+        Version 1 (draft), 2027-01-03 · applies to now.ever.co and its subdomains
       </p>
 
       <H2 s={S.scope}>1. What this policy covers</H2>
@@ -149,8 +149,9 @@ export default function RefundsPage() {
       <p>
         <strong>The fee of a trial.</strong> The seller approves a trial before you pay for it, and
         once you have paid, the fee is not refundable. Sections 3 to 5 do not apply to it. There is
-        one exception: if the seller cancels before the trial starts, you get all of it back. A
-        request that is declined, or an approval you do not pay in time, charges nothing.
+        one exception: if the seller cancels before the trial starts, you get all of it back. Hours
+        of a trial that you do not use are not refunded. A request that is declined, or an approval
+        you do not pay in time, charges nothing.
       </p>
 
       <p>
