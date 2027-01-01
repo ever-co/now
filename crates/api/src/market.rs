@@ -222,6 +222,11 @@ pub async fn market(
         // deciding whether to trust a species is entitled to know which.
         value["kind_source"] = serde_json::json!(resolved.source);
     }
+    // The trial they offer (spec 040 FR-019). Absent when they offer none, so a reader that has
+    // never heard of trials reads the payload it always did.
+    if let Some(trial) = crate::trials::offered(&mut conn, &seller, &state.trial_policy).await? {
+        value["trial"] = trial;
+    }
 
     Ok(Json(value))
 }

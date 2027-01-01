@@ -2423,6 +2423,8 @@ pub struct SlotSummary {
     /// the sale's capture has not succeeded at the rail yet, and NOTHING about the counterparty
     /// may be disclosed. It is the one predicate both the mail and the dashboard read.
     pub contact_exchanged_at: Option<String>,
+    /// The application a trial was sold for (spec 040); `None` on every other sale.
+    pub trial_application_id: Option<String>,
 }
 
 /// One bid of a bidder's own history — the dashboard's bids panel (017 US2).
@@ -2625,7 +2627,7 @@ async fn slot_summaries(
     // request reaches it (the board module's Sort discipline).
     let sql = format!(
         "SELECT id, seller, buyer, amount_minor, charged_minor, currency, start_at, end_at,
-                status, release_state, release_at, contact_exchanged_at
+                status, release_state, release_at, contact_exchanged_at, trial_application_id
          FROM p_auction.slot
          WHERE {column} = $1
            AND ($3::timestamptz IS NULL OR (start_at, id) < ($3, $4))
@@ -2671,6 +2673,7 @@ async fn slot_summaries(
                     .try_get::<Option<OffsetDateTime>, _>("contact_exchanged_at")
                     .map_err(upstream)?
                     .map(rfc3339),
+                trial_application_id: row.try_get("trial_application_id").map_err(upstream)?,
             })
         })
         .collect()
