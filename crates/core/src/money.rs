@@ -299,6 +299,54 @@ impl Money {
         Ok((part, remainder))
     }
 
+    /// What `part` of `whole` units of this amount is worth, rounded **down** to a whole minor unit
+    /// (spec 039 FR-014) — the rounding of a tranche, which [`Money::split_rate`] leaves to be stated.
+    ///
+    /// # How a sum is paid in parts without losing a cent
+    ///
+    /// A tranche is never this function of its own units: three thirds of $1.00 would each be 33
+    /// cents and a cent would belong to nobody. It is the difference between two running totals,
+    /// `share_of(drawn_after, whole) − share_of(drawn_before, whole)`. Whatever the steps, the last
+    /// one ends at `share_of(whole, whole)`, which is the amount itself.
+    ///
+    /// Down, so that no step gives out money that the units so far have not earned.
+    ///
+    /// # Errors
+    /// [`EverNowError::Money`] on a negative amount, a `whole` that is not positive, or a `part`
+    /// outside `0..=whole`.
+    pub fn share_of(self, part: i64, whole: i64) -> Result<Self> {
+        self.share(part, whole, false)
+    }
+
+    /// [`Money::share_of`], rounded **up**: what a fee taken on the whole gives back for a part of it,
+    /// so that a fee that rounded in Ever Now's favour does not do so a second time on its way out.
+    ///
+    /// # Errors
+    /// As [`Money::share_of`].
+    pub fn share_of_rounded_up(self, part: i64, whole: i64) -> Result<Self> {
+        self.share(part, whole, true)
+    }
+
+    fn share(self, part: i64, whole: i64, up: bool) -> Result<Self> {
+        if self.minor < 0 {
+            return Err(EverNowError::money("a share is taken of a positive amount"));
+        }
+        if whole <= 0 || part < 0 || part > whole {
+            return Err(EverNowError::money(format!(
+                "{part} of {whole} is not a share of anything"
+            )));
+        }
+        let product = i128::from(self.minor) * i128::from(part);
+        let whole = i128::from(whole);
+        let round = if up { whole - 1 } else { 0 };
+        let minor = i64::try_from((product + round) / whole)
+            .map_err(|_| EverNowError::money("a share does not fit"))?;
+        Ok(Self {
+            minor,
+            currency: self.currency,
+        })
+    }
+
     /// Orders two amounts, refusing to compare across currencies.
     ///
     /// This is the only comparison Ever Now offers, and it is the one an auction needs: "is this bid
@@ -350,6 +398,40 @@ mod tests {
         assert_eq!(Money::parse_major("12.34", USD).unwrap().minor(), 1234);
         assert_eq!(Money::parse_major("0.01", USD).unwrap().minor(), 1);
         assert_eq!(Money::parse_major("100", USD).unwrap().minor(), 10_000);
+    }
+
+    /// Every way of walking to the whole ends on the whole, one step at a time and all at once, and
+    /// the control beside it — each step rounded by itself — does not.
+    #[test]
+    fn shares_taken_as_running_totals_add_up_to_the_amount() {
+        for (minor, whole) in [(10_000, 3), (30_450, 600), (1, 7), (999, 1_000), (0, 5)] {
+            let amount = Money::from_minor(minor, USD);
+            let mut paid = 0;
+            let mut before = Money::zero(USD);
+            for part in 1..=whole {
+                let after = amount.share_of(part, whole).unwrap();
+                paid += after.checked_sub(before).unwrap().minor();
+                before = after;
+            }
+            assert_eq!(paid, minor, "{minor} in {whole} steps");
+        }
+        let by_itself = Money::from_minor(100, USD).share_of(1, 3).unwrap().minor();
+        assert_eq!(by_itself * 3, 99, "three thirds rounded alone lose a cent");
+    }
+
+    #[test]
+    fn a_share_rounds_the_way_it_says_and_refuses_what_is_no_share() {
+        let fee = Money::from_minor(101, USD);
+        assert_eq!(fee.share_of(1, 2).unwrap().minor(), 50);
+        assert_eq!(fee.share_of_rounded_up(1, 2).unwrap().minor(), 51);
+        assert_eq!(fee.share_of_rounded_up(2, 2).unwrap(), fee);
+        assert_eq!(fee.share_of_rounded_up(0, 2).unwrap().minor(), 0);
+        let largest = Money::from_minor(i64::MAX, USD);
+        assert_eq!(largest.share_of(i64::MAX, i64::MAX).unwrap(), largest);
+        for (part, whole) in [(3, 2), (-1, 2), (0, 0), (1, -1)] {
+            assert!(fee.share_of(part, whole).is_err(), "{part} of {whole}");
+        }
+        assert!(Money::from_minor(-1, USD).share_of(1, 2).is_err());
     }
 
     #[test]
