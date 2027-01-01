@@ -674,6 +674,10 @@ async fn addressed_for(
                 return Ok(out);
             };
             let slot = slot_line(data, "/slot_window");
+            let sold = templates::Sold {
+                slot: &slot,
+                pool_minutes: i64_field(data, "pool_minutes"),
+            };
             let buyer_account = account_for(conn, Role::Buyer, buyer).await?;
             if let Some(entry) = entry_for(event_type, Role::Seller)
                 && let Some(seller_account) = account_for(conn, Role::Seller, seller).await?
@@ -688,7 +692,7 @@ async fn addressed_for(
                             &seller_account,
                             templates::contact_for_seller(
                                 entry,
-                                &slot,
+                                sold,
                                 buyer_account.email.as_deref().unwrap_or_default(),
                                 buyer_account.handle.as_deref(),
                                 web_url,
@@ -707,7 +711,7 @@ async fn addressed_for(
                         recipient,
                         mail: name_account(
                             &buyer_account,
-                            templates::contact_for_buyer(entry, seller, &slot, web_url),
+                            templates::contact_for_buyer(entry, seller, sold, web_url),
                         ),
                     });
                 }

@@ -250,6 +250,36 @@ fn hours_bought(minutes: i64) -> String {
     }
 }
 
+/// What a mail calls a sale: a block by its time, and hours that are used over weeks by how many they are
+/// (spec 039), because the weeks they can be used in are no appointment.
+#[derive(Debug, Clone, Copy)]
+pub struct Sold<'a> {
+    /// The time of the block, or the time the hours can be used in.
+    pub slot: &'a str,
+    /// How many minutes were bought, for hours that are used over weeks.
+    pub pool_minutes: Option<i64>,
+}
+
+impl Sold<'_> {
+    fn name(&self) -> String {
+        self.pool_minutes
+            .map_or_else(|| self.slot.to_owned(), hours_bought)
+    }
+
+    fn sentence(&self) -> String {
+        let slot = self.slot;
+        self.pool_minutes.map_or_else(
+            || format!("The slot: {slot}."),
+            |minutes| {
+                format!(
+                    "Bought: {}. They can be used: {slot}.",
+                    hours_bought(minutes)
+                )
+            },
+        )
+    }
+}
+
 /// N7 for hours that are used as they are needed (spec 039): the buyer has them for weeks, so the time
 /// they can be used in is not a slot, and no day of it is when they are given.
 #[must_use]
@@ -384,7 +414,7 @@ pub fn outbid(
 #[must_use]
 pub fn contact_for_seller(
     entry: &Entry,
-    slot: &str,
+    sold: Sold<'_>,
     email: &str,
     handle: Option<&str>,
     web_url: &str,
@@ -400,32 +430,34 @@ pub fn contact_for_seller(
     );
     render(
         entry,
-        format!("Your buyer's contact details: {slot}"),
+        format!("Your buyer's contact details: {}", sold.name()),
         format!(
             "Your sale has settled, so here is how to reach the person who bought it.\n\n\
-             Email: {email}\n{profile}\n\nThe slot: {slot}.\n\n\
+             Email: {email}\n{profile}\n\n{sentence}\n\n\
              Use these details for this booking only. They are not a mailing list, and adding \
              them to one is a breach of the terms you sell under.\n\n\
              If you would rather keep the conversation on Ever Now (and you should, for anything \
              that might end up disputed), reply through the relay on your dashboard: \
-             {web_url}/dashboard?view=sales\n"
+             {web_url}/dashboard?view=sales\n",
+            sentence = sold.sentence(),
         ),
     )
 }
 
 /// N9, buyer side — D86: the buyer is told what was shared, and with whom.
 #[must_use]
-pub fn contact_for_buyer(entry: &Entry, seller: &str, slot: &str, web_url: &str) -> Mail {
+pub fn contact_for_buyer(entry: &Entry, seller: &str, sold: Sold<'_>, web_url: &str) -> Mail {
     render(
         entry,
-        format!("{seller} can now reach you: {slot}"),
+        format!("{seller} can now reach you: {}", sold.name()),
         format!(
             "Your payment has settled, so {seller} has been given your email address to deliver \
              the time you bought. You were told this at checkout; it is how the booking gets \
-             delivered.\n\nThe slot: {slot}.\n\n\
+             delivered.\n\n{sentence}\n\n\
              They may only use it for this booking. If they use it for anything else, tell us.\n\n\
              You can also message them through Ever Now without using email: \
-             {web_url}/dashboard?view=purchases\n"
+             {web_url}/dashboard?view=purchases\n",
+            sentence = sold.sentence(),
         ),
     )
 }
@@ -743,7 +775,7 @@ pub fn rank_claimed(
 mod tests {
     use ever_now_core::{Currency, Money, MoneyPosition, ReturnKind};
 
-    use super::{contact_for_seller, outbid, render, sold, won};
+    use super::{Sold, contact_for_seller, outbid, render, sold, won};
     use crate::catalogue::{CATALOGUE, Entry, Role};
 
     fn entry_for(event_type: &str, role: Role) -> &'static Entry {
@@ -752,6 +784,13 @@ mod tests {
 
     fn charged() -> Money {
         Money::from_minor(10_500, Currency::Usd)
+    }
+
+    fn block(slot: &str) -> Sold<'_> {
+        Sold {
+            slot,
+            pool_minutes: None,
+        }
     }
 
     /// The fragments of the draft-review banner D101 lifted, each asserted
@@ -793,7 +832,7 @@ mod tests {
     fn a_template_that_states_no_money_does_not_carry_the_lifted_banner() {
         let mail = contact_for_seller(
             entry_for("slot.contact_exchange_ready", Role::Seller),
-            "a slot",
+            block("a slot"),
             "buyer@example.test",
             None,
             "https://ever.test",
@@ -856,13 +895,13 @@ mod tests {
             ),
             ("slot.contact_exchange_ready", Role::Seller) => contact_for_seller(
                 entry,
-                slot,
+                block(slot),
                 "buyer@example.test",
                 Some("bob"),
                 "https://ever.test",
             ),
             ("slot.contact_exchange_ready", Role::Buyer) => {
-                super::contact_for_buyer(entry, "maria", slot, "https://ever.test")
+                super::contact_for_buyer(entry, "maria", block(slot), "https://ever.test")
             }
             ("slot.relay_message", role) => {
                 super::relay(entry, "maria", role, slot, "hello", "https://ever.test")
@@ -1173,14 +1212,14 @@ mod tests {
     fn an_absent_handle_renders_as_a_state() {
         let with = contact_for_seller(
             entry_for("slot.contact_exchange_ready", Role::Seller),
-            "a slot",
+            block("a slot"),
             "buyer@example.test",
             Some("bob"),
             "https://ever.test",
         );
         let without = contact_for_seller(
             entry_for("slot.contact_exchange_ready", Role::Seller),
-            "a slot",
+            block("a slot"),
             "buyer@example.test",
             None,
             "https://ever.test",
