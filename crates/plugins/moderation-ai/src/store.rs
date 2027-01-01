@@ -291,6 +291,30 @@ async fn supersede(
     Ok(superseded.len())
 }
 
+/// The AUP codes a verdict names, as they are stored.
+fn category_codes(verdict: &Verdict) -> Vec<String> {
+    verdict
+        .categories()
+        .iter()
+        .map(|category| Category::as_str(*category).to_owned())
+        .collect()
+}
+
+/// How long a person has to decide a hold of this tier.
+const fn deadline_of(tier: i16) -> Duration {
+    if tier == 0 {
+        TIER_0_DEADLINE
+    } else {
+        TIER_1_DEADLINE
+    }
+}
+
+fn parse_surface(stored: &str) -> Result<Surface> {
+    Surface::parse(stored).ok_or_else(|| {
+        EverNowError::Internal(format!("stored surface `{stored}` is not a known surface"))
+    })
+}
+
 /// The outbox events a hold owes.
 ///
 /// **Neither payload carries the content**, and that is the point: an outbox row fans out to the
@@ -355,11 +379,7 @@ pub async fn record(
     let publishes = verdict.publishes();
     let id = Ulid::new().to_string();
     let digest = digest_of(&submission.content);
-    let categories: Vec<String> = verdict
-        .categories()
-        .iter()
-        .map(|c| Category::as_str(*c).to_owned())
-        .collect();
+    let categories = category_codes(verdict);
     let failure_class = verdict.failure_class().map(|c| c.as_str().to_owned());
 
     supersede_open(&mut *conn, submission, now).await?;
@@ -408,12 +428,7 @@ pub async fn record(
     let mut priority = None;
     if !publishes {
         let tier = verdict.priority();
-        let due_at = now
-            + if tier == 0 {
-                TIER_0_DEADLINE
-            } else {
-                TIER_1_DEADLINE
-            };
+        let due_at = now + deadline_of(tier);
         sqlx::query(
             "INSERT INTO p_moderation.review
                  (submission_id, priority, due_at, state, created_at)
@@ -650,6 +665,21 @@ pub struct OpenItem {
     pub failed_before: bool,
 }
 
+/// Whether the screen ever answered `fail` for the bytes of `s`, as SQL ([`OpenItem::failed_before`]).
+macro_rules! failed_before {
+    () => {
+        "EXISTS (
+            SELECT 1
+              FROM p_moderation.submission e
+              JOIN p_moderation.screen ec ON ec.submission_id = e.id
+             WHERE e.surface = s.surface AND e.digest = s.digest
+               AND (e.subject_id = s.subject_id
+                    OR (s.subject_owner IS NOT NULL AND e.subject_owner = s.subject_owner))
+               AND ec.verdict = 'fail'
+         )"
+    };
+}
+
 /// Every open submission about `owner` — as the subject or as the subject's owner — oldest first,
 /// each with the screen's verdict on it. What a staff act that decides a whole owner's queue reads
 /// (the roster import's `--staff-approve`), so it can tell "the screen could not say" from "the
@@ -658,23 +688,16 @@ pub struct OpenItem {
 /// # Errors
 /// [`EverNowError::Upstream`] on storage failure.
 pub async fn open_for(conn: &mut PgConnection, owner: &str) -> Result<Vec<OpenItem>> {
-    let rows = sqlx::query(
+    let rows = sqlx::query(concat!(
         "SELECT s.id, s.surface, s.subject_kind, s.subject_owner, s.digest, c.verdict,
-                c.categories,
-                EXISTS (
-                    SELECT 1
-                      FROM p_moderation.submission e
-                      JOIN p_moderation.screen ec ON ec.submission_id = e.id
-                     WHERE e.surface = s.surface AND e.digest = s.digest
-                       AND (e.subject_id = s.subject_id
-                            OR (s.subject_owner IS NOT NULL AND e.subject_owner = s.subject_owner))
-                       AND ec.verdict = 'fail'
-                ) AS failed_before
+                c.categories, ",
+        failed_before!(),
+        " AS failed_before
            FROM p_moderation.submission s
            JOIN p_moderation.screen c ON c.submission_id = s.id
           WHERE (s.subject_id = $1 OR s.subject_owner = $1) AND s.state = 'held'
           ORDER BY s.created_at, s.id",
-    )
+    ))
     .bind(owner)
     .fetch_all(&mut *conn)
     .await
@@ -693,6 +716,120 @@ pub async fn open_for(conn: &mut PgConnection, owner: &str) -> Result<Vec<OpenIt
             })
         })
         .collect()
+}
+
+/// An open review nobody has judged: the screen could not answer when the text was filed.
+#[derive(Debug, Clone)]
+pub struct UnjudgedHold {
+    /// The submission waiting.
+    pub submission_id: String,
+    /// What was submitted, to ask the screen about again.
+    pub submission: NewSubmission,
+}
+
+/// The next unjudged hold after the one named, oldest first and round again from the start; an
+/// empty `after` starts at the oldest. Going round is what keeps one text the screen cannot read
+/// from standing in front of every other.
+///
+/// Bytes the screen ever answered `fail` for are not offered ([`OpenItem::failed_before`]): they
+/// were judged, and stay with a person.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn next_unjudged(conn: &mut PgConnection, after: &str) -> Result<Option<UnjudgedHold>> {
+    let row = sqlx::query(concat!(
+        "SELECT s.id, s.surface, s.subject_kind, s.subject_id, s.subject_owner, s.content
+           FROM p_moderation.submission s
+           JOIN p_moderation.screen c ON c.submission_id = s.id
+          WHERE s.state = 'held' AND c.verdict = 'unavailable' AND NOT ",
+        failed_before!(),
+        " ORDER BY (s.id > $1) DESC, s.id LIMIT 1",
+    ))
+    .bind(after)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(upstream)?;
+    row.map(|row| {
+        let surface: String = row.try_get("surface").map_err(upstream)?;
+        Ok(UnjudgedHold {
+            submission_id: row.try_get("id").map_err(upstream)?,
+            submission: NewSubmission {
+                surface: parse_surface(&surface)?,
+                subject_kind: row.try_get("subject_kind").map_err(upstream)?,
+                subject_id: row.try_get("subject_id").map_err(upstream)?,
+                subject_owner: row.try_get("subject_owner").map_err(upstream)?,
+                content: row.try_get("content").map_err(upstream)?,
+            },
+        })
+    })
+    .transpose()
+}
+
+/// Replaces "the screen could not answer" with the answer it gave later, and re-files the open
+/// review under it: a judged hold takes its own tier and never a later deadline than it had.
+/// Returns the events that owes, or `None` when the review was judged meanwhile, which must win.
+///
+/// Call it with the submission locked ([`take_for_decision`]), in the transaction that acts on the
+/// answer.
+///
+/// # Errors
+/// [`EverNowError::Invalid`] for a verdict that is itself no answer; [`EverNowError::Upstream`] on
+/// storage failure.
+pub async fn judge(
+    conn: &mut PgConnection,
+    pending: &PendingVersion,
+    verdict: &Verdict,
+    meta: &ScreenMeta,
+    now: OffsetDateTime,
+) -> Result<Option<Effects>> {
+    if verdict.failure_class().is_some() {
+        return Err(EverNowError::invalid(
+            "the screen did not answer, so there is nothing to record",
+        ));
+    }
+    let categories = category_codes(verdict);
+    let written = sqlx::query(
+        "UPDATE p_moderation.screen
+            SET verdict = $2, categories = $3, failure_class = NULL, model = $4, provider = $5,
+                policy_version = $6, latency_ms = $7, at = $8
+          WHERE submission_id = $1 AND verdict = 'unavailable'",
+    )
+    .bind(&pending.submission_id)
+    .bind(verdict.as_str())
+    .bind(&categories)
+    .bind(&meta.model)
+    .bind(meta.provider.as_deref())
+    .bind(&meta.policy_version)
+    .bind(meta.latency_ms)
+    .bind(now)
+    .execute(&mut *conn)
+    .await
+    .map_err(upstream)?;
+    if written.rows_affected() == 0 {
+        return Ok(None);
+    }
+    if verdict.publishes() {
+        return Ok(Some(Effects::none()));
+    }
+    let tier = verdict.priority();
+    sqlx::query(
+        "UPDATE p_moderation.review SET priority = $2, due_at = LEAST(due_at, $3)
+          WHERE submission_id = $1 AND state = 'open'",
+    )
+    .bind(&pending.submission_id)
+    .bind(tier)
+    .bind(now + deadline_of(tier))
+    .execute(&mut *conn)
+    .await
+    .map_err(upstream)?;
+    Ok(Some(hold_effects(
+        &pending.submission_id,
+        pending.surface,
+        verdict,
+        &categories,
+        None,
+        tier,
+    )))
 }
 
 /// The open queue, in the deterministic order FR-023 requires: tier, then deadline, then arrival,
@@ -865,9 +1002,7 @@ pub async fn take_for_decision(
         )));
     }
     let surface: String = row.try_get("surface").map_err(upstream)?;
-    let surface = Surface::parse(&surface).ok_or_else(|| {
-        EverNowError::Internal(format!("stored surface `{surface}` is not a known surface"))
-    })?;
+    let surface = parse_surface(&surface)?;
     Ok(PendingVersion {
         submission_id: submission_id.to_owned(),
         surface,
@@ -900,9 +1035,51 @@ pub async fn settle(
         ));
     }
     let state = if approved { "approved" } else { "rejected" };
+    close(conn, submission_id, state, state, decided_by, reason, now).await
+}
+
+/// Closes a review the screen itself cleared on a later try, where [`settle`] closes one a person
+/// decided.
+///
+/// Text that `went_live` is stored as any pass is, so the same bytes saved again are screened
+/// again. Text that did not, a handle its submitter still has to claim, is stored as approved:
+/// that is what [`prior_decision`] finds, so claiming it does not need a second answer.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn settle_cleared(
+    conn: &mut PgConnection,
+    submission_id: &str,
+    went_live: bool,
+    decided_by: &str,
+    reason: &str,
+    now: OffsetDateTime,
+) -> Result<()> {
+    let state = if went_live { "published" } else { "approved" };
+    close(
+        conn,
+        submission_id,
+        state,
+        "approved",
+        decided_by,
+        Some(reason),
+        now,
+    )
+    .await
+}
+
+async fn close(
+    conn: &mut PgConnection,
+    submission_id: &str,
+    submission_state: &str,
+    review_state: &str,
+    decided_by: &str,
+    reason: Option<&str>,
+    now: OffsetDateTime,
+) -> Result<()> {
     sqlx::query("UPDATE p_moderation.submission SET state = $2, settled_at = $3 WHERE id = $1")
         .bind(submission_id)
-        .bind(state)
+        .bind(submission_state)
         .bind(now)
         .execute(&mut *conn)
         .await
@@ -913,7 +1090,7 @@ pub async fn settle(
           WHERE submission_id = $1",
     )
     .bind(submission_id)
-    .bind(state)
+    .bind(review_state)
     .bind(decided_by)
     .bind(now)
     .bind(reason)
