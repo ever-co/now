@@ -37,15 +37,23 @@ use ever_now_checkout::payouts::{self, StartedFrom};
 use ever_now_checkout::{CheckoutDeps, LEGAL_VERSIONS, notifications};
 use ever_now_core::{Currency, Money};
 use ever_now_db::{PgPool, apply as apply_migrations, connect, core_migration_set};
+use ever_now_gauzy_client::Secret;
+use ever_now_gauzy_client::fake::{FakeConfig, FakeGauzy};
 use ever_now_payments_api::{NotificationAudience, PayeeStanding, PaymentRail, RailOutcomes};
 use ever_now_plugin_auction::fixed::{HourOffer, ListingMode, Pricing};
 use ever_now_plugin_auction::{MANIFEST as AUCTION, engine, pool, service, store as listings};
-use ever_now_plugin_gauzy::record::UsageAccepted;
+use ever_now_plugin_gauzy::connect::{ConnectRequest, connect as gauzy_connect};
+use ever_now_plugin_gauzy::intake::{hold_pass, intake_pass};
+use ever_now_plugin_gauzy::record::{UsageAccepted, WorkerKind};
+use ever_now_plugin_gauzy::store::{Connection, Mapping, Owner, put_mapping};
+use ever_now_plugin_gauzy::writer::{Context, WriteReport, write_pass};
+use ever_now_plugin_gauzy::{CredentialKey, Keys, Reach, Settings};
 use ever_now_plugin_host::{MoneyScope, apply, seller_month_volume};
 use ever_now_plugin_payments_fake::{
     FAKE_SIGNATURE_HEADER, FAKE_SIGNATURE_VALID, FakeRail, FakeSettlement,
 };
 use ever_now_test_utils::event_schema;
+use ever_now_worker::gauzy::AuctionSlots;
 use ever_now_worker::payout_events::lines_reconcile;
 use ever_now_worker::{RailContext, run_one};
 use serde_json::{Value, json};
@@ -2354,4 +2362,198 @@ async fn a_trial_keeps_the_shape_it_was_approved_in() {
     world.list(&shop.handle, hours).await;
     let sale = world.paid_trial(&shop, &lee, &id).await;
     assert_eq!(sale.end_at - sale.start_at, Duration::hours(4));
+}
+
+// ── the seller's own time tracking ───────────────────────────────────────────
+
+const EMPLOYEE: &str = "00000000-0000-4000-8000-0000000000e9";
+
+/// The seller's Gauzy, a fake one on this machine, connected to their workspace with the instance
+/// that [`day`] reports matched to one employee.
+struct Books {
+    gauzy: FakeGauzy,
+    connection: Connection,
+    writer: Context,
+}
+
+impl World {
+    async fn books(&self, shop: &Shop) -> Books {
+        let gauzy = FakeGauzy::start(FakeConfig::with_employees(&[EMPLOYEE]))
+            .await
+            .expect("a fake Gauzy");
+        // base64 of 32 bytes of 0x2a.
+        let key = || {
+            CredentialKey::from_base64("KioqKioqKioqKioqKioqKioqKioqKioqKioqKioqKio=")
+                .expect("a key")
+        };
+        let settings = Settings::new(Some(Keys::single(key())), Reach::WITH_LOOPBACK)
+            .expect("the connector's settings");
+        let mut conn = self.pool.acquire().await.expect("a connection");
+        let connection = gauzy_connect(
+            &mut conn,
+            Some(&key()),
+            &settings.transport,
+            &Owner::Workspace(shop.workspace.clone()),
+            &ConnectRequest {
+                api_url: gauzy.url().to_owned(),
+                tenant_id: gauzy.tenant_id(),
+                organization_id: gauzy.organization_id(),
+                default_project_id: None,
+                refresh_token: Secret::new(gauzy.refresh_token().expect("a token")),
+            },
+            &shop.handle,
+        )
+        .await
+        .expect("the fake Gauzy answers")
+        .connection;
+        put_mapping(
+            &mut conn,
+            &connection.id,
+            &Mapping {
+                worker_kind: WorkerKind::Instance,
+                worker_ref: "instance-1".to_owned(),
+                employee_id: EMPLOYEE.to_owned(),
+                project_id: None,
+            },
+        )
+        .await
+        .expect("a mapping");
+        let writer = Context::new(settings.keys.expect("a key"), settings.transport);
+        Books {
+            gauzy,
+            connection,
+            writer,
+        }
+    }
+
+    /// One tick of the connector, months after the last sale here ended: nothing is held any more.
+    async fn written(&self, books: &Books) -> WriteReport {
+        let now = OffsetDateTime::now_utc() + Duration::days(200);
+        let mut conn = self.pool.acquire().await.expect("a connection");
+        intake_pass(&mut conn, &AuctionSlots, 100_000)
+            .await
+            .expect("the intake");
+        hold_pass(
+            &mut conn,
+            &AuctionSlots,
+            now,
+            Some(&books.connection.id),
+            1_000,
+        )
+        .await
+        .expect("the holds");
+        drop(conn);
+        write_pass(
+            &self.pool,
+            &books.writer,
+            now,
+            Some(&[books.connection.id.as_str()]),
+        )
+        .await
+        .expect("the writes")
+    }
+}
+
+impl Books {
+    /// The day and the minutes of every log that stands, by day.
+    fn minutes(&self) -> Vec<(String, i64)> {
+        let mut logs: Vec<(String, i64)> = self
+            .gauzy
+            .live_logs()
+            .iter()
+            .map(|log| (log.started_at.date().to_string(), log.minutes()))
+            .collect();
+        logs.sort();
+        logs
+    }
+}
+
+/// Spec 041 FR-005 and FR-006 on a real sale: each reported day is one log of the worker who gave it,
+/// a correction changes that log, and a day corrected to nothing leaves none. The weeks the hours can
+/// be used in are never a log, and the hours that go back to the buyer take none of the used ones with
+/// them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn reported_hours_reach_the_sellers_gauzy_as_they_were_used() {
+    let Some(world) = world().await else { return };
+    let shop = world.shop().await;
+    let books = world.books(&shop).await;
+    let (_, buyer) = world.person("ana").await;
+    let (sale, _) = world.bought(&shop.handle, &buyer).await;
+    world.earlier(&sale, Duration::hours(2)).await;
+
+    let monday = day(&shop, &sale, "2027-01-04", 120);
+    let tuesday = day(&shop, &sale, "2027-01-05", 90);
+    world.accepted(&shop, &monday).await;
+    world.accepted(&shop, &tuesday).await;
+    assert_eq!(world.written(&books).await.created, 2);
+    let on = |day: &str, minutes: i64| (day.to_owned(), minutes);
+    assert_eq!(
+        books.minutes(),
+        [on("2027-01-04", 120), on("2027-01-05", 90)]
+    );
+    for log in books.gauzy.live_logs() {
+        assert_eq!(log.employee_id, EMPLOYEE);
+        assert_eq!(log.reason, "Moved the billing worker to the new queue.");
+        assert!(!log.description.contains("ana"), "{}", log.description);
+    }
+
+    world.accepted(&shop, &corrected(&monday, 60)).await;
+    world.accepted(&shop, &corrected(&tuesday, 0)).await;
+    let changed = world.written(&books).await;
+    assert_eq!((changed.created, changed.deleted), (0, 1), "{changed:?}");
+    assert_eq!(books.minutes(), [on("2027-01-04", 60)]);
+
+    // The buyer takes the nine hours they did not use back, and the sale ends.
+    assert_eq!(world.ask(&sale, &buyer).await.0, StatusCode::ACCEPTED);
+    world.waited(&sale, Duration::hours(1)).await;
+    assert_eq!(world.run(pool::MONEY_BACK_JOB, &sale.id).await, 1);
+    world.dispatch_money(&sale.capture_ref).await;
+    assert_eq!(world.run(engine::ENDED_JOB, &sale.capture_ref).await, 1);
+    assert!(world.written(&books).await.is_idle());
+    assert_eq!(books.minutes(), [on("2027-01-04", 60)]);
+}
+
+/// A problem decided for the buyer returns the money and not the work: spec 041 keeps the log of minutes
+/// that were drawn from a pool refunded later.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn hours_used_before_a_refund_stay_in_the_sellers_gauzy() {
+    let Some(world) = world().await else { return };
+    let shop = world.shop().await;
+    let books = world.books(&shop).await;
+    let (_, buyer) = world.person("ana").await;
+    let (sale, _) = world.bought(&shop.handle, &buyer).await;
+    world.earlier(&sale, Duration::hours(2)).await;
+    world
+        .accepted(&shop, &day(&shop, &sale, "2027-01-04", 120))
+        .await;
+    assert_eq!(world.written(&books).await.created, 1);
+
+    world.disputed(&sale).await;
+    world.decided(&sale, true).await.expect("a refund");
+    let topic = format!("seller/{}", shop.handle);
+    let resolved = world.events(&topic, "escrow.resolved").await;
+    assert_eq!(resolved.len(), 1, "{resolved:?}");
+    assert_eq!(resolved[0]["outcome"], "refunded");
+    assert!(world.written(&books).await.is_idle());
+    assert_eq!(books.minutes(), [("2027-01-04".to_owned(), 120)]);
+}
+
+/// A trial's hours are worked like any other, so they are in the seller's time tracking too.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_trials_hours_reach_the_sellers_gauzy_too() {
+    let Some(world) = world().await else { return };
+    let shop = world.shop().await;
+    let books = world.books(&shop).await;
+    let (_, buyer) = world.person("ana").await;
+    let id = world.approved_trial(&shop, &buyer).await;
+    let sale = world.paid_trial(&shop, &buyer, &id).await;
+    world
+        .accepted(&shop, &day(&shop, &sale, "2027-01-04", 90))
+        .await;
+    assert_eq!(world.written(&books).await.created, 1);
+    world.earlier(&sale, Duration::days(31)).await;
+    world.run(pool::EXPIRE_JOB, &sale.id).await;
+    world.run(engine::ENDED_JOB, &sale.capture_ref).await;
+    assert!(world.written(&books).await.is_idle());
+    assert_eq!(books.minutes(), [("2027-01-04".to_owned(), 90)]);
 }
