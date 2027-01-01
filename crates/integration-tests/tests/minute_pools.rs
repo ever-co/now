@@ -911,6 +911,41 @@ async fn a8_a_report_that_cannot_stand_writes_nothing() {
     assert_eq!(world.stands(&sale).await.0, 120);
 }
 
+/// FR-009: a provisional report sent again after a newer one is answered as it was the first time. It
+/// does not become the day's newest word.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_provisional_report_sent_again_late_replaces_nothing() {
+    let Some(world) = world().await else { return };
+    let shop = world.shop().await;
+    let (_, buyer) = world.person("ana").await;
+    let (sale, _) = world.bought(&shop.handle, &buyer).await;
+    let provisional = |minutes| {
+        let mut body = day(&shop, &sale, "2027-01-04", minutes);
+        body["status"] = json!("provisional");
+        body
+    };
+    let (older, newer) = (provisional(120), provisional(240));
+    let first = world.accepted(&shop, &older).await;
+    world.accepted(&shop, &newer).await;
+    assert_eq!(world.accepted(&shop, &older).await, first);
+    let counted: Vec<i32> = sqlx::query_scalar(
+        "SELECT minutes FROM p_auction.usage_report
+          WHERE workspace_id = $1 AND status = 'provisional'",
+    )
+    .bind(&shop.workspace)
+    .fetch_all(&world.pool)
+    .await
+    .expect("the reports");
+    assert_eq!(counted, [240]);
+
+    // Nor is it a conflict once the day is closed.
+    world
+        .accepted(&shop, &day(&shop, &sale, "2027-01-04", 240))
+        .await;
+    assert_eq!(world.accepted(&shop, &older).await, first);
+    assert_eq!(world.stands(&sale).await.0, 240);
+}
+
 /// A4: minutes beyond the pool are refused with what is left, and the same day is accepted once it says
 /// which of them are beyond it. Those are written down and pay nothing.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

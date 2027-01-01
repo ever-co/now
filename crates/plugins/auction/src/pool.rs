@@ -971,7 +971,8 @@ async fn pools_of(
     lock_pools(conn, &slots).await.map(Ok)
 }
 
-/// Writes one version down. Earlier provisional versions of the day are superseded and go.
+/// Writes one version down. Earlier provisional versions of the day count no longer. Their keys stay:
+/// one sent again late gets its own answer, and does not pass for news.
 async fn write_report(
     conn: &mut PgConnection,
     workspace_id: &str,
@@ -981,7 +982,7 @@ async fn write_report(
     now: OffsetDateTime,
 ) -> Result<()> {
     sqlx::query(
-        "DELETE FROM p_auction.usage_report
+        "UPDATE p_auction.usage_report SET status = 'superseded'
           WHERE workspace_id = $1 AND engagement_ref = $2 AND profile_handle = $3
             AND billing_day = $4 AND status = 'provisional'",
     )
