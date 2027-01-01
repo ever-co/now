@@ -285,6 +285,10 @@
             "minLength": 3,
             "type": "string"
           },
+          "datetime": {
+            "format": "date-time",
+            "type": "string"
+          },
           "handle": {
             "description": "A seller's public handle.",
             "minLength": 1,
@@ -294,6 +298,22 @@
             "description": "An amount in the currency's minor units (cents).",
             "minimum": 0,
             "type": "integer"
+          },
+          "window": {
+            "description": "A purchased block: when it starts and when it ends.",
+            "properties": {
+              "end": {
+                "$ref": "#/$defs/datetime"
+              },
+              "start": {
+                "$ref": "#/$defs/datetime"
+              }
+            },
+            "required": [
+              "start",
+              "end"
+            ],
+            "type": "object"
           }
         },
         "$id": "urn:ever-now:events:escrow.disputed:v2",
@@ -330,6 +350,10 @@
             "description": "The sold slot's id (p_auction.slot.id). Private: it joins to the buyer.",
             "minLength": 1,
             "type": "string"
+          },
+          "slot_window": {
+            "$ref": "#/$defs/window",
+            "description": "The sold block. Added within version 2, so a body written before it has none."
           }
         },
         "required": [
@@ -539,6 +563,10 @@
             "minLength": 3,
             "type": "string"
           },
+          "datetime": {
+            "format": "date-time",
+            "type": "string"
+          },
           "handle": {
             "description": "A seller's public handle.",
             "minLength": 1,
@@ -548,6 +576,22 @@
             "description": "An amount in the currency's minor units (cents).",
             "minimum": 0,
             "type": "integer"
+          },
+          "window": {
+            "description": "A purchased block: when it starts and when it ends.",
+            "properties": {
+              "end": {
+                "$ref": "#/$defs/datetime"
+              },
+              "start": {
+                "$ref": "#/$defs/datetime"
+              }
+            },
+            "required": [
+              "start",
+              "end"
+            ],
+            "type": "object"
           }
         },
         "$id": "urn:ever-now:events:escrow.resolved:v2",
@@ -590,6 +634,10 @@
             "description": "The sold slot's id (p_auction.slot.id). Private: it joins to the buyer.",
             "minLength": 1,
             "type": "string"
+          },
+          "slot_window": {
+            "$ref": "#/$defs/window",
+            "description": "The sold block. Added within version 2, so a body written before it has none."
           }
         },
         "required": [
