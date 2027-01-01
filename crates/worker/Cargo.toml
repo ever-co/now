@@ -28,6 +28,7 @@ ever-now-payments-api = { workspace = true }
 ever-now-plugin-api = { workspace = true }
 ever-now-plugin-auction = { workspace = true }
 ever-now-plugin-feedback = { workspace = true }
+ever-now-plugin-trials = { workspace = true }
 ever-now-plugin-ranks = { workspace = true }
 # The ONLY payment provider linked into this binary. `payments-stripe` is deliberately absent:
 # a build that cannot reach a real rail cannot accidentally reach one.

@@ -26,6 +26,7 @@ crates/plugins/ranks|ever-now-plugin-ranks|Rank claims and the paid boards.
 crates/plugins/profiles|ever-now-plugin-profiles|Profiles and handles.
 crates/plugins/tags|ever-now-plugin-tags|Tags: atomic, canonicalised, free-form (D7).
 crates/plugins/feedback|ever-now-plugin-feedback|Two-sided post-slot feedback (D5).
+crates/plugins/trials|ever-now-plugin-trials|Trial applications: who asked, what the seller decided, and by when (D124).
 crates/plugins/assistant|ever-now-plugin-assistant|The embedded assistant, over the model-gateway contract.
 crates/plugins/wallet|ever-now-plugin-wallet|Seller earnings and withdrawal UX over the gateway balance (D2).
 crates/plugins/share|ever-now-plugin-share|Sharing surfaces and OG-card rendering.

@@ -128,6 +128,12 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "fixed_price_listings",
         sql: include_str!("../migrations/20261101100000_fixed_price_listings.sql"),
     },
+    // The trial offer and the window an approved application holds (spec 040; D124).
+    Migration {
+        version: 20_261_210_100_000,
+        name: "trial_offer",
+        sql: include_str!("../migrations/20261210100000_trial_offer.sql"),
+    },
 ];
 
 /// The auction plugin.

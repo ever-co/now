@@ -759,7 +759,9 @@
                 "mode",
                 "list_price_minor",
                 "offers",
-                "billing_mode"
+                "billing_mode",
+                "trial_offered",
+                "trial_hours"
               ]
             },
             "minItems": 1,
@@ -854,6 +856,18 @@
                   "queue",
                   "operator_slots"
                 ]
+              },
+              "trial_hours": {
+                "description": "How many hours a trial lasts, or null when none is offered.",
+                "minimum": 1,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "trial_offered": {
+                "description": "Whether the listing offers a trial. Absent on events written before trials existed.",
+                "type": "boolean"
               }
             },
             "required": [
@@ -2898,7 +2912,7 @@
         },
         "$id": "urn:ever-now:events:trial.applied:v1",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "Somebody applied for a trial of the seller's profile. The applicant gave their work e-mail, company and answers to the seller by applying, and was told so on the form; the application is private and is never on a public surface. Schema only: emitted once trials are built (spec 040).",
+        "description": "Somebody applied for a trial of the seller's profile. The applicant gave their work e-mail, company and answers to the seller by applying, and was told so on the form; the application is private and is never on a public surface.",
         "properties": {
           "application_id": {
             "description": "The application.",
@@ -3194,7 +3208,7 @@
         },
         "$id": "urn:ever-now:events:trial.approved:v1",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "The seller approved a trial application: the scheduled start is held, the fee is frozen, and the applicant has until pay_by to pay it. Schema only: emitted once trials are built (spec 040).",
+        "description": "The seller approved a trial application: the scheduled start is held, the fee is frozen, and the applicant has until pay_by to pay it.",
         "properties": {
           "application_id": {
             "description": "The application.",
@@ -3480,7 +3494,7 @@
         },
         "$id": "urn:ever-now:events:trial.declined:v1",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "The seller declined a trial application, with the reason the seller gave, if any. Schema only: emitted once trials are built (spec 040).",
+        "description": "The seller declined a trial application, with the reason the seller gave, if any.",
         "properties": {
           "application_id": {
             "description": "The application.",
@@ -3775,7 +3789,7 @@
         },
         "$id": "urn:ever-now:events:trial.expired:v1",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "A trial application expired: undecided past the seller's deadline, or approved and unpaid at pay_by. Any held start is released and nothing is charged. Schema only: emitted once trials are built (spec 040).",
+        "description": "A trial application expired: undecided past the seller's deadline, or approved and unpaid at pay_by. Any held start is released and nothing is charged.",
         "properties": {
           "application_id": {
             "description": "The application.",
@@ -4820,6 +4834,17 @@
         "x-ever-now-auth": "session-or-key"
       }
     },
+    "/v1/my/trial-applications": {
+      "get": {
+        "responses": {
+          "default": {
+            "description": "See /docs/api; bodies are not described here yet."
+          }
+        },
+        "summary": "The trial applications the signed-in person sent, newest first.",
+        "x-ever-now-auth": "session"
+      }
+    },
     "/v1/my/wallet": {
       "get": {
         "responses": {
@@ -5370,6 +5395,28 @@
         "x-ever-now-auth": "session-or-workspace"
       }
     },
+    "/v1/seller-workspace/trial-applications": {
+      "get": {
+        "responses": {
+          "default": {
+            "description": "See /docs/api; bodies are not described here yet."
+          }
+        },
+        "summary": "The trial applications every account of the workspace received (scope trial.decide).",
+        "x-ever-now-auth": "session-or-workspace"
+      }
+    },
+    "/v1/seller-workspace/trial-applications/{id}/decision": {
+      "post": {
+        "responses": {
+          "default": {
+            "description": "See /docs/api; bodies are not described here yet."
+          }
+        },
+        "summary": "Approves or declines a trial application for one of the workspace's accounts (scope trial.decide).",
+        "x-ever-now-auth": "session-or-workspace"
+      }
+    },
     "/v1/seller-workspace/webhooks": {
       "get": {
         "responses": {
@@ -5507,6 +5554,48 @@
         },
         "summary": "Takes one offer of a fixed-price listing at the seller's price: one block or an hour block. Idempotent on the caller's key. An optional `max_total_minor` bounds the total charged: a purchase that would cost more is refused `409 price_changed` and nothing moves.",
         "x-ever-now-auth": "session-or-key"
+      }
+    },
+    "/v1/sellers/{seller}/trial": {
+      "get": {
+        "responses": {
+          "default": {
+            "description": "See /docs/api; bodies are not described here yet."
+          }
+        },
+        "summary": "The trial a seller offers: its length, fixed fee, deadlines and next start. 404 when they offer none.",
+        "x-ever-now-auth": "none"
+      }
+    },
+    "/v1/sellers/{seller}/trial-applications": {
+      "get": {
+        "responses": {
+          "default": {
+            "description": "See /docs/api; bodies are not described here yet."
+          }
+        },
+        "summary": "The trial applications this seller received, newest first.",
+        "x-ever-now-auth": "session"
+      },
+      "post": {
+        "responses": {
+          "default": {
+            "description": "See /docs/api; bodies are not described here yet."
+          }
+        },
+        "summary": "Applies for a seller's trial. Nothing is paid by applying; the seller decides.",
+        "x-ever-now-auth": "session"
+      }
+    },
+    "/v1/sellers/{seller}/trial-applications/{id}/decision": {
+      "post": {
+        "responses": {
+          "default": {
+            "description": "See /docs/api; bodies are not described here yet."
+          }
+        },
+        "summary": "Approves or declines a trial application; an approval holds the start until it is paid or runs out.",
+        "x-ever-now-auth": "session"
       }
     },
     "/v1/share/qr": {
@@ -6727,7 +6816,7 @@
             "description": "Delivered. Any other answer is an attempt, and the ladder tries again."
           }
         },
-        "summary": "Somebody applied for a trial of the seller's profile. Published ahead of trials, which do not exist yet: nothing sends it today.",
+        "summary": "Somebody applied for a trial of the seller's profile.",
         "x-ever-now-schema-version": 1,
         "x-ever-now-topics": [
           "seller/",
@@ -6775,7 +6864,7 @@
             "description": "Delivered. Any other answer is an attempt, and the ladder tries again."
           }
         },
-        "summary": "The seller approved a trial: the held start, the frozen fee and the pay-by. Published ahead of trials, which do not exist yet: nothing sends it today.",
+        "summary": "The seller approved a trial: the held start, the frozen fee and the pay-by.",
         "x-ever-now-schema-version": 1,
         "x-ever-now-topics": [
           "seller/",
@@ -6823,7 +6912,7 @@
             "description": "Delivered. Any other answer is an attempt, and the ladder tries again."
           }
         },
-        "summary": "The seller declined a trial application. Published ahead of trials, which do not exist yet: nothing sends it today.",
+        "summary": "The seller declined a trial application.",
         "x-ever-now-schema-version": 1,
         "x-ever-now-topics": [
           "seller/",
@@ -6871,7 +6960,7 @@
             "description": "Delivered. Any other answer is an attempt, and the ladder tries again."
           }
         },
-        "summary": "A trial application expired, undecided or unpaid; any held start is released. Published ahead of trials, which do not exist yet: nothing sends it today.",
+        "summary": "A trial application expired, undecided or unpaid; any held start is released.",
         "x-ever-now-schema-version": 1,
         "x-ever-now-topics": [
           "seller/",

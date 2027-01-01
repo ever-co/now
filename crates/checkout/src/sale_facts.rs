@@ -35,8 +35,12 @@ use ever_now_plugin_api::{Effect, Effects};
 use ever_now_plugin_auction::engine::{SLOT_STARTED, SLOT_WON};
 use ever_now_plugin_auction::listing::LISTING_UPDATED;
 use ever_now_plugin_profiles::members::TEAM;
+use ever_now_plugin_trials::{TRIAL_APPLIED, TRIAL_APPROVED, TRIAL_DECLINED, TRIAL_EXPIRED};
 use serde_json::{Value, json};
 use sqlx::PgConnection;
+
+/// The trial events (spec 040 FR-010), which name the seller as a sale does.
+const TRIAL_EVENTS: [&str; 4] = [TRIAL_APPLIED, TRIAL_APPROVED, TRIAL_DECLINED, TRIAL_EXPIRED];
 
 /// What the seller's own records say about who sold.
 struct Seller {
@@ -69,6 +73,11 @@ pub async fn fill(conn: &mut PgConnection, effects: Effects) -> Result<Effects> 
             Effect::Event(event) if event.event_type == LISTING_UPDATED => {
                 let mut event = event.clone();
                 fill_listing(conn, &mut event.data).await?;
+                Effect::Event(event)
+            }
+            Effect::Event(event) if TRIAL_EVENTS.contains(&event.event_type.as_str()) => {
+                let mut event = event.clone();
+                fill_trial(conn, &mut event.data).await?;
                 Effect::Event(event)
             }
             other => other.clone(),
@@ -212,6 +221,20 @@ async fn fill_listing(conn: &mut PgConnection, data: &mut Value) -> Result<()> {
         .await?
         .and_then(|account| account.workspace_id);
     data["workspace_id"] = json!(workspace_id);
+    Ok(())
+}
+
+/// The trial events' composed fields: who was asked. The workspace is the one the application is
+/// filed under, which the trials plugin already wrote; the rest are the profile's.
+async fn fill_trial(conn: &mut PgConnection, data: &mut Value) -> Result<()> {
+    let handle = text(data, "seller_handle");
+    let seller = seller(conn, &handle).await?;
+    let kind = crate::seller_kind::effective(conn, &handle)
+        .await?
+        .map(|kind| kind.kind);
+    data["kind"] = json!(kind);
+    data["provider_ref"] = json!(seller.provider_ref);
+    data["ever_ops_link"] = seller.ever_ops_link.unwrap_or(Value::Null);
     Ok(())
 }
 

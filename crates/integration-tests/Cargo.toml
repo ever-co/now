@@ -25,6 +25,7 @@ ever-now-plugin-api = { workspace = true }
 ever-now-plugin-activation = { workspace = true }
 ever-now-plugin-auction = { workspace = true }
 ever-now-plugin-feedback = { workspace = true }
+ever-now-plugin-trials = { workspace = true }
 ever-now-plugin-host = { workspace = true }
 ever-now-plugin-mail-resend = { workspace = true }
 ever-now-plugin-notify = { workspace = true }

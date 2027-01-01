@@ -177,6 +177,12 @@ pub const OPERATIONS: &[Operation] = &[
     ),
     op(
         "GET",
+        "/v1/sellers/{seller}/trial",
+        "The trial a seller offers: its length, fixed fee, deadlines and next start. 404 when they offer none.",
+        "none",
+    ),
+    op(
+        "GET",
         "/v1/slots/{id}",
         "One sold block, as its two parties and the public may each see it.",
         "none",
@@ -645,6 +651,31 @@ pub const OPERATIONS: &[Operation] = &[
         "Resets the floor after the ratchet, inside the ruled bounds.",
         "session-or-key",
     ),
+    // ── Trials (spec 040, D124) ───────────────────────────────────────────────────────────────
+    op(
+        "POST",
+        "/v1/sellers/{seller}/trial-applications",
+        "Applies for a seller's trial. Nothing is paid by applying; the seller decides.",
+        "session",
+    ),
+    op(
+        "GET",
+        "/v1/my/trial-applications",
+        "The trial applications the signed-in person sent, newest first.",
+        "session",
+    ),
+    op(
+        "GET",
+        "/v1/sellers/{seller}/trial-applications",
+        "The trial applications this seller received, newest first.",
+        "session",
+    ),
+    op(
+        "POST",
+        "/v1/sellers/{seller}/trial-applications/{id}/decision",
+        "Approves or declines a trial application; an approval holds the start until it is paid or runs out.",
+        "session",
+    ),
     // ── The seller workspace (spec 034, D120) ─────────────────────────────────────────────────
     op(
         "GET",
@@ -878,6 +909,18 @@ pub const OPERATIONS: &[Operation] = &[
         "GET",
         "/v1/seller-workspace/payouts",
         "Transfers to the workspace's payees with their lines, in ledger order (scope payouts.read).",
+        "session-or-workspace",
+    ),
+    op(
+        "GET",
+        "/v1/seller-workspace/trial-applications",
+        "The trial applications every account of the workspace received (scope trial.decide).",
+        "session-or-workspace",
+    ),
+    op(
+        "POST",
+        "/v1/seller-workspace/trial-applications/{id}/decision",
+        "Approves or declines a trial application for one of the workspace's accounts (scope trial.decide).",
         "session-or-workspace",
     ),
     // ── The Gauzy connector (spec 041) — mounted only when EVER_NOW_GAUZY=1 ───────────────────────

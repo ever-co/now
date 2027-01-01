@@ -81,6 +81,13 @@ pub struct ListingBody {
     /// refused until pool settlement exists, FR-020). Absent or `null` is none.
     #[serde(default)]
     pub billing_mode: Option<String>,
+    /// Whether the listing offers a trial (spec 040). Absent keeps what is stored; `true` needs
+    /// `trial_hours` beside it.
+    #[serde(default)]
+    pub trial_offered: Option<bool>,
+    /// How many whole hours the trial lasts, 1–4.
+    #[serde(default)]
+    pub trial_hours: Option<i16>,
 }
 
 /// One hour-block offer, as a seller writes it (spec 037 FR-006).
@@ -655,6 +662,14 @@ pub async fn upsert_listing(
         .await
         .map_err(service_unavailable)?;
     upsert_listing_for(&mut tx, &seller, &body).await?;
+    crate::trials::write_offer(
+        &mut tx,
+        &seller,
+        body.trial_offered,
+        body.trial_hours,
+        &state.trial_policy,
+    )
+    .await?;
     publish_listing_change(&mut tx, &seller, before.as_ref(), Source::Console).await?;
     tx.commit().await.map_err(service_unavailable)?;
     Ok(StatusCode::NO_CONTENT)

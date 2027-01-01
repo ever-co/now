@@ -62,6 +62,7 @@ pub mod staff_moderation;
 pub mod staff_ops;
 pub mod staging;
 pub(crate) mod team_members;
+pub mod trials;
 pub mod wallet;
 pub mod webhook_desk;
 pub mod webhooks;
@@ -173,6 +174,9 @@ pub struct AppState {
     /// where a buyer who came from a seller's own front is offered the way back to. Read ONCE at
     /// boot like every other posture; `main` refuses to boot on a list it cannot parse.
     pub handoff_origins: std::sync::Arc<handoff::ReturnOrigins>,
+    /// What a trial costs here and its deadlines (spec 040 FR-002, `EVER_NOW_TRIAL_*`). Read ONCE at
+    /// boot like every other posture; `main` refuses to boot on a value it cannot honour.
+    pub trial_policy: ever_now_plugin_trials::TrialPolicy,
     /// The longest a live stream holds back a `sys.resync` for a gap, each stream choosing its own
     /// moment in `[0, resync_spread)` ([`sse::RESYNC_SPREAD`] unless a test shortens it).
     pub resync_spread: std::time::Duration,
@@ -208,6 +212,12 @@ impl AppState {
             tracing::error!(%error, "the hand-off's return origins are invalid; honouring none");
             handoff::ReturnOrigins::none()
         });
+        // The same once more, falling back to the ruled terms (D124).
+        let trial_policy = ever_now_plugin_trials::TrialPolicy::from_env(settings::minimum_sale())
+            .unwrap_or_else(|error| {
+                tracing::error!(%error, "the trial terms are invalid; using the defaults");
+                ever_now_plugin_trials::TrialPolicy::defaults()
+            });
         Self {
             hub,
             pool: None,
@@ -269,6 +279,7 @@ impl AppState {
             gauzy: None,
             sign_in: std::sync::Arc::new(sign_in),
             handoff_origins: std::sync::Arc::new(handoff_origins),
+            trial_policy,
             resync_spread: sse::RESYNC_SPREAD,
         }
     }
@@ -278,6 +289,14 @@ impl AppState {
     #[must_use]
     pub fn with_handoff_origins(mut self, origins: handoff::ReturnOrigins) -> Self {
         self.handoff_origins = std::sync::Arc::new(origins);
+        self
+    }
+
+    /// Installs the deployment's trial terms (spec 040): the ones the composition root already
+    /// validated, or a test's own.
+    #[must_use]
+    pub const fn with_trial_policy(mut self, policy: ever_now_plugin_trials::TrialPolicy) -> Self {
+        self.trial_policy = policy;
         self
     }
 
@@ -648,6 +667,29 @@ fn seller_workspace_webhooks() -> Router<AppState> {
         .route("/v1/seller-workspace/events", get(seller_workspace::events))
 }
 
+/// Trial applications (spec 040), merged into [`private_surface`]: every answer names a person and
+/// what they want done.
+fn trial_routes() -> Router<AppState> {
+    Router::new()
+        .route("/v1/my/trial-applications", get(trials::mine))
+        .route(
+            "/v1/sellers/{seller}/trial-applications",
+            get(trials::received).post(trials::apply),
+        )
+        .route(
+            "/v1/sellers/{seller}/trial-applications/{id}/decision",
+            post(trials::decide_own),
+        )
+        .route(
+            "/v1/seller-workspace/trial-applications",
+            get(seller_workspace::trials::list),
+        )
+        .route(
+            "/v1/seller-workspace/trial-applications/{id}/decision",
+            post(seller_workspace::trials::decision),
+        )
+}
+
 /// The seller workspace's operator windows, payees, payout routing and money read-back (spec 034
 /// phases 3 and 4: FR-026–FR-033, FR-041, FR-044, FR-045), merged into [`private_surface`] so they
 /// carry its `Cache-Control: private, no-store` and `Vary` exactly as every other workspace route
@@ -867,6 +909,7 @@ fn private_surface() -> Router<AppState> {
         .route("/v1/seller-workspace/audit", get(seller_workspace::audit_log))
         .merge(seller_workspace_webhooks())
         .merge(seller_workspace_money())
+        .merge(trial_routes())
         .merge(my_slot_routes())
         .layer(SetResponseHeaderLayer::overriding(
             axum::http::header::CACHE_CONTROL,
@@ -1011,6 +1054,7 @@ pub fn router(state: AppState) -> Router {
             get(claims::today).post(claims::place),
         )
         .route("/v1/sellers/{seller}/market", get(market::market))
+        .route("/v1/sellers/{seller}/trial", get(trials::terms))
         .route("/v1/sellers/{seller}/bids", post(market::place_bid))
         .route("/v1/sellers/{seller}/purchases", post(market::place_purchase))
         .route("/v1/sellers/{seller}/listing", put(market::upsert_listing))

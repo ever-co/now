@@ -111,6 +111,15 @@
         "billing_mode": {
           "enum": ["per_member", "team_rate", null],
           "description": "How a team's list price is meant (fixed price only); null for an auction."
+        },
+        "trial_offered": {
+          "type": "boolean",
+          "description": "Whether the listing offers a trial. Absent on events written before trials existed."
+        },
+        "trial_hours": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "description": "How many hours a trial lasts, or null when none is offered."
         }
       }
     },
@@ -132,7 +141,9 @@
           "mode",
           "list_price_minor",
           "offers",
-          "billing_mode"
+          "billing_mode",
+          "trial_offered",
+          "trial_hours"
         ]
       }
     },
