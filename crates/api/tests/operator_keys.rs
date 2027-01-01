@@ -602,6 +602,96 @@ async fn a_revoked_key_stops_working_and_stays_on_the_list() {
     );
 }
 
+/// The operator sees what each of their keys spent: against its daily cap, and in all. One key's
+/// spend is not on another's row, and a revoked key keeps its own.
+#[tokio::test]
+async fn the_list_says_what_each_key_spent() {
+    let Some(state) = app_state().await else {
+        return;
+    };
+    let (seller, seller_session) = activated_seller(&state, "spentseller").await;
+    let (status, body) = send(
+        &state,
+        as_session(
+            "PUT",
+            &format!("/v1/sellers/{seller}/listing"),
+            &seller_session,
+            Some(&json!({ "block_minutes": 60, "floor_minor": 1_000, "currency": "USD" })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+
+    let (_operator, session) = activated_seller(&state, "spentbuyer").await;
+    let quiet = issue_key(&state, &session, 2_000, 3_000).await;
+    let busy = issue_key(&state, &session, 2_000, 3_000).await;
+    let (status, body) = send(
+        &state,
+        as_key(
+            "POST",
+            &format!("/v1/sellers/{seller}/bids"),
+            &busy,
+            Some(&bid(1_500, "USD", "spent")),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    let figures = async |session: &str| {
+        let (status, body) = send(&state, as_session("GET", "/v1/my/keys", session, None)).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        let listed: Value = serde_json::from_str(&body).expect("json");
+        // Newest first.
+        [0, 1].map(|at| {
+            let key = &listed["keys"][at];
+            (key["spent_minor"].clone(), key["spent_total_minor"].clone())
+        })
+    };
+    let nothing = (json!(0), json!(0));
+    assert_eq!(
+        figures(&session).await,
+        [(json!(1_500), json!(1_500)), nothing.clone()]
+    );
+
+    // The list and the key itself read one figure.
+    let (status, body) = send(&state, as_key("GET", "/v1/my/keys/spend", &busy, None)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let own: Value = serde_json::from_str(&body).expect("json");
+    assert_eq!(own["spent_minor"], json!(1_500));
+    let (_, body) = send(&state, as_key("GET", "/v1/my/keys/spend", &quiet, None)).await;
+    let own: Value = serde_json::from_str(&body).expect("json");
+    assert_eq!(own["spent_minor"], json!(0));
+
+    // Two days later it no longer counts toward the day, and is still on the record, also once the
+    // key is revoked.
+    let pool = state.pool.as_ref().expect("a pool");
+    let busy_id = {
+        let (_, body) = send(&state, as_session("GET", "/v1/my/keys", &session, None)).await;
+        let listed: Value = serde_json::from_str(&body).expect("json");
+        listed["keys"][0]["id"].as_str().expect("an id").to_owned()
+    };
+    sqlx::query(
+        "UPDATE api_key_spend SET occurred_at = occurred_at - interval '2 days'
+          WHERE api_key_id = $1",
+    )
+    .bind(&busy_id)
+    .execute(pool)
+    .await
+    .expect("two days pass");
+    let (status, body) = send(
+        &state,
+        as_session(
+            "POST",
+            &format!("/v1/my/keys/{busy_id}/revoke"),
+            &session,
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(figures(&session).await, [(json!(0), json!(1_500)), nothing]);
+}
+
 #[tokio::test]
 async fn a_key_spends_only_inside_its_caps_and_a_session_is_uncapped() {
     let Some(state) = app_state().await else {
