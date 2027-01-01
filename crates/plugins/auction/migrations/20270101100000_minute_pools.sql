@@ -90,7 +90,9 @@ CREATE TABLE IF NOT EXISTS p_auction.usage_report (
     profile_handle   TEXT        NOT NULL,
     billing_day      DATE        NOT NULL,
     billing_tz       TEXT        NOT NULL,
-    status           TEXT        NOT NULL CHECK (status IN ('provisional', 'final')),
+    -- `superseded`: a provisional version another one of its day came after. It counts nowhere and is
+    -- kept for its key, so that it is answered the same when it is sent again.
+    status           TEXT        NOT NULL CHECK (status IN ('provisional', 'superseded', 'final')),
     version          INT         NOT NULL CHECK (version > 0),
     previous_minutes INT         NOT NULL CHECK (previous_minutes >= 0),
     minutes          INT         NOT NULL CHECK (minutes >= 0),

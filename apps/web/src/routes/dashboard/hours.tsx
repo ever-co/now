@@ -38,7 +38,8 @@ const loadHours = query(async (slot: string) => {
   const { purchaseUsage } = await import("~/server/hours");
   const account = await currentAccount();
   if (!account) return { state: "signed-out" as const };
-  const answer = await purchaseUsage(slot);
+  const answer = await purchaseUsage(slot).catch(() => null);
+  if (!answer) return { state: "refused" as const, code: "unreachable" };
   if (answer.ok) return { state: "read" as const, buyer: account.id, usage: answer.value };
   return { state: "refused" as const, code: answer.code ?? null };
 }, "purchase-hours");
@@ -211,7 +212,26 @@ function Hours(props: { usage: PurchaseUsage; buyer: string }) {
   );
 }
 
-/** What a visitor reads in place of hours: nobody is signed in, or the purchase has none to show. */
+/** The purchase may well exist: nothing is said about it that was not read. */
+function NotLoaded() {
+  return (
+    <>
+      <HttpStatusCode code={503} />
+      <h1>Your hours</h1>
+      <p class="dash-error" role="alert">
+        Your hours could not be loaded. Nothing about your purchase has changed. Reload the page to
+        try again.
+      </p>
+      <p>
+        <a href={viewHref("purchases")}>All your purchases</a>
+      </p>
+    </>
+  );
+}
+
+const NO_HOURS_CODES: readonly string[] = ["not_found", "not_a_pool"];
+
+/** What a buyer reads in place of hours, when the purchase has none to show. */
 function NoHours(props: { code: string | null }) {
   const isBlock = () => props.code === "not_a_pool";
   return (
@@ -236,9 +256,13 @@ export default function HoursPage() {
     const answer = loaded();
     return answer?.state === "read" ? answer : null;
   };
-  const refused = () => {
+  const refusal = () => {
     const answer = loaded();
-    return answer?.state === "refused" ? answer : null;
+    return answer?.state === "refused" ? { code: answer.code } : null;
+  };
+  const hasNone = () => {
+    const refused = refusal();
+    return refused && NO_HOURS_CODES.includes(refused.code ?? "") ? refused : null;
   };
   return (
     <main class="dash">
@@ -248,7 +272,10 @@ export default function HoursPage() {
         <Match when={read()}>
           {(answer) => <Hours usage={answer().usage} buyer={answer().buyer} />}
         </Match>
-        <Match when={refused()}>{(answer) => <NoHours code={answer().code} />}</Match>
+        <Match when={hasNone()}>{(answer) => <NoHours code={answer().code} />}</Match>
+        <Match when={refusal()}>
+          <NotLoaded />
+        </Match>
         <Match when={loaded()?.state === "signed-out"}>
           <HttpStatusCode code={401} />
           <h1>Your hours</h1>

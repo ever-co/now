@@ -1975,6 +1975,67 @@ async fn a_trial_is_told_as_a_trial_and_its_end_offers_no_refusal() {
     assert_eq!(mail_count(&mut conn, &seller_email).await, 2);
 }
 
+/// Hours that are used over weeks are told in hours (spec 039): the time they can be used in is not a
+/// slot somebody won, and their end asks about the hours that were counted.
+#[tokio::test]
+async fn hours_bought_for_weeks_are_told_in_hours() {
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+
+    let buyer_email = format!("{}@example.test", unique("hoursbuyer"));
+    let seller_email = format!("{}@example.test", unique("hoursseller"));
+    let seller = unique("hours");
+    let buyer = insert_account(&mut conn, &buyer_email, None).await;
+    insert_account(&mut conn, &seller_email, Some(&seller)).await;
+    let fact = serde_json::json!({
+        "sale": unique("hours-capture"),
+        "slot_id": "01JHOURS",
+        "seller": seller,
+        "buyer": buyer,
+        "amount_minor": 29_000,
+        "charged_minor": 30_450,
+        "currency": "USD",
+        "escrow": false,
+        "pool_minutes": 600,
+        "slot": { "start": "2026-09-01T15:00:00Z", "end": "2026-11-30T15:00:00Z" },
+        "refusal_closes": "2026-12-01T15:00:00Z",
+    });
+
+    let event = insert_event(&mut conn, "time.slot_won", fact.clone()).await;
+    drain_until_done(&mut conn, &event).await;
+    let (subject, body) = one_mail(&mut conn, &buyer_email).await;
+    assert_eq!(subject, format!("You bought 10 hours of {seller}'s time"));
+    assert!(body.contains("for $290.00"), "{body}");
+    assert!(body.contains("2026-11-30 15:00 UTC"), "{body}");
+    assert!(!body.contains("bid") && !body.contains("slot"), "{body}");
+    let (subject, body) = one_mail(&mut conn, &seller_email).await;
+    assert_eq!(subject, "You sold 10 hours of your time");
+    assert!(body.contains("after they are reported"), "{body}");
+
+    let event = insert_event(&mut conn, "time.slot_ended", fact).await;
+    drain_until_done(&mut conn, &event).await;
+    for (email, says) in [
+        (
+            &buyer_email,
+            "http://web.test/dashboard/hours?purchase=01JHOURS",
+        ),
+        (
+            &seller_email,
+            "The money you have not been sent yet follows",
+        ),
+    ] {
+        let bodies: Vec<String> =
+            sqlx::query_scalar("SELECT body FROM mail_outbox WHERE to_email = $1")
+                .bind(email)
+                .fetch_all(&mut *conn)
+                .await
+                .expect("the mails");
+        assert_eq!(bodies.len(), 2, "{bodies:?}");
+        assert!(bodies.iter().any(|body| body.contains(says)), "{bodies:?}");
+        assert!(bodies.iter().all(|body| !body.contains("block you")));
+    }
+}
+
 /// A trial application tells the one who has to act (spec 040): the seller about a request, the
 /// applicant about the answer, each once however often the event is carried.
 #[tokio::test]

@@ -2085,6 +2085,10 @@ pub async fn ended_due(conn: &mut PgConnection, capture_ref: &str) -> Result<Tim
         closes,
         slot.release_at.is_some(),
     );
+    let ended = match pool::of_slot(conn, &slot.id).await? {
+        Some(hours) => engine::with_pool_minutes(&ended, hours.minutes_total),
+        None => ended,
+    };
     Ok(Timing::Due(Placed {
         effects: crate::trial::named(ended, &slot),
         response: json!({ "outcome": "ended", "slot_id": slot.id, "refusal_closes": closes }),

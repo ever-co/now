@@ -74,6 +74,7 @@ struct World {
 }
 
 /// A seller workspace with one account on sale, and the credential that reports its hours.
+#[derive(Clone)]
 struct Shop {
     workspace: String,
     handle: String,
@@ -831,6 +832,8 @@ async fn a1_five_days_pay_out_the_whole_sale_and_end_it() {
     assert_eq!(world.run(engine::ENDED_JOB, &sale.capture_ref).await, 1);
     let ended = world.events(&topic, engine::SLOT_ENDED).await;
     assert_eq!(ended.len(), 1, "{ended:?}");
+    valid("time.slot_ended", 2, &ended[0]);
+    assert_eq!(ended[0]["pool_minutes"], 600);
 
     // A day too many is refused with what is left, and moves nothing.
     let (status, refused) = world
@@ -1016,6 +1019,41 @@ async fn a8_a_report_that_cannot_stand_writes_nothing() {
     assert_eq!(world.stands(&sale).await.0, 120);
 }
 
+/// FR-009: a provisional report sent again after a newer one is answered as it was the first time. It
+/// does not become the day's newest word.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_provisional_report_sent_again_late_replaces_nothing() {
+    let Some(world) = world().await else { return };
+    let shop = world.shop().await;
+    let (_, buyer) = world.person("ana").await;
+    let (sale, _) = world.bought(&shop.handle, &buyer).await;
+    let provisional = |minutes| {
+        let mut body = day(&shop, &sale, "2027-01-04", minutes);
+        body["status"] = json!("provisional");
+        body
+    };
+    let (older, newer) = (provisional(120), provisional(240));
+    let first = world.accepted(&shop, &older).await;
+    world.accepted(&shop, &newer).await;
+    assert_eq!(world.accepted(&shop, &older).await, first);
+    let counted: Vec<i32> = sqlx::query_scalar(
+        "SELECT minutes FROM p_auction.usage_report
+          WHERE workspace_id = $1 AND status = 'provisional'",
+    )
+    .bind(&shop.workspace)
+    .fetch_all(&world.pool)
+    .await
+    .expect("the reports");
+    assert_eq!(counted, [240]);
+
+    // Nor is it a conflict once the day is closed.
+    world
+        .accepted(&shop, &day(&shop, &sale, "2027-01-04", 240))
+        .await;
+    assert_eq!(world.accepted(&shop, &older).await, first);
+    assert_eq!(world.stands(&sale).await.0, 240);
+}
+
 /// A4: minutes beyond the pool are refused with what is left, and the same day is accepted once it says
 /// which of them are beyond it. Those are written down and pay nothing.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1103,6 +1141,123 @@ async fn the_hours_that_expire_first_are_used_first() {
     world
         .accepted(&shop, &day(&shop, &second, "2027-01-05", 60))
         .await;
+}
+
+/// A pool that cannot be drawn holds nobody up: one whose buyer reported a problem, one not paid for
+/// yet, and one that counts another unit.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn hours_that_cannot_be_used_do_not_come_first() {
+    let Some(world) = world().await else { return };
+    let shop = world.shop().await;
+    let (_, buyer) = world.person("ana").await;
+    let (first, _) = world.bought(&shop.handle, &buyer).await;
+    let (second, _) = world.bought(&shop.handle, &buyer).await;
+    let released: String =
+        sqlx::query_scalar("SELECT release_state FROM p_auction.slot WHERE id = $1")
+            .bind(&first.id)
+            .fetch_one(&world.pool)
+            .await
+            .expect("the first sale");
+    let problem = "UPDATE p_auction.slot SET release_state = $2 WHERE id = $1";
+    let payment = "UPDATE ever_now_rail_call SET state = $2
+                    WHERE movement_key = (SELECT 'money.captured|auction:' || capture_ref
+                                            FROM p_auction.slot WHERE id = $1)";
+    let unit = "UPDATE p_auction.pool SET unit = $2 WHERE slot_id = $1";
+    let states = [
+        (problem, Some("disputed"), Some(released.as_str())),
+        (payment, Some("in_flight"), Some("succeeded")),
+        (unit, Some("team_minutes"), None),
+    ];
+    for (number, (statement, stopped, usable)) in states.into_iter().enumerate() {
+        let set = async |value: Option<&str>| {
+            let changed = sqlx::query(statement)
+                .bind(&first.id)
+                .bind(value)
+                .execute(&world.pool)
+                .await
+                .expect("the first sale's state");
+            assert_eq!(changed.rows_affected(), 1, "{statement}");
+        };
+        let report = day(&shop, &second, &format!("2027-01-0{}", number + 4), 60);
+        let (_, refused) = world.report(&shop, &report).await;
+        assert_eq!(code(&refused), "draw_order", "{refused}");
+        set(stopped).await;
+        world.accepted(&shop, &report).await;
+        set(usable).await;
+    }
+    assert_eq!(world.stands(&second).await.0, 180);
+    assert_eq!(world.stands(&first).await.0, 0);
+}
+
+/// Two accounts of one workspace sell to one buyer at the same moment: the second sale waits for the
+/// first, and only one of them is the buyer's first purchase.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn two_pools_sold_at_once_are_not_both_the_first() {
+    let Some(world) = world().await else { return };
+    let shop = world.shop().await;
+    let (_, buyer) = world.person("ana").await;
+    let (sale, _) = world.bought(&shop.handle, &buyer).await;
+    let racer = unique("racer");
+    let (one, two) = (unique("slot"), unique("slot"));
+    let mut tx = world.pool.begin().await.expect("a transaction");
+    sold_pool(&mut tx, &shop, &sale, &one, &racer).await;
+    let second = tokio::spawn({
+        let (pool, racer, two) = (world.pool.clone(), racer.clone(), two.clone());
+        let (shop, sale) = (shop.clone(), sale.clone());
+        async move {
+            let mut tx = pool.begin().await.expect("a transaction");
+            sold_pool(&mut tx, &shop, &sale, &two, &racer).await;
+            tx.commit().await.expect("the second sale");
+        }
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    tx.commit().await.expect("the first sale");
+    second.await.expect("the second sale");
+    let first_purchases: Vec<String> = sqlx::query_scalar(
+        "SELECT slot_id FROM p_auction.pool WHERE slot_id = ANY($1) AND first_purchase",
+    )
+    .bind([&one, &two].map(String::as_str))
+    .fetch_all(&world.pool)
+    .await
+    .expect("the pools");
+    assert_eq!(first_purchases, [one]);
+}
+
+/// A sale like `sale`, to `buyer`, with its pool, in the caller's transaction.
+async fn sold_pool(
+    conn: &mut sqlx::PgConnection,
+    shop: &Shop,
+    sale: &Sale,
+    slot_id: &str,
+    buyer: &str,
+) {
+    sqlx::query(
+        "INSERT INTO p_auction.slot
+         SELECT (jsonb_populate_record(s, jsonb_build_object(
+                     'id', $2::text, 'buyer', $3::text, 'capture_ref', $2::text,
+                     'transfer_key', NULL))).*
+           FROM p_auction.slot s WHERE s.id = $1",
+    )
+    .bind(&sale.id)
+    .bind(slot_id)
+    .bind(buyer)
+    .execute(&mut *conn)
+    .await
+    .expect("a sale");
+    let usd = |minor| Money::from_minor(minor, Currency::Usd);
+    let pool = pool::NewPool {
+        id: slot_id,
+        slot_id,
+        workspace_id: &shop.workspace,
+        buyer,
+        price: usd(HOUR * 10),
+        buyer_fee: usd(1_450),
+        unit: None,
+        length: Duration::hours(10),
+        starts_at: sale.start_at,
+        expires_at: sale.end_at,
+    };
+    pool::create(conn, &pool).await.expect("a pool");
 }
 
 // ── the payouts ──────────────────────────────────────────────────────────────
@@ -1552,6 +1707,75 @@ async fn a5_a_day_that_is_not_closed_keeps_its_minutes_for_two_days() {
     world.adds_up(&open).await;
 }
 
+/// The minutes kept for a day that is never closed go back with no payment when they are worth less than
+/// a cent: the rail sends no zero.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a5_minutes_worth_less_than_a_cent_go_back_without_a_payment() {
+    let Some(world) = world().await else { return };
+    let shop = world.shop().await;
+    let five_cents_an_hour = Pricing {
+        mode: ListingMode::FixedPrice,
+        list_price: Some(Money::from_minor(5, Currency::Usd)),
+        offers: vec![HourOffer {
+            hours: 100,
+            discount_bps: 0,
+        }],
+        billing_mode: None,
+    };
+    let mut conn = world.pool.acquire().await.expect("a connection");
+    listings::set_pricing(&mut conn, &shop.handle, &five_cents_an_hour)
+        .await
+        .expect("a price");
+    drop(conn);
+    let (_, buyer) = world.person("ana").await;
+    let (sale, _) = world.bought_hours(&shop.handle, &buyer, 100).await;
+    world.earlier(&sale, Duration::hours(2)).await;
+    let mut report = day(&shop, &sale, "2027-01-05", 6);
+    report["status"] = json!("provisional");
+    world.accepted(&shop, &report).await;
+    assert_eq!(world.ask(&sale, &buyer).await.0, StatusCode::ACCEPTED);
+    world.waited(&sale, Duration::hours(1)).await;
+    assert_eq!(world.run(pool::MONEY_BACK_JOB, &sale.id).await, 1);
+    world.waited(&sale, Duration::days(2)).await;
+    assert_eq!(world.run(pool::MONEY_BACK_JOB, &sale.id).await, 1);
+    world.dispatch_money(&sale.capture_ref).await;
+
+    assert_eq!(world.stands(&sale).await, (0, 0, 0, "refunded".to_owned()));
+    assert_eq!(world.usage(&sale, &buyer).await["refunded_minutes"], 6_000);
+    let told = world.refunds_told(&shop).await;
+    let minutes: Vec<_> = told.iter().map(|body| &body["minutes_refunded"]).collect();
+    assert_eq!(minutes, [5_994], "{told:?}");
+    world.adds_up(&sale).await;
+}
+
+/// Minutes that went back are not left to use: a day that takes the rest of a purchase goes on with the
+/// next one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a5_minutes_that_went_back_are_not_drawn_first() {
+    let Some(world) = world().await else { return };
+    let shop = world.shop().await;
+    let (_, buyer) = world.person("ana").await;
+    let (first, _) = world.bought(&shop.handle, &buyer).await;
+    world.earlier(&first, Duration::hours(2)).await;
+    let mut early = day(&shop, &first, "2027-01-05", 120);
+    early["status"] = json!("provisional");
+    world.accepted(&shop, &early).await;
+    assert_eq!(world.ask(&first, &buyer).await.0, StatusCode::ACCEPTED);
+    world.waited(&first, Duration::hours(1)).await;
+    assert_eq!(world.run(pool::MONEY_BACK_JOB, &first.id).await, 1);
+
+    let (second, _) = world.bought(&shop.handle, &buyer).await;
+    world.earlier(&second, Duration::hours(1)).await;
+    let mut report = day(&shop, &first, "2027-01-05", 180);
+    report["drawn_from"] = json!([
+        { "slot_id": first.id, "minutes": 120 },
+        { "slot_id": second.id, "minutes": 60 },
+    ]);
+    world.accepted(&shop, &report).await;
+    assert_eq!(world.stands(&first).await.0, 120);
+    assert_eq!(world.stands(&second).await.0, 60);
+}
+
 /// What the money-back does not cover, each refused in words with nothing changed, and a purchase nobody
 /// has used yet, which is cancelled whole instead (FR-021).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1676,6 +1900,9 @@ async fn a_workspace_reads_back_its_pool_and_its_reports() {
     let first = day(&shop, &sale, "2027-01-04", 120);
     world.accepted(&shop, &first).await;
     world.accepted(&shop, &corrected(&first, 90)).await;
+    let mut early = day(&shop, &sale, "2027-01-05", 30);
+    early["status"] = json!("provisional");
+    world.accepted(&shop, &early).await;
     world
         .accepted(&shop, &day(&shop, &sale, "2027-01-05", 60))
         .await;
