@@ -13,7 +13,8 @@
  * idempotency claims).
  */
 
-import { type BrowserContext, type Page, type TestInfo, test } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { type BrowserContext, expect, type Page, type TestInfo, test } from "@playwright/test";
 import pg from "pg";
 import { untilTheDayIsClear } from "./day";
 import { E2E_API, E2E_DB, E2E_WEB } from "./global-setup";
@@ -567,4 +568,24 @@ export async function postClaim(claim: {
     throw new Error(`claim on ${claim.tag} failed: ${response.status} ${await response.text()}`);
   }
   return (await response.json()) as Record<string, unknown>;
+}
+
+/**
+ * The page as it stands has no WCAG 2.2 AA violation (D74 §2.18), wide and at a phone's width. Assert
+ * that what is being scanned is on screen first: axe finds nothing wrong with what is not there.
+ */
+export async function expectAccessible(page: Page): Promise<void> {
+  const before = page.viewportSize();
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 375, height: 812 },
+  ]) {
+    await page.setViewportSize(size);
+    const results = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+      .analyze();
+    const found = results.violations.map((rule) => `${rule.id}: ${rule.help}`);
+    expect(found, `${page.url()} at ${size.width}px`).toEqual([]);
+  }
+  if (before) await page.setViewportSize(before);
 }

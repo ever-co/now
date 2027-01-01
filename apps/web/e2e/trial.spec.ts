@@ -10,7 +10,15 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { E2E_WEB } from "./global-setup";
-import { apiSession, claimHandle, gotoDashboard, putListing, sql, uniqueHandle } from "./helpers";
+import {
+  apiSession,
+  claimHandle,
+  expectAccessible,
+  gotoDashboard,
+  putListing,
+  sql,
+  uniqueHandle,
+} from "./helpers";
 
 async function as(page: Page, token: string): Promise<void> {
   await page.context().addCookies([{ name: "ever_now_session", value: token, url: E2E_WEB }]);
@@ -207,6 +215,7 @@ test("a trial of hours says until when they can be used, and how many are left",
   await expect(page.getByTestId("trial-terms")).toContainText(
     "4 hours, to use within 30 days of the start",
   );
+  await expectAccessible(page);
   await page.getByLabel("What do you want done?").fill("Port our worker.");
   await page.getByRole("button", { name: "Send the request" }).click();
   const mine = page.locator("#trials [data-trial]");
@@ -223,9 +232,11 @@ test("a trial of hours says until when they can be used, and how many are left",
   await expect(mine).toContainText("3 h of 4 h left");
   const row = page.locator(`[data-purchase="trial-${handle}"]`);
   await expect(row).toContainText("3 h of 4 h of this trial left");
+  await expectAccessible(page);
   await mine.getByRole("link", { name: "See each day's hours" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Your trial with ${handle}`);
   await expect(page.locator("main")).toContainText("The fee of a trial is not refundable");
+  await expectAccessible(page);
   // Nothing here asks for money back or reports the seller: a trial has neither.
   await expect(page.locator("main form")).toHaveCount(0);
 });
