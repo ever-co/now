@@ -239,8 +239,10 @@ export default function SecondFactor() {
                       <h3>Confirm</h3>
                       <p class="lede">
                         Enrolment is <strong>not complete</strong> until a live code from that
-                        authenticator is confirmed here. Until then nothing has changed and your
-                        capabilities are still inert.
+                        authenticator is confirmed here. Until then nothing has changed:{" "}
+                        {who().factor.enrolled
+                          ? "your current authenticator and its recovery codes still work."
+                          : "your capabilities are still inert."}
                       </p>
                       <form method="post" action={confirmEnrolmentAction}>
                         <label class="field" for="confirm-code">
