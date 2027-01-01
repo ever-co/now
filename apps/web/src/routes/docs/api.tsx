@@ -942,7 +942,7 @@ const GROUPS: readonly Group[] = [
       {
         method: "GET",
         path: "/v1/sellers/{seller}/trial",
-        what: "The trial a seller offers, before anybody applies: its hours, its fixed fee and that the fee is not refunded, how many days the seller has to decide, how many hours an approved applicant has to pay, and when it would start now. 404 no_trial when they offer none.",
+        what: "The trial a seller offers, before anybody applies: its hours, its fixed fee and that the fee is not refunded, how many days the seller has to decide, how many hours an approved applicant has to pay, and when it would start now. valid_days says for how many days from the start the hours can be used, when the seller sells hours to use over weeks, and is null for one block. 404 no_trial when they offer none.",
         auth: "none",
       },
       {
@@ -955,7 +955,7 @@ const GROUPS: readonly Group[] = [
       {
         method: "GET",
         path: "/v1/my/trial-applications",
-        what: "The trial applications you sent, newest first, each with its state, its deadlines and the seller's reason when they declined.",
+        what: "The trial applications you sent, newest first, each with its state, its deadlines and the seller's reason when they declined. A paid trial whose hours are used over time carries pool: the sale's slot_id, the minutes used and left, and the last day. pool is null for one block.",
         auth: "session required; a key is refused with 403.",
       },
       {
@@ -967,14 +967,14 @@ const GROUPS: readonly Group[] = [
       {
         method: "POST",
         path: "/v1/sellers/{seller}/trial-applications/{id}/decision",
-        what: "Approves or declines one. An approval freezes the fee and starts the payment deadline; with operator windows it also holds the start, the first free one or the scheduled_start you name, until the trial is paid or the deadline passes. The same decision again answers 200 and changes nothing; another one is 409 already_decided. 409 no_start with no free window, 409 start_not_free for a start that is not inside one, 409 company_has_trial, and 409 free_mail_address for an applicant with no company address unless you send override_free_mail true. The applicant pays through POST /v1/checkout/intents with kind trial.",
+        what: "Approves or declines one. An approval freezes the fee and the trial's shape (valid_days, null for one block) and starts the payment deadline; with operator windows it also holds the start, the first free one or the scheduled_start you name, until the trial is paid or the deadline passes. The same decision again answers 200 and changes nothing; another one is 409 already_decided. 409 no_start with no free window, 409 start_not_free for a start that is not inside one, 409 hours_not_reported for hours no workspace would report, 409 company_has_trial, and 409 free_mail_address for an applicant with no company address unless you send override_free_mail true. The applicant pays through POST /v1/checkout/intents with kind trial.",
         body: "decision (approve or decline), reason (optional, with decline, up to 500 characters), override_free_mail and scheduled_start (optional, with approve)",
         auth: "the seller's own session; a key is refused with 403.",
       },
       {
         method: "POST",
         path: "/v1/sellers/{seller}/trial-applications/{id}/cancel",
-        what: "Calls a paid trial off before it starts. The applicant is refunded the whole fee, your credit for it is undone, and the time is free again. Sent twice it answers 200 with what stands. 409 not_cancellable for a trial that was not paid, has started, or whose payment has not settled yet. The applicant cannot cancel or refuse a trial: its fee is not refundable.",
+        what: "Calls a paid trial off before it starts. The applicant is refunded the whole fee, your credit for it is undone, and the time is free again. Sent twice it answers 200 with what stands. 409 not_cancellable for a trial that was not paid, has started, has hours that were used already, or whose payment has not settled yet. The applicant cannot cancel or refuse a trial: its fee is not refundable.",
         body: "none",
         auth: "the seller's own session; a key is refused with 403.",
       },

@@ -26,6 +26,8 @@ buyer's page `/dashboard/hours`, the setting in the workspace console, the check
 - What a correction takes back of a part already sent is kept back from the next transfers of the same seller, in as many
   steps as it takes, each an `adjustment` line.
 - Minutes that are worth less than a cent are drawn, and the cent is in the part that reaches it.
+- A trial of a pool listing is a pool of its own (Feature 040 US5), written by the trial's booking with no price. Reports
+  draw it like any other, and its parts are worth nothing, so nothing is paid or taken back for them.
 - The money-back is decided `EVER_NOW_REFUND_REPORT_WAIT` minutes after the request (60 by default), or as soon as a
   report that names the sale arrives. Asking twice is asking once, and the answer is `202` with `decided_by`.
 - Minutes that only a provisional report names are of a day that is not closed. They stay while the rest goes back; the
