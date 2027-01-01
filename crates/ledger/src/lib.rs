@@ -1154,7 +1154,15 @@ fn upstream(error: impl core::fmt::Display) -> EverNowError {
 ///
 /// It is a **family, not a sign**: the reversal is in the list beside its source, because the two
 /// net. See [`credited_totals`] for why netting replaced the sign test outright.
-pub const EARNED_ENTRY_KINDS: [&str; 2] = ["money.settled", "money.settle_reversed"];
+///
+/// A sale settled in parts as its time is used (spec 039, D123) is earned part by part, so its slices
+/// and what a correction takes back are in the list as well.
+pub const EARNED_ENTRY_KINDS: [&str; 4] = [
+    "money.settled",
+    "money.settle_reversed",
+    "money.settled_slice",
+    "money.slice_reversed",
+];
 
 /// The entry kinds of a charge owed whole to its payee, with no fee (spec 040 FR-012, D124): a
 /// trial's verification fee, and its undoing.

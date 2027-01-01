@@ -21,7 +21,12 @@ use time::{Duration, OffsetDateTime};
 /// bug fix. What keeps the two honest is a test in `crates/plugins/wallet/tests/wallet.rs`, which
 /// already links both crates and asserts them equal — so a change to one is a red build, not a
 /// slow drift between two figures the product presents as the same number.
-pub const EARNED_ENTRY_KINDS: [&str; 2] = ["money.settled", "money.settle_reversed"];
+pub const EARNED_ENTRY_KINDS: [&str; 4] = [
+    "money.settled",
+    "money.settle_reversed",
+    "money.settled_slice",
+    "money.slice_reversed",
+];
 
 /// The entry kinds that make up "paid out": money that left toward the seller, net of what came
 /// back.

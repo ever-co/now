@@ -502,6 +502,46 @@ async fn apply_money(
             });
         }
 
+        MoneyCommand::SettleSlice {
+            capture_id,
+            payer,
+            payee,
+            price,
+            buyer_fee,
+            idempotency_key,
+        } => {
+            let slice = Slice {
+                capture_id,
+                buyer: payer,
+                seller: payee,
+                price: *price,
+                buyer_fee: *buyer_fee,
+                idempotency_key,
+            };
+            map_settle_slice(tx, scope, &slice).await?
+        }
+
+        MoneyCommand::ReverseSlice {
+            capture_id,
+            payer,
+            payee,
+            price,
+            buyer_fee,
+            reversed_before,
+            slice_key,
+            idempotency_key,
+        } => {
+            let back = Slice {
+                capture_id,
+                buyer: payer,
+                seller: payee,
+                price: *price,
+                buyer_fee: *buyer_fee,
+                idempotency_key,
+            };
+            map_reverse_slice(tx, plugin, scope, &back, slice_key, *reversed_before).await?
+        }
+
         MoneyCommand::Settle {
             capture_id,
             payer,
@@ -1026,23 +1066,7 @@ async fn map_settle(
     ensure(tx, FEES_BUYER, "revenue", charged).await?;
     ensure(tx, FEES_SELLER, "revenue", charged).await?;
 
-    // The seller's month so far, then the fee on this sale from it (D115).
-    ever_now_ledger::lock_tail(tx).await?;
-    let now: time::OffsetDateTime = sqlx::query_scalar("SELECT now()")
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(|error| EverNowError::Upstream {
-            service: "postgres".to_owned(),
-            message: error.to_string(),
-        })?;
-    let volume = crate::fees::seller_month_volume(
-        tx,
-        scope.linkage.as_deref(),
-        seller_account,
-        ever_now_core::month_start(now),
-    )
-    .await?;
-    let seller_fee = scope.fees.seller.fee(bid, volume)?;
+    let seller_fee = seller_fee_now(tx, scope, seller_account, bid).await?;
     let seller_net = bid.checked_sub(seller_fee)?;
 
     // charged − seller_net − buyer_fee − seller_fee
@@ -1059,6 +1083,168 @@ async fn map_settle(
         ],
     )
     .with_reference(format!("{capture_id}:{idempotency_key}")))
+}
+
+/// The fee on a price this seller settles now, from their month so far (D115).
+///
+/// Takes the chain lock and keeps it to the post, so call it after every [`ensure`] of the entry.
+async fn seller_fee_now(
+    tx: &mut PgConnection,
+    scope: &MoneyScope,
+    seller: &str,
+    price: Money,
+) -> Result<Money> {
+    ever_now_ledger::lock_tail(tx).await?;
+    let now: time::OffsetDateTime = sqlx::query_scalar("SELECT now()")
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|error| EverNowError::Upstream {
+            service: "postgres".to_owned(),
+            message: error.to_string(),
+        })?;
+    let volume = crate::fees::seller_month_volume(
+        tx,
+        scope.linkage.as_deref(),
+        seller,
+        ever_now_core::month_start(now),
+    )
+    .await?;
+    scope.fees.seller.fee(price, volume)
+}
+
+/// One part of a sale that is paid out as its time is used, and what a correction takes back of one.
+const SLICE: &str = "money.settled_slice";
+const SLICE_REVERSED: &str = "money.slice_reversed";
+
+/// A part of a sale: between whom, how much of the price and of the buyer fee, under which key.
+struct Slice<'a> {
+    capture_id: &'a str,
+    buyer: &'a str,
+    seller: &'a str,
+    price: Money,
+    buyer_fee: Money,
+    idempotency_key: &'a str,
+}
+
+impl Slice<'_> {
+    /// Refuses a part that is no part: nothing at all, or a negative side.
+    fn check(&self) -> Result<Money> {
+        let total = self.price.checked_add(self.buyer_fee)?;
+        if self.price.minor() < 0 || self.buyer_fee.minor() < 0 || !total.is_positive() {
+            return Err(EverNowError::money(format!(
+                "a part of {} and a buyer fee of {} of `{}` moves nothing",
+                self.price, self.buyer_fee, self.capture_id
+            )));
+        }
+        Ok(total)
+    }
+
+    fn reference(&self) -> String {
+        format!("{}:{}", self.capture_id, self.idempotency_key)
+    }
+}
+
+/// Part of a captured sale becomes its seller's (spec 039 FR-013): [`map_settle`]'s entry, for a slice.
+///
+/// Nothing here can know how much of the sale was settled before: the plugin that holds the sale
+/// draws it under a row lock and takes each slice as the difference of two running totals
+/// ([`Money::share_of`]), so they add up to the capture and never past it.
+async fn map_settle_slice(
+    tx: &mut PgConnection,
+    scope: &MoneyScope,
+    slice: &Slice<'_>,
+) -> Result<NewEntry> {
+    let total = slice.check()?;
+    let payable = format!("payable:{}", slice.buyer);
+    let seller = format!("seller:{}", slice.seller);
+    ensure(tx, &payable, "liability", total).await?;
+    ensure(tx, &seller, "liability", total).await?;
+    ensure(tx, FEES_BUYER, "revenue", total).await?;
+    ensure(tx, FEES_SELLER, "revenue", total).await?;
+    let seller_fee = seller_fee_now(tx, scope, slice.seller, slice.price).await?;
+    Ok(NewEntry::new(
+        SLICE,
+        scope.platform_entity.clone(),
+        vec![
+            Posting::debit(&payable, total),
+            Posting::credit(&seller, slice.price.checked_sub(seller_fee)?)?,
+            Posting::credit(FEES_BUYER, slice.buyer_fee)?,
+            Posting::credit(FEES_SELLER, seller_fee)?,
+        ],
+    )
+    .with_reference(slice.reference()))
+}
+
+/// Takes part of a slice back from its seller (spec 039 FR-015).
+///
+/// The slice is read from the ledger, under the reference [`map_settle_slice`] gave it, so the two
+/// parties and the ceiling are what was booked and not what the command says. The seller fee returns
+/// in the proportion of the price that returns, over a running total and rounded up: whole when the
+/// whole slice is back, in however many steps, and never more than it was.
+async fn map_reverse_slice(
+    tx: &mut PgConnection,
+    plugin: PluginId,
+    scope: &MoneyScope,
+    back: &Slice<'_>,
+    slice_key: &str,
+    reversed_before: Money,
+) -> Result<NewEntry> {
+    let total = back.check()?;
+    let reference = format!("{plugin}:{}:{slice_key}", back.capture_id);
+    let booked = ever_now_ledger::booked_entry(tx, SLICE, &reference)
+        .await?
+        .ok_or_else(|| {
+            EverNowError::money(format!(
+                "no slice is booked as `{reference}`, so there is none to take back"
+            ))
+        })?;
+    let payable = format!("payable:{}", back.buyer);
+    let seller = format!("seller:{}", back.seller);
+    let credited = |account: &str| -> Result<Money> {
+        let leg = booked
+            .postings
+            .iter()
+            .find(|leg| leg.account == account)
+            .ok_or_else(|| {
+                EverNowError::money(format!(
+                    "the slice booked as `{reference}` names no `{account}`; it is not taken back"
+                ))
+            })?;
+        Money::zero(leg.amount.currency()).checked_sub(leg.amount)
+    };
+    credited(&payable)?;
+    let seller_fee = credited(FEES_SELLER)?;
+    let price = credited(&seller)?.checked_add(seller_fee)?;
+    let reversed_after = reversed_before.checked_add(back.price)?;
+    if reversed_before.minor() < 0
+        || reversed_after.checked_gt(price)?
+        || back.buyer_fee.checked_gt(credited(FEES_BUYER)?)?
+    {
+        return Err(EverNowError::money(format!(
+            "the slice booked as `{reference}` was {price}; {reversed_after} of it cannot be taken \
+             back"
+        )));
+    }
+    let fee_back = if price.is_zero() {
+        seller_fee
+    } else {
+        seller_fee
+            .share_of_rounded_up(reversed_after.minor(), price.minor())?
+            .checked_sub(seller_fee.share_of_rounded_up(reversed_before.minor(), price.minor())?)?
+    };
+    ensure(tx, &payable, "liability", total).await?;
+    ensure(tx, &seller, "liability", total).await?;
+    Ok(NewEntry::new(
+        SLICE_REVERSED,
+        scope.platform_entity.clone(),
+        vec![
+            Posting::credit(&payable, total)?,
+            Posting::debit(&seller, back.price.checked_sub(fee_back)?),
+            Posting::debit(FEES_BUYER, back.buyer_fee),
+            Posting::debit(FEES_SELLER, fee_back),
+        ],
+    )
+    .with_reference(back.reference()))
 }
 
 /// A captured PLATFORM charge becomes Ever Now's revenue in one entry (D93: the Account Activation
