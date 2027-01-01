@@ -39,6 +39,8 @@
 //! pasted it. That is the whole reason for the prefix, and it is why it is on the RAW value rather
 //! than only in the database.
 
+use std::collections::HashMap;
+
 use sqlx::{PgConnection, Row as _};
 use time::{Duration, OffsetDateTime};
 use ulid::Ulid;
@@ -385,6 +387,48 @@ pub async fn spend_in_window(
     .await
     .map_err(upstream)?;
     Ok(total.unwrap_or(0))
+}
+
+/// What one key has been counted for, in the currency its caps are set in.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct KeySpend {
+    /// Inside the rolling [`SPEND_WINDOW`]: what its daily cap is read against.
+    pub window_minor: i64,
+    /// Since it was issued.
+    pub total_minor: i64,
+}
+
+/// The spend of every key an account holds, by key id. A key that spent nothing is not in the map.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn spend_by_key(
+    conn: &mut PgConnection,
+    account_id: &str,
+    now: OffsetDateTime,
+) -> Result<HashMap<String, KeySpend>> {
+    let rows: Vec<(String, i64, i64)> = sqlx::query_as(
+        "SELECT k.id,
+                COALESCE(SUM(s.amount_minor) FILTER (WHERE s.occurred_at > $2), 0)::bigint,
+                SUM(s.amount_minor)::bigint
+           FROM api_key k
+           JOIN api_key_spend s ON s.api_key_id = k.id AND s.currency = k.currency
+          WHERE k.account_id = $1
+          GROUP BY k.id",
+    )
+    .bind(account_id)
+    .bind(now - SPEND_WINDOW)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(upstream)?;
+    let spends = rows.into_iter().map(|(id, window_minor, total_minor)| {
+        let spend = KeySpend {
+            window_minor,
+            total_minor,
+        };
+        (id, spend)
+    });
+    Ok(spends.collect())
 }
 
 /// Records a spend against a key.

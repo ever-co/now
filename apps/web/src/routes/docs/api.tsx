@@ -312,7 +312,7 @@ const GROUPS: readonly Group[] = [
       {
         method: "GET",
         path: "/v1/my/keys",
-        what: "Every key this account holds, newest first, revoked ones included, because a key you turned off is history you read rather than a row that disappears. Each carries its name, the visible head of its value, both caps with their currency, when it was issued and when it last authenticated anything. The raw value is not here and cannot be: only its SHA-256 was stored.",
+        what: "Every key this account holds, newest first, revoked ones included, because a key you turned off is history you read rather than a row that disappears. Each carries its name, the visible head of its value, both caps with their currency, when it was issued and when it last authenticated anything, and what it has spent: spent_minor inside the rolling window_hours its per-day cap is read against, and spent_total_minor since it was issued. A purchase counts when the key makes it, also when it is later outbid or never paid. The raw value is not here and cannot be: only its SHA-256 was stored.",
         auth: "session required, and a key is refused with 403. Managing credentials is the one thing a credential may not do.",
       },
       {

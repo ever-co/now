@@ -17,6 +17,7 @@ import { type AttentionItem, attentionItems } from "~/dashboard/attention";
 import { bidViews } from "~/dashboard/bids";
 import { CANCEL_LABEL, CANCEL_NOTE, cancelState } from "~/dashboard/cancellation";
 import { feedbackClosesAt, feedbackState } from "~/dashboard/feedback";
+import { keyUsage } from "~/dashboard/key-usage";
 import { awaitsSettlement, purchaseState, type SlotState, saleState } from "~/dashboard/lifecycle";
 import {
   BILLING_CHOICES,
@@ -3644,6 +3645,13 @@ function DevelopersPanel() {
                           ? `last used ${utcStamp(key.last_used_at)}`
                           : "never used"}
                       </p>
+                      <Show when={keyUsage(key, keys().window_hours)}>
+                        {(usage) => (
+                          <p class="dash-note" data-key-usage>
+                            {usage()}
+                          </p>
+                        )}
+                      </Show>
                       <Show when={!key.revoked_at}>
                         <form action={revokeKeyAction} method="post" class="dash-inline-form">
                           <input type="hidden" name="id" value={key.id} />
@@ -3654,7 +3662,10 @@ function DevelopersPanel() {
                   )}
                 </For>
               </ul>
-              <p class="dash-note">A revoked key stays on this list with everything it spent.</p>
+              <p class="dash-note">
+                A bid or a purchase counts from the moment the key makes it, also when it is outbid
+                or never paid. A revoked key stays on this list with everything it spent.
+              </p>
             </Show>
             <Show when={revoked.result?.ok === false}>
               <p class="dash-error" role="alert">
