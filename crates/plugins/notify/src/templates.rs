@@ -113,6 +113,41 @@ pub fn won(
     )
 }
 
+/// N7 for a trial (spec 040): the fee is paid and the time is theirs.
+///
+/// Not [`won`]: nothing was won and no bid was made, and [`QUALITY_REMINDER`] would promise the money
+/// back inside a window a trial does not have. The one way the fee comes back is said instead.
+#[must_use]
+pub fn trial_booked(entry: &Entry, seller: &str, slot: &str, fee: Money, web_url: &str) -> Mail {
+    render(
+        entry,
+        format!("Your trial with {seller} is booked: {slot}"),
+        format!(
+            "You paid {} for a trial with {seller}.\n\nThe trial: {slot}.\n\n\
+             The fee is not refundable, except when {seller} cancels before the trial starts: then \
+             you get all of it back.\n\n\
+             Your purchases: {web_url}/dashboard?view=purchases\n",
+            money(fee)
+        ),
+    )
+}
+
+/// N4 for a trial: the applicant the seller approved has paid.
+#[must_use]
+pub fn trial_sold(entry: &Entry, slot: &str, fee: Money, web_url: &str) -> Mail {
+    render(
+        entry,
+        format!("Your trial is paid: {slot}"),
+        format!(
+            "An applicant you approved paid the {} fee.\n\nThe trial: {slot}.\n\n\
+             All of the fee is yours. Its payout counts from the start of the trial, and if you \
+             cancel before then the applicant gets all of it back.\n\n\
+             Your sales: {web_url}/dashboard?view=sales\n",
+            money(fee)
+        ),
+    )
+}
+
 /// D35, in the mail the buyer reads after paying.
 ///
 /// The product copy asks for it here in as many words — *"a reminder of something we said at
