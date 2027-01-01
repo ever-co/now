@@ -324,6 +324,7 @@ async fn trial_application(
             let terms = templates::TrialApproved {
                 seller,
                 hours,
+                valid_days: i64_field(data, "valid_days"),
                 fee: charged_of(fee, "amount_minor"),
                 pay_by: &ever_now_core::utc_stamp(pay_by),
                 pay_url: &format!("{web_url}/pay/trial?application={application}"),
@@ -426,12 +427,15 @@ async fn addressed_for(
             if let Some(entry) = entry_for(event_type, Role::Buyer)
                 && let Some(account) = account_for(conn, Role::Buyer, buyer).await?
             {
-                let mail = if trial {
-                    templates::trial_booked(entry, seller, &slot, paid, web_url)
-                } else if let Some(minutes) = hours {
-                    templates::hours_booked(entry, seller, minutes, &slot, paid, web_url)
-                } else {
-                    templates::won(entry, seller, &slot, paid, escrow, web_url)
+                let mail = match (trial, hours) {
+                    (true, Some(minutes)) => {
+                        templates::trial_hours_booked(entry, seller, minutes, &slot, paid, web_url)
+                    }
+                    (true, None) => templates::trial_booked(entry, seller, &slot, paid, web_url),
+                    (false, Some(minutes)) => {
+                        templates::hours_booked(entry, seller, minutes, &slot, paid, web_url)
+                    }
+                    (false, None) => templates::won(entry, seller, &slot, paid, escrow, web_url),
                 };
                 for recipient in recipients(conn, &account).await? {
                     out.push(Addressed {
@@ -445,12 +449,15 @@ async fn addressed_for(
             if let Some(entry) = entry_for(event_type, Role::Seller)
                 && let Some(account) = account_for(conn, Role::Seller, seller).await?
             {
-                let mail = if trial {
-                    templates::trial_sold(entry, &slot, paid, web_url)
-                } else if let Some(minutes) = hours {
-                    templates::hours_sold(entry, minutes, &slot, paid, web_url)
-                } else {
-                    templates::sold(entry, &slot, paid, web_url)
+                let mail = match (trial, hours) {
+                    (true, Some(minutes)) => {
+                        templates::trial_hours_sold(entry, minutes, &slot, paid, web_url)
+                    }
+                    (true, None) => templates::trial_sold(entry, &slot, paid, web_url),
+                    (false, Some(minutes)) => {
+                        templates::hours_sold(entry, minutes, &slot, paid, web_url)
+                    }
+                    (false, None) => templates::sold(entry, &slot, paid, web_url),
                 };
                 for recipient in recipients(conn, &account).await? {
                     out.push(Addressed {
