@@ -151,7 +151,10 @@
       return true;
     }
     if (type === "time.slot_won") {
-      showRefresh("This slot was just sold");
+      // A trial is sold beside the page's own slot, which stays for sale: only the starts behind it
+      // may have moved.
+      const trial = payload?.sale_type === "trial";
+      showRefresh(trial ? "Some of this seller's time was just taken" : "This slot was just sold");
       // A fixed price's printed starts may now be taken: no offer is bought at a start this page
       // no longer knows. A reload prints the next ones.
       root.setAttribute("data-offers-stale", "");
