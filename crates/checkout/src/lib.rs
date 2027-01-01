@@ -95,8 +95,8 @@ pub const LEGAL_VERSIONS: LegalVersions = LegalVersions {
     // sentence, and D35's no-quality-warranty sentence on the time-purchase SKU — the one thing the
     // ruling's own copy says must be shown "every time, not once", so it is on the surface a buyer
     // passes through on the way to paying, not only on `/pricing` and the manifesto. A trial has its
-    // own set (`for_trial`).
-    disclosures: "2027-01-01",
+    // own set (`for_trial`), and so has a purchase of hours that expire (`for_pool`).
+    disclosures: "2027-01-02",
 };
 
 /// The job kind that releases a refused or abandoned hold at the rail.

@@ -726,7 +726,10 @@ async fn a_sale_of_hours_is_paid_once_and_pays_nobody_yet() {
 
     assert_eq!(sale.end_at - sale.start_at, Duration::days(90));
     let last_day = sale.end_at.date();
-    let line = format!("Unused hours expire on {last_day} and are paid to the seller.");
+    let line = format!(
+        "Unused hours of your first block are refundable within 30 days. Unused hours expire on \
+         {last_day} and are paid to the seller."
+    );
     assert!(shown.to_string().contains(&line), "{shown}");
     assert!(
         !shown.to_string().contains("No refunds for unused time"),

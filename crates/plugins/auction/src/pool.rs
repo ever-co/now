@@ -78,13 +78,15 @@ pub const NOT_WITH_ESCROW: &str = "pool sales are already paid after the work is
 pub const FIXED_PRICE_ONLY: &str = "pool settlement works with a fixed price, and this listing is \
                                     sold by auction";
 /// What becomes of the hours nobody used, when the day is not known yet.
-pub const UNUSED_HOURS_EXPIRE: &str = "Unused hours expire and are paid to the seller.";
+pub const UNUSED_HOURS_EXPIRE: &str = "Unused hours of your first block are refundable within 30 \
+                                       days. Unused hours expire and are paid to the seller.";
 
-/// The checkout's line on a pool, in place of D89's: the same with its last day.
+/// The checkout's line on a pool, in place of D89's (FR-027): the same with its last day.
 #[must_use]
 pub fn unused_hours_line(expires_at: OffsetDateTime) -> String {
     format!(
-        "Unused hours expire on {} and are paid to the seller.",
+        "Unused hours of your first block are refundable within {MONEY_BACK_DAYS} days. Unused \
+         hours expire on {} and are paid to the seller.",
         expires_at.date()
     )
 }
@@ -290,6 +292,12 @@ impl Pool {
     #[must_use]
     pub const fn minutes_left(&self) -> i32 {
         self.minutes_total - self.drawn_minutes - self.refunded_minutes
+    }
+
+    /// Whether its hours are being used: it has begun and has not ended.
+    fn in_use(&self, now: OffsetDateTime) -> bool {
+        let has_begun = now >= self.starts_at || self.drawn_minutes > 0;
+        self.status == Status::Active && has_begun && now < self.expires_at
     }
 
     /// The price neither paid out nor returned.
@@ -530,10 +538,7 @@ pub(crate) async fn is_running(
     now: OffsetDateTime,
 ) -> Result<bool> {
     let pool = of_slot(conn, slot_id).await?;
-    Ok(pool.is_some_and(|pool| {
-        let has_begun = now >= pool.starts_at || pool.drawn_minutes > 0;
-        pool.status == Status::Active && has_begun && now < pool.expires_at
-    }))
+    Ok(pool.is_some_and(|pool| pool.in_use(now)))
 }
 
 /// Locks the sales and reads their pools, the first to expire first.

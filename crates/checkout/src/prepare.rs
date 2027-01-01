@@ -1141,10 +1141,6 @@ fn return_url(web_url: &str, checkout: &CheckoutRow) -> String {
 }
 
 fn disclosures_for(checkout: &CheckoutRow, quote: &Quote) -> Disclosures {
-    let unused = checkout
-        .purchase_quote
-        .as_ref()
-        .and_then(|quote| quote["block_is_what_you_bought"].as_str());
     disclosures::for_kind(
         checkout.kind,
         checkout.seller.as_deref(),
@@ -1152,7 +1148,7 @@ fn disclosures_for(checkout: &CheckoutRow, quote: &Quote) -> Disclosures {
         quote.block,
         checkout.lane,
         checkout.charged,
-        unused,
+        checkout.purchase_quote.as_ref(),
     )
 }
 
