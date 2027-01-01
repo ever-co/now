@@ -33,6 +33,7 @@ use ever_now_plugin_auction::{MANIFEST as AUCTION, service};
 use ever_now_plugin_feedback::MANIFEST as FEEDBACK;
 use ever_now_plugin_host::MoneyScope;
 use ever_now_plugin_mail_resend::{DRAIN_BATCH, DrainReport, PROVIDER_HOLD, drain_pass};
+use ever_now_plugin_trials::{EXPIRE_JOB, MANIFEST as TRIALS};
 use sqlx::{Acquire, PgPool};
 use time::OffsetDateTime;
 use tracing::{info, warn};
@@ -220,6 +221,7 @@ async fn run_job(
         "slot.started" => announce_block_started(&mut tx, scope, payload).await?,
         "escrow.release" => release_escrow(&mut tx, scope, payload).await?,
         "feedback.reveal" => announce_feedback(&mut tx, scope, payload).await?,
+        EXPIRE_JOB => expire_trial(&mut tx, scope, payload).await?,
         other => {
             return Err(JobFailure::Park(format!(
                 "no handler for job kind `{other}`"
@@ -367,6 +369,48 @@ async fn announce_feedback(
     info!(
         block = announced.block_id,
         "feedback pair announced at its deadline"
+    );
+    Ok(None)
+}
+
+/// The `trial.expire` job (spec 040 FR-010): an application nobody decided, or an approval nobody
+/// paid, runs out at its deadline, and the operator window an approval held is free again in the same
+/// transaction. It charges nothing and returns nothing, because nothing was taken.
+async fn expire_trial(
+    tx: &mut sqlx::PgConnection,
+    scope: &MoneyScope,
+    payload: &serde_json::Value,
+) -> Timed {
+    let Some(id) = payload.get("application").and_then(|value| value.as_str()) else {
+        return Err(JobFailure::Park(
+            "trial.expire payload names no application".to_owned(),
+        ));
+    };
+    let expired = match ever_now_plugin_trials::expire_due(tx, id)
+        .await
+        .map_err(retry)?
+    {
+        ever_now_plugin_trials::Expiry::Due(expired) => expired,
+        ever_now_plugin_trials::Expiry::Later(at) => return Ok(Some(at)),
+        ever_now_plugin_trials::Expiry::Never => return Ok(None),
+    };
+    ever_now_plugin_auction::operator::release(
+        tx,
+        ever_now_plugin_auction::operator::Holder::Trial(id),
+        OffsetDateTime::now_utc(),
+    )
+    .await
+    .map_err(retry)?;
+    let effects = ever_now_checkout::sale_facts::fill(tx, expired.effects)
+        .await
+        .map_err(retry)?;
+    ever_now_plugin_host::apply(tx, TRIALS.id, TRIALS.capabilities, scope, &effects)
+        .await
+        .map_err(retry)?;
+    info!(
+        application = id,
+        seller = expired.application.seller_handle,
+        "trial application ran out"
     );
     Ok(None)
 }
