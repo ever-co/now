@@ -11,6 +11,7 @@
 //!
 //! Text a model has judged, in this submission or an earlier one of the same bytes: asking until it
 //! says something else is how a held line gets past a screen ([`crate::moderation::decide_once`]).
+//! Nor text a person refused the same owner elsewhere.
 //!
 //! # Several processes
 //!
@@ -22,8 +23,8 @@ use std::time::Duration;
 use axum::http::StatusCode;
 use ever_now_core::EverNowError;
 use ever_now_moderation_api::FailureClass;
-use ever_now_plugin_moderation_ai::store::{self, UnjudgedHold};
-use sqlx::Acquire as _;
+use ever_now_plugin_moderation_ai::store::{self, NewSubmission, UnjudgedHold};
+use sqlx::{Acquire as _, PgConnection};
 use time::OffsetDateTime;
 use tokio_util::sync::CancellationToken;
 
@@ -77,6 +78,9 @@ pub async fn recheck(
         Err(EverNowError::Conflict(_)) => return Ok(Rechecked::Overtaken),
         Err(error) => return Err(unavailable(error)),
     };
+    if refused_meanwhile(&mut tx, &hold.submission).await? {
+        return Ok(Rechecked::Overtaken);
+    }
     let judged = store::judge(&mut tx, &pending, &verdict, &meta, now)
         .await
         .map_err(unavailable)?;
@@ -104,6 +108,23 @@ pub async fn recheck(
     };
     tx.commit().await.map_err(unavailable)?;
     Ok(outcome)
+}
+
+/// Whether a person refused these words to this owner while the screen was being asked.
+async fn refused_meanwhile(
+    tx: &mut PgConnection,
+    submission: &NewSubmission,
+) -> Result<bool, (StatusCode, String)> {
+    let prior = store::prior_decision(
+        tx,
+        submission.surface,
+        &submission.subject_id,
+        submission.subject_owner.as_deref(),
+        &submission.content,
+    )
+    .await
+    .map_err(unavailable)?;
+    Ok(prior.is_some_and(|prior| !prior.publishes()))
 }
 
 fn unavailable(error: impl std::fmt::Display) -> (StatusCode, String) {

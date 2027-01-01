@@ -21,8 +21,8 @@ use axum::{
 use ever_now_api::recheck::{ACTOR, Rechecked, recheck};
 use ever_now_api::{AppState, plugins, router};
 use ever_now_db::{PgPool, apply as apply_migrations, connect};
-use ever_now_moderation_api::{Category, FailureClass, Verdict, fake::FixedScreen};
-use ever_now_plugin_moderation_ai::store::{self, UnjudgedHold};
+use ever_now_moderation_api::{Category, FailureClass, Surface, Verdict, fake::FixedScreen};
+use ever_now_plugin_moderation_ai::store::{self, NewSubmission, ScreenMeta, UnjudgedHold};
 use ever_now_realtime::Hub;
 use serde_json::{Value, json};
 use sqlx::{Acquire as _, PgConnection, Row as _};
@@ -461,4 +461,57 @@ async fn every_waiting_text_gets_its_turn() {
         .expect("the queue")
         .expect("a hold");
     assert!(past_the_end.submission_id <= ids[0], "and starts again");
+}
+
+/// Files a text straight into the store, held by an outage.
+async fn filed(conn: &mut PgConnection, submission: &NewSubmission) -> String {
+    let meta = ScreenMeta {
+        model: "test-model".to_owned(),
+        provider: None,
+        policy_version: "test-policy".to_owned(),
+        latency_ms: None,
+    };
+    store::record(conn, submission, &OUTAGE, &meta, OffsetDateTime::now_utc())
+        .await
+        .expect("a filed text")
+        .submission_id
+}
+
+/// A person who refuses a label refuses it on the seller's other link too: the screen is not asked
+/// about that one, and an answer on its way when they refused publishes nothing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_text_a_person_refused_elsewhere_is_not_published() {
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+    let owner = unique("rctwin");
+    let label = |link: String| {
+        NewSubmission::new(Surface::ExternalLink, "link.label", link, "The same words.")
+            .owned_by(&owner)
+    };
+    let one = filed(&mut conn, &label(unique("link"))).await;
+    let two = filed(&mut conn, &label(unique("link"))).await;
+    let asked = offered(&mut conn, &two).await.expect("offered so far");
+
+    let no = Some("Not on a public page.");
+    store::settle(
+        &mut conn,
+        &one,
+        false,
+        "staff",
+        no,
+        OffsetDateTime::now_utc(),
+    )
+    .await
+    .expect("a refusal");
+
+    assert!(offered(&mut conn, &two).await.is_none());
+    let outcome = recheck(&answering(&pool, Verdict::Pass), &asked)
+        .await
+        .expect("asked");
+    assert_eq!(outcome, Rechecked::Overtaken);
+    let record = record(&mut conn, &two).await;
+    assert_eq!(
+        (record.state.as_str(), record.verdict.as_str()),
+        ("held", "unavailable")
+    );
 }
