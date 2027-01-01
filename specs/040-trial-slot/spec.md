@@ -3,11 +3,15 @@
 **Status**: Approved. The trial's **shape** follows the listing's settlement — a 240-minute pool on a pool
 listing (D123, Feature 039), else a block of up to 4 hours — so the trial ships either way.
 
-**Built so far**: phase A of [plan.md](plan.md), applications and decisions over the API (FR-001 to FR-010).
-Paying for an approved trial (phase B) and every screen (phase C) are not built, so an approved application
-runs out unpaid. Two things the build adds to the text below: a seller whose next start is an operator window
-is asked for one at approval and answers `409 no_start` with none, and the payment deadline is never later
-than the end of the held window, because a hold is worth nothing after it.
+**Built so far**: phases A and B of [plan.md](plan.md): applications and decisions over the API (FR-001 to
+FR-010), and the money path on a block listing (FR-011 to FR-016, FR-018). The screens (phase C) are not built,
+and neither is the trial of a pool listing (FR-017), which waits for Feature 039. What the build adds to the
+text below: a seller whose next start is an operator window is asked for one at approval and answers
+`409 no_start` with none; the payment deadline is never later than the end of the held window, because a hold is
+worth nothing after it; a trial sold beside an open auction round starts after that round's own block, so its
+bidders keep the start they were shown; the whole fee is authorised first and captured by the booking, so a
+payment that comes too late is released rather than refunded; and a payment the card's bank declines after the
+booking ends the application as `expired`.
 
 **Rulings** ([register](../../docs/decisions/rulings.md)): **D124** — a free trial is possible but gated: the buyer applies, the seller approves, and
 the buyer pays a nominal non-refundable verification fee by card; up to 4 operated agent-hours, one per company
