@@ -156,6 +156,15 @@ describe("a buyer's hours", () => {
     expect((await page()).body.textContent).toContain("one block of time");
   });
 
+  it("does not say a purchase is missing when the API could not be asked", async () => {
+    const problem = { code: "upstream", detail: "upstream: postgres", status: 503 };
+    answer = { status: 503, body: problem };
+    const text = (await page()).body.textContent;
+    expect(text).toContain("could not be loaded");
+    expect(text).not.toContain("You have no purchase");
+    expect(statuses).toContain(503);
+  });
+
   it("asks a visitor to sign in, and brings them back here", async () => {
     session = undefined;
     const shown = await page();
