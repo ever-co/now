@@ -103,6 +103,12 @@ worker reads none of them, because each application keeps its own deadlines. Nob
 | `EVER_NOW_TRIAL_PAY_BY_HOURS`  | `48`    | How long an approved applicant has to pay. Then the application expires and the start is free again. |
 | `EVER_NOW_TRIAL_DECIDE_BY_DAYS` | `14`   | How long a seller has to decide. Then the application expires.                            |
 
+#### Hours paid out as they are used (spec 039)
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `EVER_NOW_REFUND_REPORT_WAIT` | `60` | Minutes a buyer's 30-day money-back waits for the seller's last usage reports before the unused hours are counted. 0 to 1440; the API refuses to start on any other value. |
+
 #### Sign in with Ever ID (spec 044)
 
 An OIDC client registered at Ever ID (ZITADEL): a confidential web client, authorization code + PKCE S256,

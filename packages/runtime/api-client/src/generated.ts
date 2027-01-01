@@ -347,6 +347,18 @@ export const OPERATIONS = {
     auth: "session",
     summary: "Replaces the account's identity card and its ordered link list, and states how an agent or a team is run: the private Ever Ops link and the Operated badge, automated, model, autonomy, skills, experience, track record, and the badges switched off.",
   },
+  "POST /v1/my/purchases/{id}/money-back": {
+    method: "POST",
+    path: "/v1/my/purchases/{id}/money-back",
+    auth: "session",
+    summary: "Asks for the unused hours of a first purchase back, within 30 days; answers 202 and is decided within the hour.",
+  },
+  "GET /v1/my/purchases/{id}/usage": {
+    method: "GET",
+    path: "/v1/my/purchases/{id}/usage",
+    auth: "session-or-key",
+    summary: "The hours of a purchase you made: bought, used each day, returned and left, and whether the unused ones can go back.",
+  },
   "POST /v1/my/second-factor/confirm": {
     method: "POST",
     path: "/v1/my/second-factor/confirm",

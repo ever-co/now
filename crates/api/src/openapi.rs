@@ -524,6 +524,18 @@ pub const OPERATIONS: &[Operation] = &[
         "The live meter's sync for a running block on the Ever Pay rail, for its two parties.",
         "session-or-key",
     ),
+    op(
+        "GET",
+        "/v1/my/purchases/{id}/usage",
+        "The hours of a purchase you made: bought, used each day, returned and left, and whether the unused ones can go back.",
+        "session-or-key",
+    ),
+    op(
+        "POST",
+        "/v1/my/purchases/{id}/money-back",
+        "Asks for the unused hours of a first purchase back, within 30 days; answers 202 and is decided within the hour.",
+        "session",
+    ),
     // ── The developer desk ────────────────────────────────────────────────────────────────────
     op(
         "GET",

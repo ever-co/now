@@ -83,6 +83,7 @@ const MODULES: &[(&str, &str)] = &[
     ("payouts", include_str!("../src/payouts.rs")),
     ("profiles", include_str!("../src/profiles.rs")),
     ("providers", include_str!("../src/providers.rs")),
+    ("purchases", include_str!("../src/purchases.rs")),
     ("relay", include_str!("../src/relay.rs")),
     ("search", include_str!("../src/search.rs")),
     (

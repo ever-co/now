@@ -287,6 +287,18 @@ const GROUPS: readonly Group[] = [
       },
       {
         method: "GET",
+        path: "/v1/my/purchases/{id}/usage",
+        what: "The hours of one purchase you made from a listing whose settlement is pool: bought, used, refunded and remaining minutes, the day they expire, status, and days with each day's accepted minutes and the seller's work_summary. money_back.state is available (with the last day to ask), asked (with decided_by), returned, or unavailable with the reason. 422 not_a_pool for a purchase of one block of time.",
+        auth: "session or key; 404 to anyone but the buyer.",
+      },
+      {
+        method: "POST",
+        path: "/v1/my/purchases/{id}/money-back",
+        what: "Asks for the unused hours of your first purchase from a seller back, within 30 days of it. Answers 202 with decided_by: the seller's last usage reports are waited for, an hour at most, then what nobody used is refunded with its share of the buyer fee and the purchase ends. Asking again before the decision answers the same. Refused with 422 and nothing changed: not_covered after 30 days or on a later purchase, nothing_unused, cancel_instead before the start of hours nobody has used (cancelling returns the whole payment), pool_expired, pool_refunded, pool_frozen while a problem you reported is looked at, pool_unpaid, or not_a_pool.",
+        auth: "session required; an API key is refused with 403. 404 to anyone but the buyer.",
+      },
+      {
+        method: "GET",
         path: "/v1/my/wallet",
         what: "Earnings, holds, refusals and payout tier, read out of the ledger at request time. Not a balance: Ever Now holds no stored value, so the figure is computed from the ledger rather than sitting in an account with Ever Now's name on it. earned_minor is everything ever settled to you for work sold, less any settlement later unwound; trial_fees_minor is the fees of your paid trials, less any given back, all of it yours and kept apart because a trial's fee is not a price of time; paid_out_minor is everything that has left toward you and stayed gone (a transfer the rail declined is reversed and the pair nets to nothing), so neither figure counts money that came back. balance_minor is earned_minor and trial_fees_minor less paid_out_minor. A trial's fee is held from its payment until the guard has passed since the trial started. Of that balance, held_minor is what is still inside the payout guard for your tier, and frozen_minor is what a buyer has refused, and frozen_slots says how many sales. Those two are DIFFERENT facts: a hold runs out on a clock and a refusal runs out when somebody decides, so a refusal does not become payable by waiting. available_minor is the balance less the union of the two, subtracting once the money that is both. frozen_minor is the one figure here that is not derived from the ledger, because a refusal deliberately moves no money. The rail side of a payout is its own pair of routes above (/v1/my/payouts and /v1/my/payouts/onboard).",
         auth: "session required; 409 until a handle is claimed.",
@@ -1029,7 +1041,7 @@ const GROUPS: readonly Group[] = [
       {
         method: "POST",
         path: "/v1/slots/{id}/dispute",
-        what: "The buyer's refusal: it freezes the slot for resolution. No money moves at this step, ever.",
+        what: "The buyer's refusal: it freezes the slot for resolution. No money moves at this step, ever. A block can be refused once it has ended; hours that are used over weeks can be refused at any time from their start, and their reports and payouts stop until it is answered.",
         body: "buyer, note (optional)",
         auth: "the same rule as confirm: a live session, always, and no configuration relaxes it.",
       },

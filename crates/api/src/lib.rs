@@ -45,6 +45,7 @@ pub mod plugins;
 pub mod problem;
 pub mod profiles;
 pub mod providers;
+pub mod purchases;
 pub mod relay;
 pub mod rename_seller;
 pub mod roster;
@@ -176,6 +177,9 @@ pub struct AppState {
     /// What a trial costs here and its deadlines (spec 040 FR-002, `EVER_NOW_TRIAL_*`). Read ONCE at
     /// boot like every other posture; `main` refuses to boot on a value it cannot honour.
     pub trial_policy: ever_now_plugin_trials::TrialPolicy,
+    /// How long a buyer's money-back waits for the seller's last usage reports (spec 039 FR-020,
+    /// `EVER_NOW_REFUND_REPORT_WAIT`). Read once at boot, as the trial terms are.
+    pub refund_report_wait: time::Duration,
     /// The longest a live stream holds back a `sys.resync` for a gap, each stream choosing its own
     /// moment in `[0, resync_spread)` ([`sse::RESYNC_SPREAD`] unless a test shortens it).
     pub resync_spread: std::time::Duration,
@@ -217,6 +221,10 @@ impl AppState {
                 tracing::error!(%error, "the trial terms are invalid; using the defaults");
                 ever_now_plugin_trials::TrialPolicy::defaults()
             });
+        let refund_report_wait = purchases::wait_from_env().unwrap_or_else(|error| {
+            tracing::error!(%error, "the wait before a money-back is invalid; using an hour");
+            purchases::DEFAULT_WAIT
+        });
         Self {
             hub,
             pool: None,
@@ -279,6 +287,7 @@ impl AppState {
             sign_in: std::sync::Arc::new(sign_in),
             handoff_origins: std::sync::Arc::new(handoff_origins),
             trial_policy,
+            refund_report_wait,
             resync_spread: sse::RESYNC_SPREAD,
         }
     }
@@ -296,6 +305,14 @@ impl AppState {
     #[must_use]
     pub const fn with_trial_policy(mut self, policy: ever_now_plugin_trials::TrialPolicy) -> Self {
         self.trial_policy = policy;
+        self
+    }
+
+    /// Installs how long a money-back waits for the seller's reports: the value the composition root
+    /// already validated, or a test's own.
+    #[must_use]
+    pub const fn with_refund_report_wait(mut self, wait: time::Duration) -> Self {
+        self.refund_report_wait = wait;
         self
     }
 
@@ -645,6 +662,11 @@ fn my_slot_routes() -> Router<AppState> {
             get(relay::read).post(relay::post),
         )
         .route("/v1/my/slots/{id}/meter", get(meter::read))
+        .route("/v1/my/purchases/{id}/usage", get(purchases::usage))
+        .route(
+            "/v1/my/purchases/{id}/money-back",
+            post(purchases::money_back),
+        )
 }
 
 /// The seller workspace's webhook endpoints, their version pins and the event replay (spec 034

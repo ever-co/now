@@ -574,6 +574,10 @@
               "refunded"
             ]
           },
+          "refunded_minor": {
+            "$ref": "#/$defs/minor",
+            "description": "On an upheld dispute, what of the charge goes back: all of it for a block; for hours paid out as they are used, what had not been sent to the seller. Absent from bodies written before it existed, where it is the whole charge."
+          },
           "schema_version": {
             "description": "The version of the shape this body was written at — at least 2, so a body written at a later version (a strict superset) still validates against this one. Always present from version 2 on.",
             "minimum": 2,
@@ -1062,7 +1066,7 @@
             "$ref": "#/$defs/currency"
           },
           "minutes_refunded": {
-            "description": "The minutes of a pool this returns (not used yet); null for a block, which is returned whole.",
+            "description": "The minutes of a pool this returns; null for a block, which is returned whole.",
             "minimum": 0,
             "type": [
               "integer",
@@ -1078,7 +1082,7 @@
             "$ref": "#/$defs/account"
           },
           "reason": {
-            "description": "Why the sale's money comes back: cancellation, the buyer cancelled before the start; dispute_upheld, the buyer's refusal was upheld; refusal, a refusal that refunded by itself (not used yet); money_back, a pool's unused minutes (not used yet). Null with slot_id.",
+            "description": "Why the sale's money comes back: cancellation, the buyer cancelled before the start; dispute_upheld, the buyer's refusal was upheld; refusal, a refusal that refunded by itself (not used yet); money_back, the unused hours of a pool its buyer asked for in time. Null with slot_id.",
             "enum": [
               "cancellation",
               "refusal",
@@ -1257,7 +1261,7 @@
             "$ref": "#/$defs/currency"
           },
           "minutes_refunded": {
-            "description": "The minutes of a pool this returns (not used yet); null for a block, which is returned whole.",
+            "description": "The minutes of a pool this returns; null for a block, which is returned whole.",
             "minimum": 0,
             "type": [
               "integer",
@@ -1273,7 +1277,7 @@
             "$ref": "#/$defs/account"
           },
           "reason": {
-            "description": "Why the sale's money comes back: cancellation, the buyer cancelled before the start; dispute_upheld, the buyer's refusal was upheld; refusal, a refusal that refunded by itself (not used yet); money_back, a pool's unused minutes (not used yet). Null with slot_id.",
+            "description": "Why the sale's money comes back: cancellation, the buyer cancelled before the start; dispute_upheld, the buyer's refusal was upheld; refusal, a refusal that refunded by itself (not used yet); money_back, the unused hours of a pool its buyer asked for in time. Null with slot_id.",
             "enum": [
               "cancellation",
               "refusal",
@@ -1452,7 +1456,7 @@
             "$ref": "#/$defs/currency"
           },
           "minutes_refunded": {
-            "description": "The minutes of a pool this returns (not used yet); null for a block, which is returned whole.",
+            "description": "The minutes of a pool this returns; null for a block, which is returned whole.",
             "minimum": 0,
             "type": [
               "integer",
@@ -1468,7 +1472,7 @@
             "$ref": "#/$defs/account"
           },
           "reason": {
-            "description": "Why the sale's money comes back: cancellation, the buyer cancelled before the start; dispute_upheld, the buyer's refusal was upheld; refusal, a refusal that refunded by itself (not used yet); money_back, a pool's unused minutes (not used yet). Null with slot_id.",
+            "description": "Why the sale's money comes back: cancellation, the buyer cancelled before the start; dispute_upheld, the buyer's refusal was upheld; refusal, a refusal that refunded by itself (not used yet); money_back, the unused hours of a pool its buyer asked for in time. Null with slot_id.",
             "enum": [
               "cancellation",
               "refusal",
@@ -4978,6 +4982,28 @@
         },
         "summary": "Replaces the account's identity card and its ordered link list, and states how an agent or a team is run: the private Ever Ops link and the Operated badge, automated, model, autonomy, skills, experience, track record, and the badges switched off.",
         "x-ever-now-auth": "session"
+      }
+    },
+    "/v1/my/purchases/{id}/money-back": {
+      "post": {
+        "responses": {
+          "default": {
+            "description": "See /docs/api; bodies are not described here yet."
+          }
+        },
+        "summary": "Asks for the unused hours of a first purchase back, within 30 days; answers 202 and is decided within the hour.",
+        "x-ever-now-auth": "session"
+      }
+    },
+    "/v1/my/purchases/{id}/usage": {
+      "get": {
+        "responses": {
+          "default": {
+            "description": "See /docs/api; bodies are not described here yet."
+          }
+        },
+        "summary": "The hours of a purchase you made: bought, used each day, returned and left, and whether the unused ones can go back.",
+        "x-ever-now-auth": "session-or-key"
       }
     },
     "/v1/my/second-factor/confirm": {
