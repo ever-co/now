@@ -39,6 +39,7 @@ const PINNED: Record<string, string> = {
   "2026-12-06": "99e0d8ccb94ec1d452bef19b11086f25a7e5b24c7e6b933b57773a61f1a0850f",
   "2026-12-13": "4403954135cc75120fe13554bf98c37feafeeca061df5070c8bc0a4571b5d2e9",
   "2027-01-01": "0f37ad45a1fdd2d10c92bbd02e0ef81b54567732a79931ec4651843f4507fe96",
+  "2027-01-02": "111b0bdb3e22d50d8e0e073f33681a57cbc0f989869d6d90c49a8b2f5c4643ec",
 };
 
 /** `/tos` as the server renders it. */
