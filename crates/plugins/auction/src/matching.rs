@@ -204,7 +204,8 @@ async fn read_terms(conn: &mut PgConnection, sellers: &[String]) -> Result<HashM
     // `status = 'open'` admits at most one round per seller (the partial unique index, D74 §2.11).
     let rows = sqlx::query(
         "SELECT l.seller, l.block_nanos, l.floor_minor, l.currency, l.pending_floor_minor,
-                l.paused, l.escrow, l.lead_offset_nanos, l.queue_until, l.start_rule,
+                l.paused, l.escrow, l.lead_offset_nanos, l.start_rule,
+                COALESCE(r.queue_until, l.queue_until) AS queue_until,
                 l.mode, l.list_price_minor,
                 r.id AS round_id, r.block_nanos AS round_block_nanos,
                 r.floor_minor AS round_floor_minor, r.currency AS round_currency,

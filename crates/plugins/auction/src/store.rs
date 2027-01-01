@@ -506,7 +506,7 @@ pub async fn open_round(
         "SELECT id, block_nanos, floor_minor, currency, escrow, lead_offset_nanos,
                 scheduled_close, hard_cap, opened_at,
                 leader_bidder, leader_amount_minor, leader_charged_minor, leader_money_ref,
-                leader_placed_at
+                leader_placed_at, queue_until
          FROM p_auction.round WHERE seller = $1 AND status = 'open'",
     )
     .bind(&listing.seller)
@@ -560,7 +560,9 @@ pub async fn open_round(
     // seller's scheduling horizon. A seller holds only one open round at a time (D74 §2.11), so no
     // other SALE moves it underneath an open round; a block that will not be given can move it
     // BACK (spec 037 FR-027), which only lets the winner start earlier, never overlap: the start
-    // is still `max(close, queue_until) + lead`.
+    // is still `max(close, queue_until) + lead`. A paid trial is the one sale made beside an open
+    // round; it goes after the round's own slot and leaves the round the queue its bidders saw
+    // (`keep_round_queue`).
     Ok(Some(OpenAuction {
         id: row.try_get("id").map_err(upstream)?,
         seller: listing.seller.clone(),
@@ -570,7 +572,10 @@ pub async fn open_round(
         hard_cap: row.try_get("hard_cap").map_err(upstream)?,
         leader,
         escrow: row.try_get("escrow").map_err(upstream)?,
-        queue_until: listing.queue_until,
+        queue_until: row
+            .try_get::<Option<OffsetDateTime>, _>("queue_until")
+            .map_err(upstream)?
+            .unwrap_or(listing.queue_until),
         lead_offset: nanos_to_duration(row.try_get("lead_offset_nanos").map_err(upstream)?),
         operator_start: false,
     }))
@@ -746,6 +751,8 @@ pub struct Sale<'a> {
     pub pending_floor: Option<Money>,
     /// The money facts stored for a deferred settle or a refund.
     pub money: SaleMoney,
+    /// The application a trial was sold for (spec 040); `None` on every other sale.
+    pub trial: Option<&'a str>,
 }
 
 /// A fresh slot identifier.
@@ -785,7 +792,7 @@ pub async fn record_sale(conn: &mut PgConnection, sale: &Sale<'_>) -> Result<()>
              floor_minor = CASE WHEN mode = 'fixed_price' THEN floor_minor ELSE $2 END,
              pending_floor_minor = CASE WHEN mode = 'fixed_price' THEN pending_floor_minor
                                         ELSE NULL END,
-             queue_until = $3, updated_at = now()
+             queue_until = GREATEST(queue_until, $3), updated_at = now()
          WHERE seller = $1",
     )
     .bind(sale.seller)
@@ -813,10 +820,11 @@ pub async fn floor_held_by_sale(
     if listing.is_fixed_price() {
         return Ok(None);
     }
-    // A sale at a fixed price carries its lane; one by bids carries none.
+    // A sale at a fixed price carries its lane; one by bids carries none. A trial's fee was never
+    // bid, whatever the listing sells by.
     let last_sale: Option<i64> = sqlx::query_scalar(
         "SELECT amount_minor FROM p_auction.slot
-          WHERE seller = $1 AND currency = $2 AND lane IS NULL
+          WHERE seller = $1 AND currency = $2 AND lane IS NULL AND trial_application_id IS NULL
           ORDER BY created_at DESC, id DESC LIMIT 1",
     )
     .bind(&listing.seller)
@@ -839,7 +847,8 @@ pub async fn record_purchase(conn: &mut PgConnection, sale: &Sale<'_>, lane: i16
     insert_slot(conn, sale, Some(lane)).await?;
     if lane == 0 {
         sqlx::query(
-            "UPDATE p_auction.listing SET queue_until = $2, updated_at = now() WHERE seller = $1",
+            "UPDATE p_auction.listing SET queue_until = GREATEST(queue_until, $2), updated_at = now()
+              WHERE seller = $1",
         )
         .bind(sale.seller)
         .bind(sale.slot.end)
@@ -859,6 +868,35 @@ pub async fn record_purchase(conn: &mut PgConnection, sale: &Sale<'_>, lane: i16
         .map_err(upstream)?;
     }
     Ok(())
+}
+
+/// Keeps an open round's start where its bidders were shown it while a trial takes the end of the
+/// seller's queue: the round reads `queue_until` from its own row from now on. Once written it stays:
+/// a second trial sold beside the same round finds the value the first one kept.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn keep_round_queue(conn: &mut PgConnection, round: &OpenAuction) -> Result<()> {
+    sqlx::query(
+        "UPDATE p_auction.round SET queue_until = $2
+          WHERE id = $1 AND status = 'open' AND queue_until IS NULL",
+    )
+    .bind(&round.id)
+    .bind(round.queue_until)
+    .execute(&mut *conn)
+    .await
+    .map_err(upstream)?;
+    Ok(())
+}
+
+/// Records a trial in an operator window (spec 040 FR-014): the slot alone. The window is what its
+/// start is counted in, and the trial may be days ahead, so the seller's queue keeps its end and sells
+/// what comes before it. A trial that starts after the queue is [`record_purchase`]'s.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn record_windowed_trial(conn: &mut PgConnection, sale: &Sale<'_>) -> Result<()> {
+    insert_slot(conn, sale, Some(0)).await
 }
 
 /// Gives a block that will not be given back to its seller's queue.
@@ -901,7 +939,11 @@ pub async fn give_back_queue_time(conn: &mut PgConnection, slot_id: &str) -> Res
     let standing: Option<OffsetDateTime> = sqlx::query_scalar(
         "SELECT MAX(end_at) FROM p_auction.slot
           WHERE seller = $1 AND COALESCE(lane, 0) = $2 AND id <> $3
-            AND release_state NOT IN ('void', 'refunded')",
+            AND release_state NOT IN ('void', 'refunded')
+            -- A trial in an operator window never took the end of the queue (`record_windowed_trial`).
+            AND NOT (trial_application_id IS NOT NULL
+                     AND EXISTS (SELECT 1 FROM p_auction.operator_hold h
+                                  WHERE h.holder_kind = 'slot' AND h.holder_id = slot.id))",
     )
     .bind(&seller)
     .bind(lane)
@@ -959,6 +1001,7 @@ async fn insert_slot(conn: &mut PgConnection, sale: &Sale<'_>, lane: Option<i16>
         slot,
         pending_floor: _,
         ref money,
+        trial,
     } = *sale;
     sqlx::query(
         // `settled_at` is stamped here, in the same statement as the sale, for the IMMEDIATE lane
@@ -968,9 +1011,10 @@ async fn insert_slot(conn: &mut PgConnection, sale: &Sale<'_>, lane: Option<i16>
         // nothing on Ever Now observes delivery yet.
         "INSERT INTO p_auction.slot
              (id, seller, round_id, buyer, amount_minor, currency, start_at, end_at, status,
-              charged_minor, capture_ref, release_state, release_at, settled_at, lane)
+              charged_minor, capture_ref, release_state, release_at, settled_at, lane,
+              trial_application_id)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'scheduled', $9, $10, $11, $12,
-                 CASE WHEN $12::timestamptz IS NULL THEN now() ELSE NULL END, $13)",
+                 CASE WHEN $12::timestamptz IS NULL THEN now() ELSE NULL END, $13, $14)",
     )
     .bind(id)
     .bind(seller)
@@ -989,6 +1033,7 @@ async fn insert_slot(conn: &mut PgConnection, sale: &Sale<'_>, lane: Option<i16>
     })
     .bind(money.release_at)
     .bind(lane)
+    .bind(trial)
     .execute(&mut *conn)
     .await
     .map_err(upstream)?;
@@ -1202,6 +1247,8 @@ pub struct SlotRow {
     pub release_state: String,
     /// When silence releases.
     pub release_at: Option<OffsetDateTime>,
+    /// The application a trial was sold for (spec 040); `None` on every other sale.
+    pub trial: Option<String>,
 }
 
 fn slot_row_from(row: &sqlx::postgres::PgRow) -> Result<SlotRow> {
@@ -1227,6 +1274,7 @@ fn slot_row_from(row: &sqlx::postgres::PgRow) -> Result<SlotRow> {
         id,
         release_state: row.try_get("release_state").map_err(upstream)?,
         release_at: row.try_get("release_at").map_err(upstream)?,
+        trial: row.try_get("trial_application_id").map_err(upstream)?,
     })
 }
 
@@ -1237,7 +1285,7 @@ fn slot_row_from(row: &sqlx::postgres::PgRow) -> Result<SlotRow> {
 pub async fn lock_slot(conn: &mut PgConnection, slot_id: &str) -> Result<Option<SlotRow>> {
     let Some(row) = sqlx::query(
         "SELECT id, seller, buyer, amount_minor, currency, charged_minor, capture_ref,
-                release_state, release_at
+                release_state, release_at, trial_application_id
          FROM p_auction.slot WHERE id = $1 FOR UPDATE",
     )
     .bind(slot_id)
@@ -1427,7 +1475,7 @@ pub async fn lock_slot_by_capture(
 ) -> Result<Option<SlotRow>> {
     let Some(row) = sqlx::query(
         "SELECT id, seller, buyer, amount_minor, currency, charged_minor, capture_ref,
-                release_state, release_at
+                release_state, release_at, trial_application_id
          FROM p_auction.slot WHERE capture_ref = $1 FOR UPDATE",
     )
     .bind(capture_ref)
@@ -1525,7 +1573,8 @@ pub async fn transfer_key(conn: &mut PgConnection, slot_id: &str) -> Result<Opti
 
 /// The price of everything `buyer` won since `since`, minor units: D115's buyer volume (FR-003).
 ///
-/// One row per won sale, at its price (the fee is not volume). A refunded sale is removed, and so
+/// One row per won sale, at its price (the fee is not volume). A trial's fee is no price of time, so
+/// it is not volume either (spec 040 FR-013). A refunded sale is removed, and so
 /// is a sale whose capture the rail declined or failed: the buyer never paid for it, so it cannot
 /// move them toward the Pro rate. A capture still in flight counts, because the sale stands until
 /// the rail says otherwise. Beaten bids never made a slot and never count; rank claims and
@@ -1544,6 +1593,7 @@ pub async fn buyer_volume_since(
            LEFT JOIN ever_now_rail_call rc ON rc.movement_key = $3 || s.capture_ref
           WHERE s.buyer = $1
             AND s.created_at >= $2
+            AND s.trial_application_id IS NULL
             AND s.release_state <> 'refunded'
             AND (rc.state IS NULL OR rc.state NOT IN ('declined', 'failed_permanent', 'parked'))",
     )
@@ -1616,6 +1666,86 @@ pub async fn slot_of_capture(conn: &mut PgConnection, capture_ref: &str) -> Resu
         .fetch_optional(&mut *conn)
         .await
         .map_err(upstream)
+}
+
+/// The application the sale of a capture was a trial for; `None` for every other sale.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn trial_of_capture(
+    conn: &mut PgConnection,
+    capture_ref: &str,
+) -> Result<Option<String>> {
+    sqlx::query_scalar("SELECT trial_application_id FROM p_auction.slot WHERE capture_ref = $1")
+        .bind(capture_ref)
+        .fetch_optional(&mut *conn)
+        .await
+        .map(Option::flatten)
+        .map_err(upstream)
+}
+
+/// The standing sale of a trial application, if it has one: neither void nor refunded.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn slot_of_trial(
+    conn: &mut PgConnection,
+    application_id: &str,
+) -> Result<Option<String>> {
+    sqlx::query_scalar(
+        "SELECT id FROM p_auction.slot
+          WHERE trial_application_id = $1 AND release_state NOT IN ('void', 'refunded')",
+    )
+    .bind(application_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(upstream)
+}
+
+/// A trial whose fee the seller has been credited, as the wallet needs it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CreditedTrial {
+    /// The fee.
+    pub fee: Money,
+    /// When the seller was credited.
+    pub settled_at: OffsetDateTime,
+    /// When the trial starts: the fee is paid out counting from here (spec 040 FR-015).
+    pub start_at: OffsetDateTime,
+}
+
+/// The seller's trials that start after `since` and whose fee still stands.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure; [`EverNowError::Invalid`] on an unreadable currency.
+pub async fn trials_starting_after(
+    conn: &mut PgConnection,
+    seller: &str,
+    since: OffsetDateTime,
+) -> Result<Vec<CreditedTrial>> {
+    let rows = sqlx::query(
+        "SELECT amount_minor, currency, settled_at, start_at FROM p_auction.slot
+          WHERE seller = $1 AND trial_application_id IS NOT NULL AND settled_at IS NOT NULL
+            AND start_at > $2 AND release_state <> 'refunded'
+          ORDER BY start_at",
+    )
+    .bind(seller)
+    .bind(since)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(upstream)?;
+    rows.iter()
+        .map(|row| {
+            let code: String = row.try_get("currency").map_err(upstream)?;
+            Ok(CreditedTrial {
+                fee: Money::from_minor(
+                    row.try_get("amount_minor").map_err(upstream)?,
+                    Currency::from_code(&code)?,
+                ),
+                settled_at: row.try_get("settled_at").map_err(upstream)?,
+                start_at: row.try_get("start_at").map_err(upstream)?,
+            })
+        })
+        .collect()
 }
 
 /// What the rail said about the capture that is supposed to fund a transfer.
@@ -2237,8 +2367,10 @@ pub async fn recent_sales(conn: &mut PgConnection, limit: i64) -> Result<Vec<Sal
         // same microsecond came back in whatever order the plan produced, so the same feed read
         // twice could differ — and this list is TRUNCATED after a merge, so an unstable order is
         // an unstable membership, not merely an unstable sequence.
+        // A trial is not here: the feed shows what time sold for, and its fee is not that.
         "SELECT seller, COALESCE(charged_minor, amount_minor) AS amount_minor, currency, created_at
          FROM p_auction.slot
+         WHERE trial_application_id IS NULL
          ORDER BY created_at DESC, id DESC
          LIMIT $1",
     )

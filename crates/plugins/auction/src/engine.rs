@@ -862,7 +862,7 @@ fn fixed_price_facts(
 
 /// A length in hours as a JSON number: an integer for whole hours, else to four decimals — a
 /// duration, not money, carried at the precision a rate is quoted to.
-fn block_hours(length: Duration) -> serde_json::Value {
+pub(crate) fn block_hours(length: Duration) -> serde_json::Value {
     let minutes = length.whole_minutes();
     if minutes % 60 == 0 {
         return serde_json::json!(minutes / 60);
@@ -1255,7 +1255,7 @@ pub struct PendingRelease {
 /// Addressed by capture reference, like the release and transfer jobs: it is the sale's identity,
 /// it survives a replayed purchase as the SAME sale, and it is what the notification fan-out
 /// dedupes on. A payload naming the slot id would need a second lookup to find the same row.
-fn ended_job(capture_ref: &str, ends: OffsetDateTime) -> JobSpec {
+pub(crate) fn ended_job(capture_ref: &str, ends: OffsetDateTime) -> JobSpec {
     JobSpec::at(
         ENDED_JOB,
         serde_json::json!({ "capture_ref": capture_ref }),
@@ -1296,7 +1296,7 @@ fn close_sale_event(
 }
 
 /// The job that announces a block's start, due at the start itself — [`ended_job`]'s twin.
-fn started_job(capture_ref: &str, starts: OffsetDateTime) -> JobSpec {
+pub(crate) fn started_job(capture_ref: &str, starts: OffsetDateTime) -> JobSpec {
     JobSpec::at(
         STARTED_JOB,
         serde_json::json!({ "capture_ref": capture_ref }),
@@ -1306,17 +1306,17 @@ fn started_job(capture_ref: &str, starts: OffsetDateTime) -> JobSpec {
 
 /// One sale, as [`slot_won_data`] publishes it — grouped because half of these are money and two
 /// transposed amounts would still compile.
-struct SoldFacts<'a> {
-    sale: &'a str,
-    auction: Option<&'a str>,
-    seller: &'a str,
-    buyer: &'a str,
-    amount: Money,
-    charged: Money,
-    escrow: bool,
-    slot: SlotCommitment,
-    sale_type: &'static str,
-    starts_kind: &'static str,
+pub(crate) struct SoldFacts<'a> {
+    pub(crate) sale: &'a str,
+    pub(crate) auction: Option<&'a str>,
+    pub(crate) seller: &'a str,
+    pub(crate) buyer: &'a str,
+    pub(crate) amount: Money,
+    pub(crate) charged: Money,
+    pub(crate) escrow: bool,
+    pub(crate) slot: SlotCommitment,
+    pub(crate) sale_type: &'static str,
+    pub(crate) starts_kind: &'static str,
 }
 
 /// The `time.slot_won` payload this plugin owns, schema version 2 (spec 033 FR-005).
@@ -1346,7 +1346,7 @@ struct SoldFacts<'a> {
 /// is composed — so both are `null` at sale on both lanes, and the settlement and payout lines carry
 /// them. The rest are fields whose owners are not built yet: present and `null`,
 /// so a consumer can write its handler against the whole shape today.
-fn slot_won_data(facts: &SoldFacts<'_>) -> serde_json::Value {
+pub(crate) fn slot_won_data(facts: &SoldFacts<'_>) -> serde_json::Value {
     let mut data = serde_json::json!({
         "schema_version": SALE_SCHEMA_VERSION,
         "sale": facts.sale,
@@ -1554,13 +1554,16 @@ fn resolution_refund_key(pending: &PendingRelease) -> String {
 const DISPUTE_REFUND: &str = ":dispute-refund";
 /// What [`cancellation_refund_key`] appends to the slot id.
 const CANCEL_REFUND: &str = ":buyer-cancel-refund";
+/// What [`seller_cancellation_refund_key`] appends to the slot id.
+const SELLER_CANCEL_REFUND: &str = ":seller-cancel-refund";
 
 /// Why a refund returns the money of a SOLD slot — the refunds a seller is told of (spec 033
 /// FR-013). A refund of money that never bought a slot (a displaced leader's charge, a refused
 /// prepaid payment) has no reason here, because it has no seller to tell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SaleRefund {
-    /// The buyer cancelled before the block started (D74 §2.10).
+    /// The sale was called off before it started: by the buyer (D74 §2.10), or a trial by its
+    /// seller (spec 040 FR-016).
     Cancellation,
     /// The buyer's refusal refunded the charge by itself (D76). Not built: a refusal today
     /// freezes the gate and its resolution books the refund as [`Self::DisputeUpheld`] — see
@@ -1599,6 +1602,7 @@ impl SaleRefund {
 pub fn sale_refund(idempotency_key: &str) -> Option<(&str, SaleRefund)> {
     [
         (CANCEL_REFUND, SaleRefund::Cancellation),
+        (SELLER_CANCEL_REFUND, SaleRefund::Cancellation),
         (DISPUTE_REFUND, SaleRefund::DisputeUpheld),
     ]
     .into_iter()
@@ -1626,6 +1630,12 @@ pub fn sale_refund(idempotency_key: &str) -> Option<(&str, SaleRefund)> {
 /// so there is no instant at which both are admissible for the same slot.
 fn cancellation_refund_key(pending: &PendingRelease) -> String {
     format!("{}{CANCEL_REFUND}", pending.slot_id)
+}
+
+/// The key a seller's cancellation of a trial refunds under: another cause, so another key, for the
+/// reason [`cancellation_refund_key`] gives.
+pub(crate) fn seller_cancellation_refund_key(pending: &PendingRelease) -> String {
+    format!("{}{SELLER_CANCEL_REFUND}", pending.slot_id)
 }
 
 /// Where that refund's movement will be found, for a surface that wants to say where the money is.

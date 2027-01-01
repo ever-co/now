@@ -875,6 +875,7 @@ fn sale<'a>(
             capture_ref: unique("cap"),
             release_at,
         },
+        trial: None,
     }
 }
 

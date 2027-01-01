@@ -317,6 +317,7 @@ async fn place_buy_now(
                         capture_ref: capture_ref.clone(),
                         release_at,
                     },
+                    trial: None,
                 },
             )
             .await?;
@@ -441,7 +442,7 @@ pub async fn round_terms(
 }
 
 /// The first start, preferring the window `own` already holds (the start that holder was shown).
-async fn preferred_start(
+pub(crate) async fn preferred_start(
     conn: &mut PgConnection,
     seller: &str,
     windows: &[Window],
@@ -562,7 +563,7 @@ fn bind_close_job(effects: &Effects, round: Option<&str>) -> Effects {
 
 /// Whether this caller holds the bid's idempotency key, or lost the race for it.
 #[derive(Debug)]
-enum KeyTaken {
+pub(crate) enum KeyTaken {
     /// The key is this caller's; the writes it decided on may proceed.
     Ours,
     /// Another transaction committed the identical bid under this key first, and its stored answer
@@ -609,7 +610,7 @@ async fn take_key(
 /// [`take_key`] for any request kept in `p_auction.bid_claim` — a bid or a fixed-price purchase,
 /// which share the table and are told apart by their fingerprints' domains — refusing a mismatch
 /// with `refuse`.
-async fn take_key_as(
+pub(crate) async fn take_key_as(
     conn: &mut PgConnection,
     seller: &str,
     idempotency_key: &str,
@@ -740,6 +741,7 @@ pub async fn close_due(
                         capture_ref: capture_ref.clone(),
                         release_at,
                     },
+                    trial: None,
                 },
             )
             .await?;
@@ -1103,6 +1105,7 @@ async fn book_purchase(
                 capture_ref: capture_ref.clone(),
                 release_at,
             },
+            trial: None,
         },
         sold.start.lane,
     )
@@ -1580,6 +1583,9 @@ pub async fn dispute_release(
             "only the slot's buyer holds this gate",
         ));
     }
+    if slot.trial.is_some() {
+        return Err(EverNowError::invalid(crate::trial::NOT_REFUNDABLE));
+    }
     // A refusal is admitted while the capture is PARKED (its outcome unknown), deliberately:
     // it moves no money — it freezes the gate and records why — and the buyer's right
     // to it lasts only as long as the window, so refusing it while a person reconciles the call
@@ -1688,6 +1694,9 @@ pub async fn cancel_before_start(
         return Err(EverNowError::invalid(
             "only the buyer who bought this block can cancel it",
         ));
+    }
+    if slot.trial.is_some() {
+        return Err(EverNowError::invalid(crate::trial::NOT_REFUNDABLE));
     }
     refuse_unpaid(conn, &slot, GateAction::Cancel, true).await?;
     if !matches!(slot.release_state.as_str(), "pending" | "none") {
@@ -1898,17 +1907,22 @@ pub async fn ended_due(conn: &mut PgConnection, capture_ref: &str) -> Result<Tim
     }
     // The window this announces is one the buyer can still use.
     reopen_if_landed_late(conn, &mut slot, window.block, now).await?;
-    let closes = slot
-        .release_at
-        .unwrap_or_else(|| window.end + engine::release_window(window.block));
+    // A trial's buyer has none (D124): its right to refuse is over when the trial is.
+    let closes = if slot.trial.is_some() {
+        window.end
+    } else {
+        slot.release_at
+            .unwrap_or_else(|| window.end + engine::release_window(window.block))
+    };
+    let ended = engine::decide_slot_ended(
+        &slot.pending,
+        window.end - window.block,
+        window.end,
+        closes,
+        slot.release_at.is_some(),
+    );
     Ok(Timing::Due(Placed {
-        effects: engine::decide_slot_ended(
-            &slot.pending,
-            window.end - window.block,
-            window.end,
-            closes,
-            slot.release_at.is_some(),
-        ),
+        effects: crate::trial::named(ended, &slot),
         response: json!({ "outcome": "ended", "slot_id": slot.id, "refusal_closes": closes }),
     }))
 }
@@ -1934,7 +1948,7 @@ async fn void_unpaid(
     store::give_back_queue_time(conn, &slot.id).await?;
     operator::release_booking(conn, &slot.id, now).await?;
     Ok(Timing::Due(Placed {
-        effects: engine::decide_capture_declined(&slot.pending),
+        effects: crate::trial::named(engine::decide_capture_declined(&slot.pending), slot),
         response: json!({ "outcome": "capture_declined", "slot_id": slot.id }),
     }))
 }
@@ -2034,7 +2048,7 @@ pub fn being_reconciled(action: GateAction) -> String {
 /// well — a confirmation books the seller's settle, a cancellation books a refund, and a resolution
 /// books one or the other, and none may be booked against money that may not exist; a buyer's
 /// refusal moves no money, so it does not need to wait (see [`dispute_release`]).
-async fn refuse_unpaid(
+pub(crate) async fn refuse_unpaid(
     conn: &mut PgConnection,
     slot: &store::SlotRow,
     action: GateAction,
@@ -2237,8 +2251,9 @@ pub async fn started_due(conn: &mut PgConnection, capture_ref: &str) -> Result<T
         }
         Capture::Unanswered(Some(at)) => return Ok(Timing::Later(at)),
     }
+    let started = engine::decide_slot_started(&slot.pending, start, window.end);
     Ok(Timing::Due(Placed {
-        effects: engine::decide_slot_started(&slot.pending, start, window.end),
+        effects: crate::trial::named(started, &slot),
         response: json!({ "outcome": "started", "slot_id": slot.id }),
     }))
 }
@@ -2356,9 +2371,14 @@ pub async fn transfer_due(
             slot.id
         )));
     };
-    // D92: measured from the refusal window's close, never from slot end.
-    let due =
-        window.end + engine::release_window(window.block) + time::Duration::hours(guard_hours);
+    // D92: measured from the refusal window's close, never from slot end. A trial's fee has no such
+    // window, so it is measured from the trial's start (spec 040 FR-015).
+    let from = if slot.trial.is_some() {
+        window.end - window.block
+    } else {
+        window.end + engine::release_window(window.block)
+    };
+    let due = from + time::Duration::hours(guard_hours);
     // The database's clock alone (spec 033): a worker behind the clock that
     // handed it the re-queued job at `due` asked to re-queue it at the same `due` — under the same
     // dedupe key, which the queue drops — and the transfer was lost; a worker ahead of it booked
