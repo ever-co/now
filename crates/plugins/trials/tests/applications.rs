@@ -14,7 +14,7 @@ use ever_now_core::{Currency, Money};
 use ever_now_db::{apply as apply_migrations, connect, core_migration_set};
 use ever_now_plugin_api::{Effect, Effects, MigrationSet};
 use ever_now_plugin_trials::{
-    APPLICATIONS_PER_DAY, Answers, Application, DecidedBy, EXPIRE_JOB, Expiry, MIGRATIONS,
+    APPLICATIONS_PER_DAY, Answers, Application, DecidedBy, EXPIRE_JOB, Expiry, Grant, MIGRATIONS,
     NewApplication, Recorded, Refusal, Seller, Start, Status, TRIAL_APPLIED, TRIAL_APPROVED,
     TRIAL_DECLINED, TRIAL_EXPIRED, TrialPolicy, apply, approve, decline, expire_due, lock,
     refuse_approval, store,
@@ -114,7 +114,10 @@ async fn approval(
         &mut tx,
         &row,
         seller,
-        Start::Queue { at: now },
+        Grant {
+            start: Start::Queue { at: now },
+            over_time: false,
+        },
         DecidedBy::Console,
         &TrialPolicy::defaults(),
         now,

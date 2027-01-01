@@ -178,7 +178,9 @@ pub const OPERATIONS: &[Operation] = &[
     op(
         "GET",
         "/v1/sellers/{seller}/trial",
-        "The trial a seller offers: its length, fixed fee, deadlines and next start. 404 when they offer none.",
+        "The trial a seller offers: its length, fixed fee, deadlines and next start. valid_days says for \
+         how long its hours can be used, when the seller's hours are used over time, and is null for \
+         one block. 404 when they offer none.",
         "none",
     ),
     op(
@@ -675,7 +677,8 @@ pub const OPERATIONS: &[Operation] = &[
     op(
         "GET",
         "/v1/my/trial-applications",
-        "The trial applications the signed-in person sent, newest first.",
+        "The trial applications the signed-in person sent, newest first. pool holds the minutes used and \
+         left of a paid trial whose hours are used over time, and is null for one block.",
         "session",
     ),
     op(

@@ -3183,6 +3183,14 @@
             },
             "type": "array"
           },
+          "valid_days": {
+            "description": "For how many days from its start the hours can be used, once approved, when the seller's hours are used over time (spec 039). Null before an approval, and for a trial that is one block of time.",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "website": {
             "maxLength": 300,
             "type": [
@@ -3468,6 +3476,14 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "valid_days": {
+            "description": "For how many days from its start the hours can be used, once approved, when the seller's hours are used over time (spec 039). Null before an approval, and for a trial that is one block of time.",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "website": {
             "maxLength": 300,
@@ -3764,6 +3780,14 @@
             },
             "type": "array"
           },
+          "valid_days": {
+            "description": "For how many days from its start the hours can be used, once approved, when the seller's hours are used over time (spec 039). Null before an approval, and for a trial that is one block of time.",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "website": {
             "maxLength": 300,
             "type": [
@@ -4059,6 +4083,14 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "valid_days": {
+            "description": "For how many days from its start the hours can be used, once approved, when the seller's hours are used over time (spec 039). Null before an approval, and for a trial that is one block of time.",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "website": {
             "maxLength": 300,
@@ -5093,7 +5125,7 @@
             "description": "See /docs/api; bodies are not described here yet."
           }
         },
-        "summary": "The trial applications the signed-in person sent, newest first.",
+        "summary": "The trial applications the signed-in person sent, newest first. pool holds the minutes used and left of a paid trial whose hours are used over time, and is null for one block.",
         "x-ever-now-auth": "session"
       }
     },
@@ -5846,7 +5878,7 @@
             "description": "See /docs/api; bodies are not described here yet."
           }
         },
-        "summary": "The trial a seller offers: its length, fixed fee, deadlines and next start. 404 when they offer none.",
+        "summary": "The trial a seller offers: its length, fixed fee, deadlines and next start. valid_days says for how long its hours can be used, when the seller's hours are used over time, and is null for one block. 404 when they offer none.",
         "x-ever-now-auth": "none"
       }
     },

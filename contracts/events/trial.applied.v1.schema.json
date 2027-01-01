@@ -151,6 +151,11 @@
       "minimum": 1,
       "description": "The trial's length in hours, as the listing offers it, or null."
     },
+    "valid_days": {
+      "type": ["integer", "null"],
+      "minimum": 1,
+      "description": "For how many days from its start the hours can be used, once approved, when the seller's hours are used over time (spec 039). Null before an approval, and for a trial that is one block of time."
+    },
     "fee": {
       "type": ["object", "null"],
       "required": ["amount_minor", "currency"],

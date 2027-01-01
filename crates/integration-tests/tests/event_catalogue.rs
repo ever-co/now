@@ -1003,7 +1003,10 @@ async fn three_trials(pool: &PgPool, cast: &Cast) {
         &mut tx,
         &sent[0],
         &seller,
-        trials::Start::Queue { at: now },
+        trials::Grant {
+            start: trials::Start::Queue { at: now },
+            over_time: false,
+        },
         trials::DecidedBy::WorkspaceApi,
         &policy,
         now,

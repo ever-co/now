@@ -31,10 +31,11 @@ use axum::{
 };
 use ever_now_core::EverNowError;
 use ever_now_plugin_auction::operator::{self, Holder, StartRule};
+use ever_now_plugin_auction::pool::{self, Settlement};
 use ever_now_plugin_auction::store::{self as listings, ListingRow};
 use ever_now_plugin_trials::{
-    Answers, Application, DecidedBy, MANIFEST, NewApplication, Refusal as Refused, Seller, Start,
-    Status, TrialPolicy, store,
+    Answers, Application, DecidedBy, Grant, MANIFEST, NewApplication, Refusal as Refused, Seller,
+    Start, Status, TrialPolicy, store,
 };
 use serde::Deserialize;
 use sqlx::{Acquire as _, PgConnection};
@@ -188,6 +189,11 @@ pub(crate) async fn offered(
     }))
 }
 
+/// Whether what this listing sells is hours used over time (D123), which its trial then is too.
+fn sold_over_time(listing: &ListingRow) -> bool {
+    matches!(listing.settlement, Settlement::Pool { .. })
+}
+
 /// The start the seller's market offers now, or `None` when it offers none.
 async fn next_start(
     conn: &mut PgConnection,
@@ -233,6 +239,7 @@ pub async fn terms(
     Ok(Json(serde_json::json!({
         "seller": seller,
         "hours": hours,
+        "valid_days": sold_over_time(&listing).then(|| policy.valid_days()),
         "fee": {
             "amount_minor": policy.fee.minor(),
             "currency": policy.fee.currency().code(),
@@ -484,6 +491,7 @@ pub(crate) fn application_json(application: &Application) -> serde_json::Value {
         "what_they_want_to_do": answers.what_they_want_to_do,
         "requested_members": answers.requested_members,
         "hours": application.hours,
+        "valid_days": application.valid_days,
         "proposed_start": application.proposed_start.map(rfc3339),
         "scheduled_start": application.scheduled_start.map(rfc3339),
         "start_basis": application.start_basis,
@@ -500,7 +508,33 @@ pub(crate) fn application_json(application: &Application) -> serde_json::Value {
     })
 }
 
-/// GET `/v1/my/trial-applications` — every trial the signed-in person applied for, newest first.
+/// The hours of a paid trial as its applicant reads them (FR-020): how many were used, and until when
+/// the rest can be. `null` for a trial of one block, and while there is no sale.
+async fn hours_held(
+    conn: &mut PgConnection,
+    application: &Application,
+    now: OffsetDateTime,
+) -> Result<serde_json::Value, Refusal> {
+    if application.valid_days.is_none() {
+        return Ok(serde_json::Value::Null);
+    }
+    let slot = listings::slot_of_trial(&mut *conn, &application.id)
+        .await
+        .map_err(service_unavailable)?;
+    let Some(slot) = slot else {
+        return Ok(serde_json::Value::Null);
+    };
+    let held = pool::held_by_buyer(&mut *conn, &slot, now)
+        .await
+        .map_err(service_unavailable)?;
+    Ok(held.map_or(serde_json::Value::Null, |mut held| {
+        held["slot_id"] = serde_json::json!(slot);
+        held
+    }))
+}
+
+/// GET `/v1/my/trial-applications` — every trial the signed-in person applied for, newest first, with
+/// the hours of each one that is used over time.
 ///
 /// # Errors
 /// `401` without a session; `403` to a key; `503` without a database.
@@ -517,9 +551,14 @@ pub async fn mine(
     let sent = store::for_applicant(&mut conn, &account.id, MINE_MAX)
         .await
         .map_err(service_unavailable)?;
-    Ok(Json(serde_json::json!({
-        "applications": sent.iter().map(application_json).collect::<Vec<_>>(),
-    })))
+    let now = OffsetDateTime::now_utc();
+    let mut applications = Vec::with_capacity(sent.len());
+    for application in &sent {
+        let mut row = application_json(application);
+        row["pool"] = hours_held(&mut conn, application, now).await?;
+        applications.push(row);
+    }
+    Ok(Json(serde_json::json!({ "applications": applications })))
 }
 
 /// Paging and the filter of a seller's list.
@@ -759,12 +798,25 @@ async fn approve(
     if let Some(refusal) = refusal {
         return Err(refused(&refusal));
     }
-    let start = start_for(&mut *tx, application, body.scheduled_start, now).await?;
+    let listing = listings::read_listing(&mut *tx, handle)
+        .await
+        .map_err(service_unavailable)?
+        .ok_or_else(no_start)?;
+    let over_time = sold_over_time(&listing);
+    if over_time && seller.workspace_id.is_none() {
+        return Err(refuse(
+            StatusCode::CONFLICT,
+            "hours_not_reported",
+            "you sell hours that are used over time, and no workspace reports them any more. Sell \
+             blocks of time, or join a workspace, then approve again",
+        ));
+    }
+    let start = start_for(&mut *tx, application, &listing, body.scheduled_start, now).await?;
     ever_now_plugin_trials::approve(
         &mut *tx,
         application,
         &seller,
-        start,
+        Grant { start, over_time },
         by,
         &state.trial_policy,
         now,
@@ -778,6 +830,16 @@ async fn approve(
     })
 }
 
+/// The refusal of an approval with no start to give.
+fn no_start() -> Refusal {
+    refuse(
+        StatusCode::CONFLICT,
+        "no_start",
+        "you have no free start in the next 14 days. Open a window in your availability, then \
+         approve again",
+    )
+}
+
 /// The start an approval gives. On operator windows it is held for the application: the one the
 /// seller picked, else the one the applicant was shown while it is still free, else the next free
 /// one. On a queue there is nothing to hold or to pick: it is where the queue ends now, and it is
@@ -785,22 +847,11 @@ async fn approve(
 async fn start_for(
     tx: &mut PgConnection,
     application: &Application,
+    listing: &ListingRow,
     picked: Option<OffsetDateTime>,
     now: OffsetDateTime,
 ) -> Result<Start, Refusal> {
     let handle = application.seller_handle.as_str();
-    let no_start = || {
-        refuse(
-            StatusCode::CONFLICT,
-            "no_start",
-            "you have no free start in the next 14 days. Open a window in your availability, then \
-             approve again",
-        )
-    };
-    let listing = listings::read_listing(&mut *tx, handle)
-        .await
-        .map_err(service_unavailable)?
-        .ok_or_else(no_start)?;
     if listing.start_rule == StartRule::Queue {
         if picked.is_some() {
             return Err(refuse(

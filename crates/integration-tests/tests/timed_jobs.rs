@@ -834,9 +834,12 @@ async fn the_worker_runs_an_unpaid_trial_out_and_frees_its_window() {
         &mut tx,
         &application,
         &seller,
-        trials::Start::OperatorSlot {
-            at: held.start_at,
-            window_end: held.window_end,
+        trials::Grant {
+            start: trials::Start::OperatorSlot {
+                at: held.start_at,
+                window_end: held.window_end,
+            },
+            over_time: false,
         },
         trials::DecidedBy::Console,
         &policy,
