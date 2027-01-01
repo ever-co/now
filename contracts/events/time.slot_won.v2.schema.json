@@ -166,12 +166,12 @@
     },
     "pool_id": {
       "type": ["string", "null"],
-      "description": "How many minutes the pool holds, or null for a block."
+      "description": "The pool of hours this sale became, or null for a block."
     },
     "pool_minutes": {
       "type": ["integer", "null"],
       "minimum": 0,
-      "description": "The pool of hours this sale became, or null for a block."
+      "description": "How many minutes the pool holds, or null for a block."
     },
     "expires_at": {
       "type": ["string", "null"],
