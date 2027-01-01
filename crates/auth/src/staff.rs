@@ -323,6 +323,13 @@ pub async fn begin_enrolment(
     caller_verified: bool,
     now: OffsetDateTime,
 ) -> Result<Enrolment> {
+    // Locked before it is read: a replacement confirmed meanwhile makes its own recovery codes the live
+    // ones, and which codes end below is told by that.
+    sqlx::query("SELECT 1 FROM account_totp WHERE account_id = $1 FOR UPDATE")
+        .bind(&account.id)
+        .execute(&mut *tx)
+        .await
+        .map_err(upstream)?;
     let live = factor_state(&mut *tx, &account.id)
         .await?
         .filter(FactorState::is_enrolled);

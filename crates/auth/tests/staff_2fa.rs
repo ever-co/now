@@ -483,6 +483,63 @@ async fn a_confirmed_replacement_ends_the_authenticator_it_replaced() {
     );
 }
 
+/// Returns once the connection waits for a lock somebody else holds.
+async fn until_it_waits(pool: &PgPool, connection: i32) {
+    for _ in 0..200 {
+        let waits: bool = sqlx::query_scalar(
+            "SELECT COALESCE(wait_event_type = 'Lock', false) FROM pg_stat_activity WHERE pid = $1",
+        )
+        .bind(connection)
+        .fetch_one(pool)
+        .await
+        .expect("the connection's state");
+        if waits {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("the second tab never waited for the first");
+}
+
+/// Two tabs: one confirms a replacement while the other begins the next. The codes the first one just
+/// showed are the live ones, and they stay live.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_replacement_begun_while_another_is_confirmed_leaves_its_codes_in_force() {
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+    let key = key();
+    let account = fresh_account(&mut conn, "twotabs").await;
+    enrolled(&mut conn, &key, &account).await;
+    let (new_seed, new_codes) = replacement(&mut conn, &key, &account).await;
+    let later = OffsetDateTime::now_utc() + Duration::seconds(30);
+
+    let mut tx = conn.begin().await.expect("begin");
+    let code = code_at(&new_seed, later);
+    confirm_enrolment(&mut tx, &key, &account.id, &code, true, later)
+        .await
+        .expect("confirm the first replacement");
+    let mut second = pool.acquire().await.expect("connection");
+    let second_id: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
+        .fetch_one(&mut *second)
+        .await
+        .expect("the second tab's connection");
+    let second_tab = tokio::spawn({
+        let account = account.clone();
+        async move {
+            replacement(&mut second, &self::key(), &account).await;
+        }
+    });
+    until_it_waits(&pool, second_id).await;
+    tx.commit().await.expect("commit");
+    second_tab.await.expect("the second tab");
+
+    let mut tx = conn.begin().await.expect("begin");
+    consume_recovery_code(&mut tx, &account.id, &new_codes[0], later)
+        .await
+        .expect("the codes of the confirmed replacement work");
+    tx.rollback().await.expect("rollback");
+}
+
 /// Whoever holds a lost phone and a signed-in browser can begin a replacement. The owner's recovery
 /// ends it with the factor it was begun over.
 #[tokio::test]
