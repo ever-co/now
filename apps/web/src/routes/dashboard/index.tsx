@@ -84,7 +84,7 @@ import {
 import { isFixedPrice } from "~/market/fixed";
 import { moneyMinor, slotRange, utcStamp } from "~/market/view";
 import { chargedMinor, minorToDollars, parseDollarsToMinor } from "~/money-input";
-import { hoursHref } from "~/pools/hours";
+import { bookedText, hoursHref } from "~/pools/hours";
 import { KIND_BADGE, parseKind } from "~/profile/kind";
 import { MAX_MEMBERS } from "~/profile/members";
 import { DEFAULT_NEXT, safeNext } from "~/safe-next";
@@ -4104,9 +4104,7 @@ function PurchaseRow(props: { accountId: string; slot: PurchaseSummary }) {
     <li class="dash-purchase" data-purchase={props.slot.id}>
       <p class="dash-purchase-line">
         <a href={profilePath(props.slot.seller)}>{props.slot.seller}</a>
-        <span class="dash-when">
-          {slotRange({ start: props.slot.start_at, end: props.slot.end_at })}
-        </span>
+        <span class="dash-when">{bookedText(props.slot)}</span>
         <span class="dash-amount">{moneyMinor(props.slot.amount_minor, props.slot.currency)}</span>
         {/*
           What actually left the card, beside what was bid. `charged_minor` is the captured sum —
