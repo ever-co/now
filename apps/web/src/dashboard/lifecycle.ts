@@ -129,6 +129,55 @@ function until(closes: string | null | undefined): string {
 }
 
 /**
+ * A trial's row (spec 040), or `null` for any other booking. Its fee is not returned by the buyer's
+ * answer, so neither side is told of a window to refuse in. A declined payment reads like any other.
+ */
+function trialState(slot: SlotSummary, side: Side, now: Date): SlotState | null {
+  if (!slot.trial_application_id || slot.release_state === "void") return null;
+  const base = { status: slot.status, releaseState: slot.release_state } as const;
+  const buying = side === "buyer";
+  if (slot.release_state === "refunded") {
+    return {
+      ...base,
+      key: "refunded",
+      label: "Cancelled",
+      detail: buying
+        ? "The seller cancelled this trial before it started, and your fee was refunded."
+        : "You cancelled this trial before it started, and its fee was refunded.",
+    };
+  }
+  switch (slotPhase(slot, now)) {
+    case "booked":
+      return {
+        ...base,
+        key: "booked",
+        label: "Booked",
+        detail: buying
+          ? `Your trial is paid for. It starts ${utcStamp(slot.start_at)}.`
+          : `A trial you approved is paid for. It starts ${utcStamp(slot.start_at)}, and the payout of its fee counts from then.`,
+      };
+    case "running":
+      return {
+        ...base,
+        key: "running",
+        label: "Happening now",
+        detail: `This trial is running. It ends ${utcStamp(slot.end_at)}.`,
+      };
+    case "ended":
+      return {
+        ...base,
+        key: "stands",
+        label: "Ended",
+        detail: buying
+          ? "This trial has ended."
+          : "This trial has ended. Your Wallet shows when its fee pays.",
+      };
+    default:
+      return null;
+  }
+}
+
+/**
  * What this purchase is, to the buyer who made it.
  *
  * The order of the branches is the order the facts OVERRIDE each other: a terminal release state
@@ -136,6 +185,8 @@ function until(closes: string | null | undefined): string {
  * confirm an escrowed slot before it has even run), and only then does the wall clock decide.
  */
 export function purchaseState(slot: SlotSummary, now: Date): SlotState {
+  const trial = trialState(slot, "buyer", now);
+  if (trial) return trial;
   const base = { status: slot.status, releaseState: slot.release_state } as const;
   switch (slot.release_state) {
     case "released":
@@ -255,6 +306,8 @@ export function purchaseState(slot: SlotSummary, now: Date): SlotState {
  * wait. It is stated here, in the same place the money is.
  */
 export function saleState(slot: SlotSummary, now: Date): SlotState {
+  const trial = trialState(slot, "seller", now);
+  if (trial) return trial;
   const base = { status: slot.status, releaseState: slot.release_state } as const;
   switch (slot.release_state) {
     case "released":

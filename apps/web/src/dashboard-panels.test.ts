@@ -14,7 +14,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { type PanelPage, panelHref, panelNote } from "./dashboard/panels";
+import { type PanelPage, panelHref, panelNote, trialRequestsHref } from "./dashboard/panels";
 
 const FULL: PanelPage = {
   shown: 50,
@@ -130,5 +130,14 @@ describe("paging a panel", () => {
     const lastPage: PanelPage = { shown: 37, total: 137, limit: 50, truncated: true, next: null };
     expect(panelNote(lastPage, "sale")).toContain("137");
     expect(lastPage.next).toBeNull();
+  });
+});
+
+describe("trialRequestsHref", () => {
+  it("keeps the Sales view and its trial requests on screen on every page of them", () => {
+    expect(trialRequestsHref("2026-10-26T12:00:00Z|01J")).toBe(
+      "?view=sales&trials_before=2026-10-26T12%3A00%3A00Z%7C01J#trial-requests",
+    );
+    expect(trialRequestsHref(null)).toBe("?view=sales#trial-requests");
   });
 });
