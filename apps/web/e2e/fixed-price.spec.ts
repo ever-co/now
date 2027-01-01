@@ -19,15 +19,37 @@ import {
   gotoDashboard,
   putListing,
   signInBrowser,
+  sql,
   uniqueHandle,
 } from "./helpers";
+
+/** Writes the booked checkout a purchase of `handle` by `buyer` was paid through. */
+async function bookedCheckoutOf(handle: string, buyer: string): Promise<void> {
+  await sql(
+    `INSERT INTO checkout_intent
+       (id, public_token, kind, state, account_id, buyer_email, seller, amount_minor, fee_minor,
+        charged_minor, currency, lane, platform_entity, rail, rail_mode, idempotency_key,
+        request_fingerprint, tos_version, privacy_version, disclosures_version, account_created,
+        signin_link_sent, domain_ref, purchase_quote)
+     SELECT 'rcpt-' || s.id, 'token-' || s.id, 'purchase', 'booked', $2, 'fixed@e2e.test', s.seller,
+            s.amount_minor, s.charged_minor - s.amount_minor, s.charged_minor, 'USD', 'capture',
+            'ever-technologies-ltd', 'fake', 'test',
+            substring(s.capture_ref FROM '^purchase:(.*):capture$'),
+            'v1:e2e', '2026-12-06', '2026-12-06', '2026-12-06', FALSE, FALSE, s.id,
+            jsonb_build_object('offer', 'hours:10', 'list_price_minor', 2900, 'hours', 10,
+              'block_minutes', 600, 'discount_bps', 1000, 'starts_at', s.start_at,
+              'block_is_what_you_bought', 'The block is what you bought.')
+       FROM p_auction.slot s WHERE s.seller = $1`,
+    [handle, buyer],
+  );
+}
 
 test("a buyer takes a fixed-price offer: the start first, the printed total charged, no ratchet", async ({
   page,
   context,
 }) => {
   const handle = uniqueHandle("e2e-fixed");
-  await signInBrowser(context, `buyer-${handle}`);
+  const buyer = await signInBrowser(context, `buyer-${handle}`);
   await putListing(handle, {
     blockMinutes: 60,
     floorMinor: 2_900,
@@ -76,6 +98,19 @@ test("a buyer takes a fixed-price offer: the start first, the printed total char
   const after = await getMarket(handle);
   expect(after.listing_mode).toBe("fixed_price");
   expect(after.list_price_minor).toBe(2_900);
+
+  // Taken straight on the API, as this posture does, the purchase has no checkout and no receipt.
+  await gotoDashboard(page, "purchases");
+  const bought = page.locator("[data-purchase]");
+  await expect(bought).toHaveCount(1);
+  await expect(bought.locator("[data-purchase-receipt]")).toHaveCount(0);
+
+  // The same purchase with the checkout that would have paid for it beside it.
+  await bookedCheckoutOf(handle, buyer);
+  await gotoDashboard(page, "purchases");
+  await bought.locator("[data-purchase-receipt]").click();
+  await expect(page).toHaveURL(/\/receipts\//);
+  await expect(page.getByRole("main")).toContainText("$274.05");
 });
 
 test("a seller sets a fixed price from the dashboard form, and the public page sells it", async ({

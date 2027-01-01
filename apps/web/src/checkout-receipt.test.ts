@@ -20,7 +20,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { boughtWhat, isTestMode, paidOn, type Receipt } from "./checkout/receipt";
+import { boughtWhat, isTestMode, paidOn, type Receipt, receiptPath } from "./checkout/receipt";
 
 function receipt(extra: Partial<Receipt> = {}): Receipt {
   return {
@@ -45,6 +45,15 @@ function receipt(extra: Partial<Receipt> = {}): Receipt {
     ...extra,
   };
 }
+
+describe("receiptPath", () => {
+  it("carries the id and the read token, each escaped", () => {
+    expect(receiptPath({ id: "01JCHECKOUT", token: "tok-abc" })).toBe(
+      "/receipts/01JCHECKOUT?token=tok-abc",
+    );
+    expect(receiptPath({ id: "a/b", token: "c&d" })).toBe("/receipts/a%2Fb?token=c%26d");
+  });
+});
 
 describe("what the money bought", () => {
   it("names the seller on a bought hour", () => {

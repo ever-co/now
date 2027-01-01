@@ -206,6 +206,17 @@ export type SlotSummary = {
    * endpoint that may carry a bearer token cannot ride an unauthenticated read.
    */
   readonly seller_access?: PurchaseSellerAccess | null;
+  /**
+   * What opens this PURCHASE's receipt. `null` when it was not paid for at the checkout, and absent
+   * on a sale row: the receipt is the buyer's.
+   */
+  readonly receipt?: ReceiptAccess | null;
+};
+
+/** The two halves of a receipt's address. */
+export type ReceiptAccess = {
+  readonly id: string;
+  readonly token: string;
 };
 
 /**

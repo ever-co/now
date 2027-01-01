@@ -42,6 +42,11 @@ export type Receipt = {
   readonly items?: PurchaseItems | null;
 };
 
+/** Where a receipt is read. */
+export function receiptPath(receipt: { readonly id: string; readonly token: string }): string {
+  return `/receipts/${encodeURIComponent(receipt.id)}?token=${encodeURIComponent(receipt.token)}`;
+}
+
 /** What a fixed-price purchase was made of, as the API itemises it. */
 export type PurchaseItems = {
   readonly offer: string;

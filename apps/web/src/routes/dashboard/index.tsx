@@ -11,6 +11,7 @@ import {
 import { HttpStatusCode } from "@solidjs/start";
 import { createSignal, ErrorBoundary, For, Match, Show, Switch } from "solid-js";
 import { marketFrom, tagBoardHref } from "~/board-format";
+import { receiptPath } from "~/checkout/receipt";
 import { ContactAddress } from "~/contact-address";
 import { type AttentionItem, attentionItems } from "~/dashboard/attention";
 import { bidViews } from "~/dashboard/bids";
@@ -4062,6 +4063,13 @@ function PurchaseRow(props: { accountId: string; slot: SlotSummary }) {
           </span>
         </Show>
         <BookingState state={state()} />
+        <Show when={props.slot.receipt}>
+          {(receipt) => (
+            <a href={receiptPath(receipt())} data-purchase-receipt>
+              Receipt
+            </a>
+          )}
+        </Show>
       </p>
       {/* The live meter, summarised on the buyer's side (Ever Pay spec 008 US3). */}
       <Show when={slotIsRunning(props.slot, new Date())}>
