@@ -684,7 +684,8 @@ pub const OPERATIONS: &[Operation] = &[
     op(
         "GET",
         "/v1/sellers/{seller}/trial-applications",
-        "The trial applications this seller received, newest first.",
+        "The trial applications this seller received, newest first. pool holds the minutes used and left \
+         of a paid trial whose hours are used over time, and is null for one block.",
         "session",
     ),
     op(
@@ -949,7 +950,8 @@ pub const OPERATIONS: &[Operation] = &[
     op(
         "GET",
         "/v1/seller-workspace/trial-applications",
-        "The trial applications every account of the workspace received (scope trial.decide).",
+        "The trial applications every account of the workspace received (scope trial.decide), each with \
+         the pool of a paid trial whose hours are used over time.",
         "session-or-workspace",
     ),
     op(

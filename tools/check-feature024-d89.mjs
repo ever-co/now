@@ -65,7 +65,7 @@ const POOL_SURFACES = {
   ruling: "D123",
   files: {
     "apps/web/src/pools/hours.ts": { "remaining-meter-state": 11 },
-    "apps/web/src/trials/application.ts": { "remaining-meter-state": 3 },
+    "apps/web/src/trials/application.ts": { "remaining-meter-state": 4 },
     "crates/plugins/auction/src/pool/read.rs": { "remaining-meter-state": 2 },
   },
 };

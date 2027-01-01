@@ -431,6 +431,20 @@ impl World {
         .await
     }
 
+    /// The newest application as the workspace's own list shows it.
+    async fn trials_received(&self, shop: &Shop) -> Value {
+        let (status, body) = self
+            .send(
+                "GET",
+                "/v1/seller-workspace/trial-applications",
+                Some(("authorization", format!("Bearer {}", shop.token))),
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body["applications"][0].clone()
+    }
+
     /// An approved trial, paid for: its sale.
     async fn paid_trial(&self, shop: &Shop, buyer: &str, id: &str) -> Sale {
         let (status, body) = self
@@ -2272,6 +2286,12 @@ async fn a_trial_is_hours_that_pay_nobody_a_second_time() {
     assert_eq!(mine["valid_days"], 30, "{sent}");
     assert_eq!(mine["pool"]["used_minutes"], 120, "{sent}");
     assert_eq!(mine["pool"]["slot_id"], sale.id.as_str(), "{sent}");
+    let received = world.trials_received(&shop).await;
+    assert_eq!(received["pool"]["remaining_minutes"], 120, "{received}");
+    assert!(
+        received["pool"].get("money_back").is_none(),
+        "the seller is told what the applicant can ask for: {received}"
+    );
 
     let too_many = day(&shop, &sale, "2027-01-05", 126);
     let (status, refused) = world.report(&shop, &too_many).await;
@@ -2400,6 +2420,9 @@ async fn a_trial_keeps_the_shape_it_was_approved_in() {
     world.list(&shop.handle, hours).await;
     let sale = world.paid_trial(&shop, &lee, &id).await;
     assert_eq!(sale.end_at - sale.start_at, Duration::hours(4));
+    let received = world.trials_received(&shop).await;
+    assert_eq!(received["status"], "paid", "{received}");
+    assert_eq!(received["pool"], Value::Null, "{received}");
 }
 
 // ── the seller's own time tracking ───────────────────────────────────────────

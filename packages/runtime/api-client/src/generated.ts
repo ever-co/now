@@ -723,7 +723,7 @@ export const OPERATIONS = {
     method: "GET",
     path: "/v1/seller-workspace/trial-applications",
     auth: "session-or-workspace",
-    summary: "The trial applications every account of the workspace received (scope trial.decide).",
+    summary: "The trial applications every account of the workspace received (scope trial.decide), each with the pool of a paid trial whose hours are used over time.",
   },
   "POST /v1/seller-workspace/trial-applications/{id}/cancel": {
     method: "POST",
@@ -837,7 +837,7 @@ export const OPERATIONS = {
     method: "GET",
     path: "/v1/sellers/{seller}/trial-applications",
     auth: "session",
-    summary: "The trial applications this seller received, newest first.",
+    summary: "The trial applications this seller received, newest first. pool holds the minutes used and left of a paid trial whose hours are used over time, and is null for one block.",
   },
   "POST /v1/sellers/{seller}/trial-applications": {
     method: "POST",
