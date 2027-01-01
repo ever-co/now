@@ -43,6 +43,8 @@ pub struct ListingRow {
     /// billing mode (spec 037). An auction listing's pricing is [`Pricing::auction`], or that with
     /// the standard price it states (spec 049).
     pub pricing: Pricing,
+    /// How many hours a trial of this listing lasts, or `None` when it offers none (spec 040).
+    pub trial_hours: Option<i16>,
 }
 
 impl ListingRow {
@@ -172,13 +174,15 @@ async fn listing_row(
     let query = if lock {
         sqlx::query(
             "SELECT seller, block_nanos, floor_minor, currency, pending_floor_minor, paused, escrow,
-                    lead_offset_nanos, queue_until, start_rule, mode, list_price_minor, billing_mode
+                    lead_offset_nanos, queue_until, start_rule, mode, list_price_minor, billing_mode,
+                    CASE WHEN trial_offered THEN trial_hours END AS trial_hours
              FROM p_auction.listing WHERE seller = $1 FOR UPDATE",
         )
     } else {
         sqlx::query(
             "SELECT seller, block_nanos, floor_minor, currency, pending_floor_minor, paused, escrow,
-                    lead_offset_nanos, queue_until, start_rule, mode, list_price_minor, billing_mode
+                    lead_offset_nanos, queue_until, start_rule, mode, list_price_minor, billing_mode,
+                    CASE WHEN trial_offered THEN trial_hours END AS trial_hours
              FROM p_auction.listing WHERE seller = $1",
         )
     };
@@ -211,6 +215,7 @@ async fn listing_row(
             &row.try_get::<String, _>("start_rule").map_err(upstream)?,
         )
         .ok_or_else(|| EverNowError::invalid("listing has an unknown start rule"))?,
+        trial_hours: row.try_get("trial_hours").map_err(upstream)?,
     }))
 }
 
@@ -393,6 +398,25 @@ pub async fn set_start_rule(
     )
     .bind(seller)
     .bind(rule.token())
+    .execute(&mut *conn)
+    .await
+    .map_err(upstream)?;
+    Ok(())
+}
+
+/// Offers a trial of `hours`, or none (spec 040 FR-001). The seller's choice, never derived from a
+/// kind or a badge (D50 §1).
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn set_trial(conn: &mut PgConnection, seller: &str, hours: Option<i16>) -> Result<()> {
+    sqlx::query(
+        "UPDATE p_auction.listing
+            SET trial_offered = $2 IS NOT NULL, trial_hours = $2, updated_at = now()
+          WHERE seller = $1",
+    )
+    .bind(seller)
+    .bind(hours)
     .execute(&mut *conn)
     .await
     .map_err(upstream)?;
