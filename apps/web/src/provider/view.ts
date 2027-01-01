@@ -21,11 +21,11 @@
  * provider created its sellers. A kind with nobody in it has no block: an empty "Teams" would be
  * the page describing a team that does not exist.
  *
- * # Not live, and it says so
+ * # Live
  *
- * A price here is the listing's as of the moment the page was rendered. Nothing patches it — no
- * stream names a provider — so the page states the time its prices were read, the honest form of
- * a number that is not live.
+ * `live/hire.js`, the script behind `/hire`, follows the provider's own topic and writes a changed
+ * price or state into its seller's row (FR-012). The line under the list says when the rates were
+ * read, which is what a reader without the script has.
  */
 
 import { standardPrice } from "../market/standard";
@@ -263,8 +263,8 @@ export function utcMinute(now: Date): string {
 }
 
 /**
- * The whole page: the provider's header (the page's one `h1`), then a block per kind, then the
- * time the prices were read.
+ * The whole page: the provider's header (the page's one `h1`), then a block per kind and the time
+ * the prices were read, in the element the live script keeps current.
  */
 export function renderProvider(provider: ProviderListing, now: Date = new Date()): string {
   const summary = providerSummary(provider);
@@ -287,9 +287,9 @@ export function renderProvider(provider: ProviderListing, now: Date = new Date()
       provider,
     ),
   ).filter((block) => block !== "");
-  const asOf =
-    provider.sellers.length > 0
-      ? `<p class="provider-as-of" data-as-of>Rates as of ${esc(utcMinute(now))}. Each seller's page has the live price and the next start.</p>`
-      : "";
-  return [header, ...blocks, asOf].filter((part) => part !== "").join("\n");
+  if (provider.sellers.length === 0) return header;
+  const asOf = `<p class="provider-as-of" data-as-of>Rates as of ${esc(utcMinute(now))}, updated here as they change. Each seller's page has the next start.</p>`;
+  const topic = esc(`provider/${provider.handle}`);
+  const list = [...blocks, asOf].join("\n");
+  return `${header}\n<div class="board-live" data-provider-live data-live-topics="${topic}">\n${list}\n</div>`;
 }
