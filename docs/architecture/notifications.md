@@ -123,6 +123,7 @@ listed here instead.
 | N8 | a refund's lifecycle | payer | `money.refund_started` / `_settled` / `_failed` | **built** |
 | N9 | contact exchange (D86) | both parties | `slot.contact_exchange_ready` | **built** |
 | N10 | the block ended — the buyer's refusal window opens | both parties | `time.slot_ended` | **built** |
+| N11 | a purchased block will not happen: the buyer cancelled it, or its payment was declined | both parties | `time.slot_cancelled` (`why` picks the sentence, `slot_window` names the hour) | **built**. A seller has no way to cancel a sold block |
 | N19 | a buyer refused a slot (D78) | seller | `escrow.disputed` | **built**, with the appeal surface stated as absent |
 | N20 | the refusal was ruled | both parties | `escrow.resolved` | **built**, both halves |
 | — | relay message (D86 §2) | the other party | `slot.relay_message` | **built** |
@@ -131,7 +132,6 @@ listed here instead.
 | N21 | rank claim displaced | seller | `rank.*` | waiting on the event |
 | N3 | buy-now won | buyer | `slot.buy_now_won` | served by N7 here — one close event names both |
 | N6 | your bid leads | bidder | `auction.bid_leading` | not enabled: noise on every bid |
-| N11 | slot cancelled | both parties | `slot.cancelled_by_seller` | waiting on the event |
 | N12 | wallet top-up | account holder | `wallet.topup_completed` | **not a feature: Ever Now holds no stored value (D2)** |
 | N13, N15 | withdrawal initiated / payout failed | seller | `payout.*` | waiting on the events |
 | N14 | KYC state changed | seller | `kyc.state_changed` | waiting on Connect |
@@ -149,9 +149,9 @@ distinguished by `audience_role`.
 ### 5.1 The dedupe key is the FACT, chosen per event type
 
 `source_key` is whatever identifies the domain fact: the **sale** for a close, the **movement key**
-for a displacement or a refund, the **slot** for a contact exchange or a case, the **message id**
-for a relay message. Deliberately not the outbox id, and deliberately not a hash of the payload — a
-payload gains fields over time, and a hash would re-notify everybody the day one did.
+for a displacement or a refund, the **slot** for a contact exchange, a cancellation or a case, the
+**message id** for a relay message. Deliberately not the outbox id, and deliberately not a hash of
+the payload — a payload gains fields over time, and a hash would re-notify everybody the day one did.
 
 > 🛑 **Why both emit sites publish `sale`.** A source key that only one emit site sets fails
 > silently on the other: a buy-now sale with no stable identifier resolves no source key, returns

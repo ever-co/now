@@ -149,6 +149,21 @@ pub const CATALOGUE: &[Entry] = &[
         role: Role::Seller,
         mentions_money: true,
     },
+    // N11 — the block will not happen: the buyer cancelled it before it started, or its payment was
+    // declined. Both parties. The seller is the one holding the hour free, and a buyer whose
+    // payment was declined hears of it nowhere else: no refund is booked, so N8 never fires.
+    Entry {
+        id: "N11",
+        event_type: "time.slot_cancelled",
+        role: Role::Buyer,
+        mentions_money: true,
+    },
+    Entry {
+        id: "N11",
+        event_type: "time.slot_cancelled",
+        role: Role::Seller,
+        mentions_money: true,
+    },
     // N9 — the settlement window's contact exchange (D86), one entry per side.
     Entry {
         id: "N9",
