@@ -127,7 +127,9 @@ describe("an application in words", () => {
     expect(sellerWords({ ...block, status: "started" }, BEFORE).detail).toBe(
       "It started 2026-11-03 09:00 UTC and lasts 4 hours.",
     );
-    expect(lengthText({ hours: 4, valid_days: 30 })).toContain("within 30 days");
+    expect(lengthText({ hours: 4, valid_days: 30 })).toBe(
+      "4 hours, to use within 30 days of the start. Hours not used by then expire.",
+    );
     expect(lengthText({ hours: 4, valid_days: null })).toBe("4 hours");
   });
 

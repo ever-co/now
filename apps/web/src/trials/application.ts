@@ -93,7 +93,7 @@ export function hoursText(hours: number): string {
 export function lengthText(terms: Pick<TrialTerms, "hours" | "valid_days">): string {
   const hours = hoursText(terms.hours);
   if (!terms.valid_days) return hours;
-  return `${hours}, to use within ${terms.valid_days} days of the start. Hours not used by then expire`;
+  return `${hours}, to use within ${terms.valid_days} days of the start. Hours not used by then expire.`;
 }
 
 const DAY = 24 * 60 * 60 * 1000;
