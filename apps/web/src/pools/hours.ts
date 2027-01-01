@@ -19,6 +19,8 @@ export type MoneyBack =
 
 /** The hours of one purchase, as the buyer's list carries them. */
 export type BoughtHours = {
+  /** These hours are a trial: its fee stays paid, and hours nobody used expire. */
+  readonly trial?: boolean;
   readonly status: "active" | "frozen" | "refunded" | "expired" | "closed";
   readonly minutes_total: number;
   readonly used_minutes: number;
@@ -74,7 +76,7 @@ export type Fact = { readonly label: string; readonly value: string };
 /** Bought, used, returned, left, and the last day, in that order; what did not happen is left out. */
 export function hoursFacts(held: BoughtHours): readonly Fact[] {
   const facts: Fact[] = [
-    { label: "Bought", value: hoursText(held.minutes_total) },
+    { label: held.trial ? "Trial" : "Bought", value: hoursText(held.minutes_total) },
     { label: "Used", value: hoursText(held.used_minutes) },
   ];
   if (held.refunded_minutes > 0) {
@@ -103,8 +105,44 @@ export type HoursState = {
   readonly detail: string;
 };
 
+/** The hours of a trial (spec 040): nothing of them is paid out or returned as they are used. */
+function trialState(held: BoughtHours, now: Date): HoursState {
+  const total = hoursText(held.minutes_total);
+  const left = hoursText(held.remaining_minutes);
+  const lastDay = utcStamp(held.expires_at);
+  switch (held.status) {
+    case "refunded":
+      return {
+        key: "refunded",
+        label: "Cancelled",
+        detail: "The seller cancelled this trial before it started, and your fee was refunded.",
+      };
+    case "expired":
+      return {
+        key: "stands",
+        label: "Ended",
+        detail: `This trial could be used until ${lastDay}. ${left} of ${total} were not used and have expired.`,
+      };
+    case "closed":
+      return { key: "stands", label: "Used up", detail: `All ${total} of this trial were used.` };
+    default:
+      return hasBegun(held, now)
+        ? {
+            key: "running",
+            label: "In use",
+            detail: `${left} of ${total} of this trial left, to use by ${lastDay}. Hours not used by then expire.`,
+          }
+        : {
+            key: "booked",
+            label: "Booked",
+            detail: `Your trial is paid for: ${total}. They start ${utcStamp(held.starts_at)} and can be used until ${lastDay}.`,
+          };
+  }
+}
+
 /** What these hours are to the person who bought them. */
 export function boughtState(held: BoughtHours, now: Date): HoursState {
+  if (held.trial) return trialState(held, now);
   const total = hoursText(held.minutes_total);
   const left = hoursText(held.remaining_minutes);
   const lastDay = utcStamp(held.expires_at);
@@ -145,14 +183,23 @@ export function boughtState(held: BoughtHours, now: Date): HoursState {
   }
 }
 
-/** Whether these hours can still be called off for the whole payment: none used, none begun. */
+/**
+ * Whether these hours can still be called off for the whole payment: none used, none begun. A trial
+ * is the seller's to call off, never its buyer's.
+ */
 export function canCallOff(held: BoughtHours, now: Date): boolean {
+  if (held.trial) return false;
   const isUntouched = held.used_minutes === 0 && held.refunded_minutes === 0;
   return held.status === "active" && isUntouched && !hasBegun(held, now);
 }
 
 /** What the page says about the money-back, or `null` when there is nothing to add. */
 export function moneyBackLine(held: BoughtHours): string | null {
+  if (held.trial) {
+    return held.status === "refunded"
+      ? null
+      : "The fee of a trial is not refundable, unless the seller cancels it before it starts.";
+  }
   const answer = held.money_back;
   const left = hoursText(held.remaining_minutes);
   switch (answer.state) {

@@ -16,6 +16,7 @@ import {
   canDecide,
   canPay,
   hoursText,
+  lengthText,
   payHref,
   requestHref,
   sellerWords,
@@ -108,6 +109,53 @@ describe("an application in words", () => {
     expect(applicantWords(application({ status: "declined" }), BEFORE).detail).toBe(
       "Nothing was charged.",
     );
+  });
+
+  it("says until when the hours can be used, where they are no single block", () => {
+    const block = approved({ status: "paid" });
+    const hours = approved({ status: "paid", valid_days: 30 });
+    expect(applicantWords(hours, BEFORE).detail).toBe(
+      "It starts 2026-11-03 09:00 UTC. Your 4 hours can be used for 30 days from then. Your $9.00 fee is paid.",
+    );
+    expect(sellerWords(hours, BEFORE).detail).toContain("Its 4 hours can be used for 30 days");
+    expect(applicantWords(block, BEFORE).detail).not.toContain("can be used");
+
+    const running = { ...hours, status: "started" } as const;
+    expect(sellerWords(running, BEFORE).detail).toBe(
+      "It started 2026-11-03 09:00 UTC. Its 4 hours can be used until 2026-12-03 09:00 UTC. Hours not used by then expire.",
+    );
+    expect(sellerWords({ ...block, status: "started" }, BEFORE).detail).toBe(
+      "It started 2026-11-03 09:00 UTC and lasts 4 hours.",
+    );
+    expect(lengthText({ hours: 4, valid_days: 30 })).toContain("within 30 days");
+    expect(lengthText({ hours: 4, valid_days: null })).toBe("4 hours");
+  });
+
+  it("tells the applicant how much of their hours is left, and how much they used", () => {
+    const pool = {
+      trial: true,
+      slot_id: "01JSLOT",
+      status: "active",
+      minutes_total: 240,
+      used_minutes: 90,
+      refunded_minutes: 0,
+      remaining_minutes: 150,
+      currency: "USD",
+      price_minor: 0,
+      buyer_fee_minor: 0,
+      starts_at: "2026-11-03T09:00:00Z",
+      expires_at: "2026-12-03T09:00:00Z",
+      closed_at: null,
+      refunded_minor: 0,
+      money_back: { state: "unavailable", code: "not_covered", why: "this is a trial" },
+    } as const;
+    const running = approved({ status: "started", valid_days: 30, pool });
+    expect(applicantWords(running, BEFORE).detail).toBe(
+      "2 h 30 min of 4 h left, to use until 2026-12-03 09:00 UTC. Hours not used by then expire.",
+    );
+    const ended = { ...running, status: "ended" } as const;
+    expect(applicantWords(ended, BEFORE).detail).toContain("You used 1 h 30 min of 4 h");
+    expect(sellerWords(ended, BEFORE).detail).toBe("Its 4 hours were used or have expired.");
   });
 
   it("lets the seller cancel a paid one until it starts, and nothing else", () => {

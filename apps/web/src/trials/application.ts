@@ -7,6 +7,7 @@
  * the clock.
  */
 import { moneyMinor, utcStamp } from "../market/view";
+import { type BoughtHours, hoursText as minutesText } from "../pools/hours";
 
 /** Where an application stands, as the API spells it. */
 export type TrialStatus =
@@ -35,6 +36,10 @@ export type TrialApplication = {
   readonly what_they_want_to_do: string;
   readonly requested_members: readonly string[] | null;
   readonly hours: number;
+  /** For how many days from its start the hours can be used, once approved; `null` for one block. */
+  readonly valid_days?: number | null;
+  /** What was used of a paid trial's hours. Only in the applicant's own list. */
+  readonly pool?: (BoughtHours & { readonly slot_id: string }) | null;
   /** RFC3339, UTC: the start the applicant was shown. */
   readonly proposed_start: string | null;
   /** RFC3339, UTC: the start since the approval. */
@@ -52,6 +57,8 @@ export type TrialApplication = {
 export type TrialTerms = {
   readonly seller: string;
   readonly hours: number;
+  /** For how many days from its start the hours can be used; `null` for one block. */
+  readonly valid_days?: number | null;
   readonly fee: { readonly amount_minor: number; readonly currency: string };
   readonly decide_within_days: number;
   readonly pay_within_hours: number;
@@ -80,6 +87,41 @@ export type TrialWords = {
 /** "1 hour", "4 hours". */
 export function hoursText(hours: number): string {
   return hours === 1 ? "1 hour" : `${hours} hours`;
+}
+
+/** "4 hours", and until when they can be used where they are no single block. */
+export function lengthText(terms: Pick<TrialTerms, "hours" | "valid_days">): string {
+  const hours = hoursText(terms.hours);
+  if (!terms.valid_days) return hours;
+  return `${hours}, to use within ${terms.valid_days} days of the start. Hours not used by then expire`;
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** The last instant a trial's hours can be used, or `null` for one block or an unknown start. */
+function lastInstant(application: TrialApplication): string | null {
+  const starts = Date.parse(application.scheduled_start ?? "");
+  if (!application.valid_days || Number.isNaN(starts)) return null;
+  return new Date(starts + application.valid_days * DAY).toISOString();
+}
+
+/** What follows the start of a trial whose hours are used over time, or nothing for one block. */
+function thenText(application: TrialApplication, whose: string): string {
+  const { hours, valid_days } = application;
+  if (!valid_days) return "";
+  return ` ${whose} ${hoursText(hours)} can be used for ${valid_days} days from then.`;
+}
+
+/** Where a running trial stands: how much of it is left, or how long the one block lasts. */
+function runningText(application: TrialApplication, now: string): string {
+  const { hours, pool } = application;
+  const last = lastInstant(application);
+  const started = `It started ${utcStamp(application.scheduled_start ?? "")}`;
+  if (last === null) return `${started} and lasts ${hoursText(hours)}.`;
+  const until = `until ${utcStamp(last)}. Hours not used by then expire.`;
+  if (!pool) return `${started}. ${now} ${hoursText(hours)} can be used ${until}`;
+  const left = minutesText(pool.remaining_minutes);
+  return `${left} of ${minutesText(pool.minutes_total)} left, to use ${until}`;
 }
 
 function past(instant: string | null, now: Date): boolean {
@@ -129,6 +171,14 @@ export function startText(application: TrialApplication): string {
   return `It would start ${utcStamp(at)}. The exact start is set when the fee is paid.`;
 }
 
+/** What the applicant had of a trial that is over. */
+function hadText(application: TrialApplication): string {
+  const { hours, pool, seller } = application;
+  if (!pool) return `You had ${hoursText(hours)} with ${seller}.`;
+  const used = minutesText(pool.used_minutes);
+  return `You used ${used} of ${minutesText(pool.minutes_total)} with ${seller}.`;
+}
+
 /** What the applicant reads. */
 export function applicantWords(application: TrialApplication, now: Date): TrialWords {
   const { seller } = application;
@@ -144,7 +194,7 @@ export function applicantWords(application: TrialApplication, now: Date): TrialW
       return {
         key,
         label: "Approved",
-        detail: `Pay the ${feeText(application)} by ${utcStamp(application.pay_by ?? "")} to book it. ${startText(application)}`,
+        detail: `Pay the ${feeText(application)} by ${utcStamp(application.pay_by ?? "")} to book it. ${startText(application)}${thenText(application, "Your")}`,
       };
     case "declined":
       return {
@@ -158,19 +208,19 @@ export function applicantWords(application: TrialApplication, now: Date): TrialW
       return {
         key,
         label: "Booked",
-        detail: `${startText(application)} Your ${feeText(application)} is paid.`,
+        detail: `${startText(application)}${thenText(application, "Your")} Your ${feeText(application)} is paid.`,
       };
     case "started":
       return {
         key,
         label: "Running",
-        detail: `It started ${utcStamp(application.scheduled_start ?? "")} and lasts ${hoursText(application.hours)}.`,
+        detail: runningText(application, "Your"),
       };
     case "ended":
       return {
         key,
         label: "Ended",
-        detail: `You had ${hoursText(application.hours)} with ${seller}. A company gets one trial with each seller.`,
+        detail: `${hadText(application)} A company gets one trial with each seller.`,
       };
     case "cancelled":
       return {
@@ -209,7 +259,7 @@ export function sellerWords(application: TrialApplication, now: Date): TrialWord
       return {
         key,
         label: "Approved, not paid yet",
-        detail: `They have until ${utcStamp(application.pay_by ?? "")} to pay the ${feeText(application)}. ${startText(application)}`,
+        detail: `They have until ${utcStamp(application.pay_by ?? "")} to pay the ${feeText(application)}. ${startText(application)}${thenText(application, "Its")}`,
       };
     case "declined":
       return {
@@ -223,16 +273,22 @@ export function sellerWords(application: TrialApplication, now: Date): TrialWord
       return {
         key,
         label: "Booked",
-        detail: `${startText(application)} The ${feeText(application)} is paid, and all of it is yours.`,
+        detail: `${startText(application)}${thenText(application, "Its")} The ${feeText(application)} is paid, and all of it is yours.`,
       };
     case "started":
       return {
         key,
         label: "Running",
-        detail: `It started ${utcStamp(application.scheduled_start ?? "")} and lasts ${hoursText(application.hours)}.`,
+        detail: runningText(application, "Its"),
       };
     case "ended":
-      return { key, label: "Ended", detail: `It lasted ${hoursText(application.hours)}.` };
+      return {
+        key,
+        label: "Ended",
+        detail: application.valid_days
+          ? `Its ${hoursText(application.hours)} were used or have expired.`
+          : `It lasted ${hoursText(application.hours)}.`,
+      };
     case "cancelled":
       return {
         key,

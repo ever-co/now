@@ -186,12 +186,13 @@ function trialState(slot: SlotSummary, side: Side, now: Date): SlotState | null 
  * confirm an escrowed slot before it has even run), and only then does the wall clock decide.
  */
 export function purchaseState(slot: PurchaseSummary, now: Date): SlotState {
-  const trial = trialState(slot, "buyer", now);
-  if (trial) return trial;
   const base = { status: slot.status, releaseState: slot.release_state } as const;
-  // Hours used over weeks have a state of their own; a payment that was declined has none.
+  // Hours used over weeks have a state of their own, a trial's too; a payment that was declined has
+  // none.
   if (slot.pool && slot.release_state !== "void")
     return { ...base, ...boughtState(slot.pool, now) };
+  const trial = trialState(slot, "buyer", now);
+  if (trial) return trial;
   switch (slot.release_state) {
     case "released":
       return {
