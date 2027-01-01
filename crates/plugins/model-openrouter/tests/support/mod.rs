@@ -22,8 +22,32 @@ pub(crate) struct FakeOpenRouter {
     _stop: tokio::sync::oneshot::Sender<()>,
 }
 
+/// When the two halves of an answer are sent.
+#[derive(Debug, Clone, Copy)]
+struct Delivery {
+    /// From the request to the first half.
+    delay: Duration,
+    /// From the first half to the second; `None` closes the connection instead of sending it.
+    pause: Option<Duration>,
+}
+
 impl FakeOpenRouter {
     pub(crate) fn start(status: u16, answer: &Value, delay: Duration) -> Self {
+        let pause = Some(Duration::ZERO);
+        Self::delivering(status, answer, Delivery { delay, pause })
+    }
+
+    /// Sends the first half of the answer at once, and the rest after `pause` or never.
+    #[allow(
+        dead_code,
+        reason = "each test binary compiles this module, and one of them uses it"
+    )]
+    pub(crate) fn start_halfway(answer: &Value, pause: Option<Duration>) -> Self {
+        let delay = Duration::ZERO;
+        Self::delivering(200, answer, Delivery { delay, pause })
+    }
+
+    fn delivering(status: u16, answer: &Value, delivery: Delivery) -> Self {
         let bodies = Arc::new(Mutex::new(Vec::new()));
         let recorded = Arc::clone(&bodies);
         let answer = Arc::new(answer.to_string());
@@ -50,7 +74,7 @@ impl FakeOpenRouter {
                                     socket,
                                     status,
                                     Arc::clone(&answer),
-                                    delay,
+                                    delivery,
                                     Arc::clone(&recorded),
                                 ));
                             }
@@ -87,7 +111,7 @@ async fn answer_one(
     mut socket: tokio::net::TcpStream,
     status: u16,
     answer: Arc<String>,
-    delay: Duration,
+    delivery: Delivery,
     recorded: Arc<Mutex<Vec<Value>>>,
 ) {
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -121,13 +145,18 @@ async fn answer_one(
             .unwrap_or_else(PoisonError::into_inner)
             .push(body);
     }
-    tokio::time::sleep(delay).await;
+    tokio::time::sleep(delivery.delay).await;
     let response = format!(
         "HTTP/1.1 {status} FAKE\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\
          connection: close\r\n\r\n{answer}",
         answer.len()
     );
+    let (first, rest) = response.split_at(response.len() - answer.len() / 2);
     // The client may already have given up; a failed write is that, not a test failure.
-    let _ = socket.write_all(response.as_bytes()).await;
+    let _ = socket.write_all(first.as_bytes()).await;
+    if let Some(pause) = delivery.pause {
+        tokio::time::sleep(pause).await;
+        let _ = socket.write_all(rest.as_bytes()).await;
+    }
     let _ = socket.shutdown().await;
 }
