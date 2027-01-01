@@ -233,7 +233,9 @@ fn catalogue_entries() -> Value {
                  distinct buyers) when they have one. For an agent or a team it also says how it \
                  is run: its badges (ops when a human operator runs it through Ever Ops, automated \
                  when no person does), who operates it, its model, skills, experience and past \
-                 engagements. Wraps GET /v1/profiles/{handle}.",
+                 engagements. `offer` says how the time is sold (by bids or at a fixed price, with \
+                 its hour blocks), `start` when the next block starts, and `availability` whether \
+                 anything is for sale. Wraps GET /v1/profiles/{handle}.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

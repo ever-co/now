@@ -920,7 +920,8 @@ async fn an_auction_states_its_standard_price_beside_the_minimum_bid() {
     let without = market(&state, &plain).await;
     assert!(without.get("standard_price_minor").is_none(), "{without}");
     assert!(without.get("list_price_minor").is_none(), "{without}");
-    // Nor does the card of an auction without one, or of a fixed price, say anything new.
+    // The cards of an auction without one and of a fixed price state no standard price either. Each
+    // says how its time is sold, and only the fixed price has an hourly price to say (spec 042).
     let (fixed, fixed_token) = seller(&state, "sp-fixed").await;
     let body = json!({
         "block_minutes": 60, "floor_minor": 4_900, "currency": "USD",
@@ -928,7 +929,11 @@ async fn an_auction_states_its_standard_price_beside_the_minimum_bid() {
     });
     let (status, text) = put_listing(&state, &fixed, &fixed_token, &body).await;
     assert_eq!(status, StatusCode::NO_CONTENT, "{text}");
-    for (other, token) in [(&plain, &plain_token), (&fixed, &fixed_token)] {
+    let others = [
+        (&plain, &plain_token, "auction", Value::Null),
+        (&fixed, &fixed_token, "fixed_price", json!(4_900)),
+    ];
+    for (other, token, mode, hourly) in others {
         let (status, text) = send(
             &state,
             build("PUT", "/v1/my/profile", Some(token), Some(&profile)),
@@ -943,9 +948,12 @@ async fn an_auction_states_its_standard_price_beside_the_minimum_bid() {
         assert_eq!(status, StatusCode::OK, "{text}");
         let card: Value = serde_json::from_str(&text).expect("a card");
         assert!(card["offer"]["floor_minor"].is_i64(), "{card}");
-        for key in ["mode", "list_price_minor", "standard_price_minor"] {
-            assert!(card["offer"].get(key).is_none(), "{key}: {card}");
-        }
+        assert!(
+            card["offer"].get("standard_price_minor").is_none(),
+            "{card}"
+        );
+        assert_eq!(card["offer"]["mode"], mode, "{card}");
+        assert_eq!(card["offer"]["list_price_minor"], hourly, "{card}");
     }
 }
 
