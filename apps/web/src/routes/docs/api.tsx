@@ -363,13 +363,13 @@ const GROUPS: readonly Group[] = [
       {
         method: "POST",
         path: "/v1/my/second-factor/enrol",
-        what: "Returns a one-time setup URI and ten recovery codes. Scan the QR code in your workspace or enter the key manually. Replacing a factor you already have needs its current code in Ever-Now-Second-Factor. Refused naming EVER_NOW_TOTP_KEY on a deployment without one. At most five a minute for one account: the sixth answers 429 enrol_rate_limited with Retry-After and changes nothing, so the seed you began before it still stands. Each workspace you own gets a second_factor.enrol row in its audit log when you begin setting a factor up and when you replace a live one, not when you begin again over an enrolment you never confirmed.",
+        what: "Returns a one-time setup URI and ten recovery codes. Scan the QR code in your workspace or enter the key manually. Replacing a factor you already have needs its current code in Ever-Now-Second-Factor; that factor and its recovery codes keep working until you confirm the new one. Refused naming EVER_NOW_TOTP_KEY on a deployment without one. At most five a minute for one account: the sixth answers 429 enrol_rate_limited with Retry-After and changes nothing, so the seed you began before it still stands. Each workspace you own gets a second_factor.enrol row in its audit log when you begin setting a factor up and when you begin replacing a live one, not when you begin again over an enrolment you never confirmed.",
         auth: "session required.",
       },
       {
         method: "POST",
         path: "/v1/my/second-factor/confirm",
-        what: "Completes enrolment with a live code once the recovery codes are saved. A wrong code counts toward the lockout.",
+        what: "Completes enrolment with a live code once the recovery codes are saved. Over a factor you already have, this is the moment the new one takes its place and the old recovery codes stop working. A wrong code changes nothing and counts toward the lockout.",
         body: "code, codes_acknowledged",
         auth: "session required.",
       },

@@ -11,6 +11,8 @@
 //!   from an unverified session would make the second factor the *first* factor: whoever holds the
 //!   mailbox could enrol their own authenticator and hold every scope. [`begin_enrolment`] refuses
 //!   unless there is no live factor or the caller has already presented one.
+//! - **A live factor stays in force until its replacement is confirmed.** The new seed and recovery
+//!   codes wait beside it, and [`confirm_enrolment`] swaps them in, in one transaction.
 //! - **Rewriting the seed de-authenticates every session of that account**, including the caller's.
 //!   Otherwise a session that recovered would still count as "has presented the factor" against a
 //!   seed it has never seen.
@@ -114,6 +116,9 @@ pub struct FactorState {
     /// Whether a recovery retired the stored seed ([`RETIRED_STEP`]): the factor is off and no
     /// enrolment is waiting to be confirmed.
     pub retired: bool,
+    /// Whether a replacement was begun over this factor and waits for its first code. The factor
+    /// stays in force until then.
+    pub replacement_pending: bool,
 }
 
 impl FactorState {
@@ -224,7 +229,8 @@ pub async fn factor_state(
                 (SELECT count(*) FROM account_recovery_code r
                   WHERE r.account_id = t.account_id AND r.set_id = t.recovery_set_id
                     AND r.used_at IS NULL AND r.superseded_at IS NULL)::bigint AS remaining,
-                COALESCE(t.last_used_step = $2, FALSE) AS retired
+                COALESCE(t.last_used_step = $2, FALSE) AS retired,
+                t.pending_cipher IS NOT NULL AS replacement_pending
            FROM account_totp t WHERE t.account_id = $1",
     )
     .bind(account_id)
@@ -241,6 +247,7 @@ pub async fn factor_state(
         locked_until: row.try_get("locked_until").map_err(upstream)?,
         recovery_codes_remaining: row.try_get("remaining").map_err(upstream)?,
         retired: row.try_get("retired").map_err(upstream)?,
+        replacement_pending: row.try_get("replacement_pending").map_err(upstream)?,
     }))
 }
 
@@ -293,11 +300,20 @@ pub async fn enrolments_in_last_minute(
 /// `POST /v1/staff/2fa/recover` also satisfies, since recovery *is* the authenticated path for
 /// someone who has genuinely lost their device.
 ///
-/// Writing a new seed **clears `totp_verified_at` on every session of the account**, the caller's
-/// included: authority over a factor is only ever earned by presenting that factor.
+/// # A replacement waits beside the factor it replaces
+///
+/// Over a live factor the new seed and its codes are stored as pending, and the factor, its
+/// recovery codes and every session that presented it stay as they are until [`confirm_enrolment`]
+/// puts the new one in its place. A replacement nobody finishes costs nothing; beginning another
+/// drops the one before it.
+///
+/// With no live factor the seed is written as the factor itself, which **clears `totp_verified_at`
+/// on every session of the account**, the caller's included: authority over a factor is only ever
+/// earned by presenting that factor.
 ///
 /// # Errors
-/// [`EverNowError::Conflict`] when a live factor exists and the caller has not presented it;
+/// [`EverNowError::Conflict`] when a live factor exists and the caller has not presented it, or when
+/// the factor was turned on or off while this ran;
 /// [`EverNowError::Internal`] on a crypto or RNG failure; [`EverNowError::Upstream`] on storage failure.
 pub async fn begin_enrolment(
     tx: &mut PgConnection,
@@ -307,8 +323,10 @@ pub async fn begin_enrolment(
     caller_verified: bool,
     now: OffsetDateTime,
 ) -> Result<Enrolment> {
-    let existing = factor_state(&mut *tx, &account.id).await?;
-    if existing.as_ref().is_some_and(FactorState::is_enrolled) && !caller_verified {
+    let live = factor_state(&mut *tx, &account.id)
+        .await?
+        .filter(FactorState::is_enrolled);
+    if live.is_some() && !caller_verified {
         return Err(EverNowError::Conflict(
             "a second factor is already enrolled for this account. Present it (or a recovery \
              code) before enrolling a new one"
@@ -320,7 +338,14 @@ pub async fn begin_enrolment(
     let (cipher, nonce) = key.seal(&account.id, &seed)?;
     let set_id = Ulid::new().to_string();
 
-    sqlx::query(
+    // Each statement writes only over the state read above: a factor turned on meanwhile is not
+    // overwritten, and a recovery meanwhile is not followed by a replacement of what it turned off.
+    let store = if live.is_some() {
+        "UPDATE account_totp
+            SET pending_cipher = $2, pending_nonce = $3, pending_key_id = $4, pending_set_id = $5,
+                updated_at = $6
+          WHERE account_id = $1 AND enrolled_at IS NOT NULL"
+    } else {
         "INSERT INTO account_totp (account_id, secret_cipher, secret_nonce, key_id, enrolled_at,
                                    last_used_step, recovery_set_id, failed_attempts, locked_until,
                                    created_at, updated_at)
@@ -334,31 +359,30 @@ pub async fn begin_enrolment(
                 recovery_set_id = EXCLUDED.recovery_set_id,
                 failed_attempts = 0,
                 locked_until = NULL,
-                updated_at = EXCLUDED.updated_at",
-    )
-    .bind(&account.id)
-    .bind(&cipher)
-    .bind(&nonce)
-    .bind(key.id())
-    .bind(&set_id)
-    .bind(now)
-    .execute(&mut *tx)
-    .await
-    .map_err(upstream)?;
+                updated_at = EXCLUDED.updated_at
+          WHERE account_totp.enrolled_at IS NULL"
+    };
+    let stored = sqlx::query(store)
+        .bind(&account.id)
+        .bind(&cipher)
+        .bind(&nonce)
+        .bind(key.id())
+        .bind(&set_id)
+        .bind(now)
+        .execute(&mut *tx)
+        .await
+        .map_err(upstream)?;
+    if stored.rows_affected() != 1 {
+        return Err(EverNowError::Conflict(
+            "the second factor of this account changed a moment ago. Load the page again"
+                .to_owned(),
+        ));
+    }
 
-    // The old codes stop working, without being deleted. D99 §1 requires re-enrolment to
-    // invalidate them; the no-removal rule forbids the DELETE that would be the obvious way to do
-    // it, so they are stamped superseded and simply never match again.
-    sqlx::query(
-        "UPDATE account_recovery_code SET superseded_at = $2
-          WHERE account_id = $1 AND superseded_at IS NULL AND set_id <> $3",
-    )
-    .bind(&account.id)
-    .bind(now)
-    .bind(&set_id)
-    .execute(&mut *tx)
-    .await
-    .map_err(upstream)?;
+    let live_set = live
+        .as_ref()
+        .and_then(|factor| factor.recovery_set_id.as_deref());
+    supersede_recovery_codes(&mut *tx, &account.id, &set_id, live_set, now).await?;
 
     let mut raw_codes = Vec::with_capacity(totp::RECOVERY_CODE_COUNT);
     for _ in 0..totp::RECOVERY_CODE_COUNT {
@@ -377,7 +401,9 @@ pub async fn begin_enrolment(
         raw_codes.push(code);
     }
 
-    clear_factor_verification(&mut *tx, &account.id).await?;
+    if live.is_none() {
+        clear_factor_verification(&mut *tx, &account.id).await?;
+    }
 
     Ok(Enrolment {
         provisioning_uri: totp::provisioning_uri(
@@ -389,10 +415,40 @@ pub async fn begin_enrolment(
     })
 }
 
+/// Ends every set of recovery codes of the account except `set_id` and, when given, `live_set`.
+///
+/// They stop working without being deleted. D99 §1 requires re-enrolment to invalidate them; the
+/// no-removal rule forbids the DELETE that would be the obvious way to do it, so they are stamped
+/// superseded and simply never match again.
+async fn supersede_recovery_codes(
+    tx: &mut PgConnection,
+    account_id: &str,
+    set_id: &str,
+    live_set: Option<&str>,
+    now: OffsetDateTime,
+) -> Result<()> {
+    sqlx::query(
+        "UPDATE account_recovery_code SET superseded_at = $2
+          WHERE account_id = $1 AND superseded_at IS NULL AND set_id <> $3
+            AND set_id IS DISTINCT FROM $4",
+    )
+    .bind(account_id)
+    .bind(now)
+    .bind(set_id)
+    .bind(live_set)
+    .execute(&mut *tx)
+    .await
+    .map_err(upstream)?;
+    Ok(())
+}
+
 /// Step two: a live code proves the seed arrived, and the codes have been acknowledged.
 ///
 /// Only this sets `enrolled_at`, which is the flag `require_scope` reads — so until someone can
 /// produce a code from the authenticator they just configured, every grant they hold is inert.
+///
+/// When a replacement waits beside a live factor, the code is the replacement's: a right one puts it
+/// in the factor's place, and a wrong one leaves the factor as it was.
 ///
 /// Returns the accepted time step so the caller can stamp *its own* session verified from the code
 /// it just saw, rather than inheriting a stale verification from before the seed changed.
@@ -415,6 +471,9 @@ pub async fn confirm_enrolment(
              again",
         ));
     }
+    if let Some(step) = confirm_replacement(&mut *tx, key, account_id, code, now).await? {
+        return Ok(step);
+    }
     let step = accept_code(tx, key, account_id, code, now).await?;
     sqlx::query(
         "UPDATE account_totp SET enrolled_at = COALESCE(enrolled_at, $2), updated_at = $2
@@ -426,6 +485,72 @@ pub async fn confirm_enrolment(
     .await
     .map_err(upstream)?;
     Ok(step)
+}
+
+/// Puts a waiting replacement in the live factor's place, or answers `None` when none is waiting.
+///
+/// The seed, the recovery codes and the verification of every session change together: the old
+/// authenticator and its codes work until this commits and never after. The code's own step is
+/// recorded, so it cannot be presented again, and a second confirmation that waited for this one
+/// finds no replacement and is refused as a replay.
+async fn confirm_replacement(
+    tx: &mut PgConnection,
+    key: &SeedKey,
+    account_id: &str,
+    code: &str,
+    now: OffsetDateTime,
+) -> Result<Option<u64>> {
+    let row = sqlx::query(
+        "SELECT pending_cipher, pending_nonce, pending_set_id, locked_until FROM account_totp
+          WHERE account_id = $1 AND pending_cipher IS NOT NULL FOR UPDATE",
+    )
+    .bind(account_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(upstream)?;
+    let Some(row) = row else { return Ok(None) };
+    refuse_while_locked(&row, now)?;
+
+    let cipher: Vec<u8> = row.try_get("pending_cipher").map_err(upstream)?;
+    let nonce: Vec<u8> = row.try_get("pending_nonce").map_err(upstream)?;
+    let set_id: String = row.try_get("pending_set_id").map_err(upstream)?;
+    let seed = key.open(account_id, &cipher, &nonce)?;
+    let unix = u64::try_from(now.unix_timestamp()).unwrap_or(0);
+    let Some(step) = totp::matching_step(&seed, code, unix) else {
+        record_failure(tx, account_id, now).await?;
+        return Err(EverNowError::invalid("that code is not right"));
+    };
+
+    sqlx::query(
+        "UPDATE account_totp
+            SET secret_cipher = pending_cipher, secret_nonce = pending_nonce,
+                key_id = pending_key_id, recovery_set_id = pending_set_id,
+                pending_cipher = NULL, pending_nonce = NULL,
+                pending_key_id = NULL, pending_set_id = NULL,
+                enrolled_at = $3, last_used_step = $2, failed_attempts = 0, locked_until = NULL,
+                updated_at = $3
+          WHERE account_id = $1",
+    )
+    .bind(account_id)
+    .bind(i64::try_from(step).unwrap_or(i64::MAX))
+    .bind(now)
+    .execute(&mut *tx)
+    .await
+    .map_err(upstream)?;
+    supersede_recovery_codes(&mut *tx, account_id, &set_id, None, now).await?;
+    clear_factor_verification(&mut *tx, account_id).await?;
+    Ok(Some(step))
+}
+
+/// Refuses while too many wrong codes have the factor locked. `row` carries `locked_until`.
+fn refuse_while_locked(row: &sqlx::postgres::PgRow, now: OffsetDateTime) -> Result<()> {
+    let locked_until: Option<OffsetDateTime> = row.try_get("locked_until").map_err(upstream)?;
+    if locked_until.is_some_and(|until| until > now) {
+        return Err(EverNowError::too_many(
+            "too many wrong codes. The second factor is locked for a few minutes",
+        ));
+    }
+    Ok(())
 }
 
 /// Verifies a code against an **enrolled** factor.
@@ -476,13 +601,7 @@ async fn accept_code(
     let Some(row) = row else {
         return Err(EverNowError::not_found("no second factor for this account"));
     };
-
-    let locked_until: Option<OffsetDateTime> = row.try_get("locked_until").map_err(upstream)?;
-    if locked_until.is_some_and(|until| until > now) {
-        return Err(EverNowError::too_many(
-            "too many wrong codes. The second factor is locked for a few minutes",
-        ));
-    }
+    refuse_while_locked(&row, now)?;
 
     let cipher: Vec<u8> = row.try_get("secret_cipher").map_err(upstream)?;
     let nonce: Vec<u8> = row.try_get("secret_nonce").map_err(upstream)?;
@@ -579,7 +698,8 @@ pub const RETIRED_STEP: i64 = i64::MAX;
 ///
 /// The factor is presumed lost, so this deliberately does **not** restore it: `enrolled_at` is
 /// cleared, which makes every grant inert again until a fresh seed is enrolled, and the seed is
-/// retired ([`RETIRED_STEP`]) so that it cannot be confirmed back into service.
+/// retired ([`RETIRED_STEP`]) so that it cannot be confirmed back into service. A replacement begun
+/// over it is dropped for the same reason: whoever holds the lost device may have begun it.
 ///
 /// Refused, with the code left unspent, when no factor is enrolled: there is nothing to recover
 /// from, and answering "your second factor is off" would report a reset that did not happen.
@@ -608,12 +728,7 @@ pub async fn consume_recovery_code(
     let Some(row) = row else {
         return Err(EverNowError::not_found("no second factor for this account"));
     };
-    let locked_until: Option<OffsetDateTime> = row.try_get("locked_until").map_err(upstream)?;
-    if locked_until.is_some_and(|until| until > now) {
-        return Err(EverNowError::too_many(
-            "too many wrong codes. The second factor is locked for a few minutes",
-        ));
-    }
+    refuse_while_locked(&row, now)?;
     let enrolled_at: Option<OffsetDateTime> = row.try_get("enrolled_at").map_err(upstream)?;
     if enrolled_at.is_none() {
         return Err(EverNowError::Conflict(
@@ -650,7 +765,8 @@ pub async fn consume_recovery_code(
     sqlx::query(
         "UPDATE account_totp
             SET enrolled_at = NULL, last_used_step = $3, failed_attempts = 0, locked_until = NULL,
-                updated_at = $2
+                pending_cipher = NULL, pending_nonce = NULL, pending_key_id = NULL,
+                pending_set_id = NULL, updated_at = $2
           WHERE account_id = $1",
     )
     .bind(account_id)

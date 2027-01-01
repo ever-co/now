@@ -2597,7 +2597,7 @@ pub async fn audit_log(
 
 /// POST `/v1/my/second-factor/enrol` — mint a TOTP seed and ten recovery codes, shown once
 /// (D97 §1's machinery, reused for workspace owners — FR-049). Replacing a live factor requires
-/// presenting it in `Ever-Now-Second-Factor`.
+/// presenting it in `Ever-Now-Second-Factor`, and leaves it in force until the new one is confirmed.
 ///
 /// # Its own limit, and what it leaves on a workspace's log
 ///
@@ -2608,8 +2608,8 @@ pub async fn audit_log(
 ///   counted from the recovery-code sets the enrolments mint. The one over the limit answers
 ///   `429 enrol_rate_limited` and writes nothing: the seed begun before it stands;
 /// - **an audit row only when something changed.** A workspace's log is told when its owner's
-///   factor begins to be set up and when a live one is replaced. Beginning again over an
-///   enrolment that was never confirmed swaps one unconfirmed seed for another, which changes
+///   factor begins to be set up and when the replacement of a live one begins. Beginning again over
+///   an enrolment that was never confirmed swaps one unconfirmed seed for another, which changes
 ///   nothing a workspace depends on, and writes no row. Those rows count toward the workspace's
 ///   write budget (`refuse_over_rate`), so a row per call would let one person's loop refuse
 ///   every write of every workspace they own.
@@ -2660,7 +2660,7 @@ pub async fn second_factor_enrol(
     // An enrolment begun and never confirmed: beginning another changes nothing but the seed.
     let pending = factor
         .as_ref()
-        .is_some_and(ever_now_auth::staff::FactorState::is_pending);
+        .is_some_and(|factor| factor.is_pending() || factor.replacement_pending);
     let caller_verified = if enrolled {
         require_second_factor(&state, &headers, &account).await?;
         true
@@ -2758,6 +2758,10 @@ pub async fn second_factor_confirm(
     let now = OffsetDateTime::now_utc();
     let mut conn = pool.acquire().await.map_err(service_unavailable)?;
     let mut tx = conn.begin().await.map_err(service_unavailable)?;
+    let replaced = ever_now_auth::staff::factor_state(&mut tx, &account.id)
+        .await
+        .map_err(service_unavailable)?
+        .is_some_and(|factor| factor.replacement_pending);
     let outcome = ever_now_auth::staff::confirm_enrolment(
         &mut tx,
         key,
@@ -2772,7 +2776,7 @@ pub async fn second_factor_confirm(
             &mut tx,
             &account,
             CONFIRM_ACTION,
-            &serde_json::json!({}),
+            &serde_json::json!({ "replaced": replaced }),
             now,
         )
         .await?;

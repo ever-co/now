@@ -614,6 +614,18 @@ async fn a_session_older_than_the_staff_ttl_is_refused_while_still_unexpired() {
     assert!(body.contains("twelve-hour"), "got: {body}");
 }
 
+/// What an authenticator holding the seed `stored` selects would show now.
+async fn code_from(conn: &mut sqlx::PgConnection, account: &str, stored: &'static str) -> String {
+    let (cipher, nonce): (Vec<u8>, Vec<u8>) = sqlx::query_as(stored)
+        .bind(account)
+        .fetch_one(conn)
+        .await
+        .expect("a stored seed");
+    let seed = key().open(account, &cipher, &nonce).expect("open");
+    let unix = u64::try_from(OffsetDateTime::now_utc().unix_timestamp()).unwrap();
+    totp::code_at(&seed, totp::step_at(unix))
+}
+
 /// Re-enrolling over a live factor is the total-bypass path if it is left ungated: take the
 /// mailbox, sign in, enrol your own authenticator, hold every scope.
 #[tokio::test]
@@ -644,25 +656,12 @@ async fn re_enrolment_over_a_live_factor_needs_a_session_that_presented_it() {
         .collect();
     assert_eq!(codes.len(), 10, "D99 §1 mints ten, shown once");
 
-    let seed_key = key();
-    let row =
-        sqlx::query("SELECT secret_cipher, secret_nonce FROM account_totp WHERE account_id = $1")
-            .bind(&holder.id)
-            .fetch_one(&mut *conn)
-            .await
-            .expect("factor");
-    let seed = seed_key
-        .open(
-            &holder.id,
-            &row.try_get::<Vec<u8>, _>("secret_cipher").expect("cipher"),
-            &row.try_get::<Vec<u8>, _>("secret_nonce").expect("nonce"),
-        )
-        .expect("open");
-    let now = OffsetDateTime::now_utc();
-    let code = totp::code_at(
-        &seed,
-        totp::step_at(u64::try_from(now.unix_timestamp()).unwrap()),
-    );
+    let code = code_from(
+        &mut conn,
+        &holder.id,
+        "SELECT secret_cipher, secret_nonce FROM account_totp WHERE account_id = $1",
+    )
+    .await;
 
     // Acknowledgement is required before enrolment completes (D99 §1).
     let (status, _) = send(
@@ -711,9 +710,36 @@ async fn re_enrolment_over_a_live_factor_needs_a_session_that_presented_it() {
     .await;
     assert_eq!(status, StatusCode::OK, "got: {body}");
 
-    // …and that rewrite de-authenticated the session that made it, so its scope is inert until it
-    // confirms the new factor. A session that stayed authorised across a seed change would be
-    // authorised against a seed it has never seen.
+    // …and nothing it holds changes until the new factor is confirmed: the one it presented is
+    // still the factor.
+    let (status, body) = send(&state, request("GET", "/v1/staff/me", Some(&first), None)).await;
+    assert_eq!(status, StatusCode::OK, "got: {body}");
+    assert!(
+        body.contains("\"presented_on_this_session\":true"),
+        "got: {body}"
+    );
+    assert!(body.contains("\"effective\":true"), "got: {body}");
+
+    // Confirmed from another session, the swap de-authenticates this one. A session that stayed
+    // authorised across a seed change would be authorised against a seed it has never seen.
+    let code = code_from(
+        &mut conn,
+        &holder.id,
+        "SELECT pending_cipher, pending_nonce FROM account_totp WHERE account_id = $1",
+    )
+    .await;
+    let second_browser = admin_session(&mut conn, &holder).await;
+    let (status, body) = send(
+        &state,
+        request(
+            "POST",
+            "/v1/staff/2fa/enrol/confirm",
+            Some(&second_browser),
+            Some(&json!({ "code": code, "codes_acknowledged": true })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "got: {body}");
     let (status, body) = send(&state, request("GET", "/v1/staff/me", Some(&first), None)).await;
     assert_eq!(status, StatusCode::OK, "got: {body}");
     assert!(

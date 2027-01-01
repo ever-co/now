@@ -80,7 +80,7 @@ export function FactorPanel(props: { state: SecondFactorState | undefined }) {
               <>
                 <p class="dash-note">
                   {has()
-                    ? "To replace your authenticator, enter its current code. Your old app and recovery codes stop working immediately. Protection resumes when you confirm the new app."
+                    ? "To replace your authenticator, enter its current code. Your current app and recovery codes keep working until you confirm the new app."
                     : "Add a code from your authenticator app to protect payee, credential, membership and ownership changes."}
                 </p>
                 <form
@@ -208,8 +208,9 @@ export function FactorPanel(props: { state: SecondFactorState | undefined }) {
                 </p>
                 <Show when={!enrolled.result?.ok}>
                   <p class="dash-note" data-factor-restart>
-                    The setup key was shown once and is no longer on this page. Set up again to get
-                    a new key and new recovery codes; the ones from before open nothing.
+                    {has()
+                      ? "The setup key was shown once and is no longer on this page. Your current authenticator and its recovery codes still work. Replace it again to get a new key and new recovery codes."
+                      : "The setup key was shown once and is no longer on this page. Set up again to get a new key and new recovery codes; the ones from before open nothing."}
                   </p>
                 </Show>
               </>

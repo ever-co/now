@@ -130,7 +130,7 @@ the page it is done.
     enrolment asks for no code, and these rows count toward the workspace's 600 writes a minute. A row per
     call would let one session's loop refuse every write of every workspace that person owns and bury their
     logs. So: `second_factor.enrol` is written when a person begins setting a factor up (none before, or one a
-    recovery turned off) and when they replace a live one, and **not** when they begin again over an
+    recovery turned off) and when they begin to replace a live one, and **not** when they begin again over an
     enrolment that was never confirmed, which swaps one unconfirmed seed for another and changes nothing a
     workspace depends on. And one account may begin **five enrolments a minute** on the public site, counted
     from the recovery-code sets the enrolments mint (exact across replicas, no new store). The sixth answers
@@ -144,6 +144,13 @@ the page it is done.
   - **The staff route runs the same function** and is exactly as strict: the retired seed, the other sessions
     signed out, the mail, and the refusal when no factor is enrolled all apply to `POST /v1/staff/2fa/recover`.
   - No new table and no migration.
+- **FR-011 — A replacement takes effect when it is confirmed.** Beginning to replace a live factor stores the
+  new seed and its ten codes beside it (`account_totp.pending_*`). Until a code of the new authenticator
+  confirms them, the factor, its recovery codes and the sessions that presented it stay in force, on the
+  public site and on the admin site alike. The confirmation swaps the new one in, ends the old codes and
+  de-authenticates every session in one transaction; its audit row says `replaced`. A replacement nobody
+  confirms costs nothing, beginning another drops it, and so does a recovery: whoever holds the lost
+  authenticator may be the one who began it.
 
 ## Open points and the defaults taken
 
@@ -205,15 +212,11 @@ radius, shadow, icon or motion. Audited by hand against the `unslop` skill's nin
   (the holder's other admin session signed out, the lost authenticator's code refused at confirm, a second code
   refused unspent, one mail). The panel's form, its count and what it says afterwards are held by
   `apps/web/src/workspace-takeover.ssr.test.tsx`.
+- FR-011: `crates/auth/tests/staff_2fa.rs` (Postgres): a replacement nobody confirms leaves the old
+  authenticator and its codes working, a confirmed one ends them, and a recovery drops one begun before it.
+  `crates/api/tests/staff_gate.rs` and `seller_workspace.rs` hold the same through the routes.
 
 ## Not built here
 
-- **Keeping the old factor until the new one is confirmed.** Beginning an enrolment overwrites the one factor a
-  person has. The panel says so before the button. Making the replacement undoable half way needs a second
-  stored seed: a migration, a change to `begin_enrolment` and `confirm_enrolment` (which the staff site's own
-  enrolment runs through), and the moment the old recovery codes are superseded moving from "begin" to
-  "confirm". It is kept apart from FR-010, which needs no migration; the two together would be more than one
-  review should hold. What an abandoned replacement costs is the
-  factor, not the account: the person has none until they set one up again, which then needs no code.
 - **An account-level log.** A person who owns no workspace has no log their factor's changes are written to;
   the mail is their record of a reset, and an enrolment or a confirmation leaves none.
