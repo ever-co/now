@@ -1820,6 +1820,7 @@ async fn a_sale_of_hours_is_named_by_its_hours_in_every_mail_about_it() {
         assert!(body.contains("10 hours"), "{body}");
         assert!(!body.contains("slot"), "{body}");
         assert!(!body.contains("refusal window"), "{body}");
+        assert!(!body.contains("cannot move money"), "{body}");
     }
     assert!(
         mails

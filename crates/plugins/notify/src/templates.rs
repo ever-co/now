@@ -575,7 +575,7 @@ pub fn refund(entry: &Entry, headline: &str, money_state: &str, web_url: &str) -
 #[must_use]
 pub fn appeal_opened(entry: &Entry, sold: Sold<'_>, web_url: &str) -> Mail {
     let name = sold.name();
-    let (subject, happened) = if sold.pool_minutes.is_some() {
+    let (subject, happened, ruling) = if sold.pool_minutes.is_some() {
         (
             format!("A buyer reported a problem with {name}"),
             format!(
@@ -584,6 +584,8 @@ pub fn appeal_opened(entry: &Entry, sold: Sold<'_>, web_url: &str) -> Mail {
                  to you for them; no money has moved either way.\n\n{}",
                 sold.booking("The slot")
             ),
+            "If the report stands, the hours nobody used go back to the buyer, and so do the ones \
+             you have not been sent the money for.",
         )
     } else {
         (
@@ -593,6 +595,7 @@ pub fn appeal_opened(entry: &Entry, sold: Sold<'_>, web_url: &str) -> Mail {
                  refusal window they have to say so. That stops the payment being released to you \
                  while it is looked at; no money has moved either way."
             ),
+            "A ruling decides whether the refusal stands. It cannot move money by itself.",
         )
     };
     render(
@@ -610,7 +613,7 @@ pub fn appeal_opened(entry: &Entry, sold: Sold<'_>, web_url: &str) -> Mail {
              reads.\n\n\
              Refusing is free for a buyer and is counted, so a pattern is visible to us even when \
              a single refusal is not contested.\n\n\
-             A ruling decides whether the refusal stands. It cannot move money by itself.\n\n\
+             {ruling}\n\n\
              Your sales: {web_url}/dashboard?view=sales\n"
         ),
     )
