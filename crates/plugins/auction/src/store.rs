@@ -1441,6 +1441,18 @@ pub async fn sale_parties(
         .map_err(upstream)
 }
 
+/// Who bought the slot, or `None` for an unknown one.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn buyer_of(conn: &mut PgConnection, slot_id: &str) -> Result<Option<String>> {
+    sqlx::query_scalar("SELECT buyer FROM p_auction.slot WHERE id = $1")
+        .bind(slot_id)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(upstream)
+}
+
 /// The idempotency key of the bid that won the round slot `slot_id` was sold from, or `None` for a
 /// slot no round sold (a buy-now), an unknown slot, or a leader whose reference no caller key
 /// minted (spec 033).
