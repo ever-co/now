@@ -482,7 +482,8 @@ async fn addressed_for(
             // instant to every other surface; deriving it a second time here is how the mail and
             // the dashboard come to disagree about when a buyer's right ends. Without it there is
             // no mail worth sending, so its absence is silence rather than a vaguer sentence.
-            let Some(closes) = str_field(data, "refusal_closes") else {
+            let Some(closes) = str_field(data, "refusal_closes").map(ever_now_core::utc_stamp)
+            else {
                 return Ok(out);
             };
             let escrow = data
@@ -501,7 +502,9 @@ async fn addressed_for(
                         recipient,
                         mail: name_account(
                             &account,
-                            templates::block_ended_for_buyer(entry, seller, &slot, closes, web_url),
+                            templates::block_ended_for_buyer(
+                                entry, seller, &slot, &closes, web_url,
+                            ),
                         ),
                     });
                 }
@@ -516,7 +519,7 @@ async fn addressed_for(
                         recipient,
                         mail: name_account(
                             &account,
-                            templates::block_ended_for_seller(entry, &slot, closes, escrow),
+                            templates::block_ended_for_seller(entry, &slot, &closes, escrow),
                         ),
                     });
                 }

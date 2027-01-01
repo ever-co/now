@@ -1600,9 +1600,15 @@ async fn a_block_that_ends_tells_both_sides_when_the_window_closes() {
     // 🔑 The deadline, as a person reads it. Without this the mail is a notification that
     // something happened and not the thing D79 needs it to be.
     assert!(
-        body.contains("2026-09-01 18:00 UTC") || body.contains("2026-09-01T18:00:00Z"),
+        body.contains("2026-09-01 18:00 UTC"),
         "the buyer's mail must carry the instant their right to refuse closes: {body}"
     );
+    let sellers: String = sqlx::query_scalar("SELECT body FROM mail_outbox WHERE to_email = $1")
+        .bind(&seller_email)
+        .fetch_one(&mut *conn)
+        .await
+        .expect("the seller's mail");
+    assert!(sellers.contains("2026-09-01 18:00 UTC"), "{sellers}");
     // And the window they actually bought, both ends — "your slot" is useless to a reader with
     // several.
     assert!(
