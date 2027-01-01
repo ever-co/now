@@ -609,6 +609,28 @@ pub(crate) struct Decided {
     pub(crate) changed: bool,
 }
 
+/// One application sent to any of `sellers`, locked for the rest of the transaction.
+///
+/// # Errors
+/// `404 application_not_found` for one that is not theirs; `503` on storage failure.
+async fn received_by(
+    tx: &mut PgConnection,
+    id: &str,
+    sellers: &[String],
+) -> Result<Application, Refusal> {
+    ever_now_plugin_trials::lock(tx, id)
+        .await
+        .map_err(service_unavailable)?
+        .filter(|application| sellers.contains(&application.seller_handle))
+        .ok_or_else(|| {
+            refuse(
+                StatusCode::NOT_FOUND,
+                "application_not_found",
+                "no such trial application was sent to you",
+            )
+        })
+}
+
 /// Decides one application sent to any of `sellers`, in the caller's transaction (FR-008, FR-009).
 ///
 /// # Errors
@@ -642,17 +664,7 @@ pub(crate) async fn decide(
     if !approving && (body.scheduled_start.is_some() || body.override_free_mail) {
         return unprocessable("`scheduled_start` and `override_free_mail` go with `approve`");
     }
-    let application = ever_now_plugin_trials::lock(&mut *tx, id)
-        .await
-        .map_err(service_unavailable)?
-        .filter(|application| sellers.contains(&application.seller_handle))
-        .ok_or_else(|| {
-            refuse(
-                StatusCode::NOT_FOUND,
-                "application_not_found",
-                "no such trial application was sent to you",
-            )
-        })?;
+    let application = received_by(&mut *tx, id, sellers).await?;
     if is_repeat(&application, body, approving) {
         return Ok(Decided {
             application,
@@ -818,6 +830,78 @@ const fn slot(held: operator::HeldStart) -> Start {
         at: held.start_at,
         window_end: held.window_end,
     }
+}
+
+/// Calls a paid trial off for one of `sellers`, in the caller's transaction (FR-016): the applicant is
+/// refunded all of the fee, the seller's credit for it is undone exactly, and the time is free again.
+///
+/// # Errors
+/// `404 application_not_found` for one that is not theirs; `409 not_cancellable` for a trial that was
+/// not paid, has started, or whose payment is not settled at the rail yet.
+pub(crate) async fn cancel(
+    tx: &mut PgConnection,
+    state: &AppState,
+    id: &str,
+    sellers: &[String],
+) -> Result<Decided, Refusal> {
+    let refuse_cancel = |sentence: &str| refuse(StatusCode::CONFLICT, "not_cancellable", sentence);
+    let application = received_by(&mut *tx, id, sellers).await?;
+    if application.status == Status::Cancelled {
+        return Ok(Decided {
+            application,
+            changed: false,
+        });
+    }
+    if application.status != Status::Paid {
+        return Err(refuse_cancel(&format!(
+            "only a trial that is paid and has not started can be cancelled; this one is {}",
+            application.status.token()
+        )));
+    }
+    let placed = ever_now_plugin_auction::trial::cancel_trial(&mut *tx, id)
+        .await
+        .map_err(|error| match error {
+            EverNowError::Invalid(sentence) => refuse_cancel(&sentence),
+            other => service_unavailable(other),
+        })?
+        .ok_or_else(|| refuse_cancel("this trial's booking no longer stands"))?;
+    ever_now_plugin_host::apply(
+        &mut *tx,
+        ever_now_plugin_auction::MANIFEST.id,
+        ever_now_plugin_auction::MANIFEST.capabilities,
+        &state.money_scope,
+        &placed.effects,
+    )
+    .await
+    .map_err(service_unavailable)?;
+    let application = ever_now_plugin_trials::cancelled(&mut *tx, id)
+        .await
+        .map_err(service_unavailable)?;
+    Ok(Decided {
+        application,
+        changed: true,
+    })
+}
+
+/// POST `/v1/sellers/{seller}/trial-applications/{id}/cancel` — the signed-in seller calls a paid
+/// trial off before it starts.
+///
+/// # Errors
+/// `401` without a session; `403` to a key and to anybody but the seller; then as [`cancel`].
+pub async fn cancel_own(
+    State(state): State<AppState>,
+    Path((seller, id)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Result<Json<serde_json::Value>, Refusal> {
+    own_seller(&state, &headers, &seller, "cancel these trials").await?;
+    let Some(pool) = state.pool.as_ref() else {
+        return Err((StatusCode::SERVICE_UNAVAILABLE, "no database".to_owned()));
+    };
+    let mut conn = pool.acquire().await.map_err(service_unavailable)?;
+    let mut tx = conn.begin().await.map_err(service_unavailable)?;
+    let cancelled = cancel(&mut tx, &state, &id, &[seller]).await?;
+    tx.commit().await.map_err(service_unavailable)?;
+    Ok(Json(application_json(&cancelled.application)))
 }
 
 /// POST `/v1/sellers/{seller}/trial-applications/{id}/decision` — the signed-in seller approves or

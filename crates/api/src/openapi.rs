@@ -343,7 +343,9 @@ pub const OPERATIONS: &[Operation] = &[
     op(
         "POST",
         "/v1/checkout/intents",
-        "Prepares a payment for a bid, a rank claim or a fixed-price purchase at the configured rail. \
+        "Prepares a payment for a bid, a rank claim, a fixed-price purchase or an approved trial's fee \
+         at the configured rail. A trial names its trial_application_id and is paid by the signed-in \
+         applicant alone. \
          A purchase or a bid on a seller may carry ref (the caller's own id for the request, at \
          most 64 of [A-Za-z0-9-]) and return_to (an https address whose origin is exactly one of \
          this deployment's return origins, where the buyer is offered the way back to); any other \
@@ -676,6 +678,12 @@ pub const OPERATIONS: &[Operation] = &[
         "Approves or declines a trial application; an approval holds the start until it is paid or runs out.",
         "session",
     ),
+    op(
+        "POST",
+        "/v1/sellers/{seller}/trial-applications/{id}/cancel",
+        "Calls a paid trial off before it starts; the applicant is refunded the whole fee.",
+        "session",
+    ),
     // ── The seller workspace (spec 034, D120) ─────────────────────────────────────────────────
     op(
         "GET",
@@ -921,6 +929,12 @@ pub const OPERATIONS: &[Operation] = &[
         "POST",
         "/v1/seller-workspace/trial-applications/{id}/decision",
         "Approves or declines a trial application for one of the workspace's accounts (scope trial.decide).",
+        "session-or-workspace",
+    ),
+    op(
+        "POST",
+        "/v1/seller-workspace/trial-applications/{id}/cancel",
+        "Calls a paid trial off before it starts for one of the workspace's accounts (scope trial.decide); the applicant is refunded the whole fee.",
         "session-or-workspace",
     ),
     // ── The Gauzy connector (spec 041) — mounted only when EVER_NOW_GAUZY=1 ───────────────────────

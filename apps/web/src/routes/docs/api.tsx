@@ -288,7 +288,7 @@ const GROUPS: readonly Group[] = [
       {
         method: "GET",
         path: "/v1/my/wallet",
-        what: "Earnings, holds, refusals and payout tier, read out of the ledger at request time. Not a balance: Ever Now holds no stored value, so the figure is computed from the ledger rather than sitting in an account with Ever Now's name on it. earned_minor is everything ever settled to you for work sold, less any settlement later unwound; paid_out_minor is everything that has left toward you and stayed gone (a transfer the rail declined is reversed and the pair nets to nothing), so neither figure counts money that came back. balance_minor is the difference. Of that balance, held_minor is what is still inside the payout guard for your tier, and frozen_minor is what a buyer has refused, and frozen_slots says how many sales. Those two are DIFFERENT facts: a hold runs out on a clock and a refusal runs out when somebody decides, so a refusal does not become payable by waiting. available_minor is the balance less the union of the two, subtracting once the money that is both. frozen_minor is the one figure here that is not derived from the ledger, because a refusal deliberately moves no money. The rail side of a payout is its own pair of routes above (/v1/my/payouts and /v1/my/payouts/onboard).",
+        what: "Earnings, holds, refusals and payout tier, read out of the ledger at request time. Not a balance: Ever Now holds no stored value, so the figure is computed from the ledger rather than sitting in an account with Ever Now's name on it. earned_minor is everything ever settled to you for work sold, less any settlement later unwound; trial_fees_minor is the fees of your paid trials, less any given back, all of it yours and kept apart because a trial's fee is not a price of time; paid_out_minor is everything that has left toward you and stayed gone (a transfer the rail declined is reversed and the pair nets to nothing), so neither figure counts money that came back. balance_minor is earned_minor and trial_fees_minor less paid_out_minor. A trial's fee is held from its payment until the guard has passed since the trial started. Of that balance, held_minor is what is still inside the payout guard for your tier, and frozen_minor is what a buyer has refused, and frozen_slots says how many sales. Those two are DIFFERENT facts: a hold runs out on a clock and a refusal runs out when somebody decides, so a refusal does not become payable by waiting. available_minor is the balance less the union of the two, subtracting once the money that is both. frozen_minor is the one figure here that is not derived from the ledger, because a refusal deliberately moves no money. The rail side of a payout is its own pair of routes above (/v1/my/payouts and /v1/my/payouts/onboard).",
         auth: "session required; 409 until a handle is claimed.",
       },
       {
@@ -607,6 +607,13 @@ const GROUPS: readonly Group[] = [
         path: "/v1/seller-workspace/trial-applications/{id}/decision",
         what: "Approves or declines one for an account of the workspace, by the same rules and with the same answers as POST /v1/sellers/{seller}/trial-applications/{id}/decision. Another workspace's application is 404.",
         body: "as POST /v1/sellers/{seller}/trial-applications/{id}/decision",
+        auth: "trial.decide, or an owner or admin session.",
+      },
+      {
+        method: "POST",
+        path: "/v1/seller-workspace/trial-applications/{id}/cancel",
+        what: "Calls a paid trial off before it starts for an account of the workspace, by the same rules and with the same answers as POST /v1/sellers/{seller}/trial-applications/{id}/cancel.",
+        body: "none",
         auth: "trial.decide, or an owner or admin session.",
       },
       {
@@ -929,14 +936,21 @@ const GROUPS: readonly Group[] = [
       {
         method: "GET",
         path: "/v1/sellers/{seller}/trial-applications",
-        what: "The trial applications you received, newest first, 50 a page: ?status=applied|approved|declined|expired, ?before= the previous page's next_before, ?limit= up to 100.",
+        what: "The trial applications you received, newest first, 50 a page: ?status=applied|approved|declined|expired|paid|started|ended|cancelled, ?before= the previous page's next_before, ?limit= up to 100.",
         auth: "the seller's own session; a key is refused with 403. An account a workspace owns is read through /v1/seller-workspace/trial-applications.",
       },
       {
         method: "POST",
         path: "/v1/sellers/{seller}/trial-applications/{id}/decision",
-        what: "Approves or declines one. An approval freezes the fee and starts the payment deadline; with operator windows it also holds the start, the first free one or the scheduled_start you name, until the trial is paid or the deadline passes. The same decision again answers 200 and changes nothing; another one is 409 already_decided. 409 no_start with no free window, 409 start_not_free for a start that is not inside one, 409 company_has_trial, and 409 free_mail_address for an applicant with no company address unless you send override_free_mail true. Taking the payment is not built yet, so an approved trial runs out unpaid.",
+        what: "Approves or declines one. An approval freezes the fee and starts the payment deadline; with operator windows it also holds the start, the first free one or the scheduled_start you name, until the trial is paid or the deadline passes. The same decision again answers 200 and changes nothing; another one is 409 already_decided. 409 no_start with no free window, 409 start_not_free for a start that is not inside one, 409 company_has_trial, and 409 free_mail_address for an applicant with no company address unless you send override_free_mail true. The applicant pays through POST /v1/checkout/intents with kind trial.",
         body: "decision (approve or decline), reason (optional, with decline, up to 500 characters), override_free_mail and scheduled_start (optional, with approve)",
+        auth: "the seller's own session; a key is refused with 403.",
+      },
+      {
+        method: "POST",
+        path: "/v1/sellers/{seller}/trial-applications/{id}/cancel",
+        what: "Calls a paid trial off before it starts. The applicant is refunded the whole fee, your credit for it is undone, and the time is free again. Sent twice it answers 200 with what stands. 409 not_cancellable for a trial that was not paid, has started, or whose payment has not settled yet. The applicant cannot cancel or refuse a trial: its fee is not refundable.",
+        body: "none",
         auth: "the seller's own session; a key is refused with 403.",
       },
     ],
@@ -949,7 +963,7 @@ const GROUPS: readonly Group[] = [
         method: "POST",
         path: "/v1/checkout/intents",
         what: "Quotes the purchase, prepares the payment at the rail and returns the row: the amount, the fee, what will be charged, the legal versions in force, the return URL, and the browser credential plus the publishable key its script is initialised with. Both are SERVED rather than baked, so no client build contains a rail key. Replaying an idempotency key returns the original preparation with replayed: true. A rank claim here follows the same board rule as the direct claim above, judged for the handle the rank is bought for (yours when signed in, else the one the body names): a market that does not match what that seller is answers 422 naming the board to use, before any payment is prepared.",
-        body: "kind, idempotency_key, and the fields the kind needs (seller, tag, market, locale, handle, amount_minor, currency, email, tos/privacy versions). kind purchase takes seller and offer (block or hours:<n>) and refuses amount_minor: the seller sets the price, and the intent answers with quote, frozen at that moment (list price, hours or block, discount, price, buyer fee, total, start), which is exactly what the booking charges even if the seller changes the discount afterwards. A purchase or a bid on a seller may also carry the two things a seller's own site puts on its link to the seller's page: ref (the site's own id for the request, at most 64 of A-Z, a-z, 0-9 and hyphen; it is copied to the sale's time.slot_won as engagement_ref, never shown and never authorising) and return_to (where the buyer is offered the way back to afterwards: an https address of at most 1,024 bytes with no username or password, whose origin is exactly one of this deployment's return origins). A return_to that is anything else, or that comes with a kind that names no seller, is refused 422 return_not_allowed before any payment is prepared. Both are part of the request: the same idempotency key under another ref or return_to is a spent key. Put no personal data in a ref.",
+        body: "kind, idempotency_key, and the fields the kind needs (seller, tag, market, locale, handle, amount_minor, currency, email, tos/privacy versions). kind purchase takes seller and offer (block or hours:<n>) and refuses amount_minor: the seller sets the price, and the intent answers with quote, frozen at that moment (list price, hours or block, discount, price, buyer fee, total, start), which is exactly what the booking charges even if the seller changes the discount afterwards. kind trial takes trial_application_id and nothing else: an approved application of yours, paid before its pay_by, for the fee the approval froze and with no buyer fee; 401 signed out, 404 application_not_found for one you did not send, 409 trial_not_approved or trial_payment_late for one that cannot be paid. A purchase or a bid on a seller may also carry the two things a seller's own site puts on its link to the seller's page: ref (the site's own id for the request, at most 64 of A-Z, a-z, 0-9 and hyphen; it is copied to the sale's time.slot_won as engagement_ref, never shown and never authorising) and return_to (where the buyer is offered the way back to afterwards: an https address of at most 1,024 bytes with no username or password, whose origin is exactly one of this deployment's return origins). A return_to that is anything else, or that comes with a kind that names no seller, is refused 422 return_not_allowed before any payment is prepared. Both are part of the request: the same idempotency key under another ref or return_to is a spent key. Put no personal data in a ref.",
         auth: "none. This is the one money entry that accepts no credential, because it is how accounts are born. A presented-but-DEAD session is still 401 rather than a silent demotion: under payment-creates-the-account, demoting somebody who believes they are signed in would mint them a second account. 503 where the deployment has no rail; 422 for a stale legal version; 409 for a spent key or an address that already has an account; 429 past the limits.",
       },
       {
@@ -1194,21 +1208,21 @@ const EVENT_CATALOGUE: readonly CatalogueRow[] = [
     type: "time.slot_started",
     version: 1,
     topic: "seller/{handle}",
-    what: "A purchased block's time has begun, once its payment has been captured. Never sent for a block cancelled before its start or whose payment was declined; a block sold before 30 October 2026 sends none.",
+    what: "A purchased block's time has begun, once its payment has been captured. Never sent for a block cancelled before its start or whose payment was declined; a block sold before 30 October 2026 sends none. trial_application_id names the application when the block is a trial.",
     public: "nothing",
   },
   {
     type: "time.slot_ended",
     version: 2,
     topic: "seller/{handle}",
-    what: "A block's time has passed, and when the buyer's window to refuse it closes. Sent once its payment has been captured, however late; if the payment landed after the window would have closed (its outcome was unknown until then), the window is reopened from that moment and refusal_closes says so. A block whose capture was declined gets time.slot_cancelled with why capture_declined instead.",
+    what: "A block's time has passed, and when the buyer's window to refuse it closes. Sent once its payment has been captured, however late; if the payment landed after the window would have closed (its outcome was unknown until then), the window is reopened from that moment and refusal_closes says so. A block whose capture was declined gets time.slot_cancelled with why capture_declined instead. A trial carries trial_application_id and is not refused: its refusal_closes is its end.",
     public: "nothing",
   },
   {
     type: "time.slot_cancelled",
     version: 2,
     topic: "seller/{handle}",
-    what: "A purchased block will not happen. outcome is cancelled either way, and why says which: buyer_cancelled, the buyer cancelled before the start and the whole charge is refunded (movement_key is the refund); capture_declined, the payment's capture was declined or failed for good, so the block was never paid for and no money moved (movement_key is the capture). It is sent as soon as the decline is known, in place of time.slot_ended; the block's release state becomes void, it is never released to the seller, and the buyer's confirm, refuse and cancel are refused. A capture whose outcome is unknown (stopped at the provider's retry limit for a person to reconcile) is not cancelled: the block waits, and is ended, released and paid out, or cancelled, once the outcome is known.",
+    what: "A purchased block will not happen. outcome is cancelled either way, and why says which: buyer_cancelled, the buyer cancelled before the start and the whole charge is refunded (movement_key is the refund); seller_cancelled, the seller called a paid trial off before its start and the whole fee is refunded (trial_application_id names the application, movement_key is the refund); capture_declined, the payment's capture was declined or failed for good, so the block was never paid for and no money moved (movement_key is the capture). It is sent as soon as the decline is known, in place of time.slot_ended; the block's release state becomes void, it is never released to the seller, and the buyer's confirm, refuse and cancel are refused. A capture whose outcome is unknown (stopped at the provider's retry limit for a person to reconcile) is not cancelled: the block waits, and is ended, released and paid out, or cancelled, once the outcome is known.",
     public: "nothing",
   },
   {

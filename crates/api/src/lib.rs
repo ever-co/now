@@ -680,12 +680,20 @@ fn trial_routes() -> Router<AppState> {
             post(trials::decide_own),
         )
         .route(
+            "/v1/sellers/{seller}/trial-applications/{id}/cancel",
+            post(trials::cancel_own),
+        )
+        .route(
             "/v1/seller-workspace/trial-applications",
             get(seller_workspace::trials::list),
         )
         .route(
             "/v1/seller-workspace/trial-applications/{id}/decision",
             post(seller_workspace::trials::decision),
+        )
+        .route(
+            "/v1/seller-workspace/trial-applications/{id}/cancel",
+            post(seller_workspace::trials::cancellation),
         )
 }
 
