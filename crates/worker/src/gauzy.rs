@@ -42,9 +42,8 @@ fn facts(block: SoldBlock) -> SlotFacts {
         start: block.start_at,
         end: block.end_at,
         release_state: block.release_state,
-        // Pool sales arrive with Feature 039: until it lands there is no pool, and every
-        // sale's minutes are its slot's.
-        pool: false,
+        // A pool's minutes arrive with its usage reports, never from the weeks they can be used in.
+        pool: block.pool,
     }
 }
 
