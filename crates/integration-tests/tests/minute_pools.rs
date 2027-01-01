@@ -2328,6 +2328,8 @@ async fn a_trial_of_hours_is_cancelled_only_while_none_is_used() {
     let (status, body) = world.decide_trial(&shop, &id, "cancel", json!({})).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(world.stands(&sale).await, (0, 0, 0, "refunded".to_owned()));
+    let read = world.usage(&sale, &buyer).await;
+    assert_eq!(read["remaining_minutes"], 0, "{read}");
     let seller = format!("seller:{}", shop.handle);
     assert_eq!(world.balance(&seller).await, 0);
     let (_, late) = world.report(&shop, &corrected(&first, 60)).await;

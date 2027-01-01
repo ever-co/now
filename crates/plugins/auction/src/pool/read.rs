@@ -8,7 +8,7 @@ use sqlx::postgres::PgRow;
 use sqlx::{PgConnection, Row as _};
 use time::{Date, Duration, OffsetDateTime};
 
-use super::{MONEY_BACK_DAYS, Pool, of_slot};
+use super::{MONEY_BACK_DAYS, Pool, Status, of_slot};
 use crate::engine::wire;
 use crate::store::upstream;
 
@@ -29,7 +29,12 @@ fn day(row: &PgRow) -> Result<String> {
 
 /// What both parties read of a pool: its minutes, its money and its days.
 fn summary(pool: &Pool) -> Value {
-    let minutes_left = if pool.unpaid { 0 } else { pool.minutes_left() };
+    let was_called_off = pool.trial && pool.status == Status::Refunded;
+    let minutes_left = if pool.unpaid || was_called_off {
+        0
+    } else {
+        pool.minutes_left()
+    };
     json!({
         "status": pool.standing().token(),
         "trial": pool.trial,

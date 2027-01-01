@@ -118,6 +118,13 @@ function trialState(held: BoughtHours, now: Date): HoursState {
         label: "Cancelled",
         detail: "The seller cancelled this trial before it started, and your fee was refunded.",
       };
+    case "void":
+      return {
+        key: "void",
+        label: "Not paid",
+        detail:
+          "Your payment for this trial was declined, so it was not booked. Nothing was charged.",
+      };
     case "expired":
       return {
         key: "stands",
@@ -204,7 +211,7 @@ export function canCallOff(held: BoughtHours, now: Date): boolean {
 /** What the page says about the money-back, or `null` when there is nothing to add. */
 export function moneyBackLine(held: BoughtHours): string | null {
   if (held.trial) {
-    return held.status === "refunded"
+    return held.status === "refunded" || held.status === "void"
       ? null
       : "The fee of a trial is not refundable, unless the seller cancels it before it starts.";
   }
