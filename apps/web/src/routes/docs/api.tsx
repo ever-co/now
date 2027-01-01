@@ -1367,7 +1367,7 @@ const EVENT_CATALOGUE: readonly CatalogueRow[] = [
     type: "trial.approved",
     version: 1,
     topic: "seller/{handle}; workspace/{id}",
-    what: "The seller approved a trial: the held start, the frozen fee and when it must be paid by.",
+    what: "The seller approved a trial: the held start, the frozen fee, for how many days its hours can be used (valid_days, null for one block) and when it must be paid by.",
     public: "nothing",
   },
   {
@@ -1659,6 +1659,14 @@ export default function ApiDocsPage() {
           </tbody>
         </table>
       </section>
+      <p class="fineprint">
+        Change, January 2027. Trials exist, so the four trial events are sent;{" "}
+        <code>usage.accepted</code> is new; and for a sale of hours to use over weeks,{" "}
+        <code>time.slot_won</code> and <code>time.slot_ended</code> carry <code>pool_minutes</code>{" "}
+        and their <code>slot</code> is the time the hours can be used in. Every field that was there
+        keeps its meaning. An endpoint with an empty <code>event_types</code> filter receives the
+        new types from the moment they ship.
+      </p>
       <p class="fineprint">
         Change, 31 October 2026. The refund events moved to version 2 and are told to the seller of
         a sold block; <code>listing.updated</code> and <code>payout.paid</code> are new; the trial
