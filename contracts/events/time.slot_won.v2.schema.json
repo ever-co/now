@@ -157,7 +157,7 @@
     },
     "settlement": {
       "enum": ["block", "pool"],
-      "description": "How the seller is paid: `block`, when the hours sold are over; `pool`, as their use is reported (spec 039)."
+      "description": "How the seller is paid: `block`, when the hours sold are over; `pool`, as their use is reported (spec 039). On a trial (`trial_application_id` is set) its fee is all the seller is paid, whichever this says."
     },
     "block_hours": {
       "type": ["number", "null"],
@@ -176,11 +176,11 @@
     "expires_at": {
       "type": ["string", "null"],
       "format": "date-time",
-      "description": "The pool's last day: hours unused by then are paid to the seller. Null for a block."
+      "description": "The pool's last day: hours unused by then are paid to the seller, except on a trial, whose unused hours expire. Null for a block."
     },
     "first_purchase": {
       "type": ["boolean", "null"],
-      "description": "Whether this is the buyer's first purchase from any account of the seller's workspace; null without a workspace."
+      "description": "Whether this is the buyer's first purchase from any account of the seller's workspace, a trial counted as one; null without a workspace."
     },
     "managed_by": {
       "type": ["string", "null"],
