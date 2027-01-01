@@ -45,6 +45,7 @@ pub mod plugins;
 pub mod problem;
 pub mod profiles;
 pub mod providers;
+pub mod recheck;
 pub mod relay;
 pub mod rename_seller;
 pub mod roster;

@@ -384,6 +384,17 @@ pub(crate) async fn approve_for_import(
     Ok(published)
 }
 
+/// Publishes a version the screen has cleared, through the same features a reviewer's approval
+/// goes through ([`publish`]). Returns whether that put something live: a handle's does not, its
+/// submitter claims it again.
+pub(crate) async fn publish_cleared(
+    tx: &mut PgConnection,
+    pending: &store::PendingVersion,
+    now: OffsetDateTime,
+) -> Result<bool, (StatusCode, String)> {
+    Ok(matches!(publish(tx, pending, now).await?, Published::Yes))
+}
+
 /// Whether an approval actually put something live.
 #[derive(Debug, Clone, Copy)]
 enum Published {
