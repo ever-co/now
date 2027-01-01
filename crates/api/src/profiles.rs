@@ -16,15 +16,19 @@ use axum::{
     http::{HeaderMap, HeaderName, Method, StatusCode, header},
     response::IntoResponse,
 };
+use ever_now_core::Money;
 use ever_now_moderation_api::Surface;
+use ever_now_plugin_auction::fixed::{self, BillingMode};
+use ever_now_plugin_auction::operator::StartRule;
+use ever_now_plugin_auction::service::{StatedStart, stated_start};
 use ever_now_plugin_moderation_ai::store::NewSubmission;
 use ever_now_plugin_profiles::{
     store::{self, ClickCounts, LinkRow, NewLink, ProfileRow},
     verify,
 };
 use serde::Deserialize;
-use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
+use time::{Duration, OffsetDateTime};
 
 use crate::AppState;
 use crate::moderation::Decision;
@@ -239,7 +243,13 @@ pub async fn public_profile(
     // The seller's standing TERMS and their track record — composed here, beside the ranks, and
     // for the same reason: the profiles plugin owns `p_profiles`, the auction plugin owns
     // `p_auction`, and plugins never reach into each other's tables (T4, no sibling edges).
-    value["offer"] = offer_json(&mut conn, &card.handle).await?;
+    let listing = ever_now_plugin_auction::store::read_listing(&mut conn, &card.handle)
+        .await
+        .map_err(service_unavailable)?;
+    value["offer"] = serde_json::json!(listing.as_ref().map(offer_json));
+    let next = NextStart::of(&mut conn, listing.as_ref(), card.concurrency).await;
+    value["start"] = next.start_json();
+    value["availability"] = serde_json::json!(next.availability());
     value["track"] = track_json(&mut conn, &card.handle, state.checkout.as_ref()).await?;
     // D115's Pro badge (FR-010): last calendar month's counted sales over $1,000.
     let pro = crate::fees::pro_sellers(
@@ -275,18 +285,12 @@ pub async fn public_profile(
 ///
 /// **Imported, never recomputed** (spec 018 FR-043): every number here is read off Feature 003's
 /// listing row. Nothing in this function decides eligibility, applies a fee, or reads `kind`.
-async fn offer_json(
-    conn: &mut sqlx::PgConnection,
-    handle: &str,
-) -> Result<serde_json::Value, (StatusCode, String)> {
-    let Some(listing) = ever_now_plugin_auction::store::read_listing(conn, handle)
-        .await
-        .map_err(service_unavailable)?
-    else {
-        // Absent, not an empty object: a seller who lists nothing has no terms, and `{}` would
-        // read as "terms we could not fetch" (018 FR-008).
-        return Ok(serde_json::Value::Null);
-    };
+///
+/// A seller who lists nothing has no terms, and the caller sends `null` for them: `{}` would read as
+/// "terms we could not fetch" (018 FR-008). A price that cannot be worked out is left out: it is not
+/// worth the seller's whole page.
+fn offer_json(listing: &ever_now_plugin_auction::store::ListingRow) -> serde_json::Value {
+    let pricing = &listing.pricing;
     let mut offer = serde_json::json!({
         // Nanoseconds, because time is the only unit (D31) and every other machine boundary in
         // this product spells a duration the same way.
@@ -301,21 +305,128 @@ async fn offer_json(
         // The seller's intention (D43), which is not the same thing as the market's mode — a
         // pause cannot cancel a live round, so it lands at the next boundary.
         "paused": listing.paused,
+        // How the time is sold (spec 042): by bids, or at a fixed price.
+        "mode": pricing.mode.token(),
+        // Every listing settles by the block. No pool minute is ever on this card.
+        "settlement": "block",
     });
-    if listing.pricing.mode == ever_now_plugin_auction::fixed::ListingMode::Auction {
-        // The standard price for the block above (spec 049), so it compares with the floor beside
-        // it. No other listing gets these keys. A price that cannot be worked out is left out: it
-        // is not worth the seller's whole page.
-        let hourly = listing.pricing.list_price;
-        let priced =
-            ever_now_plugin_auction::fixed::standard_block_price(&listing.pricing, listing.block);
-        if let (Some(hourly), Ok(Some(standard))) = (hourly, priced) {
-            offer["mode"] = serde_json::json!(listing.pricing.mode.token());
-            offer["list_price_minor"] = serde_json::json!(hourly.minor());
-            offer["standard_price_minor"] = serde_json::json!(standard.minor());
+    if pricing.mode == fixed::ListingMode::FixedPrice {
+        offer["list_price_minor"] = serde_json::json!(pricing.list_price.map(Money::minor));
+        if let Ok(blocks) = blocks_json(listing) {
+            offer["blocks"] = blocks;
+        }
+        let billing = fixed::billing_json(pricing.billing_mode, false);
+        offer["billing_mode"] = serde_json::json!(pricing.billing_mode.map(BillingMode::token));
+        offer["billing_sentence"] = billing["sentence"].clone();
+        return offer;
+    }
+    // The standard price for the block above (spec 049), so it compares with the floor beside it. An
+    // auction that states none gets neither key.
+    let priced = fixed::standard_block_price(pricing, listing.block);
+    if let (Some(hourly), Ok(Some(standard))) = (pricing.list_price, priced) {
+        offer["list_price_minor"] = serde_json::json!(hourly.minor());
+        offer["standard_price_minor"] = serde_json::json!(standard.minor());
+    }
+    offer
+}
+
+/// The hour blocks of a fixed price, each with its price as the market states it, in the seller's
+/// order. A block under the minimum sale cannot be bought, so it is left out.
+fn blocks_json(
+    listing: &ever_now_plugin_auction::store::ListingRow,
+) -> ever_now_core::Result<serde_json::Value> {
+    let Some(list_price) = listing.pricing.list_price else {
+        return Ok(serde_json::json!([]));
+    };
+    let minimum = ever_now_plugin_auction::floor::minimum_sale();
+    let offers = fixed::priced_offers(list_price, listing.block, &listing.pricing.offers)?;
+    let blocks: Vec<serde_json::Value> = offers
+        .iter()
+        .filter(|offer| {
+            !ever_now_plugin_auction::floor::below_minimum_sale(offer.price.minor(), minimum)
+        })
+        .filter_map(|offer| {
+            let hours = offer.hours?;
+            Some(serde_json::json!({
+                "hours": hours,
+                "discount_bps": offer.discount_bps,
+                "price_minor": offer.price.minor(),
+            }))
+        })
+        .collect();
+    Ok(serde_json::json!(blocks))
+}
+
+/// A start further away than this is a limited offer (spec 042 FR-006).
+const SOON: Duration = Duration::days(7);
+
+/// When this seller's next block starts, for the public card (spec 042 FR-003, FR-006).
+enum NextStart {
+    /// Nothing is for sale: no listing, or a paused one.
+    NotSelling,
+    /// The start could not be read. The rest of the card still answers.
+    Unread,
+    /// What a buyer is committed to now.
+    Stated {
+        /// `queue` or `operator_slot`.
+        basis: &'static str,
+        start: StatedStart,
+        /// How far away that start is, or `None` when there is none to offer.
+        wait: Option<Duration>,
+    },
+}
+
+impl NextStart {
+    async fn of(
+        conn: &mut sqlx::PgConnection,
+        listing: Option<&ever_now_plugin_auction::store::ListingRow>,
+        concurrency: i32,
+    ) -> Self {
+        let Some(listing) = listing.filter(|listing| !listing.paused) else {
+            return Self::NotSelling;
+        };
+        let now = OffsetDateTime::now_utc();
+        match stated_start(conn, listing, now, concurrency).await {
+            Ok(start) => Self::Stated {
+                basis: match listing.start_rule {
+                    StartRule::Queue => "queue",
+                    StartRule::OperatorSlots => "operator_slot",
+                },
+                wait: start.start.map(|at| at - now),
+                start,
+            },
+            Err(error) => {
+                tracing::warn!(seller = %listing.seller, %error, "the next start was not read");
+                Self::Unread
+            }
         }
     }
-    Ok(offer)
+
+    /// `at` for a fixed instant, `within_nanos` for a start that moves with the clock, both `null`
+    /// when there is no free start. Never "now + lead" as an instant: the body, and its `ETag`, would
+    /// change every second.
+    fn start_json(&self) -> serde_json::Value {
+        let Self::Stated { basis, start, .. } = self else {
+            return serde_json::Value::Null;
+        };
+        let fixed_instant = start.start.filter(|_| start.within.is_none());
+        serde_json::json!({
+            "basis": basis,
+            "at": fixed_instant.and_then(|at| at.format(&Rfc3339).ok()),
+            "within_nanos": start.within.map(|lead| lead.whole_nanoseconds().to_string()),
+        })
+    }
+
+    fn availability(&self) -> &'static str {
+        match self {
+            Self::NotSelling => "unavailable",
+            Self::Unread => "unknown",
+            Self::Stated {
+                wait: Some(wait), ..
+            } if *wait <= SOON => "available",
+            Self::Stated { .. } => "limited",
+        }
+    }
 }
 
 /// What this seller has actually DONE — counted facts only.

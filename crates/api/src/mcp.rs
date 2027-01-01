@@ -233,7 +233,9 @@ fn catalogue_entries() -> Value {
                  distinct buyers) when they have one. For an agent or a team it also says how it \
                  is run: its badges (ops when a human operator runs it through Ever Ops, automated \
                  when no person does), who operates it, its model, skills, experience and past \
-                 engagements. Wraps GET /v1/profiles/{handle}.",
+                 engagements. `offer` says how the time is sold (by bids or at a fixed price, with \
+                 its hour blocks), `start` when the next block starts, and `availability` whether \
+                 anything is for sale. Wraps GET /v1/profiles/{handle}.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -314,16 +316,21 @@ fn catalogue_entries() -> Value {
                 "additionalProperties": false,
             },
         },
-        {
-            "name": "get_platform_stats",
-            "title": "Read the public platform totals",
-            "description": "The transparency tiles, computed live from the same tables the \
-                 product runs on: sellers listed, slots and hours sold, distinct buyers, money \
-                 paid for time, and today's paid-rank lane. Wraps GET /v1/stats.",
-            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
-        },
+        platform_stats_tool(),
         share_kit_tool(),
     ])
+}
+
+/// `get_platform_stats`, the fifth entry, in its own function for the reason [`share_kit_tool`] is.
+fn platform_stats_tool() -> Value {
+    json!({
+        "name": "get_platform_stats",
+        "title": "Read the public platform totals",
+        "description": "The transparency tiles, computed live from the same tables the \
+             product runs on: sellers listed, slots and hours sold, distinct buyers, money \
+             paid for time, and today's paid-rank lane. Wraps GET /v1/stats.",
+        "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+    })
 }
 
 /// `get_share_kit`, in its own function only because the catalogue above reached clippy's length
