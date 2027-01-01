@@ -92,6 +92,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // a deployment mistake and stops the process: honouring none would quietly drop every buyer's
     // way back, and honouring a mistyped one is how a redirect to the wrong site ships.
     let handoff_origins = ever_now_api::handoff::ReturnOrigins::from_env()?;
+    // What a trial costs here (spec 040 FR-002). A fee under the minimum sale is refused at boot, as
+    // any sale under it is refused.
+    let trial_policy =
+        ever_now_plugin_trials::TrialPolicy::from_env(ever_now_api::settings::minimum_sale())?;
     let doors: Vec<&str> = sign_in.offered().iter().map(|door| door.id()).collect();
     info!(
         ?doors,
@@ -132,7 +136,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_github_connect(github_connect)
         .with_gauzy(gauzy)
         .with_sign_in(sign_in)
-        .with_handoff_origins(handoff_origins);
+        .with_handoff_origins(handoff_origins)
+        .with_trial_policy(trial_policy);
     // D114: the boards' earned sections are cached until earnings move, and every move reaches this
     // process's hub as `earnings.settled` (the relay publishes it, whichever pod marked it). Subscribed
     // before anything can publish, so no settlement can slip between a computation and its cache.

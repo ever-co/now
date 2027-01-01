@@ -52,6 +52,7 @@ use crate::{AppState, auth::Credential};
 
 pub mod payees;
 pub mod readback;
+pub mod trials;
 
 type Refusal = (StatusCode, String);
 
@@ -1651,6 +1652,9 @@ fn listing_json(
             .pricing
             .billing_mode
             .map(ever_now_plugin_auction::fixed::BillingMode::token),
+        // Spec 040: whether it offers a trial, and how long that lasts.
+        "trial_offered": listing.trial_hours.is_some(),
+        "trial_hours": listing.trial_hours,
         "version": listing_version(listing),
         "source": source,
     })
@@ -1749,6 +1753,12 @@ pub struct WorkspaceListingBody {
     /// `team_rate` or `per_member` (`fixed_price` only; `per_member` needs pool settlement).
     #[serde(default)]
     pub billing_mode: Option<String>,
+    /// Whether the listing offers a trial (spec 040); absent keeps what is stored.
+    #[serde(default)]
+    pub trial_offered: Option<bool>,
+    /// How many whole hours the trial lasts, sent with `trial_offered: true`.
+    #[serde(default)]
+    pub trial_hours: Option<i16>,
 }
 
 /// The workspace's listing body written through the console's own write (spec 034 FR-023), with its
@@ -1757,6 +1767,7 @@ async fn write_listing(
     tx: &mut sqlx::PgConnection,
     handle: &str,
     body: &WorkspaceListingBody,
+    trial: &ever_now_plugin_trials::TrialPolicy,
 ) -> Result<(), Refusal> {
     let console_body = crate::market::ListingBody {
         block_minutes: body.block_minutes,
@@ -1769,8 +1780,18 @@ async fn write_listing(
         list_price_minor: body.list_price_minor,
         offers: body.offers.clone(),
         billing_mode: body.billing_mode.clone(),
+        trial_offered: body.trial_offered,
+        trial_hours: body.trial_hours,
     };
     crate::market::upsert_listing_for(&mut *tx, handle, &console_body).await?;
+    crate::trials::write_offer(
+        &mut *tx,
+        handle,
+        console_body.trial_offered,
+        console_body.trial_hours,
+        trial,
+    )
+    .await?;
     if let Some(paused) = body.paused {
         ever_now_plugin_auction::store::set_paused(&mut *tx, handle, paused)
             .await
@@ -1840,7 +1861,9 @@ pub async fn put_listing(
     {
         return Err(r(version_mismatch(before_version.as_deref())));
     }
-    write_listing(&mut tx, &handle, &body).await.map_err(r)?;
+    write_listing(&mut tx, &handle, &body, &state.trial_policy)
+        .await
+        .map_err(r)?;
     let after = ever_now_plugin_auction::store::read_listing(&mut tx, &handle)
         .await
         .map_err(|e| r(service_unavailable(e)))?

@@ -389,6 +389,12 @@ export const OPERATIONS = {
     auth: "session-or-key",
     summary: "Sends one message on a block, to the other party only.",
   },
+  "GET /v1/my/trial-applications": {
+    method: "GET",
+    path: "/v1/my/trial-applications",
+    auth: "session",
+    summary: "The trial applications the signed-in person sent, newest first.",
+  },
   "GET /v1/my/wallet": {
     method: "GET",
     path: "/v1/my/wallet",
@@ -701,6 +707,18 @@ export const OPERATIONS = {
     auth: "session-or-workspace",
     summary: "One sale; the buyer's contact only once the contact exchange happened (D86).",
   },
+  "GET /v1/seller-workspace/trial-applications": {
+    method: "GET",
+    path: "/v1/seller-workspace/trial-applications",
+    auth: "session-or-workspace",
+    summary: "The trial applications every account of the workspace received (scope trial.decide).",
+  },
+  "POST /v1/seller-workspace/trial-applications/{id}/decision": {
+    method: "POST",
+    path: "/v1/seller-workspace/trial-applications/{id}/decision",
+    auth: "session-or-workspace",
+    summary: "Approves or declines a trial application for one of the workspace's accounts (scope trial.decide).",
+  },
   "GET /v1/seller-workspace/webhooks": {
     method: "GET",
     path: "/v1/seller-workspace/webhooks",
@@ -778,6 +796,30 @@ export const OPERATIONS = {
     path: "/v1/sellers/{seller}/purchases",
     auth: "session-or-key",
     summary: "Takes one offer of a fixed-price listing at the seller's price: one block or an hour block. Idempotent on the caller's key. An optional `max_total_minor` bounds the total charged: a purchase that would cost more is refused `409 price_changed` and nothing moves.",
+  },
+  "GET /v1/sellers/{seller}/trial": {
+    method: "GET",
+    path: "/v1/sellers/{seller}/trial",
+    auth: "none",
+    summary: "The trial a seller offers: its length, fixed fee, deadlines and next start. 404 when they offer none.",
+  },
+  "GET /v1/sellers/{seller}/trial-applications": {
+    method: "GET",
+    path: "/v1/sellers/{seller}/trial-applications",
+    auth: "session",
+    summary: "The trial applications this seller received, newest first.",
+  },
+  "POST /v1/sellers/{seller}/trial-applications": {
+    method: "POST",
+    path: "/v1/sellers/{seller}/trial-applications",
+    auth: "session",
+    summary: "Applies for a seller's trial. Nothing is paid by applying; the seller decides.",
+  },
+  "POST /v1/sellers/{seller}/trial-applications/{id}/decision": {
+    method: "POST",
+    path: "/v1/sellers/{seller}/trial-applications/{id}/decision",
+    auth: "session",
+    summary: "Approves or declines a trial application; an approval holds the start until it is paid or runs out.",
   },
   "GET /v1/share/qr": {
     method: "GET",
