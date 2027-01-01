@@ -560,3 +560,33 @@ async fn going_back_to_approved_words_withdraws_the_ones_waiting() {
         assert_eq!(public_bio(&up, &handle).await, live);
     }
 }
+
+/// A text that passes and has nowhere to go is a person's to close. It is not asked about for ever.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_text_that_cannot_be_published_is_asked_about_once() {
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+    let gone = unique("rcgone");
+    let name = NewSubmission::new(
+        Surface::ProfileDisplayName,
+        "provider.page_name",
+        &gone,
+        "A page that is gone",
+    )
+    .owned_by(&gone);
+    let id = filed(&mut conn, &name).await;
+    let hold = offered(&mut conn, &id).await.expect("offered");
+
+    let outcome = recheck(&answering(&pool, Verdict::Pass), &hold)
+        .await
+        .expect("asked");
+
+    assert_eq!(outcome, Rechecked::HeldForAPerson);
+    let record = record(&mut conn, &id).await;
+    assert_eq!(
+        (record.state.as_str(), record.verdict.as_str()),
+        ("held", "pass")
+    );
+    assert_eq!(record.review, "open");
+    assert!(offered(&mut conn, &id).await.is_none());
+}
