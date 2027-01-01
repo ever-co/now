@@ -42,6 +42,7 @@ import {
   pagesFrom,
   SORT_LABEL,
   sortFrom,
+  tagCardPath,
 } from "~/board-format";
 import { claimHref, loadClaimTarget } from "~/claim-door";
 import type { Board } from "~/server/board";
@@ -592,10 +593,7 @@ export default function TagBoard(props: { params: { slug: string } }) {
                 <Meta name="robots" content="noindex" />
               </Show>
               {/* The unfurl (share plugin): today's top three, from the same board this page renders. */}
-              <Meta
-                property="og:image"
-                content={siteUrl(`/og/tag/${encodeURIComponent(data().tag)}.png`)}
-              />
+              <Meta property="og:image" content={siteUrl(tagCardPath(data().tag, data().market))} />
               <Meta name="twitter:card" content="summary_large_image" />
 
               <header class="board-head">

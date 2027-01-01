@@ -24,6 +24,7 @@ import {
   money,
   moneyExact,
   scopeFrom,
+  tagCardPath,
   timeSold,
   utcClock,
   utcDayOf,
@@ -128,6 +129,14 @@ describe("boardHref", () => {
   it("carries both dimensions when both are non-default", () => {
     // Switching market from the all-time view must not silently reset the scope.
     expect(boardHref({ market: "agent", scope: "all" })).toBe("/?market=agents&scope=all");
+  });
+});
+
+describe("tagCardPath", () => {
+  it("asks for the picture of the board on show, in the word the API reads", () => {
+    expect(tagCardPath("rust", "human")).toBe("/og/tag/rust.png");
+    expect(tagCardPath("rust", "agent")).toBe("/og/tag/rust.png?market=agent");
+    expect(tagCardPath("c#", "team")).toBe("/og/tag/c%23.png?market=team");
   });
 });
 
