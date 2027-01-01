@@ -208,6 +208,10 @@ CREATE TABLE account_totp (
     key_id         TEXT        NOT NULL,        -- which key encrypted it; makes rotation possible
     enrolled_at    TIMESTAMPTZ,                 -- NULL until the codes are acknowledged (D99)
     last_used_step BIGINT,                      -- replay defence: one acceptance per time step
+    pending_cipher BYTEA,                       -- a replacement waiting for its first code: seed,
+    pending_nonce  BYTEA,                       --   nonce, key and recovery-code set. All four are
+    pending_key_id TEXT,                        --   set or none is
+    pending_set_id TEXT,
     created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -277,6 +281,11 @@ D99: *"Enrolment must not complete until the codes have been shown and acknowled
 server can display twice is not a recovery code"*. Both are structural here: the raw codes exist in
 exactly one HTTP response, and `enrolled_at` — the flag `require_scope` reads — is written only by the
 confirm step.
+
+**Over a live factor the new one waits.** A re-enrolment (by a session that presented the live factor) stores
+the new seed and its code set in the `pending_*` columns. The live factor, its recovery codes and the sessions
+that presented it stay in force; confirming the new one swaps it in, ends the old codes and de-authenticates
+every session, in one transaction. One nobody confirms costs nothing, and a recovery drops it.
 
 **Where the codes go is off-system (D99 §1):** the staff member's password manager and paper. Ever Now stores only
 hashes; nothing here writes them to a secret store, to a log, or to the admin app's storage. The admin page
