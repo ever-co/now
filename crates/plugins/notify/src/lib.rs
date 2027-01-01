@@ -316,6 +316,7 @@ async fn slot_cancelled(
     let why = match str_field(data, "why") {
         Some("buyer_cancelled") => templates::Cancelled::ByBuyer,
         Some("capture_declined") => templates::Cancelled::PaymentDeclined,
+        Some("seller_cancelled") => templates::Cancelled::TrialBySeller,
         _ => return Ok(out),
     };
     let slot = slot_line(data, "/slot_window");
@@ -323,10 +324,10 @@ async fn slot_cancelled(
     // Read back rather than trust the event, as the refund lane does: the event says the refund was
     // booked, the row says where it is now.
     let refund = match (why, str_field(data, "movement_key")) {
-        (templates::Cancelled::ByBuyer, Some(key)) => ever_now_db::rail_calls::position(conn, key)
+        (templates::Cancelled::PaymentDeclined, _) | (_, None) => MoneyPosition::Unknown,
+        (_, Some(key)) => ever_now_db::rail_calls::position(conn, key)
             .await
             .map_err(upstream)?,
-        _ => MoneyPosition::Unknown,
     };
     for (role, who) in [(Role::Seller, seller), (Role::Buyer, buyer)] {
         let Some(entry) = entry_for(event_type, role) else {
@@ -339,10 +340,8 @@ async fn slot_cancelled(
             (templates::Cancelled::PaymentDeclined, _) => {
                 templates::payment_declined(role, charged)
             }
-            (templates::Cancelled::ByBuyer, Role::Seller) => {
-                refund.counterparty_refund_line(charged)
-            }
-            (templates::Cancelled::ByBuyer, _) => refund.line(ReturnKind::Refund, charged),
+            (_, Role::Seller) => refund.counterparty_refund_line(charged),
+            _ => refund.line(ReturnKind::Refund, charged),
         };
         let mail = match role {
             Role::Seller => {

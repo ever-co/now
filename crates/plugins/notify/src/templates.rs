@@ -595,6 +595,8 @@ pub enum Cancelled {
     ByBuyer,
     /// The payment's capture was declined or failed for good, so no money moved.
     PaymentDeclined,
+    /// The seller called a paid trial off before it started, and the whole fee is refunded (spec 040).
+    TrialBySeller,
 }
 
 /// The money sentence for a block whose payment was declined, per side.
@@ -639,6 +641,10 @@ pub fn slot_cancelled_for_buyer(
             format!("Your booking with {seller} is cancelled: {slot}"),
             format!("This booking with {seller} is cancelled, because it was never paid for."),
         ),
+        Cancelled::TrialBySeller => (
+            format!("{seller} cancelled your trial: {slot}"),
+            format!("{seller} cancelled your trial before it started, so you get all of it back."),
+        ),
     };
     let market = ever_now_core::profile_url(web_url, seller);
     render(
@@ -677,6 +683,10 @@ pub fn slot_cancelled_for_seller(
         Cancelled::PaymentDeclined => {
             "This sale is cancelled, because it was never paid for. If you have not given the time \
              yet, you do not need to."
+        }
+        Cancelled::TrialBySeller => {
+            "You cancelled this trial before it started. The applicant gets the whole fee back, and \
+             no payout comes from it."
         }
     };
     render(

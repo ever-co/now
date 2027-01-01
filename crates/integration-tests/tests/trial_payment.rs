@@ -870,6 +870,8 @@ async fn a8_a_seller_who_cancels_gives_back_exactly_the_fee() {
     valid(engine::SLOT_CANCELLED, 2, &cancelled[0]);
     assert_eq!(cancelled[0]["why"], "seller_cancelled");
     assert_eq!(cancelled[0]["trial_application_id"], trial.id.as_str());
+    // The mails to both sides name the hour by this, and say nothing without it.
+    assert!(cancelled[0]["slot_window"]["start"].is_string());
     assert!(world.slot(&trial.id).await.is_none(), "the time is free");
 
     // Asked again, it answers what stands and moves nothing.

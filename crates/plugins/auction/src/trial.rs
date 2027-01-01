@@ -432,6 +432,7 @@ fn cancelled(pending: &PendingRelease, application_id: &str) -> Effects {
                 "currency": pending.charged.currency().code(),
                 "outcome": "cancelled",
                 "why": "seller_cancelled",
+                "slot_window": pending.window(),
                 "trial_application_id": application_id,
                 "movement_key":
                     DisplacedMoney::refund(&pending.capture_ref, &refund_key).movement_key(),

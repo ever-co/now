@@ -123,7 +123,7 @@ listed here instead.
 | N8 | a refund's lifecycle | payer | `money.refund_started` / `_settled` / `_failed` | **built** |
 | N9 | contact exchange (D86) | both parties | `slot.contact_exchange_ready` | **built** |
 | N10 | the block ended — the buyer's refusal window opens | both parties | `time.slot_ended` | **built** |
-| N11 | a purchased block will not happen: the buyer cancelled it, or its payment was declined | both parties | `time.slot_cancelled` (`why` picks the sentence, `slot_window` names the hour) | **built**. A seller has no way to cancel a sold block |
+| N11 | a purchased block will not happen: the buyer cancelled it, its payment was declined, or the seller cancelled a paid trial (spec 040) | both parties | `time.slot_cancelled` (`why` picks the sentence, `slot_window` names the hour) | **built**. A seller has no way to cancel a sold block that is not a trial |
 | N19 | a buyer refused a slot (D78) | seller | `escrow.disputed` | **built**, with the appeal surface stated as absent |
 | N20 | the refusal was ruled | both parties | `escrow.resolved` | **built**, both halves |
 | — | relay message (D86 §2) | the other party | `slot.relay_message` | **built** |

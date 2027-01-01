@@ -1291,7 +1291,7 @@ pub struct PendingRelease {
 impl PendingRelease {
     /// The sold block as the events about it carry it. A mail names the block by this: the slot's id
     /// says nothing to the two people it is about.
-    fn window(&self) -> serde_json::Value {
+    pub(crate) fn window(&self) -> serde_json::Value {
         serde_json::json!({ "start": wire(self.start_at), "end": wire(self.end_at) })
     }
 }

@@ -1841,6 +1841,41 @@ async fn a_declined_payment_tells_both_sides_and_promises_no_refund() {
     }
 }
 
+/// The seller calls a paid trial off: the applicant reads which hour and that the fee comes back, and
+/// neither side is told that the buyer did it.
+#[tokio::test]
+async fn a_trial_the_seller_cancelled_tells_both_sides_who_did_it() {
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+
+    let buyer_email = format!("{}@example.test", unique("trialoff"));
+    let seller_email = format!("{}@example.test", unique("trialoffseller"));
+    let seller = unique("calledtrial");
+    let slot = unique("trial-slot");
+    let buyer = insert_account(&mut conn, &buyer_email, None).await;
+    insert_account(&mut conn, &seller_email, Some(&seller)).await;
+    let key = format!("money.refund_committed|auction:{slot}:seller-cancel-refund");
+
+    let fact = cancellation(&seller, &buyer, &slot, "seller_cancelled", &key);
+    let event = insert_event(&mut conn, "time.slot_cancelled", fact).await;
+    drain_until_done(&mut conn, &event).await;
+
+    let (subject, buyer_body) = one_mail(&mut conn, &buyer_email).await;
+    assert!(
+        subject.starts_with(&format!("{seller} cancelled your trial: 2026-09-01 15:00")),
+        "{subject}"
+    );
+    let (_, seller_body) = one_mail(&mut conn, &seller_email).await;
+    assert!(
+        seller_body.contains("You cancelled this trial"),
+        "{seller_body}"
+    );
+    for body in [&buyer_body, &seller_body] {
+        assert!(body.contains("$63.00"), "{body}");
+        assert!(!body.contains("The buyer cancelled"), "{body}");
+    }
+}
+
 /// A body that cannot name the hour, or gives a reason this build does not know, mails nobody.
 #[tokio::test]
 async fn a_cancellation_that_cannot_be_explained_mails_nobody() {
@@ -1864,7 +1899,7 @@ async fn a_cancellation_that_cannot_be_explained_mails_nobody() {
         .expect("an object")
         .remove("slot_window");
     let mut unknown_why = known.clone();
-    unknown_why["why"] = serde_json::json!("seller_cancelled");
+    unknown_why["why"] = serde_json::json!("a_reason_from_a_later_version");
     for data in [no_window, unknown_why] {
         let event = insert_event(&mut conn, "time.slot_cancelled", data).await;
         drain_until_done(&mut conn, &event).await;
