@@ -47,9 +47,9 @@ use stripe_shared::{
 use time::OffsetDateTime;
 
 use crate::rail::{
-    Gateway, StripeRail, capture_before, card_fingerprint, charge_reference, instrument_digest,
-    instrument_reference, map_error, payer_reference, positive_minor, strategy, stripe_currency,
-    without_keys,
+    Gateway, StripeRail, capture_before, card_fingerprint, charge_reference, charge_risk,
+    instrument_digest, instrument_reference, map_error, payer_reference, positive_minor, strategy,
+    stripe_currency, without_keys,
 };
 use crate::webhook;
 
@@ -119,6 +119,7 @@ impl StripeRail {
                 .as_deref()
                 .zip(card_fingerprint(intent))
                 .map(|(pepper, fingerprint)| instrument_digest(pepper, &fingerprint)),
+            risk: charge_risk(intent),
             payer: payer_reference(self.rail_key(), intent),
             payer_contact: intent.receipt_email.clone(),
             capture_reference,
@@ -182,6 +183,7 @@ impl StripeRail {
             // No payment yet, so no card: there is nothing to be unknown ABOUT.
             instrument: None,
             instrument_identity: None,
+            risk: None,
             payer: session.customer.as_ref().map(|customer| {
                 RailRef::new(
                     self.rail_key().clone(),

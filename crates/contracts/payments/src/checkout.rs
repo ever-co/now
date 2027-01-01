@@ -212,6 +212,18 @@ pub enum InspectedStatus {
     },
 }
 
+/// What a rail's own fraud screen said about a payment's card (spec 040 FR-018).
+///
+/// A field that is `None` was not said. It never means "low", and nothing in Ever Now decides by it:
+/// it is handed to the seller of a trial, who decides what to do with it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PaymentRisk {
+    /// The rail's word for the risk it saw.
+    pub level: Option<String>,
+    /// The country the card was issued in, two letters.
+    pub card_country: Option<String>,
+}
+
 /// A payment, as the rail currently sees it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Inspected {
@@ -246,6 +258,9 @@ pub struct Inspected {
     /// which is the silent pass this whole defence exists to prevent.
     #[serde(default)]
     pub instrument_identity: Option<String>,
+    /// What the rail's fraud screen said, where it has one and has judged this payment.
+    #[serde(default)]
+    pub risk: Option<PaymentRisk>,
     /// The rail's payer object, when the payment carries one.
     pub payer: Option<RailRef>,
     /// The contact the rail collected, as a fact.

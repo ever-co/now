@@ -61,8 +61,8 @@ use time::OffsetDateTime;
 pub use checkout::{
     CaptureMode, CheckoutRail, HostedSession, Inspected, InspectedStatus, Notification,
     NotificationAudience, NotificationError, NotificationKind, OnboardPayee, OnboardingLink,
-    PayeeReadiness, PayeeStanding, PrepareHosted, PrepareIntent, PreparedIntent, RailMode,
-    ReturnTo, Secret, VoidOutcome,
+    PayeeReadiness, PayeeStanding, PaymentRisk, PrepareHosted, PrepareIntent, PreparedIntent,
+    RailMode, ReturnTo, Secret, VoidOutcome,
 };
 
 /// The service name a payments plugin provides and money-moving plugins require.
