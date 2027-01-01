@@ -1643,6 +1643,12 @@ pub async fn confirm_release(
 /// (`engine::decide_buy_now`) — which would otherwise wait out a refusal window for a refusal that
 /// could not be made.
 ///
+/// # A pool is refused while it runs (spec 039 FR-022)
+///
+/// Its time is used over weeks and its seller is paid as it goes, so a buyer whose hours are not being
+/// given cannot be told to wait for the last day. From its start until it ends it can be refused at any
+/// moment, once; after its end it has the same window a block has.
+///
 /// So the gate this function guards is "has this sale been answered yet", not "is escrow on".
 /// `none` and `pending` are both *unanswered*; `released`, `disputed` and `refunded` are answers
 /// and stay refused.
@@ -1689,6 +1695,9 @@ pub async fn dispute_release(
     // could refuse it at any moment afterwards for as long as the silence-release job had not
     // run. Combined, that is a buyer freezing a seller's money on demand, indefinitely, which is
     // exactly the abuse D78's counter-pressure was written to answer.
+    if pool::is_running(conn, slot_id, now).await? {
+        return refused(conn, &slot, note, now).await;
+    }
     let Some(window) = store::slot_window(conn, slot_id).await? else {
         return Err(EverNowError::not_found(format!("slot `{slot_id}` window")));
     };
@@ -1716,10 +1725,20 @@ pub async fn dispute_release(
             "the window to tell us the time was not given closed at {closes}"
         )));
     }
-    store::set_release_state(conn, slot_id, "disputed", note, now).await?;
+    refused(conn, &slot, note, now).await
+}
+
+/// Writes a refusal down: the gate closes, and nothing moves until it is answered.
+async fn refused(
+    conn: &mut PgConnection,
+    slot: &store::SlotRow,
+    note: Option<&str>,
+    now: OffsetDateTime,
+) -> Result<Placed> {
+    store::set_release_state(conn, &slot.id, "disputed", note, now).await?;
     Ok(Placed {
         effects: engine::decide_dispute(&slot.pending),
-        response: json!({ "outcome": "disputed", "slot_id": slot_id }),
+        response: json!({ "outcome": "disputed", "slot_id": slot.id }),
     })
 }
 
@@ -1829,7 +1848,9 @@ pub async fn cancel_before_start(
     // the listing lock, which a purchase takes BEFORE the windows, so both paths lock in one order.
     store::give_back_queue_time(conn, slot_id).await?;
     operator::release_booking(conn, slot_id, db_now).await?;
-    pool::end_without_use(conn, slot_id, db_now).await?;
+    if let Some(pool) = pool {
+        pool::cancel(conn, pool, db_now).await?;
+    }
     Ok(Placed {
         effects: engine::decide_buyer_cancellation(&slot.pending),
         response: json!({ "outcome": "cancelled", "slot_id": slot_id }),
@@ -1864,14 +1885,14 @@ pub async fn cancel_before_start(
 ///
 /// # A pool is neither lane
 ///
-/// Its seller is credited as its hours are used (spec 039), so a pool nobody has drawn from is in the
-/// buyer's hands whole and an upheld refusal refunds it like an escrow sale's. One that has paid a part
-/// out needs that part reversed, which is not built. A dismissal credits nothing: the pool goes on.
+/// Its seller is credited as its hours are used (spec 039 FR-022). An upheld refusal returns what
+/// nobody used and takes back what has not been sent to the seller ([`pool::uphold`]). A dismissal
+/// credits nothing: the pool goes on.
 ///
 /// # Errors
 /// [`EverNowError::NotFound`] for an unknown slot; [`EverNowError::Invalid`] when the gate is not
-/// disputed, or when upholding a refusal on a sale that settled at sale or paid a part out;
-/// [`EverNowError::Upstream`] on storage failure.
+/// disputed, when upholding a refusal on a sale that settled at sale, or on a pool whose money was all
+/// sent; [`EverNowError::Upstream`] on storage failure.
 pub async fn resolve_dispute(
     conn: &mut PgConnection,
     slot_id: &str,
@@ -1897,13 +1918,6 @@ pub async fn resolve_dispute(
     // the column, so it still says which lane this sale was on after the refusal landed.
     let deferred = slot.release_at.is_some();
     let pool = pool::of_slot(conn, slot_id).await?;
-    if upheld && pool.as_ref().is_some_and(pool::Pool::has_paid) {
-        return Err(EverNowError::invalid(
-            "part of this sale was paid out as its hours were used, so upholding the refusal has to \
-             take that back from the seller as well as refund the buyer, and that is not built. \
-             The gate stays `disputed`, which already stops its reports and its payouts.",
-        ));
-    }
     if upheld && !deferred && pool.is_none() {
         return Err(EverNowError::invalid(
             "this sale settled when it was made, so upholding the refusal has to reverse the \
@@ -1914,15 +1928,16 @@ pub async fn resolve_dispute(
     }
     let state = if upheld { "refunded" } else { "released" };
     store::set_release_state(conn, slot_id, state, None, now).await?;
-    if upheld {
-        pool::end_without_use(conn, slot_id, now).await?;
-    }
+    let effects = match pool {
+        Some(pool) if upheld => {
+            let (effects, refunded) = pool::uphold(conn, pool, now).await?;
+            effects.event(engine::upheld_event(&slot.pending, refunded))
+        }
+        _ if upheld || deferred => engine::decide_resolution(&slot.pending, upheld),
+        _ => engine::decide_dismissal_after_sale_settle(&slot.pending),
+    };
     Ok(Placed {
-        effects: if upheld || deferred {
-            engine::decide_resolution(&slot.pending, upheld)
-        } else {
-            engine::decide_dismissal_after_sale_settle(&slot.pending)
-        },
+        effects,
         response: json!({ "outcome": state, "slot_id": slot_id }),
     })
 }

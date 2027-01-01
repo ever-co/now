@@ -148,6 +148,12 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "minute_pools",
         sql: include_str!("../migrations/20270101100000_minute_pools.sql"),
     },
+    // What goes back to a pool's buyer: the 30-day money-back and an upheld refusal (spec 039).
+    Migration {
+        version: 20_270_101_110_000,
+        name: "pool_money_back",
+        sql: include_str!("../migrations/20270101110000_pool_money_back.sql"),
+    },
 ];
 
 /// The auction plugin.

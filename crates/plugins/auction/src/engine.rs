@@ -1583,6 +1583,8 @@ fn resolution_refund_key(pending: &PendingRelease) -> String {
 const DISPUTE_REFUND: &str = ":dispute-refund";
 /// What [`cancellation_refund_key`] appends to the slot id.
 const CANCEL_REFUND: &str = ":buyer-cancel-refund";
+/// What a money-back's key appends to the slot id.
+const MONEY_BACK_REFUND: &str = ":money-back-refund";
 /// What [`seller_cancellation_refund_key`] appends to the slot id.
 const SELLER_CANCEL_REFUND: &str = ":seller-cancel-refund";
 
@@ -1601,7 +1603,7 @@ pub enum SaleRefund {
     Refusal,
     /// The buyer's refusal was upheld and the whole charge refunded.
     DisputeUpheld,
-    /// A pool's unused minutes returned (Feature 039). Not built.
+    /// A pool's unused minutes returned to the buyer who asked for them in time (spec 039 FR-020).
     MoneyBack,
 }
 
@@ -1629,19 +1631,48 @@ impl SaleRefund {
 /// the slot row is the fact.
 #[must_use]
 pub fn sale_refund(idempotency_key: &str) -> Option<(&str, SaleRefund)> {
+    let key = without_count(idempotency_key);
     [
         (CANCEL_REFUND, SaleRefund::Cancellation),
         (SELLER_CANCEL_REFUND, SaleRefund::Cancellation),
         (DISPUTE_REFUND, SaleRefund::DisputeUpheld),
+        (MONEY_BACK_REFUND, SaleRefund::MoneyBack),
     ]
     .into_iter()
     .find_map(|(suffix, reason)| {
-        idempotency_key
-            .strip_suffix(suffix)
+        key.strip_suffix(suffix)
             // A slot id is a ULID: never empty, never a `:`. Every bid-derived key starts `bid:`.
             .filter(|slot| !slot.is_empty() && !slot.contains(':'))
             .map(|slot| (slot, reason))
     })
+}
+
+/// The key a pool's refund is booked under: what [`sale_refund`] reads back. `times` is how many returns
+/// of the same kind came before it, which only a money-back can have: a day its seller had not closed
+/// yet is answered after the rest.
+pub(crate) fn refund_key(slot_id: &str, reason: SaleRefund, times: i64) -> String {
+    let suffix = match reason {
+        SaleRefund::Cancellation => CANCEL_REFUND,
+        SaleRefund::Refusal | SaleRefund::DisputeUpheld => DISPUTE_REFUND,
+        SaleRefund::MoneyBack => MONEY_BACK_REFUND,
+    };
+    if times == 0 {
+        format!("{slot_id}{suffix}")
+    } else {
+        format!("{slot_id}{suffix}-{}", times + 1)
+    }
+}
+
+/// The key of the first money-back behind the key of a later one; any other key as it is.
+fn without_count(key: &str) -> &str {
+    match key.rsplit_once('-') {
+        Some((first, count))
+            if first.ends_with(MONEY_BACK_REFUND) && count.parse::<u32>().is_ok() =>
+        {
+            first
+        }
+        _ => key,
+    }
 }
 
 /// The key the buyer's pre-start cancellation refunds under.
@@ -1812,22 +1843,7 @@ pub fn decide_dismissal_after_sale_settle(pending: &PendingRelease) -> Effects {
 /// movement's position from.
 #[must_use]
 pub fn decide_resolution(pending: &PendingRelease, upheld: bool) -> Effects {
-    let mut resolved = serde_json::json!({
-        "schema_version": SALE_SCHEMA_VERSION,
-        "slot": pending.slot_id,
-        "slot_id": pending.slot_id,
-        "seller": pending.seller,
-        "buyer": pending.buyer,
-        "charged_minor": pending.charged.minor(),
-        "currency": pending.charged.currency().code(),
-        "outcome": if upheld { "refunded" } else { "released" },
-    });
     if upheld {
-        // Only the upheld branch returns money to the buyer, so only it has a movement to point
-        // at. The dismissed branch deliberately carries none: a key that found no row would render
-        // as "the refund has not been sent yet" about a refund nobody owes.
-        resolved["movement_key"] =
-            serde_json::Value::String(resolution_refund_money(pending).movement_key());
         Effects::none()
             .money(MoneyCommand::Refund {
                 capture_id: pending.capture_ref.clone(),
@@ -1835,12 +1851,18 @@ pub fn decide_resolution(pending: &PendingRelease, upheld: bool) -> Effects {
                 amount: pending.charged,
                 idempotency_key: resolution_refund_key(pending),
             })
-            .event(PendingEvent::new(
-                format!("seller/{}", pending.seller),
-                ESCROW_RESOLVED,
-                resolved,
-            ))
+            .event(upheld_event(pending, pending.charged))
     } else {
+        let resolved = serde_json::json!({
+            "schema_version": SALE_SCHEMA_VERSION,
+            "slot": pending.slot_id,
+            "slot_id": pending.slot_id,
+            "seller": pending.seller,
+            "buyer": pending.buyer,
+            "charged_minor": pending.charged.minor(),
+            "currency": pending.charged.currency().code(),
+            "outcome": "released",
+        });
         // A dismissed dispute is a release with its own audit trail.
         decide_release(pending, "dispute dismissed").with(ever_now_plugin_api::Effect::Event(
             PendingEvent::new(
@@ -1850,6 +1872,32 @@ pub fn decide_resolution(pending: &PendingRelease, upheld: bool) -> Effects {
             ),
         ))
     }
+}
+
+/// `escrow.resolved` for a refusal that stood, with what of the charge goes back: all of it for a
+/// block, and for a pool what its seller had not been sent.
+///
+/// Only an upheld refusal returns money, so only this one has a movement to point at. A dismissed one
+/// carries none: a key that found no row would render as "the refund has not been sent yet" about a
+/// refund nobody owes.
+#[must_use]
+pub fn upheld_event(pending: &PendingRelease, refunded: Money) -> PendingEvent {
+    PendingEvent::new(
+        format!("seller/{}", pending.seller),
+        ESCROW_RESOLVED,
+        serde_json::json!({
+            "schema_version": SALE_SCHEMA_VERSION,
+            "slot": pending.slot_id,
+            "slot_id": pending.slot_id,
+            "seller": pending.seller,
+            "buyer": pending.buyer,
+            "charged_minor": pending.charged.minor(),
+            "refunded_minor": refunded.minor(),
+            "currency": pending.charged.currency().code(),
+            "outcome": "refunded",
+            "movement_key": resolution_refund_money(pending).movement_key(),
+        }),
+    )
 }
 
 /// The money keys a refused prepaid bid was booked under, so the caller can find the refund's
@@ -1978,6 +2026,22 @@ mod tests {
         assert_eq!(sale_refund("bid:x:dispute-refund:outbid-refund"), None);
         assert_eq!(sale_refund("bid:x:dispute-refund"), None);
         assert_eq!(sale_refund(":dispute-refund"), None);
+    }
+
+    /// A money-back is returned in two goes when a day was still being counted, so its key may carry a
+    /// count; the key of any other refund is used once.
+    #[test]
+    fn a_later_part_of_a_money_back_names_its_slot_too() {
+        let slot = "01JSLOT0000000000000000000";
+        for earlier in [0, 1, 11] {
+            let key = super::refund_key(slot, SaleRefund::MoneyBack, earlier);
+            assert_eq!(
+                sale_refund(&key),
+                Some((slot, SaleRefund::MoneyBack)),
+                "{key}"
+            );
+        }
+        assert_eq!(sale_refund(&format!("{slot}:dispute-refund-2")), None);
     }
 
     /// The close finds the winning request's key again from the
