@@ -2715,14 +2715,14 @@
             "type": "array"
           },
           "pool_id": {
-            "description": "How many minutes the pool holds, or null for a block.",
+            "description": "The pool of hours this sale became, or null for a block.",
             "type": [
               "string",
               "null"
             ]
           },
           "pool_minutes": {
-            "description": "The pool of hours this sale became, or null for a block.",
+            "description": "How many minutes the pool holds, or null for a block.",
             "minimum": 0,
             "type": [
               "integer",
