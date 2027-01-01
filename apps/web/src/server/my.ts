@@ -1175,6 +1175,10 @@ export type ApiKeyRow = {
   readonly created_at: string | null;
   readonly last_used_at: string | null;
   readonly revoked_at: string | null;
+  /** What it spent inside the cap's rolling window. Absent from an API older than this page. */
+  readonly spent_minor?: number;
+  /** What it spent since it was issued. */
+  readonly spent_total_minor?: number;
 };
 
 /** What `GET /v1/my/keys` answers: the list, the prefix a key carries, and the cap's window. */
