@@ -128,6 +128,17 @@ describe("/refunds and the cancellation before a block starts", () => {
     );
   });
 
+  it("gives unused hours back for as many days as the API does", () => {
+    const rule = readFileSync(
+      path.resolve(__dirname, "../../../crates/plugins/auction/src/pool/refund.rs"),
+      "utf8",
+    );
+    const days = /MONEY_BACK_DAYS: i64 = (\d+);/.exec(rule)?.[1];
+    const notRefunded = section(markup, "not-refundable");
+    expect(notRefunded).toContain(`Within ${days} days of buying them`);
+    expect(notRefunded).toContain("on a later purchase from the same seller");
+  });
+
   it("says a trial's fee stays paid, with the one exception the checkout states", () => {
     const checkout = readFileSync(
       path.resolve(__dirname, "../../../crates/checkout/src/disclosures.rs"),
