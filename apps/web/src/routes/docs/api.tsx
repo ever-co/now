@@ -1662,8 +1662,9 @@ export default function ApiDocsPage() {
       <p class="fineprint">
         Change, January 2027. Trials exist, so the four trial events are sent;{" "}
         <code>usage.accepted</code> is new; and for a sale of hours to use over weeks,{" "}
-        <code>time.slot_won</code>, <code>slot.contact_exchange_ready</code> and{" "}
-        <code>time.slot_ended</code> carry <code>pool_minutes</code>, and the start and end they
+        <code>time.slot_won</code>, <code>slot.contact_exchange_ready</code>,{" "}
+        <code>time.slot_ended</code>, <code>time.slot_cancelled</code>, <code>escrow.disputed</code>{" "}
+        and <code>escrow.resolved</code> carry <code>pool_minutes</code>, and the start and end they
         name are the time the hours can be used in. Every field that was there keeps its meaning. An
         endpoint with an empty <code>event_types</code> filter receives the new types from the
         moment they ship.
