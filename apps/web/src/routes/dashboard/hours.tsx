@@ -229,7 +229,7 @@ function NotLoaded() {
   );
 }
 
-const NO_HOURS_CODES: readonly string[] = ["not_found", "not_a_pool"];
+const NO_HOURS_CODES: readonly string[] = ["unknown_purchase", "not_a_pool"];
 
 /** What a buyer reads in place of hours, when the purchase has none to show. */
 function NoHours(props: { code: string | null }) {
