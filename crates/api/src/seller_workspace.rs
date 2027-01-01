@@ -1655,6 +1655,9 @@ fn listing_json(
         // Spec 040: whether it offers a trial, and how long that lasts.
         "trial_offered": listing.trial_hours.is_some(),
         "trial_hours": listing.trial_hours,
+        // Spec 039: whether its sales are paid out whole or as their hours are used.
+        "settlement": listing.settlement.token(),
+        "pool_validity_days": listing.settlement.validity_days(),
         "version": listing_version(listing),
         "source": source,
     })
@@ -1759,6 +1762,12 @@ pub struct WorkspaceListingBody {
     /// How many whole hours the trial lasts, sent with `trial_offered: true`.
     #[serde(default)]
     pub trial_hours: Option<i16>,
+    /// `block` or `pool` (spec 039); absent keeps what is stored.
+    #[serde(default)]
+    pub settlement: Option<String>,
+    /// How many days a pool's hours can be used, sent with `settlement: pool`.
+    #[serde(default)]
+    pub pool_validity_days: Option<i32>,
 }
 
 /// The workspace's listing body written through the console's own write (spec 034 FR-023), with its
@@ -1782,6 +1791,8 @@ async fn write_listing(
         billing_mode: body.billing_mode.clone(),
         trial_offered: body.trial_offered,
         trial_hours: body.trial_hours,
+        settlement: body.settlement.clone(),
+        pool_validity_days: body.pool_validity_days,
     };
     crate::market::upsert_listing_for(&mut *tx, handle, &console_body).await?;
     crate::trials::write_offer(

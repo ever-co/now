@@ -1194,6 +1194,8 @@ async fn every_listing_writer_publishes_one_change_and_a_re_save_none() {
             "billing_mode",
             "trial_offered",
             "trial_hours",
+            "settlement",
+            "pool_validity_days",
         ],
     );
     assert_eq!(created["listing"]["block_nanos"], "3600000000000");

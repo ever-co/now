@@ -20,9 +20,10 @@
 //!   price ([`crate::store::record_sale`] reads the mode off the row it updates). "Last sold at"
 //!   stays the price of the last sale, as history (D9 rule 2).
 //! - It is not an auction. No round opens on a fixed-price listing, so nothing closes one.
-//! - It is not metered. A purchase is ONE block sale — one capture, one slot whose length is the
-//!   offer's hours (or the listing's block) — settled and transferred exactly as a buy-now (D89:
-//!   the block is the unit). Pools and per-report settlement are Feature 039's.
+//! - It is not metered by itself. A purchase is ONE block sale — one capture, one slot whose length is
+//!   the offer's hours (or the listing's block) — settled and transferred exactly as a buy-now (D89:
+//!   the block is the unit). A listing that sells pools is paid out as its hours are reported
+//!   ([`crate::pool`]).
 //!
 //! # Exact money
 //!
@@ -64,8 +65,9 @@ pub const BLOCK_IS_WHAT_YOU_BOUGHT: &str =
 pub const PER_MEMBER_NOT_AVAILABLE: &str = "Billed per member charges each member's own minutes, \
                                             which needs usage reports — not available yet";
 
-/// Whether pool settlement (Feature 039) is built. It is not: every purchase settles as a
-/// block, and "Billed per member" — metered by its own definition (Q-T2) — is refused (FR-020).
+/// Whether a listing can be billed per member, which is metered by its own definition (Q-T2, FR-020).
+/// It cannot yet: a pool settles at one rate ([`crate::pool`], spec 039), and a report over two
+/// members' rates does not say how its minutes split between them.
 pub const POOL_SETTLEMENT_AVAILABLE: bool = false;
 
 /// How a listing is sold.

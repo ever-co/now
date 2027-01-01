@@ -186,6 +186,7 @@ pub async fn place_trial(
             release_at: None,
         },
         trial: Some(&sale.application_id),
+        pool: false,
     };
     if let Some(window) = found.window {
         store::record_windowed_trial(conn, &row).await?;

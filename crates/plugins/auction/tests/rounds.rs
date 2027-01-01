@@ -876,6 +876,7 @@ fn sale<'a>(
             release_at,
         },
         trial: None,
+        pool: false,
     }
 }
 

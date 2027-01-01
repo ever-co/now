@@ -18,6 +18,7 @@ use ever_now_payments_api::{CaptureMode, IdempotencyKey, PrepareIntent, RailErro
 use ever_now_plugin_activation::ActivationPolicy;
 use ever_now_plugin_auction::engine::AuctionPolicy;
 use ever_now_plugin_auction::fixed::Offer;
+use ever_now_plugin_auction::service::SellerFacts;
 use ever_now_plugin_ranks::{ClaimRequest, RankPolicy};
 use ever_now_plugin_trials::store::Application;
 use rand::TryRngCore as _;
@@ -834,6 +835,7 @@ async fn purchase_quote_for(
         None => 0,
     };
     let concurrency = ever_now_plugin_profiles::store::concurrency(conn, seller).await?;
+    let workspace = ever_now_auth::workspace::workspace_of_account(conn, seller).await?;
     Ok(
         match quote::quote_purchase(
             conn,
@@ -842,7 +844,10 @@ async fn purchase_quote_for(
             basis,
             now,
             &AuctionPolicy::defaults(),
-            concurrency,
+            SellerFacts {
+                concurrency,
+                workspace: workspace.as_deref(),
+            },
         )
         .await?
         {

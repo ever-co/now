@@ -721,6 +721,9 @@ pub struct PurchaseTerms {
     pub operator_start: bool,
     /// How a team's list price is meant, for the sale event (FR-013).
     pub billing_mode: Option<crate::fixed::BillingMode>,
+    /// The pool the sale becomes, on a listing paid out as its hours are used (spec 039; D123).
+    /// `None` is a block: settled whole, as below.
+    pub pool: Option<crate::pool::Terms>,
 }
 
 /// A purchase of one offer, as the service hands it to [`decide_purchase`].
@@ -753,6 +756,10 @@ fn purchase_key(idempotency_key: &str, purpose: &str) -> String {
 /// command. Unlike [`decide_buy_now`] it opens no next round (FR-005) and schedules no close job:
 /// a fixed-price listing has no auction to close.
 ///
+/// On a pool listing (D123) the capture is the same and nothing is settled here: usage reports do it
+/// part by part, and the pool's expiry does the rest. The slot then runs to the last day the hours can
+/// be used.
+///
 /// # Errors
 /// [`EverNowError::Money`] on arithmetic overflow or a frozen fee outside the schedule — never on a
 /// refusal, which is a [`BidOutcome::Rejected`] with no effects.
@@ -773,9 +780,13 @@ pub fn decide_purchase(
     }
     let charged = policy.charged_with(price, request.buyer_fee)?;
     let length = request.offer.length;
+    let valid_for = terms
+        .pool
+        .as_ref()
+        .map_or(length, |pool| Duration::days(i64::from(pool.validity_days)));
     let slot = SlotCommitment {
         start: terms.start,
-        end: terms.start + length,
+        end: terms.start + valid_for,
     };
 
     let capture_key = purchase_key(&request.idempotency_key, "capture");
@@ -788,7 +799,9 @@ pub fn decide_purchase(
     });
     // The refusal window is sized by what was bought: ten hours is a day-sized block (D79).
     let window_close = slot.end + release_window(length);
-    let release_at = if terms.escrow {
+    let release_at = if terms.pool.is_some() {
+        None
+    } else if terms.escrow {
         Some(window_close)
     } else {
         effects = effects
@@ -820,6 +833,9 @@ pub fn decide_purchase(
         },
     });
     fixed_price_facts(&mut data, &request.offer, terms.billing_mode);
+    if let Some(pool) = &terms.pool {
+        pool_facts(&mut data, pool, length, slot.end);
+    }
     effects = effects
         .event(PendingEvent::new(
             format!("seller/{}", terms.seller),
@@ -844,6 +860,19 @@ pub fn decide_purchase(
             release_at,
         },
     })
+}
+
+/// `time.slot_won` version 2's pool fields (spec 033 FR-005, filled by spec 039 FR-003).
+fn pool_facts(
+    data: &mut serde_json::Value,
+    pool: &crate::pool::Terms,
+    length: Duration,
+    expires_at: OffsetDateTime,
+) {
+    data["settlement"] = serde_json::json!("pool");
+    data["pool_id"] = serde_json::json!(pool.id);
+    data["pool_minutes"] = serde_json::json!(length.whole_minutes());
+    data["expires_at"] = serde_json::json!(wire(expires_at));
 }
 
 /// `time.slot_won` version 2's fixed-price fields (spec 033 FR-005, filled by spec 037 FR-013):
