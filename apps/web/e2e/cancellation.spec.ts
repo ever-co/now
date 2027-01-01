@@ -44,6 +44,7 @@ import {
   apiSession,
   claimHandle,
   gotoDashboard,
+  mailTo,
   putListing,
   sql,
   uniqueHandle,
@@ -385,6 +386,14 @@ test("a buyer calls off a block before it starts, and the control is gone once i
   await expect(page.locator(`[data-purchase="${sale.slotId}"] [data-purchase-cancel]`)).toHaveCount(
     0,
   );
+
+  // Both sides are told by mail: the seller was keeping the hour for somebody.
+  const toBuyer = `You cancelled your time with ${sale.handle}`;
+  expect((await mailTo(`canc-buyer-${sale.handle}@e2e.test`, toBuyer)).join(" | ")).toContain(
+    toBuyer,
+  );
+  const toSeller = "Your sold slot is cancelled";
+  expect((await mailTo(`${sale.handle}@example.test`, toSeller)).join(" | ")).toContain(toSeller);
 });
 
 /**

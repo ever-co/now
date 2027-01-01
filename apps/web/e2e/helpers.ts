@@ -568,3 +568,30 @@ export async function postClaim(claim: {
   }
   return (await response.json()) as Record<string, unknown>;
 }
+
+/**
+ * Waits for a mail whose subject contains `wanted` to reach `address`, and returns every subject
+ * that mailbox holds.
+ *
+ * Keyed on the SUBJECT rather than on a row count, because the mailbox is not empty to begin
+ * with: signing the account in mails it a link, so "at least one row" is already true before the
+ * sale happens and a count-based wait returns instantly with the wrong mail. That is exactly how
+ * this helper first failed, and the count version would have gone on passing if the notification
+ * lane had written nothing at all.
+ */
+export async function mailTo(address: string, wanted: string): Promise<string[]> {
+  // Polled rather than slept: the pass runs on the worker's own loop, and a fixed sleep either
+  // flakes under load or wastes the difference on every run.
+  const deadline = Date.now() + 30_000;
+  let subjects: string[] = [];
+  while (Date.now() < deadline) {
+    const rows = await sql<{ subject: string }>(
+      "SELECT subject FROM mail_outbox WHERE to_email = $1 ORDER BY id",
+      [address],
+    );
+    subjects = rows.map((row) => row.subject);
+    if (subjects.some((subject) => subject.includes(wanted))) return subjects;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  return subjects;
+}
