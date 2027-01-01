@@ -126,3 +126,4 @@ p_webhooks 20260913160000 webhooks_schema 3f3ad6427e19a2dc
 p_webhooks 20261025130000 workspace_endpoints d57686783cccf886 454d9e1f164c454e
 p_webhooks 20261031150000 endpoint_event_versions c5fa55ae9e144a15 2d6fb6e54899d8bc
 p_webhooks 20261031170000 delivery_schema_version 8f4d61605b3dcba2 3053fbde690d68a9
+p_webhooks 20261209100000 endpoint_seen 9a42abf66231bac2

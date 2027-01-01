@@ -245,6 +245,54 @@ async fn a_second_pass_addresses_nothing_new() {
     );
 }
 
+/// An event's id is minted when it is written, so one written first can commit last. The endpoint
+/// has then already been addressed the newer one, and still gets the older.
+#[tokio::test]
+async fn an_event_that_commits_after_a_newer_one_is_delivered_once() {
+    let Some(pool) = pool().await else { return };
+    let _serial = ONE_PASS.lock().await;
+    let account = Ulid::new().to_string();
+    let mut conn = pool.acquire().await.expect("connection");
+    let before = event(&pool, &format!("account/{account}"), "slot.sold").await;
+    let endpoint = register(&mut conn, &account, "https://hooks.example.test/late", &[])
+        .await
+        .expect("register")
+        .endpoint
+        .id;
+
+    // Two topics of one account: inside a topic the writer's row lock keeps the order.
+    let slow_id = Ulid::new().to_string();
+    let mut slow = pool.begin().await.expect("a transaction");
+    sqlx::query(
+        "INSERT INTO ever_now_outbox (id, topic, seq, event_type, data)
+         VALUES ($1, $2, 1, 'money.refund_started', '{}'::jsonb)",
+    )
+    .bind(&slow_id)
+    .bind(format!("money/{account}"))
+    .execute(&mut *slow)
+    .await
+    .expect("the first event, not committed yet");
+    // An id minted in the same millisecond would sort by chance.
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    let quick = event(&pool, &format!("account/{account}"), "slot.sold").await;
+    assert!(slow_id < quick);
+
+    fan_out(&mut conn, BATCH).await.expect("the first pass");
+    assert_eq!(
+        addressed(&pool, &endpoint).await,
+        std::slice::from_ref(&quick)
+    );
+
+    slow.commit().await.expect("the first event commits");
+    for _ in 0..2 {
+        fan_out(&mut conn, BATCH).await.expect("a later pass");
+        let mut got = addressed(&pool, &endpoint).await;
+        got.sort();
+        assert_eq!(got, [slow_id.clone(), quick.clone()]);
+        assert!(!got.contains(&before), "history from before it registered");
+    }
+}
+
 #[tokio::test]
 async fn a_disabled_endpoint_is_skipped_and_a_live_one_beside_it_is_not() {
     let Some(pool) = pool().await else { return };
