@@ -337,6 +337,13 @@ async fn one_accounts_overview_never_carries_another_accounts_slots() {
         slot_ids(&buyer_view, "purchases").contains(&slot),
         "the buyer's own purchase is missing from their purchases panel"
     );
+    // Placed straight on the API: no checkout, so the buyer's row says there is no receipt, and the
+    // seller's says nothing about one.
+    assert_eq!(
+        buyer_view["purchases"][0].get("receipt"),
+        Some(&Value::Null)
+    );
+    assert_eq!(seller_view["sales"][0].get("receipt"), None);
     assert!(
         !slot_ids(&buyer_view, "sales").contains(&slot),
         "the buyer was shown the seller's side of the sale"

@@ -33,6 +33,8 @@
 //! the two surfaces cannot word it differently, and neither can word it at all without reading
 //! the movement's `ever_now_rail_call` row.
 
+use std::collections::HashMap;
+
 use axum::{
     Json,
     extract::{Query, State},
@@ -42,7 +44,7 @@ use axum::{
 use ever_now_core::{Currency, Money};
 use ever_now_plugin_auction::engine::{AuctionPolicy, release_question, release_window};
 use ever_now_plugin_auction::store::{
-    BidSummary, SlotSummary, bids_for_bidder, slots_for_buyer, slots_for_seller,
+    BidSummary, SlotSummary, bids_for_bidder, sale_request_keys, slots_for_buyer, slots_for_seller,
 };
 use serde::Deserialize;
 use sqlx::PgConnection;
@@ -301,9 +303,12 @@ async fn buyer_panels(
     );
     // A loop rather than a `map`: the row now reads the seller's private access record, which
     // is a database read, and a `map` cannot await.
+    let receipts = receipts_of(conn, account_id, &purchase_rows).await?;
     let mut purchases = Vec::with_capacity(purchase_rows.len());
     for slot in &purchase_rows {
-        purchases.push(purchase_json(conn, slot).await?);
+        let mut row = purchase_json(conn, slot).await?;
+        row["receipt"] = receipts.get(&slot.id).cloned().unwrap_or_default();
+        purchases.push(row);
     }
     let purchases_total = ever_now_plugin_auction::store::count_slots_for_buyer(conn, account_id)
         .await
@@ -391,6 +396,38 @@ fn refusal_closes_at(slot: &SlotSummary) -> Option<String> {
     let start = OffsetDateTime::parse(&slot.start_at, &Rfc3339).ok()?;
     let end = OffsetDateTime::parse(&slot.end_at, &Rfc3339).ok()?;
     (end + release_window(end - start)).format(&Rfc3339).ok()
+}
+
+/// What opens the receipt of each purchase that was paid for at the checkout, by slot id. The rest
+/// (a purchase placed straight on the API) has no receipt, and the row says `null`.
+async fn receipts_of(
+    conn: &mut PgConnection,
+    account_id: &str,
+    purchases: &[SlotSummary],
+) -> Result<HashMap<String, serde_json::Value>, (StatusCode, String)> {
+    let slots: Vec<String> = purchases.iter().map(|slot| slot.id.clone()).collect();
+    let bought_under: HashMap<String, String> = sale_request_keys(conn, &slots)
+        .await
+        .map_err(service_unavailable)?
+        .into_iter()
+        .collect();
+    let keys: Vec<String> = bought_under.values().cloned().collect();
+    let links = ever_now_checkout::store::receipt_links(conn, account_id, &keys)
+        .await
+        .map_err(service_unavailable)?;
+    let mut receipts = HashMap::new();
+    for slot in purchases {
+        let found = links.iter().find(|link| {
+            bought_under.get(&slot.id) == Some(&link.idempotency_key) && link.seller == slot.seller
+        });
+        if let Some(link) = found {
+            receipts.insert(
+                slot.id.clone(),
+                serde_json::json!({ "id": link.checkout_id, "token": link.token }),
+            );
+        }
+    }
+    Ok(receipts)
 }
 
 /// The shared half of a slot row: everything neither side has to be protected from.
