@@ -415,6 +415,50 @@ async fn expire_trial(
     Ok(None)
 }
 
+/// The application a capture's sale was a trial for, locked for the rest of the job (spec 040).
+///
+/// Before the slot, because that is the order the seller's cancellation takes the two in: a start and
+/// a cancellation that meet wait for each other instead of deadlocking.
+async fn lock_trial(
+    tx: &mut sqlx::PgConnection,
+    capture_ref: &str,
+) -> Result<Option<String>, JobFailure> {
+    let trial = ever_now_plugin_auction::store::trial_of_capture(tx, capture_ref)
+        .await
+        .map_err(retry)?;
+    if let Some(id) = trial.as_deref() {
+        ever_now_plugin_trials::store::lock(tx, id)
+            .await
+            .map_err(retry)?;
+    }
+    Ok(trial)
+}
+
+/// Marks a trial's application with what its slot has just become: ended, or never paid for.
+async fn end_trial(
+    tx: &mut sqlx::PgConnection,
+    scope: &MoneyScope,
+    id: &str,
+    declined: bool,
+) -> Result<(), JobFailure> {
+    if !declined {
+        return ever_now_plugin_trials::ended(tx, id).await.map_err(retry);
+    }
+    let Some(expired) = ever_now_plugin_trials::payment_declined(tx, id)
+        .await
+        .map_err(retry)?
+    else {
+        return Ok(());
+    };
+    let effects = ever_now_checkout::sale_facts::fill(tx, expired.effects)
+        .await
+        .map_err(retry)?;
+    ever_now_plugin_host::apply(tx, TRIALS.id, TRIALS.capabilities, scope, &effects)
+        .await
+        .map(drop)
+        .map_err(retry)
+}
+
 /// The `slot.ended` job: publish the fact that a purchased block's time has passed.
 ///
 /// Announces and moves nothing — an empty money command list — which is why it runs in the
@@ -429,6 +473,7 @@ async fn announce_block_ended(
             "slot.ended payload names no capture_ref".to_owned(),
         ));
     };
+    let trial = lock_trial(tx, capture_ref).await?;
     let placed = match service::ended_due(tx, capture_ref).await.map_err(retry)? {
         service::Timing::Due(placed) => placed,
         service::Timing::Later(at) => return Ok(Some(at)),
@@ -437,7 +482,11 @@ async fn announce_block_ended(
     ever_now_plugin_host::apply(tx, AUCTION.id, AUCTION.capabilities, scope, &placed.effects)
         .await
         .map_err(retry)?;
-    if placed.response["outcome"] == "capture_declined" {
+    let declined = placed.response["outcome"] == "capture_declined";
+    if let Some(id) = trial.as_deref() {
+        end_trial(tx, scope, id, declined).await?;
+    }
+    if declined {
         // Voiding cleared the sale's `settled_at` (spec 033), so the earned
         // pools' "Time sold" moved with no ledger entry to say so: tell them, in this transaction,
         // exactly as a settle does (`ever_now_plugin_host::EARNINGS_SETTLED`).
@@ -474,6 +523,7 @@ async fn announce_block_started(
             "slot.started payload names no capture_ref".to_owned(),
         ));
     };
+    let trial = lock_trial(tx, capture_ref).await?;
     let placed = match service::started_due(tx, capture_ref).await.map_err(retry)? {
         service::Timing::Due(placed) => placed,
         service::Timing::Later(at) => return Ok(Some(at)),
@@ -485,6 +535,11 @@ async fn announce_block_started(
     ever_now_plugin_host::apply(tx, AUCTION.id, AUCTION.capabilities, scope, &effects)
         .await
         .map_err(retry)?;
+    if let Some(id) = trial.as_deref() {
+        ever_now_plugin_trials::started(tx, id)
+            .await
+            .map_err(retry)?;
+    }
     info!(capture_ref, slot = %placed.response["slot_id"], "block started");
     Ok(None)
 }

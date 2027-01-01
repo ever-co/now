@@ -1363,7 +1363,8 @@ async fn decline_gaps(
         .collect();
     let stray: Vec<i64> = sqlx::query_scalar(
         "SELECT id FROM ledger_entry
-          WHERE kind = 'money.settled' AND left(reference, length($1)) = $1
+          WHERE kind IN ('money.settled', 'money.settled_pass_through')
+            AND left(reference, length($1)) = $1
             AND NOT (id = ANY($2))",
     )
     .bind(format!("auction:{capture_ref}:"))
