@@ -5676,6 +5676,15 @@
       }
     },
     "/v1/seller-workspace/usage-reports": {
+      "get": {
+        "responses": {
+          "default": {
+            "description": "See /docs/api; bodies are not described here yet."
+          }
+        },
+        "summary": "Every accepted version of the workspace's usage reports, oldest first, a page at a time (scope usage.write or payouts.read).",
+        "x-ever-now-auth": "session-or-workspace"
+      },
       "post": {
         "responses": {
           "default": {

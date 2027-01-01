@@ -939,6 +939,12 @@ pub const OPERATIONS: &[Operation] = &[
     ),
     op(
         "GET",
+        "/v1/seller-workspace/usage-reports",
+        "Every accepted version of the workspace's usage reports, oldest first, a page at a time (scope usage.write or payouts.read).",
+        "session-or-workspace",
+    ),
+    op(
+        "GET",
         "/v1/seller-workspace/trial-applications",
         "The trial applications every account of the workspace received (scope trial.decide).",
         "session-or-workspace",

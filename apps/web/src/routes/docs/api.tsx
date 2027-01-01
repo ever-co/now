@@ -598,7 +598,7 @@ const GROUPS: readonly Group[] = [
       {
         method: "GET",
         path: "/v1/seller-workspace/slots/{id}",
-        what: "One sale, with buyer_contact (e-mail and handle) once the contact exchange has happened, and null before it. A sale of another workspace answers 404.",
+        what: "One sale, with buyer_contact (e-mail and handle) once the contact exchange has happened, and null before it. For a sale of hours paid out as they are used, pool holds its minutes, its accepted reports, the parts paid out, what corrections took back and what went back to the buyer; null for a block. A sale of another workspace answers 404.",
         auth: "payouts.read, or a member's session (the contact is shown to owners and admins).",
       },
       {
@@ -614,6 +614,12 @@ const GROUPS: readonly Group[] = [
         what: "Reports the minutes one account worked for one engagement on one day, and answers 202 with what each pool has left and what was paid out of it. Only for sales of a listing whose settlement is pool: the buyer paid for the hours already, and each accepted report pays its part to the account. Minutes are multiples of 6, they must add up in by_instance, by_member and drawn_from, and the pool that expires first is drawn from first. A day is corrected by sending its next version with the minutes of the one before: a higher number pays the difference, a lower one takes it back. status provisional is stored and pays nothing. The same idempotency_key with the same body answers what it answered before and moves nothing; with another body it is 409 idempotency_mismatch. Refused with nothing written: 404 unknown_workspace, unknown_profile or unknown_slot, 409 version_conflict, 422 invalid_report, not_a_pool, unit_mismatch, draw_order, pool_exhausted (with the minutes left: send the rest as overage_minutes, which are written down and never paid), pool_expired, pool_refunded, pool_frozen while the buyer's problem with the sale is looked at, or pool_unpaid until the payment has arrived. At most 600 a minute.",
         body: "idempotency_key, workspace_id, engagement_ref, profile_handle, billing_day, billing_tz, status (provisional or final), version, previous_minutes, minutes, unit (instance_minutes, team_minutes, member_minutes or human_minutes), by_instance (each { instance_ref, minutes }), by_member (each { member_handle or position, minutes }), drawn_from (each { slot_id, minutes }), trial_minutes, overage_minutes, work_summary (up to 200 characters)",
         auth: "usage.write, or an owner or admin session.",
+      },
+      {
+        method: "GET",
+        path: "/v1/seller-workspace/usage-reports",
+        what: "Every accepted version of the workspace's usage reports, oldest first, as they were sent, with report_id and accepted_at. Pass the next_since of a page as since to read the next one; limit is 1 to 200 (default 100). A provisional version is in it until a later version of its day replaces it.",
+        auth: "usage.write or payouts.read, or any member's session.",
       },
       {
         method: "GET",

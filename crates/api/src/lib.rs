@@ -719,7 +719,7 @@ fn trial_routes() -> Router<AppState> {
         )
         .route(
             "/v1/seller-workspace/usage-reports",
-            post(seller_workspace::usage::report),
+            get(seller_workspace::usage::accepted).post(seller_workspace::usage::report),
         )
 }
 

@@ -32,7 +32,7 @@ use crate::AppState;
 /// The largest page either read-back returns.
 pub const READBACK_MAX: i64 = 200;
 
-/// Paging for `GET /slots` and `GET /payouts`.
+/// Paging for `GET /slots`, `GET /payouts` and `GET /usage-reports`.
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SinceQuery {
@@ -294,6 +294,10 @@ pub async fn slot(
         None
     };
     sale["buyer_contact"] = contact.unwrap_or(serde_json::Value::Null);
+    sale["pool"] = ever_now_plugin_auction::pool::for_workspace(&mut conn, &slot_id)
+        .await
+        .map_err(service_unavailable)?
+        .unwrap_or(serde_json::Value::Null);
     Ok(Json(sale))
 }
 
