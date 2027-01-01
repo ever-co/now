@@ -5,11 +5,11 @@ minutes **settle to the seller** at expiry (OP-039-3), amending D89 and the D3 /
 hosted Ever Ops's payee. The D89 CI gate (`tools/check-feature024-d89.mjs`) gains its counted exemption in the
 change that builds this feature (FR-028), never before.
 
-**Built so far**: phase A of [plan.md](plan.md): pool listings, the pool of a sale, usage reports, their slices and
-payouts, corrections, expiry, the hours on the boards, and `usage.accepted` (FR-001 to FR-019, FR-024a, FR-026). The
-money-back, staff resolution of a pool's dispute and the read-backs (phase B), and the buyer's view, the console's
-setting and the policy texts (phase C) are not built, so `settlement: pool` is offered by the API only. What the build
-adds to the text below:
+**Built so far**: phases A and B of [plan.md](plan.md): pool listings, the pool of a sale, usage reports, their slices
+and payouts, corrections, expiry, the hours on the boards and `usage.accepted` (FR-001 to FR-019, FR-024a, FR-026), then
+the 30-day money-back, cancellation, staff resolution of a pool's dispute and the read-backs (FR-020 to FR-024, and the
+data of FR-025). The buyer's view, the console's setting and the policy texts (phase C) are not built, so `settlement:
+pool` is offered by the API only. What the build adds to the text below:
 
 - A pool is sold on a **fixed-price** listing only. An auction's winner is charged by a hold on one block of time, and a
   listing that names `pool` with an auction is refused in words.
@@ -26,10 +26,23 @@ adds to the text below:
 - What a correction takes back of a part already sent is kept back from the next transfers of the same seller, in as many
   steps as it takes, each an `adjustment` line.
 - Minutes that are worth less than a cent are drawn, and the cent is in the part that reaches it.
-- The refund of a pool nobody has drawn from works as a block's. One with reported minutes waits for phase B, and the
-  refund routes refuse it in words.
-- FR-028's counted exemption is not needed by phase A: none of its surfaces uses the gate's words. It comes with the
-  words of phase B.
+- The money-back is decided `EVER_NOW_REFUND_REPORT_WAIT` minutes after the request (60 by default), or as soon as a
+  report that names the sale arrives. Asking twice is asking once, and the answer is `202` with `decided_by`.
+- Minutes that only a provisional report names are of a day that is not closed. They stay while the rest goes back; the
+  day's final version uses them, and what it leaves, or all of them two days after the request was due, goes back too.
+  So one request can end in two refunds, each with its own movement.
+- A pool nobody has drawn from that has not started is cancelled, not returned: `422 cancel_instead`, because a
+  cancellation gives back the whole payment of any purchase, the first or not.
+- A buyer can report a problem from the start of a pool until its end, and not only after it: the pool is used over weeks
+  and its seller is paid as it goes. An upheld report returns the undrawn value and every part that was not sent to the
+  seller; what was sent stays. `escrow.resolved` says how much in `refunded_minor`. When all of it was sent, staff are
+  told there is nothing left to return and nothing changes.
+- How much of a purchase was used is private to its buyer and its seller (FR-025), so it is on
+  `GET /v1/my/purchases/{slot_id}/usage`, on the buyer's overview and on the workspace's read-backs, and not on
+  `GET /v1/slots/{id}`, which takes no credential.
+- `GET /v1/seller-workspace/usage-reports` answers a credential with `usage.write` or with `payouts.read`.
+- FR-028's exemption lists each file that says how many minutes of a pool are left, with how often it does. One use more
+  or fewer there fails the gate, as any use elsewhere does.
 
 **Rulings** ([register](../../docs/decisions/rulings.md)): **D123** — a sold slot or block of N hours is a pool of N × 60 minutes with `expires_at`,
 drawn down by Ever Ops's daily usage reports against the sale's `slot_id`; Ever Now settles the seller of record
