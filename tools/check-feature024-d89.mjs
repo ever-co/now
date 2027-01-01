@@ -9,7 +9,8 @@ import { pathToFileURL } from "node:url";
  * Enforces D89 at the executable boundary: MVP sells and charges one whole block.
  *
  * D123 amends D89 for minute pools (Feature 039): the buyer still pays for all the hours at once, the
- * seller is paid part by part, and both can read how many minutes are left. The files that say so are
+ * seller is paid part by part, and both can read how many minutes are left. A trial given in hours
+ * (Feature 040, D124) is such a pool, whose fee never depends on them. The files that say so are
  * listed in `POOL_SURFACES`, each with how often it uses the words below. Everywhere else they stay
  * forbidden, and a listed file fails too when its count changes: whoever adds one reads this first.
  *
@@ -63,7 +64,8 @@ const FORBIDDEN = [
 const POOL_SURFACES = {
   ruling: "D123",
   files: {
-    "apps/web/src/pools/hours.ts": { "remaining-meter-state": 10 },
+    "apps/web/src/pools/hours.ts": { "remaining-meter-state": 11 },
+    "apps/web/src/trials/application.ts": { "remaining-meter-state": 3 },
     "crates/plugins/auction/src/pool/read.rs": { "remaining-meter-state": 2 },
   },
 };
