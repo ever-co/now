@@ -515,3 +515,48 @@ async fn a_text_a_person_refused_elsewhere_is_not_published() {
         ("held", "unavailable")
     );
 }
+
+/// Going back to words a person approved withdraws the newer ones still waiting: they are not put in
+/// their place later.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn going_back_to_approved_words_withdraws_the_ones_waiting() {
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+    let (handle, token) = seller(&mut conn, "rcback").await;
+    let down = answering(&pool, OUTAGE);
+    let up = answering(&pool, Verdict::Pass);
+    for verdict in [true, false] {
+        let (first, newer) = (
+            format!("Decided by a person: {verdict}."),
+            format!("Written in the outage: {verdict}."),
+        );
+        save_bio(&down, &token, &first).await;
+        let (id, _) = held(&mut conn, "profile.bio", &handle).await;
+        let why = Some("Say what you do.");
+        store::settle(
+            &mut conn,
+            &id,
+            verdict,
+            "staff",
+            why,
+            OffsetDateTime::now_utc(),
+        )
+        .await
+        .expect("a decision");
+        save_bio(&up, &token, "What is live.").await;
+        save_bio(&down, &token, &newer).await;
+        let (waiting, hold) = held(&mut conn, "profile.bio", &handle).await;
+
+        save_bio(&down, &token, &first).await;
+
+        assert_eq!(record(&mut conn, &waiting).await.state, "superseded");
+        let outcome = recheck(&up, &hold.expect("offered")).await.expect("asked");
+        assert_eq!(outcome, Rechecked::Overtaken);
+        let live = if verdict {
+            first.as_str()
+        } else {
+            "What is live."
+        };
+        assert_eq!(public_bio(&up, &handle).await, live);
+    }
+}
