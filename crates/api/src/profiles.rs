@@ -307,15 +307,17 @@ fn offer_json(listing: &ever_now_plugin_auction::store::ListingRow) -> serde_jso
         "paused": listing.paused,
         // How the time is sold (spec 042): by bids, or at a fixed price.
         "mode": pricing.mode.token(),
-        // Every listing settles by the block. No pool minute is ever on this card.
-        "settlement": "block",
+        // How the seller is paid: for the block once it is over, or as its hours are used (spec 039).
+        // No purchase's minutes are ever on this card.
+        "settlement": listing.settlement.token(),
     });
     if pricing.mode == fixed::ListingMode::FixedPrice {
         offer["list_price_minor"] = serde_json::json!(pricing.list_price.map(Money::minor));
         if let Ok(blocks) = blocks_json(listing) {
             offer["blocks"] = blocks;
         }
-        let billing = fixed::billing_json(pricing.billing_mode, false);
+        let is_pool = listing.settlement.validity_days().is_some();
+        let billing = fixed::billing_json(pricing.billing_mode, is_pool);
         offer["billing_mode"] = serde_json::json!(pricing.billing_mode.map(BillingMode::token));
         offer["billing_sentence"] = billing["sentence"].clone();
         return offer;

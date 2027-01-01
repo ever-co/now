@@ -247,6 +247,17 @@ async fn a_fixed_price_states_its_blocks_and_an_auction_states_none() {
         ]
     );
 
+    // Hours that are paid for as they are used are announced as that, and a team is billed by them.
+    let mut conn = pool.acquire().await.expect("a connection");
+    let pooled = ever_now_plugin_auction::pool::Settlement::Pool { validity_days: 90 };
+    ever_now_plugin_auction::store::set_settlement(&mut conn, &team, pooled)
+        .await
+        .expect("a settlement");
+    let offer = card(&state, &team).await["offer"].clone();
+    let market = self::market(&state, &team).await;
+    assert_eq!(offer["settlement"], "pool", "{offer}");
+    assert_eq!(offer["billing_sentence"], market["billing"]["sentence"]);
+
     let person = listed(&pool, "facts-person", "human", Duration::ZERO).await;
     let offer = card(&state, &person).await["offer"].clone();
     assert_eq!(offer["mode"], "auction", "{offer}");
