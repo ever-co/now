@@ -224,6 +224,7 @@ async fn run_job(
         EXPIRE_JOB => expire_trial(&mut tx, scope, payload).await?,
         pool::TRANSFER_JOB => pay_slice(&mut tx, scope, payload).await?,
         pool::EXPIRE_JOB => expire_pool(&mut tx, scope, payload).await?,
+        pool::MONEY_BACK_JOB => return_hours(&mut tx, scope, payload).await?,
         other => {
             return Err(JobFailure::Park(format!(
                 "no handler for job kind `{other}`"
@@ -348,6 +349,23 @@ async fn expire_pool(
         .map_err(retry)?;
     info!(slot, "pool expired");
     Ok(None)
+}
+
+/// The `pool.money_back` job: a buyer asked for the hours nobody used, and the seller's reports have had
+/// their time to arrive (spec 039 FR-020).
+async fn return_hours(
+    tx: &mut sqlx::PgConnection,
+    scope: &MoneyScope,
+    payload: &serde_json::Value,
+) -> Timed {
+    let Some(slot) = payload.get("slot").and_then(|v| v.as_str()) else {
+        return Err(JobFailure::Park(
+            "pool.money_back payload names no slot".to_owned(),
+        ));
+    };
+    ever_now_checkout::usage::decide_money_back(tx, scope, slot)
+        .await
+        .map_err(retry)
 }
 
 /// The `escrow.release` job: silence through the window releases the seller's money (D40.1).
