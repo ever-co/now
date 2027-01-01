@@ -2513,6 +2513,31 @@ async fn reported_hours_reach_the_sellers_gauzy_as_they_were_used() {
     assert_eq!(books.minutes(), [on("2027-01-04", 60)]);
 }
 
+/// A problem decided for the buyer returns the money and not the work: spec 041 keeps the log of minutes
+/// that were drawn from a pool refunded later.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn hours_used_before_a_refund_stay_in_the_sellers_gauzy() {
+    let Some(world) = world().await else { return };
+    let shop = world.shop().await;
+    let books = world.books(&shop).await;
+    let (_, buyer) = world.person("ana").await;
+    let (sale, _) = world.bought(&shop.handle, &buyer).await;
+    world.earlier(&sale, Duration::hours(2)).await;
+    world
+        .accepted(&shop, &day(&shop, &sale, "2027-01-04", 120))
+        .await;
+    assert_eq!(world.written(&books).await.created, 1);
+
+    world.disputed(&sale).await;
+    world.decided(&sale, true).await.expect("a refund");
+    let topic = format!("seller/{}", shop.handle);
+    let resolved = world.events(&topic, "escrow.resolved").await;
+    assert_eq!(resolved.len(), 1, "{resolved:?}");
+    assert_eq!(resolved[0]["outcome"], "refunded");
+    assert!(world.written(&books).await.is_idle());
+    assert_eq!(books.minutes(), [("2027-01-04".to_owned(), 120)]);
+}
+
 /// A trial's hours are worked like any other, so they are in the seller's time tracking too.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_trials_hours_reach_the_sellers_gauzy_too() {

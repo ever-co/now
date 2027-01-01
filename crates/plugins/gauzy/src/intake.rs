@@ -23,8 +23,8 @@
 //!   arrived (its gate is `void`, and it gets this event INSTEAD of `time.slot_ended`). Either way
 //!   nothing was sold: the slot's records become corrections to zero. Held ones never reach Gauzy;
 //!   a written one is soft-deleted there.
-//! - `usage.accepted` — one record per worker entry of the accepted version (Feature 039). What goes
-//!   back to a buyer is hours nobody used, so a pool's refund corrects none of these.
+//! - `usage.accepted` — one record per worker entry of the accepted version (Feature 039). A
+//!   refund of the pool corrects none of these: the minutes were worked, whoever paid in the end.
 //!
 //! # The hold
 //!
