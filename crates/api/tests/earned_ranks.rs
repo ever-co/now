@@ -16,6 +16,8 @@
     reason = "assertions in tests are the point; the skip notice must reach the operator"
 )]
 
+use std::collections::HashSet;
+
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use ever_now_api::{AppState, router};
@@ -235,7 +237,27 @@ async fn settled_at(pool: &PgPool, seller: &str, net_minor: i64, at: Option<Offs
 /// Every row of one human global board (`today`, `all` or a date), page by page — the shared board
 /// holds more sellers than one page, and an assertion about "after every paid row" has to see all
 /// of them.
+///
+/// The tests of this file put sellers on the same boards at the same time, and a row that lands
+/// between two pages moves the ones behind it. So a walk counts only when the board stood still for
+/// all of it: the last page says the same size as the first, and nobody is on two pages. What the
+/// size is, and whether the rows add up to it, stays the caller's to assert.
 async fn every_row(state: &AppState, scope: &str) -> (Vec<Value>, Value) {
+    for _ in 0..50 {
+        let (rows, first, last) = walk(state, scope).await;
+        let sellers: HashSet<&str> = rows
+            .iter()
+            .filter_map(|row| row["seller"].as_str())
+            .collect();
+        if first["total_rows"] == last["total_rows"] && sellers.len() == rows.len() {
+            return (rows, first);
+        }
+    }
+    panic!("the {scope} board never stood still for one walk");
+}
+
+/// One walk over a board's pages: its rows, its first page, and the empty page after the last.
+async fn walk(state: &AppState, scope: &str) -> (Vec<Value>, Value, Value) {
     let mut rows = Vec::new();
     let mut first = Value::Null;
     for page in 1.. {
@@ -247,14 +269,14 @@ async fn every_row(state: &AppState, scope: &str) -> (Vec<Value>, Value) {
         assert_eq!(status, StatusCode::OK, "{board}");
         let entries = board["entries"].as_array().cloned().unwrap_or_default();
         if page == 1 {
-            first = board;
+            first = board.clone();
         }
         if entries.is_empty() {
-            break;
+            return (rows, first, board);
         }
         rows.extend(entries);
     }
-    (rows, first)
+    unreachable!("the pages end");
 }
 
 fn row<'a>(rows: &'a [Value], handle: &str) -> &'a Value {
