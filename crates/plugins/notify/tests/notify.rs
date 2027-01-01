@@ -1363,6 +1363,7 @@ async fn a_relay_message_reaches_the_counterparty_and_its_text_stays_out_of_the_
         counterparty: Some(buyer_id),
         settled: true,
         window: BLOCK,
+        pool_minutes: None,
     };
     let secret = "the video link for our hour is in my calendar invite";
     let sent = relay::send(&mut conn, &party, secret, time::OffsetDateTime::now_utc())
@@ -1439,6 +1440,7 @@ async fn a_relay_refuses_an_unsettled_sale_and_says_why() {
         counterparty: Some(buyer_id),
         settled: false,
         window: BLOCK,
+        pool_minutes: None,
     };
 
     let refused = relay::send(&mut conn, &party, "hello?", time::OffsetDateTime::now_utc())
@@ -1504,6 +1506,7 @@ async fn a_relay_sender_past_the_hourly_limit_is_refused_and_writes_nothing() {
         counterparty: Some(buyer_id),
         settled: true,
         window: BLOCK,
+        pool_minutes: None,
     };
 
     // 🛑 The NUMBER, not only the mechanism. Everything below drives its loop and its count from
@@ -1737,6 +1740,98 @@ fn cancellation(seller: &str, buyer: &str, slot: &str, why: &str, key: &str) -> 
         "movement_key": key,
         "slot_window": { "start": "2026-09-01T15:00:00Z", "end": "2026-09-01T16:00:00Z" },
     })
+}
+
+/// Hours that are used over weeks are named by how many they are in every mail about their sale, and the
+/// weeks they can be used in are never called a slot.
+#[tokio::test]
+async fn a_sale_of_hours_is_named_by_its_hours_in_every_mail_about_it() {
+    use ever_now_plugin_notify::relay::{self, Party, Side};
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+
+    let buyer_email = format!("{}@example.test", unique("namedbuyer"));
+    let seller_email = format!("{}@example.test", unique("namedseller"));
+    let seller = unique("named");
+    let slot = unique("named-hours");
+    let buyer = insert_account(&mut conn, &buyer_email, None).await;
+    let seller_id = insert_account(&mut conn, &seller_email, Some(&seller)).await;
+    let weeks =
+        serde_json::json!({ "start": "2026-09-01T15:00:00Z", "end": "2026-11-30T15:00:00Z" });
+
+    let of_hours = |outcome: &str| {
+        let mut data = cancellation(&seller, &buyer, &slot, "buyer_cancelled", "none");
+        data["slot_window"] = weeks.clone();
+        data["pool_minutes"] = 600.into();
+        data["outcome"] = outcome.into();
+        data
+    };
+    for (kind, outcome) in [
+        ("escrow.disputed", "disputed"),
+        ("escrow.resolved", "released"),
+        ("time.slot_cancelled", "cancelled"),
+    ] {
+        let event = insert_event(&mut conn, kind, of_hours(outcome)).await;
+        drain_until_done(&mut conn, &event).await;
+    }
+    let party = Party {
+        slot_id: slot.clone(),
+        account_id: buyer.clone(),
+        side: Side::Buyer,
+        counterparty: Some(seller_id),
+        settled: true,
+        window: (
+            time::macros::datetime!(2026-09-01 15:00 UTC),
+            time::macros::datetime!(2026-11-30 15:00 UTC),
+        ),
+        pool_minutes: Some(600),
+    };
+    relay::send(
+        &mut conn,
+        &party,
+        "Shall we start on Monday?",
+        time::OffsetDateTime::now_utc(),
+    )
+    .await
+    .expect("no fault")
+    .expect("a message");
+    let event: String = sqlx::query_scalar(
+        "SELECT id FROM ever_now_outbox WHERE event_type = $1 AND data->>'slot' = $2",
+    )
+    .bind(relay::RELAY_MESSAGE)
+    .bind(&slot)
+    .fetch_one(&mut *conn)
+    .await
+    .expect("the message's event");
+    drain_until_done(&mut conn, &event).await;
+
+    let mails: Vec<(String, String)> = sqlx::query_as(
+        "SELECT subject, body FROM mail_outbox WHERE to_email = ANY($1) ORDER BY id",
+    )
+    .bind(vec![buyer_email, seller_email])
+    .fetch_all(&mut *conn)
+    .await
+    .expect("the mails");
+    // The refusal and the message go to the seller alone, the decision and the cancellation to both.
+    assert_eq!(mails.len(), 6, "{mails:?}");
+    for (subject, body) in &mails {
+        assert!(subject.contains("10 hours"), "{subject}");
+        assert!(!subject.contains("2026-"), "{subject}");
+        assert!(body.contains("10 hours"), "{body}");
+        assert!(!body.contains("slot"), "{body}");
+        assert!(!body.contains("refusal window"), "{body}");
+    }
+    assert!(
+        mails
+            .iter()
+            .any(|(_, body)| body.contains("about the booking of 10 hours:")),
+        "{mails:?}"
+    );
+    let dated = mails
+        .iter()
+        .filter(|(_, body)| body.contains("The booking: 10 hours, to use 2026-09-01 15:00"))
+        .count();
+    assert_eq!(dated, 5, "{mails:?}");
 }
 
 /// N11 — the buyer cancels a booked hour: both sides are told which hour, and each reads the

@@ -231,6 +231,14 @@ fn block_named(data: &serde_json::Value, slot_id: &str) -> String {
     slot_id.to_owned()
 }
 
+/// The same booking as a mail calls it: by its hours where it is used over weeks.
+fn sold<'a>(data: &serde_json::Value, slot: &'a str) -> templates::Sold<'a> {
+    templates::Sold {
+        slot,
+        pool_minutes: i64_field(data, "pool_minutes"),
+    }
+}
+
 /// The entry for a role, or nothing — a role this build has not enabled writes no mail.
 fn entry_for(event_type: &str, role: Role) -> Option<&'static Entry> {
     catalogue::entry(event_type, role)
@@ -344,13 +352,17 @@ async fn slot_cancelled(
             _ => refund.line(ReturnKind::Refund, charged),
         };
         let mail = match role {
-            Role::Seller => {
-                templates::slot_cancelled_for_seller(entry, &slot, why, &money_state, web_url)
-            }
+            Role::Seller => templates::slot_cancelled_for_seller(
+                entry,
+                sold(data, &slot),
+                why,
+                &money_state,
+                web_url,
+            ),
             _ => templates::slot_cancelled_for_buyer(
                 entry,
                 seller,
-                &slot,
+                sold(data, &slot),
                 why,
                 &money_state,
                 web_url,
@@ -779,10 +791,7 @@ async fn addressed_for(
                 return Ok(out);
             };
             let slot = slot_line(data, "/slot_window");
-            let sold = templates::Sold {
-                slot: &slot,
-                pool_minutes: i64_field(data, "pool_minutes"),
-            };
+            let sold = sold(data, &slot);
             let buyer_account = account_for(conn, Role::Buyer, buyer).await?;
             if let Some(entry) = entry_for(event_type, Role::Seller)
                 && let Some(seller_account) = account_for(conn, Role::Seller, seller).await?
@@ -895,7 +904,10 @@ async fn addressed_for(
                     entry,
                     source_key: slot_id.to_owned(),
                     recipient,
-                    mail: name_account(&account, templates::appeal_opened(entry, &block, web_url)),
+                    mail: name_account(
+                        &account,
+                        templates::appeal_opened(entry, sold(data, &block), web_url),
+                    ),
                 });
             }
         }
@@ -974,7 +986,7 @@ async fn addressed_for(
                                 &account,
                                 templates::appeal_ruled(
                                     entry,
-                                    &block,
+                                    sold(data, &block),
                                     upheld,
                                     &money_state,
                                     web_url,
@@ -1018,7 +1030,14 @@ async fn addressed_for(
                     recipient,
                     mail: name_account(
                         &account,
-                        templates::relay(entry, from, role, &block, &message.body, web_url),
+                        templates::relay(
+                            entry,
+                            from,
+                            role,
+                            sold(data, &block),
+                            &message.body,
+                            web_url,
+                        ),
                     ),
                 });
             }

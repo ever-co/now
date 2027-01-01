@@ -322,6 +322,34 @@ impl Sold<'_> {
             .map_or_else(|| self.slot.to_owned(), hours_bought)
     }
 
+    /// The line that says what a booking was, in a mail about one that was called off or refused.
+    fn booking(&self, what: &str) -> String {
+        let slot = self.slot;
+        self.pool_minutes.map_or_else(
+            || format!("{what}: {slot}."),
+            |minutes| format!("The booking: {}, to use {slot}.", hours_bought(minutes)),
+        )
+    }
+
+    /// The booking inside a sentence.
+    fn mention(&self) -> String {
+        let name = self.name();
+        if self.pool_minutes.is_some() {
+            format!("the booking of {name}")
+        } else {
+            format!("the slot {name}")
+        }
+    }
+
+    /// What the sentence of a mail calls it: `slot`, or `booking` where it is no single slot.
+    const fn noun(&self) -> &'static str {
+        if self.pool_minutes.is_some() {
+            "booking"
+        } else {
+            "slot"
+        }
+    }
+
     fn sentence(&self) -> String {
         let slot = self.slot;
         self.pool_minutes.map_or_else(
@@ -545,14 +573,33 @@ pub fn refund(entry: &Entry, headline: &str, money_state: &str, web_url: &str) -
 /// told now is the ruled right, the honest state of the surface for it, and the one channel that
 /// does exist and IS the record a review would read (D86 c.5).
 #[must_use]
-pub fn appeal_opened(entry: &Entry, slot: &str, web_url: &str) -> Mail {
+pub fn appeal_opened(entry: &Entry, sold: Sold<'_>, web_url: &str) -> Mail {
+    let name = sold.name();
+    let (subject, happened) = if sold.pool_minutes.is_some() {
+        (
+            format!("A buyer reported a problem with {name}"),
+            format!(
+                "The buyer of {name} of your time has told us that they are not being given. Until \
+                 that is answered no more of these hours can be reported, and nothing more is paid \
+                 to you for them; no money has moved either way.\n\n{}",
+                sold.booking("The slot")
+            ),
+        )
+    } else {
+        (
+            format!("A buyer refused a slot: {name}"),
+            format!(
+                "The buyer of your slot {name} has told us the time was not given, inside the \
+                 refusal window they have to say so. That stops the payment being released to you \
+                 while it is looked at; no money has moved either way."
+            ),
+        )
+    };
     render(
         entry,
-        format!("A buyer refused a slot: {slot}"),
+        subject,
         format!(
-            "The buyer of your slot {slot} has told us the time was not given, inside the refusal \
-             window they have to say so. That stops the payment being released to you while it is \
-             looked at; no money has moved either way.\n\n\
+            "{happened}\n\n\
              Ever Now's rules give you 72 hours to contest a refusal, with evidence that the time was \
              given, such as a recording, a calendar entry or a transcript. There is no place to send \
              an evidence file yet, so share links to it.\n\n\
@@ -605,22 +652,31 @@ pub fn no_refund_owed(role: Role, charged: Money) -> String {
 #[must_use]
 pub fn appeal_ruled(
     entry: &Entry,
-    slot: &str,
+    sold: Sold<'_>,
     upheld: bool,
     money_state: &str,
     web_url: &str,
 ) -> Mail {
-    let verdict = if upheld {
-        "The refusal stands: the time was not given."
+    let hours = sold.pool_minutes.is_some();
+    let verdict = match (hours, upheld) {
+        (false, true) => "The refusal stands: the time was not given.",
+        (false, false) => "The refusal did not stand: the sale is treated as delivered.",
+        (true, true) => "The report stands: the hours were not given as they were sold.",
+        (true, false) => "The report did not stand: the hours count as they were reported.",
+    };
+    let name = sold.name();
+    let subject = if hours {
+        format!("The problem reported with {name} has been decided")
     } else {
-        "The refusal did not stand: the sale is treated as delivered."
+        format!("The refusal on {name} has been ruled")
     };
     render(
         entry,
-        format!("The refusal on {slot} has been ruled"),
+        subject,
         format!(
-            "{verdict}\n\nThe booking: {slot}.\n\n{money_state}\n\n\
-             Your dashboard: {web_url}/dashboard\n"
+            "{verdict}\n\n{booking}\n\n{money_state}\n\n\
+             Your dashboard: {web_url}/dashboard\n",
+            booking = sold.booking("The booking"),
         ),
     )
 }
@@ -680,13 +736,21 @@ pub fn gauzy_needs_credentials(
 ///
 /// `to` is the RECIPIENT's side, which is what decides where they are sent to reply.
 #[must_use]
-pub fn relay(entry: &Entry, from: &str, to: Role, slot: &str, body: &str, web_url: &str) -> Mail {
+pub fn relay(
+    entry: &Entry,
+    from: &str,
+    to: Role,
+    sold: Sold<'_>,
+    body: &str,
+    web_url: &str,
+) -> Mail {
     let panel = panel_query(to);
+    let mention = sold.mention();
     render(
         entry,
-        format!("Message from {from} about {slot}"),
+        format!("Message from {from} about {}", sold.name()),
         format!(
-            "{from} sent you this through Ever Now about the slot {slot}:\n\n{body}\n\n\
+            "{from} sent you this through Ever Now about {mention}:\n\n{body}\n\n\
              Reply through Ever Now: {web_url}/dashboard{panel}\n\n\
              This message is stored on Ever Now and can be read by staff if the booking is disputed.\n"
         ),
@@ -811,11 +875,12 @@ pub fn payment_declined(role: Role, charged: Money) -> String {
 pub fn slot_cancelled_for_buyer(
     entry: &Entry,
     seller: &str,
-    slot: &str,
+    sold: Sold<'_>,
     why: Cancelled,
     money_state: &str,
     web_url: &str,
 ) -> Mail {
+    let slot = sold.name();
     let (subject, happened) = match why {
         Cancelled::ByBuyer => (
             format!("You cancelled your time with {seller}: {slot}"),
@@ -835,9 +900,10 @@ pub fn slot_cancelled_for_buyer(
         entry,
         subject,
         format!(
-            "{happened}\n\nThe slot: {slot}.\n\n{money_state}\n\n\
+            "{happened}\n\n{booking}\n\n{money_state}\n\n\
              {seller}'s page: {market}\n\
-             Your purchases: {web_url}/dashboard?view=purchases\n"
+             Your purchases: {web_url}/dashboard?view=purchases\n",
+            booking = sold.booking("The slot"),
         ),
     )
 }
@@ -854,31 +920,33 @@ pub fn slot_cancelled_for_buyer(
 #[must_use]
 pub fn slot_cancelled_for_seller(
     entry: &Entry,
-    slot: &str,
+    sold: Sold<'_>,
     why: Cancelled,
     money_state: &str,
     web_url: &str,
 ) -> Mail {
+    let noun = sold.noun();
     let happened = match why {
-        Cancelled::ByBuyer => {
-            "The buyer cancelled this slot before it started, which is free for them. You do not \
+        Cancelled::ByBuyer => format!(
+            "The buyer cancelled this {noun} before it started, which is free for them. You do not \
              need to keep the time, and no payout comes from this sale."
-        }
-        Cancelled::PaymentDeclined => {
-            "This sale is cancelled, because it was never paid for. If you have not given the time \
-             yet, you do not need to."
-        }
+        ),
+        Cancelled::PaymentDeclined => "This sale is cancelled, because it was never paid for. If \
+             you have not given the time yet, you do not need to."
+            .to_owned(),
         Cancelled::TrialBySeller => {
-            "You cancelled this trial before it started. The applicant gets the whole fee back, and \
-             no payout comes from it."
+            "You cancelled this trial before it started. The applicant gets \
+             the whole fee back, and no payout comes from it."
+                .to_owned()
         }
     };
     render(
         entry,
-        format!("Your sold slot is cancelled: {slot}"),
+        format!("Your sold {noun} is cancelled: {}", sold.name()),
         format!(
-            "{happened}\n\nThe slot: {slot}.\n\n{money_state}\n\n\
-             Your sales: {web_url}/dashboard?view=sales\n"
+            "{happened}\n\n{booking}\n\n{money_state}\n\n\
+             Your sales: {web_url}/dashboard?view=sales\n",
+            booking = sold.booking("The slot"),
         ),
     )
 }
@@ -1052,10 +1120,10 @@ mod tests {
             ("money.refund_started" | "money.refund_settled" | "money.refund_failed", _) => {
                 super::refund(entry, "A refund", &line, "https://ever.test")
             }
-            ("escrow.disputed", _) => super::appeal_opened(entry, slot, "https://ever.test"),
+            ("escrow.disputed", _) => super::appeal_opened(entry, block(slot), "https://ever.test"),
             ("escrow.resolved", role) => super::appeal_ruled(
                 entry,
-                slot,
+                block(slot),
                 false,
                 &super::no_refund_owed(role, charged()),
                 "https://ever.test",
@@ -1070,9 +1138,14 @@ mod tests {
             ("slot.contact_exchange_ready", Role::Buyer) => {
                 super::contact_for_buyer(entry, "maria", block(slot), "https://ever.test")
             }
-            ("slot.relay_message", role) => {
-                super::relay(entry, "maria", role, slot, "hello", "https://ever.test")
-            }
+            ("slot.relay_message", role) => super::relay(
+                entry,
+                "maria",
+                role,
+                block(slot),
+                "hello",
+                "https://ever.test",
+            ),
             ("trial.applied", _) => super::trial_requested(
                 entry,
                 "ana@acme.example",
@@ -1118,14 +1191,14 @@ mod tests {
             ("time.slot_cancelled", Role::Buyer) => super::slot_cancelled_for_buyer(
                 entry,
                 "maria",
-                slot,
+                block(slot),
                 super::Cancelled::ByBuyer,
                 &line,
                 "https://ever.test",
             ),
             ("time.slot_cancelled", Role::Seller) => super::slot_cancelled_for_seller(
                 entry,
-                slot,
+                block(slot),
                 super::Cancelled::ByBuyer,
                 &MoneyPosition::Accepted.counterparty_refund_line(charged()),
                 "https://ever.test",
