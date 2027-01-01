@@ -38,9 +38,9 @@ import {
   utcStamp,
 } from "../board-format";
 import { standardPrice } from "../market/standard";
-import { blockLabel, esc, moneyMinor } from "../market/view";
+import { blockLabel, esc } from "../market/view";
 import { profilePath } from "../site-origin";
-import { hoursText, requestHref, type TrialOffer } from "../trials/application";
+import { offerText, requestHref, type TrialOffer } from "../trials/application";
 import {
   BADGE_HELP_HREF,
   type BadgeKey,
@@ -1238,10 +1238,9 @@ export function trialLine(seller: string, trial: TrialOffer | undefined): string
 /** "Request a trial" and what one is: its length, its fee, and that the seller has to approve it. */
 function renderTrial(seller: string, trial: TrialOffer | undefined): string {
   if (!trial) return "";
-  const terms = `${hoursText(trial.hours)} for a ${moneyMinor(trial.fee_minor, trial.currency)} fee, if they approve it`;
   return (
     ` <a class="btn btn-cta" href="${esc(requestHref(seller))}" data-cta data-trial>Request a trial</a>` +
-    ` <span class="profile-trial-terms">${esc(terms)}</span>`
+    ` <span class="profile-trial-terms">${esc(offerText(trial))}</span>`
   );
 }
 

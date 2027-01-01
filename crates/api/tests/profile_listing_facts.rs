@@ -244,6 +244,7 @@ async fn a_fixed_price_states_its_blocks_and_an_auction_states_none() {
             "mode",
             "paused",
             "settlement",
+            "trial",
         ]
     );
 
@@ -262,6 +263,30 @@ async fn a_fixed_price_states_its_blocks_and_an_auction_states_none() {
     let offer = card(&state, &person).await["offer"].clone();
     assert_eq!(offer["mode"], "auction", "{offer}");
     assert!(offer.get("blocks").is_none(), "{offer}");
+}
+
+/// A1: a trial is stated as the market states it, and as `null` by a seller who offers none.
+#[tokio::test]
+async fn a_trial_is_stated_with_its_hours_and_its_fee() {
+    let Some(state) = app_state().await else {
+        return;
+    };
+    let pool = state.pool.clone().expect("a pool");
+    let agent = listed(&pool, "facts-trial", "agent", Duration::ZERO).await;
+    let offer = card(&state, &agent).await["offer"].clone();
+    assert_eq!(offer.get("trial"), Some(&Value::Null), "{offer}");
+
+    let mut conn = pool.acquire().await.expect("a connection");
+    store::set_trial(&mut conn, &agent, Some(4))
+        .await
+        .expect("a trial");
+    let offer = card(&state, &agent).await["offer"].clone();
+    assert_eq!(
+        offer["trial"],
+        json!({"offered": true, "hours": 4, "fee_minor": 900, "currency": "USD"}),
+        "{offer}"
+    );
+    assert_eq!(offer["trial"], market(&state, &agent).await["trial"]);
 }
 
 /// A4 and A7: a free seller's start is a wait, so the card does not change while nothing happens; a
