@@ -61,6 +61,7 @@ core 20261206180000 oidc_sign_in d90b17569046831b
 core 20261208120000 workspace_staff_provisioned fc31ae9bbe9c428c
 core 20261208140000 workspace_page a7b38dccb556dc21
 core 20261208160000 checkout_intent_return_to f0211c7ec0dbc7e1
+core 20261209100000 outbox_written_by 5037ea2875486474
 p_assistant 20260917180000 assistant_schema 81c410298e9c6b30
 p_auction 20260830160000 auction_schema 03d7c3b737d4f07b
 p_auction 20260830180000 escrow f1ed662d509f95f2
