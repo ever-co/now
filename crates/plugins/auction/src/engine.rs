@@ -1521,6 +1521,29 @@ pub fn decide_slot_ended(
     ))
 }
 
+/// Says on the end of a sale how many minutes it held: those of bought hours ran over weeks, so its
+/// window is not the time that was given (spec 039).
+#[must_use]
+pub(crate) fn with_pool_minutes(effects: &Effects, minutes: i32) -> Effects {
+    with_fact(effects, "pool_minutes", &serde_json::json!(minutes))
+}
+
+/// The same effects, with `key` on the body of each event among them.
+pub(crate) fn with_fact(effects: &Effects, key: &str, value: &serde_json::Value) -> Effects {
+    effects
+        .as_slice()
+        .iter()
+        .cloned()
+        .map(|effect| match effect {
+            ever_now_plugin_api::Effect::Event(mut event) => {
+                event.data[key] = value.clone();
+                ever_now_plugin_api::Effect::Event(event)
+            }
+            other => other,
+        })
+        .collect()
+}
+
 fn transfer_job(seller: &str, capture_ref: &str, window_close: OffsetDateTime) -> JobSpec {
     JobSpec::at(
         TRANSFER_JOB,

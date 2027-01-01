@@ -831,6 +831,8 @@ async fn a1_five_days_pay_out_the_whole_sale_and_end_it() {
     assert_eq!(world.run(engine::ENDED_JOB, &sale.capture_ref).await, 1);
     let ended = world.events(&topic, engine::SLOT_ENDED).await;
     assert_eq!(ended.len(), 1, "{ended:?}");
+    valid("time.slot_ended", 2, &ended[0]);
+    assert_eq!(ended[0]["pool_minutes"], 600);
 
     // A day too many is refused with what is left, and moves nothing.
     let (status, refused) = world

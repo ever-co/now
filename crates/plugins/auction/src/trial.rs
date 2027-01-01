@@ -445,18 +445,7 @@ pub(crate) fn named(effects: Effects, slot: &store::SlotRow) -> Effects {
     let Some(application) = slot.trial.as_deref() else {
         return effects;
     };
-    effects
-        .as_slice()
-        .iter()
-        .cloned()
-        .map(|effect| match effect {
-            ever_now_plugin_api::Effect::Event(mut event) => {
-                event.data["trial_application_id"] = json!(application);
-                ever_now_plugin_api::Effect::Event(event)
-            }
-            other => other,
-        })
-        .collect()
+    engine::with_fact(&effects, "trial_application_id", &json!(application))
 }
 
 #[cfg(test)]

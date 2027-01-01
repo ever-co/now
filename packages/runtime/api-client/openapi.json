@@ -2261,6 +2261,11 @@
           "escrow": {
             "type": "boolean"
           },
+          "pool_minutes": {
+            "description": "How many minutes were bought, when they could be used over weeks (spec 039): the slot is then the time they could be used in. Absent for a block.",
+            "minimum": 1,
+            "type": "integer"
+          },
           "refusal_closes": {
             "$ref": "#/$defs/datetime",
             "description": "When the buyer's right to say the time was not given closes."
