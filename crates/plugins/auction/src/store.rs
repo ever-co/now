@@ -1680,6 +1680,25 @@ pub async fn buyer_volume_since(
     .map_err(upstream)
 }
 
+/// Makes one buyer's purchases from one workspace wait for each other, to the end of the transaction:
+/// two sold at the same moment would otherwise both read that there is none before them. Taken once the
+/// sale's `slot` row is written and before anything touches the ledger.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn lock_first_purchase(
+    conn: &mut PgConnection,
+    workspace: &str,
+    buyer: &str,
+) -> Result<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("first-purchase:{workspace}:{buyer}"))
+        .execute(&mut *conn)
+        .await
+        .map_err(upstream)?;
+    Ok(())
+}
+
 /// Whether `buyer` bought from any of `sellers` before, other than in the sale `excluding` — the
 /// question behind `time.slot_won`'s `first_purchase` (spec 033 FR-005).
 ///

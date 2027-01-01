@@ -379,6 +379,7 @@ pub const fn unit_of(billing: Option<crate::fixed::BillingMode>) -> Option<Unit>
 pub async fn create(conn: &mut PgConnection, pool: &NewPool<'_>) -> Result<()> {
     let minutes = i32::try_from(pool.length.whole_minutes())
         .map_err(|_| EverNowError::invalid("a pool this long does not fit"))?;
+    crate::store::lock_first_purchase(conn, pool.workspace_id, pool.buyer).await?;
     sqlx::query(
         "INSERT INTO p_auction.pool
              (id, slot_id, workspace_id, currency, price_minor, buyer_fee_minor, unit, minutes_total,

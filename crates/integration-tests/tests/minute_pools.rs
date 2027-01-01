@@ -73,6 +73,7 @@ struct World {
 }
 
 /// A seller workspace with one account on sale, and the credential that reports its hours.
+#[derive(Clone)]
 struct Shop {
     workspace: String,
     handle: String,
@@ -1079,6 +1080,77 @@ async fn hours_that_cannot_be_used_do_not_come_first() {
     }
     assert_eq!(world.stands(&second).await.0, 180);
     assert_eq!(world.stands(&first).await.0, 0);
+}
+
+/// Two accounts of one workspace sell to one buyer at the same moment: the second sale waits for the
+/// first, and only one of them is the buyer's first purchase.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn two_pools_sold_at_once_are_not_both_the_first() {
+    let Some(world) = world().await else { return };
+    let shop = world.shop().await;
+    let (_, buyer) = world.person("ana").await;
+    let (sale, _) = world.bought(&shop.handle, &buyer).await;
+    let racer = unique("racer");
+    let (one, two) = (unique("slot"), unique("slot"));
+    let mut tx = world.pool.begin().await.expect("a transaction");
+    sold_pool(&mut tx, &shop, &sale, &one, &racer).await;
+    let second = tokio::spawn({
+        let (pool, racer, two) = (world.pool.clone(), racer.clone(), two.clone());
+        let (shop, sale) = (shop.clone(), sale.clone());
+        async move {
+            let mut tx = pool.begin().await.expect("a transaction");
+            sold_pool(&mut tx, &shop, &sale, &two, &racer).await;
+            tx.commit().await.expect("the second sale");
+        }
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    tx.commit().await.expect("the first sale");
+    second.await.expect("the second sale");
+    let first_purchases: Vec<String> = sqlx::query_scalar(
+        "SELECT slot_id FROM p_auction.pool WHERE slot_id = ANY($1) AND first_purchase",
+    )
+    .bind([&one, &two].map(String::as_str))
+    .fetch_all(&world.pool)
+    .await
+    .expect("the pools");
+    assert_eq!(first_purchases, [one]);
+}
+
+/// A sale like `sale`, to `buyer`, with its pool, in the caller's transaction.
+async fn sold_pool(
+    conn: &mut sqlx::PgConnection,
+    shop: &Shop,
+    sale: &Sale,
+    slot_id: &str,
+    buyer: &str,
+) {
+    sqlx::query(
+        "INSERT INTO p_auction.slot
+         SELECT (jsonb_populate_record(s, jsonb_build_object(
+                     'id', $2::text, 'buyer', $3::text, 'capture_ref', $2::text,
+                     'transfer_key', NULL))).*
+           FROM p_auction.slot s WHERE s.id = $1",
+    )
+    .bind(&sale.id)
+    .bind(slot_id)
+    .bind(buyer)
+    .execute(&mut *conn)
+    .await
+    .expect("a sale");
+    let usd = |minor| Money::from_minor(minor, Currency::Usd);
+    let pool = pool::NewPool {
+        id: slot_id,
+        slot_id,
+        workspace_id: &shop.workspace,
+        buyer,
+        price: usd(HOUR * 10),
+        buyer_fee: usd(1_450),
+        unit: None,
+        length: Duration::hours(10),
+        starts_at: sale.start_at,
+        expires_at: sale.end_at,
+    };
+    pool::create(conn, &pool).await.expect("a pool");
 }
 
 // ── the payouts ──────────────────────────────────────────────────────────────
