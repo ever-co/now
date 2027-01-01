@@ -218,6 +218,26 @@ pub const CATALOGUE: &[Entry] = &[
         role: Role::Seller,
         mentions_money: false,
     },
+    // Trial applications (spec 040). Each has a deadline its reader would otherwise find out about
+    // only by opening the dashboard in time: the seller's to answer, the applicant's to pay.
+    Entry {
+        id: "TRIAL",
+        event_type: "trial.applied",
+        role: Role::Seller,
+        mentions_money: false,
+    },
+    Entry {
+        id: "TRIAL",
+        event_type: "trial.approved",
+        role: Role::Buyer,
+        mentions_money: true,
+    },
+    Entry {
+        id: "TRIAL",
+        event_type: "trial.declined",
+        role: Role::Buyer,
+        mentions_money: false,
+    },
     // The Gauzy connector (spec 041 FR-011). Not an N-row either: a seller's own integration
     // stopped, and the person who connected it is the one who can restart it. Without this mail the
     // backlog grows in silence until somebody wonders why the timesheets are empty.

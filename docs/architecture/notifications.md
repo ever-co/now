@@ -127,6 +127,8 @@ listed here instead.
 | N20 | the refusal was ruled | both parties | `escrow.resolved` | **built**, both halves |
 | — | relay message (D86 §2) | the other party | `slot.relay_message` | **built** |
 | — | the Gauzy connector needs a new token (spec 041 FR-011) | the workspace's owner and admins, or the seller who connected | `gauzy.needs_credentials` (topic `gauzy/{connection}`) | **built** |
+| — | a trial was asked for (spec 040) | seller | `trial.applied` | **built** |
+| — | a trial was approved, with the time left to pay, or declined (spec 040) | applicant | `trial.approved` / `trial.declined` | **built** |
 | N1 | account created by payment | the account | `account.created_by_payment` | waiting on the event |
 | N21 | rank claim displaced | seller | `rank.*` | waiting on the event |
 | N3 | buy-now won | buyer | `slot.buy_now_won` | served by N7 here — one close event names both |
