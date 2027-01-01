@@ -1446,18 +1446,6 @@ pub async fn slot_window(conn: &mut PgConnection, slot_id: &str) -> Result<Optio
     .transpose()
 }
 
-/// The slot's start, read for the buyer's pre-start cancellation boundary.
-///
-/// # Errors
-/// [`EverNowError::Upstream`] on storage failure.
-pub async fn slot_start(conn: &mut PgConnection, slot_id: &str) -> Result<Option<OffsetDateTime>> {
-    sqlx::query_scalar("SELECT start_at FROM p_auction.slot WHERE id = $1")
-        .bind(slot_id)
-        .fetch_optional(&mut *conn)
-        .await
-        .map_err(upstream)
-}
-
 /// The database's own clock, **sampled now** rather than at the transaction's start.
 ///
 /// # Why this exists and why it is a separate statement
