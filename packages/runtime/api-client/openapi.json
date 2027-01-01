@@ -2028,7 +2028,7 @@
             "$ref": "#/$defs/currency"
           },
           "movement_key": {
-            "description": "The movement whose position says where the money is: the refund (why buyer_cancelled), or the capture that failed (why capture_declined).",
+            "description": "The movement whose position says where the money is: the refund (why buyer_cancelled or seller_cancelled), or the capture that failed (why capture_declined).",
             "minLength": 1,
             "type": "string"
           },
@@ -2053,10 +2053,18 @@
             "minLength": 1,
             "type": "string"
           },
+          "trial_application_id": {
+            "description": "The application this slot was a trial for (spec 040). Absent when the slot was no trial.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "why": {
-            "description": "buyer_cancelled: the buyer called the block off before its start, and the whole charge is refunded. capture_declined: the payment's capture was declined or failed for good, so the block was never paid for and no money moved (a capture whose outcome is unknown is not cancelled until it is known). Absent from a body written before it existed, which is a buyer's cancellation. outcome stays cancelled for both, so a consumer of version 1 reads either unchanged.",
+            "description": "buyer_cancelled: the buyer called the block off before its start, and the whole charge is refunded. seller_cancelled: the seller called a paid trial off before its start, and the whole fee is refunded. capture_declined: the payment's capture was declined or failed for good, so the block was never paid for and no money moved (a capture whose outcome is unknown is not cancelled until it is known). Absent from a body written before it existed, which is a buyer's cancellation. outcome stays cancelled for every one, so a consumer of version 1 reads either unchanged.",
             "enum": [
               "buyer_cancelled",
+              "seller_cancelled",
               "capture_declined"
             ]
           }
@@ -2248,6 +2256,13 @@
             "description": "The sold slot's id (p_auction.slot.id). Private: it joins to the buyer.",
             "minLength": 1,
             "type": "string"
+          },
+          "trial_application_id": {
+            "description": "The application this slot was a trial for (spec 040). Absent when the slot was no trial.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -2337,6 +2352,13 @@
             "description": "The sold slot's id (p_auction.slot.id). Private: it joins to the buyer.",
             "minLength": 1,
             "type": "string"
+          },
+          "trial_application_id": {
+            "description": "The application this slot was a trial for (spec 040). Absent when the slot was no trial.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "workspace_id": {
             "type": [
@@ -2835,7 +2857,7 @@
             ]
           },
           "trial_application_id": {
-            "description": "Null until trial slots (spec 040).",
+            "description": "The application this sale is a trial for (spec 040); null for every other sale.",
             "type": [
               "string",
               "null"
@@ -4429,7 +4451,7 @@
             "description": "See /docs/api; bodies are not described here yet."
           }
         },
-        "summary": "Prepares a payment for a bid, a rank claim or a fixed-price purchase at the configured rail. A purchase or a bid on a seller may carry ref (the caller's own id for the request, at most 64 of [A-Za-z0-9-]) and return_to (an https address whose origin is exactly one of this deployment's return origins, where the buyer is offered the way back to); any other return_to is 422 return_not_allowed.",
+        "summary": "Prepares a payment for a bid, a rank claim, a fixed-price purchase or an approved trial's fee at the configured rail. A trial names its trial_application_id and is paid by the signed-in applicant alone. A purchase or a bid on a seller may carry ref (the caller's own id for the request, at most 64 of [A-Za-z0-9-]) and return_to (an https address whose origin is exactly one of this deployment's return origins, where the buyer is offered the way back to); any other return_to is 422 return_not_allowed.",
         "x-ever-now-auth": "session-or-key"
       }
     },
@@ -5406,6 +5428,17 @@
         "x-ever-now-auth": "session-or-workspace"
       }
     },
+    "/v1/seller-workspace/trial-applications/{id}/cancel": {
+      "post": {
+        "responses": {
+          "default": {
+            "description": "See /docs/api; bodies are not described here yet."
+          }
+        },
+        "summary": "Calls a paid trial off before it starts for one of the workspace's accounts (scope trial.decide); the applicant is refunded the whole fee.",
+        "x-ever-now-auth": "session-or-workspace"
+      }
+    },
     "/v1/seller-workspace/trial-applications/{id}/decision": {
       "post": {
         "responses": {
@@ -5584,6 +5617,17 @@
           }
         },
         "summary": "Applies for a seller's trial. Nothing is paid by applying; the seller decides.",
+        "x-ever-now-auth": "session"
+      }
+    },
+    "/v1/sellers/{seller}/trial-applications/{id}/cancel": {
+      "post": {
+        "responses": {
+          "default": {
+            "description": "See /docs/api; bodies are not described here yet."
+          }
+        },
+        "summary": "Calls a paid trial off before it starts; the applicant is refunded the whole fee.",
         "x-ever-now-auth": "session"
       }
     },
@@ -6628,7 +6672,7 @@
             "description": "Delivered. Any other answer is an attempt, and the ladder tries again."
           }
         },
-        "summary": "A purchased block will not happen: the buyer cancelled it before it started and the whole charge is refunded (why buyer_cancelled), or its payment's capture was declined and no money moved (why capture_declined).",
+        "summary": "A purchased block will not happen: the buyer cancelled it before it started and the whole charge is refunded (why buyer_cancelled), the seller called a paid trial off and its whole fee is refunded (why seller_cancelled), or its payment's capture was declined and no money moved (why capture_declined).",
         "x-ever-now-schema-version": 2,
         "x-ever-now-topics": [
           "seller/"

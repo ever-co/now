@@ -165,7 +165,7 @@ export const OPERATIONS = {
     method: "POST",
     path: "/v1/checkout/intents",
     auth: "session-or-key",
-    summary: "Prepares a payment for a bid, a rank claim or a fixed-price purchase at the configured rail. A purchase or a bid on a seller may carry ref (the caller's own id for the request, at most 64 of [A-Za-z0-9-]) and return_to (an https address whose origin is exactly one of this deployment's return origins, where the buyer is offered the way back to); any other return_to is 422 return_not_allowed.",
+    summary: "Prepares a payment for a bid, a rank claim, a fixed-price purchase or an approved trial's fee at the configured rail. A trial names its trial_application_id and is paid by the signed-in applicant alone. A purchase or a bid on a seller may carry ref (the caller's own id for the request, at most 64 of [A-Za-z0-9-]) and return_to (an https address whose origin is exactly one of this deployment's return origins, where the buyer is offered the way back to); any other return_to is 422 return_not_allowed.",
   },
   "GET /v1/checkout/intents/{id}": {
     method: "GET",
@@ -713,6 +713,12 @@ export const OPERATIONS = {
     auth: "session-or-workspace",
     summary: "The trial applications every account of the workspace received (scope trial.decide).",
   },
+  "POST /v1/seller-workspace/trial-applications/{id}/cancel": {
+    method: "POST",
+    path: "/v1/seller-workspace/trial-applications/{id}/cancel",
+    auth: "session-or-workspace",
+    summary: "Calls a paid trial off before it starts for one of the workspace's accounts (scope trial.decide); the applicant is refunded the whole fee.",
+  },
   "POST /v1/seller-workspace/trial-applications/{id}/decision": {
     method: "POST",
     path: "/v1/seller-workspace/trial-applications/{id}/decision",
@@ -814,6 +820,12 @@ export const OPERATIONS = {
     path: "/v1/sellers/{seller}/trial-applications",
     auth: "session",
     summary: "Applies for a seller's trial. Nothing is paid by applying; the seller decides.",
+  },
+  "POST /v1/sellers/{seller}/trial-applications/{id}/cancel": {
+    method: "POST",
+    path: "/v1/sellers/{seller}/trial-applications/{id}/cancel",
+    auth: "session",
+    summary: "Calls a paid trial off before it starts; the applicant is refunded the whole fee.",
   },
   "POST /v1/sellers/{seller}/trial-applications/{id}/decision": {
     method: "POST",

@@ -188,7 +188,7 @@ pub static CATALOGUE: &[Entry] = &[
         event_type: "time.slot_cancelled",
         latest: 2,
         families: SELLER,
-        summary: "A purchased block will not happen: the buyer cancelled it before it started and the whole charge is refunded (why buyer_cancelled), or its payment's capture was declined and no money moved (why capture_declined).",
+        summary: "A purchased block will not happen: the buyer cancelled it before it started and the whole charge is refunded (why buyer_cancelled), the seller called a paid trial off and its whole fee is refunded (why seller_cancelled), or its payment's capture was declined and no money moved (why capture_declined).",
         public: &[],
         schemas: &[
             schema!(1, "time.slot_cancelled.v1.schema.json"),
