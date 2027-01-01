@@ -432,6 +432,55 @@ pub async fn bid_engagement_ref(
     Ok(found.flatten())
 }
 
+/// What opens the receipt of one booked purchase.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReceiptLink {
+    /// The key the purchase was made under.
+    pub idempotency_key: String,
+    /// Who sold it.
+    pub seller: String,
+    /// The checkout, which is the receipt's id.
+    pub checkout_id: String,
+    /// Its read token. Only for the buyer.
+    pub token: String,
+}
+
+/// The receipts of `buyer`'s booked purchases made under `keys`.
+///
+/// The buyer is part of the question and not a filter for the caller to remember: a purchase placed
+/// straight on the API is keyed by whatever its caller typed, and typing a key somebody else's
+/// checkout used must not open that checkout's receipt. Compare the seller too.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn receipt_links(
+    conn: &mut PgConnection,
+    buyer: &str,
+    keys: &[String],
+) -> Result<Vec<ReceiptLink>> {
+    let rows: Vec<(String, String, String, String)> = sqlx::query_as(
+        "SELECT idempotency_key, seller, id, public_token FROM checkout_intent
+          WHERE idempotency_key = ANY($1) AND account_id = $2 AND state = 'booked'
+            AND kind IN ('bid', 'purchase') AND seller IS NOT NULL",
+    )
+    .bind(keys)
+    .bind(buyer)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(upstream)?;
+    Ok(rows
+        .into_iter()
+        .map(
+            |(idempotency_key, seller, checkout_id, token)| ReceiptLink {
+                idempotency_key,
+                seller,
+                checkout_id,
+                token,
+            },
+        )
+        .collect())
+}
+
 /// Reads a checkout by the caller's key.
 ///
 /// # Errors

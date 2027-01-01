@@ -748,6 +748,16 @@ fn purchase_key(idempotency_key: &str, purpose: &str) -> String {
     format!("purchase:{idempotency_key}:{purpose}")
 }
 
+/// The caller's idempotency key a fixed-price sale's capture was minted from — the inverse of
+/// [`purchase_key`], as [`bid_key_of`] is [`caller_key`]'s.
+#[must_use]
+pub fn purchase_key_of(money_ref: &str) -> Option<&str> {
+    let key = money_ref
+        .strip_prefix("purchase:")?
+        .strip_suffix(":capture")?;
+    (!key.is_empty()).then_some(key)
+}
+
 /// Decides a fixed-price purchase (spec 037 FR-013, FR-014): ONE capture of the quoted total and
 /// ONE block sale, settled and transferred exactly as a buy-now is (D01, D40, D92) — no new money
 /// command. Unlike [`decide_buy_now`] it opens no next round (FR-005) and schedules no close job:
@@ -1900,7 +1910,7 @@ mod tests {
 
     use super::{
         PendingRelease, SaleRefund, bid_key_of, caller_key, decide_buyer_cancellation,
-        decide_resolution, refuse_prepaid, sale_refund,
+        decide_resolution, purchase_key, purchase_key_of, refuse_prepaid, sale_refund,
     };
 
     fn refund_key(effects: &ever_now_plugin_api::Effects) -> String {
@@ -1969,5 +1979,16 @@ mod tests {
         assert_eq!(bid_key_of(&caller_key("k-1", "prepaid-capture")), None);
         assert_eq!(bid_key_of("bid::capture"), None);
         assert_eq!(bid_key_of("bid:capture"), None);
+    }
+
+    #[test]
+    fn a_fixed_price_capture_names_the_key_it_was_minted_from() {
+        for key in ["k-1", "a:b"] {
+            assert_eq!(purchase_key_of(&purchase_key(key, "capture")), Some(key));
+        }
+        // The controls: a bid's capture, another purpose and no key at all.
+        assert_eq!(purchase_key_of(&caller_key("k-1", "capture")), None);
+        assert_eq!(purchase_key_of(&purchase_key("k-1", "refund")), None);
+        assert_eq!(purchase_key_of(&purchase_key("", "capture")), None);
     }
 }
