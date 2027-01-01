@@ -492,6 +492,26 @@ two are for machines and the third is for the one person who will actually notic
 priority}` and **never the content itself** — an outbox row fans out to the realtime hub, and held
 content is by definition content nobody has cleared for publication.
 
+### 4.5.1 After the outage: the screen is asked again
+
+A hold made because the screen could not answer was never judged, so it does not wait for a person by
+default. Each API process that has a database and a real screen runs `crates/api/src/recheck.rs`: it takes
+the oldest such hold, asks the screen outside any transaction, and acts on the answer in one.
+
+| The answer | What happens |
+|---|---|
+| `pass` | the same bytes are published through the same features an approval uses, and the review closes with `decided_by = automatic-screen`. A handle is not claimed for anybody: its owner claims it again and is not screened twice |
+| `fail`, `unsure` | it stays held for a person, now under that verdict, its categories and that tier's deadline (never a later one than it had), and `moderation.held` is emitted |
+| still no answer | nothing is written and nobody is alerted twice. The next question waits 2 minutes, then twice as long each time, up to 30 minutes |
+
+It never asks about bytes a model has judged, in this submission or an earlier one
+(`store::next_unjudged`), and it goes round the queue, so one text the screen cannot read does not stand in
+front of the others. Text replaced or decided while the question was open is left alone. It asks about one
+text at a time at the normal rate (D85 §4), and a person can still decide any of these holds first.
+
+The development door (`EVER_NOW_MODERATION_ALLOW_ALL`) does not start it: that would publish what an earlier
+run held.
+
 ### 4.6 The one place a hold cannot mean "hold" — the tag mint
 
 `POST /v1/tags/{slug}/claims` (`crates/api/src/claims.rs:84`) **mints the tag by paying for it**: the
@@ -896,6 +916,7 @@ malformed JSON, and a hang).
 | Fail holds | held, queued, `moderation.held` emitted | a `pass` in the same test publishes |
 | Unsure holds | held (D85 §a: unsure is not a pass) | a `pass` publishes |
 | **Outage holds (D85 §3)** | with the fake server returning 500 / timing out / returning garbage, **nothing publishes** and `moderation.screen_unavailable` is emitted | 🔴 **the named control**: the same scenario evaluated with a deliberately weakened guard — `publishes_unless_fail(v) = !matches!(v, Verdict::Fail{..})` — **publishes**. The test asserts the weakened predicate publishes and the real `publishes()` does not. If the control ever stops publishing, the test has stopped testing anything |
+| An outage hold is judged later (§4.5.1) | filed during an outage, then a `pass` -> public; a second answer after a `fail` changes nothing | the same bytes, once failed, are never offered again |
 | An unconfigured gateway holds | `with_gateway(None)` -> every submission held | with a gateway, a benign submission publishes |
 | Every surface is screened | each `Surface` holds on `fail` | each publishes on `pass` — one assertion and one control per surface |
 | The tag mint moves no money on a hold (§4.6) | a held tag name -> `409`, `ledger_entry` count unchanged, no tag row | a clean name -> `200`, exactly one entry, the tag exists |
