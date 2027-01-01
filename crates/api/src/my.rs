@@ -474,8 +474,7 @@ async fn purchase_json(
     // `buyer_contact` on the seller's row above — is released, and by exactly the same test.
     //
     // 🛑 Deliberately NOT on `GET /v1/slots/{id}`, which the audit proposed as a second home for
-    // it. That route takes no credential — this file's own module doc calls naming the buyer
-    // there a hole that D77 had to close — so "buyer-side only" is not a thing that route can
+    // it. That route takes no credential, so "buyer-side only" is not a thing that route can
     // express. An endpoint that may carry a bearer token cannot ride an unauthenticated read.
     let access = if slot.contact_exchanged_at.is_some() {
         ever_now_plugin_profiles::store::seller_access(conn, &slot.seller)

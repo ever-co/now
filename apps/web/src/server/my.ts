@@ -689,9 +689,9 @@ export async function setPaused(handle: string, paused: boolean): Promise<Action
  * POST `/v1/slots/{id}/feedback` — one side of a block's review pair (D5, D50).
  *
  * No party field crosses from here, unlike `confirmSlot` below. The API pins the author to the
- * SESSION on this lane always — `crate::auth::session_only` — because `GET /v1/slots/{id}` names
- * both parties without a credential, so a body-supplied reviewer would let anyone who can read a
- * slot review as its buyer, on the one surface whose entire point is that reviews are attributable.
+ * SESSION on this lane always — `crate::auth::session_only` — because an account id is not a secret,
+ * so a body-supplied reviewer would let anyone who has seen the buyer's review in their name, on the
+ * one surface whose entire point is that reviews are attributable.
  *
  * An empty comment is sent as an empty string rather than omitted: a rating with no words is a
  * complete review under D5, and the API skips the moderation screen for it rather than filing zero

@@ -544,9 +544,8 @@ pub async fn book_key_spend(
 ///
 /// The escrow gate's rule, extracted so the lanes that share it cannot
 /// drift: some routes assert *you ARE an existing party*, on a call that moves that party's money
-/// or writes against their name. `GET /v1/slots/{id}` names the buyer without a credential, so on
-/// such a lane the body's `buyer` field would let anyone who can read a slot act as its buyer. An
-/// assertion is not a credential.
+/// or writes against their name. An account id is not a secret, so on such a lane the body's `buyer`
+/// field would let anyone who has seen the buyer's act as them. An assertion is not a credential.
 ///
 /// The guest lane is deliberate elsewhere and stays: an anonymous visitor may BID, because a bid
 /// mints its own throwaway identity and commits only the bidder.
