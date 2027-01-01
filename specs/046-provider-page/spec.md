@@ -62,7 +62,8 @@ page. Each seller's page says **Listed by Northwind Studio**, linked back.
 - **FR-008 — The page.** `/@{handle}` renders the provider's page when the handle is a provider's: a 200 with one
   `h1` (the name), a canonical link, the handle, and the counts in a sentence. Then one block per kind in the
   order **Humans, Agents, Teams**, each with its count; a kind nobody is in has no block. It replaces the quiet
-  "handle claimed" page that address would otherwise render. Server-rendered complete, with no script of its own.
+  "handle claimed" page that address would otherwise render. Server-rendered complete; the one script on it is
+  `/hire`'s, for FR-012.
   The heading of a block is the kind's name and nothing else; the count stands beside it, labelled ("12 agents")
   for a reader that does not see the layout. The page carries `og:title`, `og:description`, an `og:image` (the
   market card) and `twitter:card`.
@@ -102,11 +103,18 @@ page. Each seller's page says **Listed by Northwind Studio**, linked back.
   (spec 045), and reported on the page's own lines. A roster row that names the page's handle as a seller is
   skipped: the name is the workspace's page, and a page is not a seller.
 
+- **FR-012 — Live** (D64). When a listed seller changes a price, pauses or starts selling, its row says so without a
+  reload, by the script that keeps `/hire` live (spec 050 FR-007). The page follows one topic, `provider/{handle}`:
+  one stream may name 32 topics and a provider lists more sellers than that. `listing.updated` is published on it
+  as a copy of the seller's own event, in the same transaction, and only for a seller with a published card, so the
+  topic names nobody the page does not (FR-006). Rows are read again at most 32 at a time. A row never moves,
+  appears or leaves under a reader, and a page that lost its stream says since when.
+
 ## Open points and the defaults taken
 
 | # | Point | Default |
 |---|---|---|
-| OP-046-1 | The page is not live: nothing patches a rate after the page is rendered. | It states the time its rates were read ("Rates as of 14:02 UTC") and sends the reader to each seller's page for the live price. No stream names a provider today; patching the list from the sellers' own topics is a follow-up. |
+| OP-046-1 | A seller added to the page, or taken off it, while it is open. | Shown on the next load. Prices and states are live (FR-012), and the page still states the time its rates were read ("Rates as of 14:02 UTC"). |
 | OP-046-2 | Who may set a page handle. | The roster import, as staff. A route for the workspace's owner to claim one in the console is not built. |
 | OP-046-3 | What else the page says about the provider. | Nothing: no description, link or picture of the provider's own. Each would be a new screened surface; the sellers' own "Operated by" link already names the provider's site. |
 | OP-046-4 | The other projections of the page. | REST, HTML and the Markdown twin (FR-008d). A JSON-LD block and an MCP tool for the provider page are not built; a seller's `provider` is in REST, HTML and both Markdown twins, and not in its JSON-LD (schema.org has no term that says "lists"). |
@@ -131,7 +139,9 @@ it, at desktop and phone widths.
   suspended page account taking down the page, "Listed by" and the sitemap entry, and each back when it is
   lifted. The page's handle as a non-seller: no profile, market, picture, purchase or search hit, and a roster
   that names it as a seller skipped for that row. A provider of 206 agents: 200 in the read, the count, the
-  cursor, the rest by `?kind=&after=`, an unknown cursor, a bad kind, and the `304`.
+  cursor, the rest by `?kind=&after=`, an unknown cursor, a bad kind, and the `304`. A changed rate on the
+  provider's topic, and no copy for a seller with no card.
+- `apps/web/src/live-hire.test.ts`: the live script over the page's own markup, with forty sellers on one topic.
 - `crates/api/tests/moderation_gate.rs` (Postgres): a held page name released by a reviewer through
   `POST /v1/staff/moderation`, the route itself: the page is public afterwards and no card was written.
 - `crates/api/src/roster.rs` unit tests: a page handle in the sellers' own space, and under a handle's rules.

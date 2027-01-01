@@ -318,6 +318,9 @@ A refused money-back request moves no money and emits nothing.
   the workspace read-back serves and `If-Match` compares, so an event and a read can be compared; the
   listing is `{block_nanos, floor_minor, currency, pending_floor_minor, lead_offset_nanos, escrow,
   paused, start_rule}` in the public profile's units. No concurrency attribute exists yet.
+  *Additive, with spec 046 FR-012:* for a seller on a provider's public page the same event is also written on
+  `provider/{handle}`, which only the open page follows. No webhook family or read-back covers that topic, so an
+  integrator still receives each change once.
 - **FR-016** `payout.paid` MUST be published when a transfer to the payee's connected account succeeds at
   the rail (the `money.transferred` movement), carrying `{schema_version, payout_id, platform_entity,
   payee_account, workspace_id | null, amount_minor, currency, paid_at, lines: [{slot_id, sale, kind

@@ -1253,8 +1253,8 @@ const EVENT_CATALOGUE: readonly CatalogueRow[] = [
   {
     type: "listing.updated",
     version: 1,
-    topic: "seller/{handle}",
-    what: "A listing's terms changed: once per committed change, never for a save that changed nothing. Carries the whole listing as held (block, floor, currency, pending floor reset, lead, escrow, paused, start rule), the names of the terms that moved in changed, the source (console, workspace_api, or engine for the floor raised to a winning bid or a reset landing at an auction boundary) and the listing's version, the same value the workspace read-back serves and If-Match compares.",
+    topic: "seller/{handle}; provider/{handle}",
+    what: "A listing's terms changed: once per committed change, never for a save that changed nothing. Carries the whole listing as held (block, floor, currency, pending floor reset, lead, escrow, paused, start rule), the names of the terms that moved in changed, the source (console, workspace_api, or engine for the floor raised to a winning bid or a reset landing at an auction boundary) and the listing's version, the same value the workspace read-back serves and If-Match compares. A seller listed on a provider's page has a copy on the provider's topic, for the open page; a webhook gets the seller's own only.",
     public:
       "seller, the listing's public terms, and the names of the public terms that moved; a change of the waiting floor reset alone is not on the stream",
   },
