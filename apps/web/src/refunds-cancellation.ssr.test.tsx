@@ -25,6 +25,8 @@
  * SSR project, because the question is what is in the bytes of the page.
  */
 
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { MetaProvider } from "@solidjs/meta";
 import { Route, Router } from "@solidjs/router";
 import { type RequestEvent, renderToString } from "solid-js/web";
@@ -123,6 +125,21 @@ describe("/refunds and the cancellation before a block starts", () => {
     expect(cancel, "/refunds has no section on calling a booking off").not.toBe("");
     expect(cancel, "/refunds offers the cancellation on every booking").toContain(
       "paid-after-work",
+    );
+  });
+
+  it("says a trial's fee stays paid, with the one exception the checkout states", () => {
+    const checkout = readFileSync(
+      path.resolve(__dirname, "../../../crates/checkout/src/disclosures.rs"),
+      "utf8",
+    ).replace(/\\\s+/g, "");
+    expect(checkout).toContain(
+      "non-refundable. If the seller cancels the trial before it starts, you get all of it back.",
+    );
+    const notRefunded = section(markup, "not-refundable");
+    expect(notRefunded).toContain("The fee of a trial.");
+    expect(notRefunded).toContain(
+      "if the seller cancels before the trial starts, you get all of it back",
     );
   });
 

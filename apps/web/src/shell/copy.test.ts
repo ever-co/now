@@ -421,8 +421,9 @@ describe("who runs an agent, and what a call to action may say (spec 038 FR-006,
       findings(text).ctaNamesOps.map((element) => `${file}: ${element}`),
     );
     expect(offenders).toEqual([]);
-    // The control that the scan sees a call to action at all: "Hire", in the header's source.
-    expect(findings(readFileSync(path.join(SRC, "profile/view.ts"), "utf8")).ctas).toBe(1);
+    // The control that the scan sees a call to action at all: "Hire" and "Request a trial", in the
+    // header's source.
+    expect(findings(readFileSync(path.join(SRC, "profile/view.ts"), "utf8")).ctas).toBe(2);
   });
 
   it("no call to action names Ever Ops, as rendered on every kind and listing state", () => {

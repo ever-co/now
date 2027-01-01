@@ -20,7 +20,7 @@ import { profileMarkdown } from "../profile-markdown.mjs";
 import { noPurchaseReason, offersPurchase, renderMarket } from "./market/view";
 import { renderProfileMarkdown } from "./profile/markdown";
 import type { Profile, ProfileLink } from "./profile/view";
-import { profileBlocks, renderProfileCard } from "./profile/view";
+import { profileBlocks, renderProfileCard, trialLine } from "./profile/view";
 import type { AuctionMarket, BuyNowMarket, Market, PausedMarket } from "./server/market";
 
 const ORIGIN = "https://origin-under-test.example";
@@ -184,6 +184,42 @@ describe('"Hire" on every profile (FR-001, FR-002, A1)', () => {
         expect(document.querySelector("[data-hire-off]")?.textContent).toBe(`Hire ${reason}`);
       }
     }
+  });
+
+  it("offers a trial beside it, with its hours, its fee and who decides", () => {
+    const trial = { offered: true, hours: 4, fee_minor: 900, currency: "USD" } as const;
+    const shown = (listing: "live" | "no-slot" | "paused") => {
+      mount(profileBlocks(HUMAN, new Date(), { listing, trial }).identity);
+      return document.querySelector<HTMLAnchorElement>("[data-trial]");
+    };
+    const link = shown("live");
+    expect(link?.textContent).toBe("Request a trial");
+    expect(link?.getAttribute("href")).toBe(`/dashboard/trial?seller=${HUMAN.handle}`);
+    expect(document.querySelector(".profile-trial-terms")?.textContent).toBe(
+      "4 hours for a $9.00 fee, if they approve it",
+    );
+    // "Hire" stays the one primary action.
+    expect(document.querySelectorAll(".profile-hire .btn-primary")).toHaveLength(1);
+    // A request needs no free start, so it is there without one; a paused seller takes none.
+    expect(shown("no-slot")).not.toBeNull();
+    expect(shown("paused")).toBeNull();
+    mount(header(HUMAN, "live"));
+    expect(document.querySelector("[data-trial]")).toBeNull();
+  });
+
+  it("offers a trial under the handle of a seller with no card", () => {
+    const trial = { offered: true, hours: 2, fee_minor: 900, currency: "USD" } as const;
+    const underHeading = trialLine("maya", trial);
+    mount(renderMarket(PAUSED, null, { underHeading }));
+    const link = document.querySelector<HTMLAnchorElement>(".market-head [data-trial]");
+    expect(link?.getAttribute("href")).toBe("/dashboard/trial?seller=maya");
+    expect(document.querySelector(".profile-trial-terms")?.textContent).toBe(
+      "2 hours for a $9.00 fee, if they approve it",
+    );
+    // Under a card the card says it, once.
+    mount(renderMarket(PAUSED, null, { underHeading, pageHeading: false }));
+    expect(document.querySelector("[data-trial]")).toBeNull();
+    expect(trialLine("maya", undefined)).toBe("");
   });
 
   it("reads the card's own terms when the caller does not say", () => {

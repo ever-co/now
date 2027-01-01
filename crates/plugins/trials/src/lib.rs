@@ -212,7 +212,18 @@ fn web_address(value: Option<String>, what: &str) -> core::result::Result<Option
     if !(lower.starts_with("https://") || lower.starts_with("http://")) {
         return Err(format!("{what} starts with https://"));
     }
+    if !names_a_host(&value) {
+        return Err(format!("{what} is a web address, like https://example.com"));
+    }
     Ok(Some(value))
+}
+
+/// Whether an address names a host a browser could open. Words typed into the box do not.
+fn names_a_host(address: &str) -> bool {
+    let after_scheme = address.split_once("://").map_or("", |(_, rest)| rest);
+    let authority = after_scheme.split(['/', '?', '#']).next().unwrap_or("");
+    let has_space = address.chars().any(|c| c.is_whitespace() || c.is_control());
+    !has_space && authority.contains('.') && !authority.starts_with('.')
 }
 
 /// One application, before it is stored.
@@ -869,7 +880,15 @@ mod tests {
 
     #[test]
     fn only_a_web_address_is_stored_as_one() {
-        for refused in ["javascript:alert(1)", "data:text/html,x", "acme.io"] {
+        for refused in [
+            "javascript:alert(1)",
+            "data:text/html,x",
+            "acme.io",
+            "https://not an address",
+            "https://",
+            "https:///acme.io",
+            "https://acme",
+        ] {
             let mut asked = answers();
             asked.website = Some(refused.to_owned());
             assert!(asked.checked().is_err(), "{refused}");

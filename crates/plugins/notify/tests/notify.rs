@@ -1747,6 +1747,78 @@ async fn a_trial_is_told_as_a_trial_and_its_end_offers_no_refusal() {
     assert_eq!(mail_count(&mut conn, &seller_email).await, 2);
 }
 
+/// A trial application tells the one who has to act (spec 040): the seller about a request, the
+/// applicant about the answer, each once however often the event is carried.
+#[tokio::test]
+async fn a_trial_application_tells_whoever_has_to_act_next() {
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+
+    let applicant = format!("{}@example.test", unique("ana"));
+    let seller_email = format!("{}@example.test", unique("trialdesk"));
+    let seller = unique("desk");
+    let buyer = insert_account(&mut conn, &applicant, None).await;
+    insert_account(&mut conn, &seller_email, Some(&seller)).await;
+    let fact = |application: &str| {
+        serde_json::json!({
+            "application_id": application,
+            "seller_handle": seller,
+            "workspace_id": null,
+            "buyer": buyer,
+            "work_email": applicant,
+            "what_they_want_to_do": "Port our worker.",
+            "hours": 4,
+            "fee": { "amount_minor": 900, "currency": "USD" },
+            "pay_by": "2026-09-03T15:00:00.123456Z",
+            "reason": "We are full this month.",
+        })
+    };
+    let first = unique("app");
+    let second = unique("app");
+    for (event_type, application) in [
+        ("trial.applied", &first),
+        ("trial.applied", &first),
+        ("trial.approved", &first),
+        ("trial.declined", &second),
+    ] {
+        let event = insert_event(&mut conn, event_type, fact(application)).await;
+        drain_until_done(&mut conn, &event).await;
+    }
+
+    let mails = async |conn: &mut PgConnection, to: &str| -> Vec<(String, String)> {
+        sqlx::query_as("SELECT subject, body FROM mail_outbox WHERE to_email = $1 ORDER BY id")
+            .bind(to)
+            .fetch_all(&mut *conn)
+            .await
+            .expect("the mails")
+    };
+    let to_seller = mails(&mut conn, &seller_email).await;
+    assert_eq!(to_seller.len(), 1, "one request, one mail: {to_seller:?}");
+    let (subject, body) = &to_seller[0];
+    assert_eq!(subject, &format!("{applicant} asks you for a trial"));
+    assert!(
+        body.contains("http://web.test/dashboard?view=sales#trial-requests"),
+        "{body}"
+    );
+    assert!(
+        !body.contains("Port our worker"),
+        "what a stranger wrote is read on the page: {body}"
+    );
+
+    let to_applicant = mails(&mut conn, &applicant).await;
+    assert_eq!(to_applicant.len(), 2, "{to_applicant:?}");
+    let (subject, body) = &to_applicant[0];
+    assert!(subject.contains("2026-09-03 15:00 UTC"), "{subject}");
+    assert!(body.contains("$9.00"), "{body}");
+    assert!(
+        body.contains(&format!("http://web.test/pay/trial?application={first}")),
+        "{body}"
+    );
+    let (subject, body) = &to_applicant[1];
+    assert_eq!(subject, &format!("{seller} declined your trial request"));
+    assert!(body.contains("We are full this month."), "{body}");
+}
+
 /// N2 — the rank claim tells the person who paid for it.
 ///
 /// # The purchase that mailed nobody

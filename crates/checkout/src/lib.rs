@@ -83,18 +83,20 @@ pub const LEGAL_VERSIONS: LegalVersions = LegalVersions {
     // month), carry no fee on a rank claim (D115), charge no instant-payout fee (D91 (c)), and say
     // what a refusal produces and who settles it rather than promising a staff review and an
     // automatic refund that are not built (D112 binding constraint 5). Sections 8 and 9 state that
-    // there is no warranty and what the limit of liability is.
-    tos: "2026-12-13",
+    // there is no warranty and what the limit of liability is. Sections 2 and 3 state what a trial
+    // costs and that its fee is not refundable (spec 040 FR-021).
+    tos: "2027-01-01",
     // The privacy policy says what the OTHER PARTY to a sale is given (D86: the buyer email, at
     // settlement), as the checkout disclosure beside it does; it lists the published profile and
     // its picture, and says the moderation screen reads text and never the picture (D109; D112
-    // binding constraint 5).
-    privacy: "2026-12-06",
+    // binding constraint 5), and what a seller sees of somebody who asks for a trial.
+    privacy: "2027-01-01",
     // The disclosures carry the off-session mandate sentence (D93 / AUP 7.3), the refusal
     // sentence, and D35's no-quality-warranty sentence on the time-purchase SKU — the one thing the
     // ruling's own copy says must be shown "every time, not once", so it is on the surface a buyer
-    // passes through on the way to paying, not only on `/pricing` and the manifesto.
-    disclosures: "2026-12-06",
+    // passes through on the way to paying, not only on `/pricing` and the manifesto. A trial has its
+    // own set (`for_trial`).
+    disclosures: "2027-01-01",
 };
 
 /// The job kind that releases a refused or abandoned hold at the rail.

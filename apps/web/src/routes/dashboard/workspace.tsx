@@ -33,6 +33,7 @@ import {
 } from "~/dashboard/workspace";
 import { WorkspaceAccounts } from "~/dashboard/workspace-accounts";
 import { WorkspaceTable } from "~/dashboard/workspace-table";
+import { TrialRequests } from "~/trials/received";
 import "./dashboard.css";
 import "./workspace.css";
 
@@ -265,6 +266,15 @@ export default function DashboardWorkspace() {
    * Owners and admins act on the Gauzy feed; a member reads it (FR-003). A suspended workspace's
    * feed is read, not changed — the API refuses the write either way, with its own sentence.
    */
+  const trialsBefore = () => {
+    const before = params.trials_before;
+    return typeof before === "string" ? before : undefined;
+  };
+  const trialsPageHref = (before: string | null) => {
+    const query = new URLSearchParams({ w: chosen() ?? "" });
+    if (before) query.set("trials_before", before);
+    return `?${query}#trial-requests`;
+  };
   const canWrite = () => {
     const overview = desk()?.overview;
     const role = overview?.caller.role;
@@ -971,6 +981,19 @@ export default function DashboardWorkspace() {
                 </form>
               </Show>
             </section>
+
+            {/* Applications carry people's addresses, so the API shows them to owners and admins. */}
+            <Show when={canReadManagement() && chosen()}>
+              {(workspace) => (
+                <TrialRequests
+                  desk={{ kind: "workspace", id: workspace() }}
+                  offered={false}
+                  canWrite={canWrite()}
+                  before={trialsBefore()}
+                  pageHref={trialsPageHref}
+                />
+              )}
+            </Show>
 
             <section class="dash-panel" data-testid="workspace-sales">
               <h2>Sales</h2>

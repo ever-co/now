@@ -79,6 +79,11 @@ import { siteUrl } from "~/site-origin";
  *
  * The Terms name Ever Now and Ever Co. LTD. Same rule: the version line and `LEGAL_VERSIONS.tos`
  * move together, and the words are pinned under the date.
+ *
+ * # Trials (spec 040 FR-021)
+ *
+ * §3 states the one sale with no window to refuse it in and no fee to Ever Now (§2), in the words
+ * `for_trial` (`crates/checkout/src/disclosures.rs`) shows before the payment.
  */
 
 /** The page's addressable sections — the contract a table of contents reads (`~/sections`). */
@@ -99,7 +104,7 @@ export default function TermsPage() {
 
       <h1>Terms of Service</h1>
       <p class="version-line" id="v1">
-        Version 1 (draft), 2026-12-13
+        Version 1 (draft), 2027-01-01
       </p>
 
       <H2 s={S["what-ever-now-is"]}>1. What Ever Now is</H2>
@@ -129,7 +134,8 @@ export default function TermsPage() {
         sales leave out sales to the seller's own linked accounts. The buyer fee is fixed when you
         check out and the charge is the amount you were shown; the seller fee is fixed when the sale
         settles. On a $100 sale between two people new this month the buyer is charged $105 and the
-        seller receives $90. A rank claim carries no fee (section 5).
+        seller receives $90. A rank claim carries no fee (section 5), and neither does a trial
+        (section 3).
       </p>
       <p>
         Payment-processing, payout and refund costs are absorbed by Ever Now and never itemised to
@@ -147,6 +153,14 @@ export default function TermsPage() {
         concerns delivery of the time, not satisfaction with the outcome. Silence within the stated
         window releases the funds. A refusal inside the window stops the seller being paid: the full
         charge, the fee included, is owed back to you and returned when the refusal is settled.
+      </p>
+      <p>
+        A seller may offer a trial: a set number of hours for a set fee. The seller approves or
+        declines each request, and each company gets one trial from a seller. Nothing is charged for
+        asking. Once a request is approved, the fee is shown to you and charged when you pay it, and
+        the seller receives all of it. That fee is not refundable and a trial has no window to
+        refuse it in, unless the seller cancels before the trial starts: then you get all of it
+        back.
       </p>
 
       <H2 s={S.disputes}>4. Disputes</H2>

@@ -247,6 +247,9 @@ async fn a_listing_offers_a_trial_only_when_the_seller_says_so() {
     let (status, _, text) = send(&state, "GET", &trial, None, None).await;
     assert_eq!(status, StatusCode::NOT_FOUND, "{text}");
     assert_eq!(code_of(&text), "no_trial", "{text}");
+    let market = format!("/v1/sellers/{handle}/market");
+    let (_, without, _) = send(&state, "GET", &market, None, None).await;
+    assert_eq!(without.get("trial"), None, "{without}");
 
     for refused in [
         json!({ "trial_offered": true }),
@@ -277,6 +280,13 @@ async fn a_listing_offers_a_trial_only_when_the_seller_says_so() {
     assert_eq!(terms["pay_within_hours"], 48);
     assert_eq!(terms["start_basis"], "queue");
     assert!(terms["starts_at"].is_string(), "{terms}");
+    // The public market and the seller's own dashboard state the same offer.
+    let shown = json!({ "offered": true, "hours": 2, "fee_minor": 900, "currency": "USD" });
+    let (_, public, _) = send(&state, "GET", &market, None, None).await;
+    assert_eq!(public["trial"], shown, "{public}");
+    let (status, own, text) = seller.get(&state, "/v1/my/overview").await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    assert_eq!(own["listing"]["trial"], shown);
 
     // A client that has never heard of trials saves the price and leaves the offer alone.
     let (status, _, text) = seller
@@ -344,6 +354,45 @@ async fn a_person_applies_once_and_only_they_and_the_seller_read_it() {
             .await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{text}");
     }
+}
+
+/// The dashboard says what waits: an application to answer for the seller, a fee to pay for the
+/// applicant, and neither once its time is over.
+#[tokio::test]
+async fn the_dashboards_count_what_waits_on_each_side() {
+    let Some(state) = state().await else { return };
+    let (seller, handle) = solo(&state).await;
+    let ana = person(&state, &work_email("ana")).await;
+    let waiting = async |who: &Person| {
+        let (status, overview, text) = who.get(&state, "/v1/my/overview").await;
+        assert_eq!(status, StatusCode::OK, "{text}");
+        overview["trials"].clone()
+    };
+    let counts = |to_decide: u8, to_pay: u8| json!({ "to_decide": to_decide, "to_pay": to_pay });
+    assert_eq!(waiting(&seller).await, counts(0, 0));
+
+    let first = applied(&state, &ana, &handle).await;
+    assert_eq!(waiting(&seller).await, counts(1, 0));
+    assert_eq!(waiting(&ana).await, counts(0, 0), "theirs is not hers");
+
+    let decision = format!(
+        "/v1/sellers/{handle}/trial-applications/{}/decision",
+        id(&first)
+    );
+    let yes = json!({ "decision": "approve" });
+    let (status, _, text) = seller.post(&state, &decision, yes).await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    assert_eq!(waiting(&seller).await, counts(0, 0));
+    assert_eq!(waiting(&ana).await, counts(0, 1));
+
+    sqlx::query(
+        "UPDATE p_trials.application SET pay_by = now() - interval '1 second' WHERE id = $1",
+    )
+    .bind(id(&first))
+    .execute(pool(&state))
+    .await
+    .expect("the time to pay runs out");
+    assert_eq!(waiting(&ana).await, counts(0, 0));
 }
 
 #[tokio::test]

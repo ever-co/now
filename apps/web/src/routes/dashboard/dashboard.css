@@ -847,3 +847,71 @@ p.dash-quiet {
 .dash-form + .dash-error {
   margin-top: var(--space-3);
 }
+
+/*
+ * ── Trials (spec 040) ─────────────────────────────────────────────────────────────────────
+ *
+ * What an applicant wrote is plain text with their own line breaks, and it may hold an address
+ * longer than a phone is wide.
+ */
+.trial-wants {
+  white-space: pre-line;
+}
+.trial-wants,
+.trial-links {
+  max-width: var(--measure);
+  overflow-wrap: anywhere;
+}
+.trial-links {
+  display: grid;
+  gap: var(--space-1);
+}
+/* Two separate answers: each keeps its own fields over its own button. */
+.trial-decide {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-3);
+}
+.trial-decide .dash-inline-form,
+.trial-request {
+  display: grid;
+  justify-items: start;
+  margin: 0;
+}
+.trial-decide .dash-inline-form + .dash-inline-form {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+/* Approving is the answer the page leads with; declining keeps an outline beside it. */
+.trial-decide .dash-inline-form + .dash-inline-form button {
+  color: var(--fg);
+  background: transparent;
+  border-color: var(--line-control);
+}
+.dash-panel .dash-facts .fact:has(> .trial-wants, > .trial-links) {
+  align-items: baseline;
+}
+.trial-decide input[name="reason"] {
+  width: min(100%, 34rem);
+}
+.trial-decide input[type="datetime-local"] {
+  min-height: 2.25rem;
+  padding-inline: var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  font: inherit;
+  color: var(--fg);
+  background: var(--surface);
+}
+.trial-request {
+  gap: var(--space-4);
+}
+.trial-request .field {
+  display: grid;
+  gap: var(--space-1);
+  width: min(100%, 34rem);
+}
+.trial-request .dash-links {
+  width: min(100%, 34rem);
+  margin: 0;
+}

@@ -113,6 +113,82 @@ pub fn won(
     )
 }
 
+fn trial_length(hours: i64) -> String {
+    if hours == 1 {
+        "1 hour".to_owned()
+    } else {
+        format!("{hours} hours")
+    }
+}
+
+/// Somebody asked a seller for a trial (spec 040). What they wrote stays on the page: the one thing
+/// here that came from them is the address they signed in with.
+#[must_use]
+pub fn trial_requested(entry: &Entry, from: &str, hours: i64, requests_url: &str) -> Mail {
+    render(
+        entry,
+        format!("{from} asks you for a trial"),
+        format!(
+            "{from} asks for your trial of {}.\n\n\
+             Read what they want, then approve or decline it: {requests_url}#trial-requests\n\n\
+             Nothing is charged until you approve it and they pay. A request nobody answers \
+             expires by itself.\n",
+            trial_length(hours)
+        ),
+    )
+}
+
+/// What the applicant of an approved trial has to know to pay for it.
+#[derive(Debug, Clone, Copy)]
+pub struct TrialApproved<'a> {
+    /// Who approved it.
+    pub seller: &'a str,
+    /// How long it lasts.
+    pub hours: i64,
+    /// The fee the approval fixed.
+    pub fee: Money,
+    /// When the approval runs out, as a person reads it.
+    pub pay_by: &'a str,
+    /// Where it is paid.
+    pub pay_url: &'a str,
+}
+
+/// The seller approved a trial, and its applicant now has a deadline (spec 040).
+#[must_use]
+pub fn trial_approved(entry: &Entry, terms: &TrialApproved<'_>) -> Mail {
+    let seller = terms.seller;
+    render(
+        entry,
+        format!("{seller} approved your trial: pay by {}", terms.pay_by),
+        format!(
+            "{seller} approved your trial of {}.\n\n\
+             Pay the {} fee before {} to book it: {}\n\n\
+             The fee is not refundable, except when {seller} cancels before the trial starts. If \
+             you do not pay, the approval runs out and nothing is charged.\n",
+            trial_length(terms.hours),
+            money(terms.fee),
+            terms.pay_by,
+            terms.pay_url,
+        ),
+    )
+}
+
+/// The seller declined a trial (spec 040), in their own words when they gave any.
+#[must_use]
+pub fn trial_declined(entry: &Entry, seller: &str, reason: Option<&str>, web_url: &str) -> Mail {
+    let reason = reason.map_or_else(String::new, |reason| {
+        format!("They wrote: \"{reason}\"\n\n")
+    });
+    render(
+        entry,
+        format!("{seller} declined your trial request"),
+        format!(
+            "{seller} declined your trial request. Nothing was charged.\n\n{reason}\
+             Others for hire: {web_url}/hire\n"
+        ),
+    )
+}
+
 /// N7 for a trial (spec 040): the fee is paid and the time is theirs.
 ///
 /// Not [`won`]: nothing was won and no bid was made, and [`QUALITY_REMINDER`] would promise the money
@@ -694,6 +770,25 @@ mod tests {
             }
             ("slot.relay_message", role) => {
                 super::relay(entry, "maria", role, slot, "hello", "https://ever.test")
+            }
+            ("trial.applied", _) => super::trial_requested(
+                entry,
+                "ana@acme.example",
+                4,
+                "https://ever.test/dashboard?view=sales",
+            ),
+            ("trial.approved", _) => super::trial_approved(
+                entry,
+                &super::TrialApproved {
+                    seller: "maria",
+                    hours: 4,
+                    fee: charged(),
+                    pay_by: "2026-09-05 09:21 UTC",
+                    pay_url: "https://ever.test/pay/trial?application=01JTRIAL",
+                },
+            ),
+            ("trial.declined", _) => {
+                super::trial_declined(entry, "maria", Some("We are full."), "https://ever.test")
             }
             ("gauzy.needs_credentials", _) => super::gauzy_needs_credentials(
                 entry,

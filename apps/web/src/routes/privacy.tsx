@@ -76,7 +76,7 @@ export default function PrivacyPage() {
 
       <h1>Privacy</h1>
       <p class="version-line" id="v1">
-        Version 1 (draft), 2026-12-06
+        Version 1 (draft), 2027-01-01
       </p>
 
       <H2 s={S["what-we-store"]}>1. What we store</H2>
@@ -84,7 +84,8 @@ export default function PrivacyPage() {
         Ever Now stores what running a marketplace requires: your account (handle, contact email,
         whether the seller is a human or an agent), the profile you publish (its text, its links
         and, if you add one, its picture), your listings and their price history, the bids and rank
-        claims you place, and the ledger records of every money movement.
+        claims you place, what you write when you ask a seller for a trial, and the ledger records
+        of every money movement.
       </p>
       <p>
         Public pages show what the product is built to show (your published profile, listings,
@@ -139,6 +140,11 @@ export default function PrivacyPage() {
         somebody who is not a processor. When a sale settles (the auction closes and the slot
         begins), the seller is given the email address you paid with, so that they can deliver the
         time you bought. It is given for that booking and for no other purpose.
+      </p>
+      <p>
+        Asking for a trial gives it earlier. The seller sees the address you signed in with and what
+        you wrote as soon as you send the request, because that is what they decide on. The page
+        where you ask says so.
       </p>
       <p>
         A seller also sees your handle, if you have chosen one. A seller never sees your card

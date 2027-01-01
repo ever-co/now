@@ -124,7 +124,7 @@ test("a forged return link cannot make the page say a payment happened", async (
   expect(new URL(page.url()).pathname).toBe("/pay/return");
 });
 
-test("the three payment routes tell crawlers to keep none of it", async ({ page }) => {
+test("the payment routes tell crawlers to keep none of it", async ({ page }) => {
   // The matrix records this as being in the markup and asserted by no test. It matters most on
   // `/pay/return`, whose URL carries a checkout id AND its read token: a crawler that indexed one
   // would publish a link that reads somebody else's purchase.
@@ -132,6 +132,7 @@ test("the three payment routes tell crawlers to keep none of it", async ({ page 
     ["/pay/return", "noindex, nofollow"],
     ["/claim", "noindex"],
     ["/activate", "noindex"],
+    ["/pay/trial", "noindex"],
   ] as const) {
     await page.goto(route);
     // The control: the route is a real page rather than a 404 that would also carry no index.

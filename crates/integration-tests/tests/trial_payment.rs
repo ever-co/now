@@ -479,6 +479,17 @@ async fn a1_a6_the_whole_fee_is_the_sellers_and_counts_toward_nothing() {
     assert_eq!(wallet["balance_minor"], FEE);
     assert_eq!(wallet["available_minor"], 0);
 
+    // On both dashboards it is named as a trial and offers no refusal, where any other booking
+    // does: its fee is not refunded.
+    for (who, rows) in [(&trial.buyer, "purchases"), (&trial.seller, "sales")] {
+        let (status, overview) = world.send("GET", "/v1/my/overview", Some(who), None).await;
+        assert_eq!(status, StatusCode::OK, "{overview}");
+        let row = &overview[rows][0];
+        assert_eq!(row["trial_application_id"], trial.id.as_str(), "{rows}");
+        assert_eq!(row["refusal_closes_at"], Value::Null, "{rows}: {row}");
+        assert_eq!(row.get("release_question"), None, "{rows}: {row}");
+    }
+
     // No part of the seller's month, nor of a price anybody is shown.
     let month = ever_now_core::month_start(OffsetDateTime::now_utc());
     let mut conn = world.pool.acquire().await.expect("a connection");

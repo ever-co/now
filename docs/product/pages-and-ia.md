@@ -32,6 +32,8 @@
 | `/login`, `/login/check`, `/login/verify` | Magic-link auth (D12) | No |
 | `/dashboard` | Logged-in app — profile, tags, sell, sales, wallet, purchases; `noindex` | No |
 | `/dashboard/settings` | The governed settings matrix (spec 017 US3) — the ladder, the floor, start delay, payment terms, pause; `noindex` | No |
+| `/dashboard/trial?seller=<handle>` | Ask a seller for a trial (spec 040): the terms, then the request; `404` when the seller offers none, `401` with the terms and a sign-in link when signed out; `noindex` | No |
+| `/pay/trial?application=<id>` | The fee of an approved trial, on the payment pages' own policy: no framework, no third party but the card provider; for its applicant only | No |
 | `/v1/avatars/<handle>?v=<version>` | The seller's picture, served `immutable` under a version-stamped URL; `&size=96` for a list | n/a |
 | `/stats`, `/about`, `/tos`, `/privacy`, `/docs`, `/docs/mcp` | Stats, story, legal, docs | Yes |
 | `/sell` | The seller's door (Feature 025): how selling works, the claim and mint forms | Yes |
