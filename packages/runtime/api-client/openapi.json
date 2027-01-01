@@ -329,6 +329,11 @@
           "currency": {
             "$ref": "#/$defs/currency"
           },
+          "pool_minutes": {
+            "description": "How many minutes were bought, when they can be used over weeks (spec 039): `slot_window` is then the time they can be used in. Absent for a block.",
+            "minimum": 1,
+            "type": "integer"
+          },
           "sale": {
             "description": "The sale's identity — the capture reference. Stable across re-deliveries.",
             "minLength": 1,
@@ -617,6 +622,11 @@
               "released",
               "refunded"
             ]
+          },
+          "pool_minutes": {
+            "description": "How many minutes were bought, when they can be used over weeks (spec 039): `slot_window` is then the time they can be used in. Absent for a block.",
+            "minimum": 1,
+            "type": "integer"
           },
           "refunded_minor": {
             "$ref": "#/$defs/minor",
@@ -2136,6 +2146,11 @@
           },
           "outcome": {
             "const": "cancelled"
+          },
+          "pool_minutes": {
+            "description": "How many minutes were bought, when they can be used over weeks (spec 039): `slot_window` is then the time they can be used in. Absent for a block.",
+            "minimum": 1,
+            "type": "integer"
           },
           "schema_version": {
             "description": "The version of the shape this body was written at — at least 2, so a body written at a later version (a strict superset) still validates against this one. Always present from version 2 on.",
