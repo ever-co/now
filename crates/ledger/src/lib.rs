@@ -545,22 +545,23 @@ pub struct BookedEntry {
     pub postings: Vec<Posting>,
 }
 
-/// The entry of `kind` booked under `reference`, or `None`.
+/// The entry of `entry_kind` booked under `reference`, or `None`.
 ///
 /// # Errors
 /// [`EverNowError::Upstream`] on storage failure.
 pub async fn booked_entry(
     tx: &mut PgConnection,
-    kind: &str,
+    entry_kind: &str,
     reference: &str,
 ) -> Result<Option<BookedEntry>> {
-    let id: Option<i64> =
-        sqlx::query_scalar("SELECT id FROM ledger_entry WHERE kind = $1 AND reference = $2")
-            .bind(kind)
-            .bind(reference)
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(upstream)?;
+    let id: Option<i64> = sqlx::query_scalar(
+        "SELECT e.id FROM ledger_entry e WHERE e.kind = $1 AND e.reference = $2",
+    )
+    .bind(entry_kind)
+    .bind(reference)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(upstream)?;
     let Some(id) = id else {
         return Ok(None);
     };
