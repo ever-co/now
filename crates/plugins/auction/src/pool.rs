@@ -269,6 +269,9 @@ pub struct Pool {
     pub refunded_price: Money,
     /// What went back of the buyer fee.
     pub refunded_fee: Money,
+    /// Whether its hours are a trial's (spec 040): the fee was the whole money, so its minutes are
+    /// counted and limited as any pool's are, and no part of it is worth anything.
+    pub trial: bool,
     /// When it was sold.
     pub sold_at: OffsetDateTime,
     /// Whether it is its buyer's first from this workspace, which is what the money-back covers.
@@ -402,6 +405,8 @@ pub struct NewPool<'a> {
     pub starts_at: OffsetDateTime,
     /// The last instant it can be drawn.
     pub expires_at: OffsetDateTime,
+    /// Whether its hours are a trial's (spec 040): they were not bought, so they are no first purchase.
+    pub trial: bool,
 }
 
 /// The unit a listing's billing mode implies, if it has one.
@@ -428,9 +433,10 @@ pub async fn create(conn: &mut PgConnection, pool: &NewPool<'_>) -> Result<()> {
              (id, slot_id, workspace_id, currency, price_minor, buyer_fee_minor, unit, minutes_total,
               starts_at, expires_at, first_purchase)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-                 NOT EXISTS (SELECT 1 FROM p_auction.pool p
+                 NOT $12 AND NOT EXISTS (SELECT 1 FROM p_auction.pool p
                                JOIN p_auction.slot s ON s.id = p.slot_id
                               WHERE p.workspace_id = $3 AND s.buyer = $11 AND s.id <> $2
+                                AND s.trial_application_id IS NULL
                                 AND s.release_state <> 'void'))",
     )
     .bind(pool.id)
@@ -444,6 +450,7 @@ pub async fn create(conn: &mut PgConnection, pool: &NewPool<'_>) -> Result<()> {
     .bind(pool.starts_at)
     .bind(pool.expires_at)
     .bind(pool.buyer)
+    .bind(pool.trial)
     .execute(&mut *conn)
     .await
     .map_err(upstream)?;
@@ -459,7 +466,8 @@ macro_rules! select_pool {
                     p.settled_price_minor, p.settled_fee_minor, p.starts_at, p.expires_at, p.status,
                     p.refunded_minutes, p.refunded_price_minor, p.refunded_fee_minor, p.created_at,
                     p.first_purchase, p.money_back_asked_at, p.money_back_due_at,
-                    p.closed_at, s.release_state = 'disputed' AS disputed
+                    p.closed_at, s.release_state = 'disputed' AS disputed,
+                    s.trial_application_id IS NOT NULL AS trial
                FROM p_auction.pool p JOIN p_auction.slot s ON s.id = p.slot_id ",
             $rest
         )
@@ -498,6 +506,7 @@ fn pool_from(row: &sqlx::postgres::PgRow) -> Result<Pool> {
         refunded_minutes: row.try_get("refunded_minutes").map_err(upstream)?,
         refunded_price: money("refunded_price_minor")?,
         refunded_fee: money("refunded_fee_minor")?,
+        trial: row.try_get("trial").map_err(upstream)?,
         sold_at: row.try_get("created_at").map_err(upstream)?,
         first_purchase: row.try_get("first_purchase").map_err(upstream)?,
         money_back: row
@@ -591,8 +600,8 @@ async fn save(
     Ok(())
 }
 
-/// Marks the pool of a sale that was never paid for. Nothing is settled from it any more and nothing
-/// goes back. A block has no pool and nothing changes.
+/// Marks the pool of a sale that will not happen and has nothing to give back by the minute: it was
+/// never paid for, or it is a trial its seller called off. A block has no pool and nothing changes.
 ///
 /// # Errors
 /// [`EverNowError::Upstream`] on storage failure.
@@ -1480,13 +1489,17 @@ async fn draw(
         buyer_fee,
     };
     let effects = book_slice(conn, pool, &slice, now, effects).await?;
-    slices.push(json!({
-        "slot_id": pool.slot_id,
-        "minutes": minutes,
-        "amount_minor": price.minor(),
-        "buyer_fee_minor": buyer_fee.minor(),
-        "currency": price.currency().code(),
-    }));
+    // A trial's row is there for its minutes, which the boards count by the day they were reported.
+    // It settles nothing, so nobody is told of a settled part.
+    if !pool.trial {
+        slices.push(json!({
+            "slot_id": pool.slot_id,
+            "minutes": minutes,
+            "amount_minor": price.minor(),
+            "buyer_fee_minor": buyer_fee.minor(),
+            "currency": price.currency().code(),
+        }));
+    }
     if pool.minutes_left() == 0 {
         // The rest of it may have gone back to the buyer before its last minute was reported.
         let ended = if pool.refunded_minutes > 0 {
@@ -1926,6 +1939,7 @@ pub async fn unpaid(conn: &mut PgConnection, seller: &str) -> Result<Vec<Unpaid>
            JOIN p_auction.pool p ON p.id = x.pool_id
            JOIN p_auction.slot s ON s.id = p.slot_id
           WHERE s.seller = $1 AND x.transfer_key IS NULL
+            AND (x.price_minor > 0 OR x.buyer_fee_minor > 0)
           ORDER BY x.settled_at, x.id",
     )
     .bind(seller)
@@ -2184,6 +2198,7 @@ mod tests {
             refunded_minutes: 0,
             refunded_price: usd(0),
             refunded_fee: usd(0),
+            trial: false,
             sold_at: datetime!(2027-01-02 15:00 UTC),
             first_purchase: true,
             money_back: None,

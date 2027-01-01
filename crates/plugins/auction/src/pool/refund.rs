@@ -74,6 +74,9 @@ impl Pool {
     /// Why this pool's unused hours cannot go back at `now`, if they cannot.
     pub(super) fn keeps_its_hours(&self, now: OffsetDateTime) -> Option<Refusal> {
         let because = |code, sentence: &str| Some(Refusal::new(code, sentence));
+        if self.trial {
+            return because("not_covered", crate::trial::NOT_REFUNDABLE);
+        }
         if self.status == Status::Refunded || self.refunded_minutes > 0 {
             return because(
                 "pool_refunded",

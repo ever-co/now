@@ -29,6 +29,7 @@ use ever_now_core::{EverNowError, JobSpec, Result};
 use ever_now_payments_api::{Inspected, InspectedStatus};
 use ever_now_plugin_activation::{ActivationRequest, MANIFEST as ACTIVATION, activate};
 use ever_now_plugin_auction::engine::{AuctionPolicy, BidRequest};
+use ever_now_plugin_auction::pool::Settlement;
 use ever_now_plugin_auction::{MANIFEST as AUCTION, service as auction, trial};
 use ever_now_plugin_host::apply;
 use ever_now_plugin_ranks::{ClaimRequest, MANIFEST as RANKS, RankPolicy, place_claim};
@@ -557,6 +558,11 @@ async fn trial_engine(
         application_id: application.id.clone(),
         buyer: buyer.account.id.clone(),
         length: time::Duration::hours(i64::from(application.hours)),
+        settlement: application
+            .valid_days
+            .map_or(Settlement::Block, |days| Settlement::Pool {
+                validity_days: i32::from(days),
+            }),
         // The charge is the one the checkout froze from the approval, which nothing can change.
         fee: checkout.charged,
         start,
@@ -565,7 +571,12 @@ async fn trial_engine(
         risk: risk_of(inspected),
     };
     let concurrency = ever_now_plugin_profiles::store::concurrency(tx, &seller).await?;
-    let placed = match trial::place_trial(tx, &seller, &sale, now, concurrency).await {
+    let workspace = ever_now_auth::workspace::workspace_of_account(tx, &seller).await?;
+    let facts = auction::SellerFacts {
+        concurrency,
+        workspace: workspace.as_deref(),
+    };
+    let placed = match trial::place_trial(tx, &seller, &sale, now, facts).await {
         Ok(placed) => placed,
         Err(error) => return Ok(Decision::Rejected(permanent_refusal(error)?)),
     };

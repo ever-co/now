@@ -863,7 +863,7 @@ pub fn decide_purchase(
 }
 
 /// `time.slot_won` version 2's pool fields (spec 033 FR-005, filled by spec 039 FR-003).
-fn pool_facts(
+pub(crate) fn pool_facts(
     data: &mut serde_json::Value,
     pool: &crate::pool::Terms,
     length: Duration,

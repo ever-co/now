@@ -31,6 +31,7 @@ fn day(row: &PgRow) -> Result<String> {
 fn summary(pool: &Pool) -> Value {
     json!({
         "status": pool.standing().token(),
+        "trial": pool.trial,
         "unit": pool.unit.map(super::Unit::token),
         "minutes_total": pool.minutes_total,
         "used_minutes": pool.drawn_minutes,
@@ -63,8 +64,18 @@ pub async fn for_workspace(conn: &mut PgConnection, slot_id: &str) -> Result<Opt
         |(asked, due)| json!({ "asked_at": wire(asked), "decided_by": wire(due) }),
     );
     view["reports"] = reports(conn, &pool).await?;
-    view["slices"] = slices(conn, &pool).await?;
-    view["reversals"] = reversals(conn, &pool).await?;
+    // A trial pays its seller nothing for a used minute, so it has no parts to list.
+    let has_parts = !pool.trial;
+    view["slices"] = if has_parts {
+        slices(conn, &pool).await?
+    } else {
+        json!([])
+    };
+    view["reversals"] = if has_parts {
+        reversals(conn, &pool).await?
+    } else {
+        json!([])
+    };
     view["refunds"] = refunds(conn, &pool).await?;
     Ok(Some(view))
 }
@@ -199,7 +210,9 @@ pub async fn for_buyer(
     view["slot_id"] = pool.slot_id.clone().into();
     view["seller"] = pool.seller.clone().into();
     view["days"] = days(conn, &pool).await?;
-    view["can_report"] = (pool.in_use(now) && is_unanswered(conn, &pool).await?).into();
+    // A trial's buyer has no refusal to give: its fee is not returned.
+    let can_report = !pool.trial && pool.in_use(now) && is_unanswered(conn, &pool).await?;
+    view["can_report"] = can_report.into();
     Ok(Some(view))
 }
 

@@ -796,7 +796,8 @@ pub struct Sale<'a> {
     /// The application a trial was sold for (spec 040); `None` on every other sale.
     pub trial: Option<&'a str>,
     /// Whether the sale is a pool (spec 039): paid out as its hours are used, so nothing of it is
-    /// settled yet, and it takes no more of the seller's queue than its start.
+    /// settled yet, and it takes no more of the seller's queue than its start. A trial's pool is
+    /// settled: its fee is the whole money, and it was paid with the sale.
     pub pool: bool,
 }
 
@@ -1069,7 +1070,8 @@ async fn insert_slot(conn: &mut PgConnection, sale: &Sale<'_>, lane: Option<i16>
         // `settled_at` is stamped here, in the same statement as the sale, for the IMMEDIATE lane
         // only: a non-escrow sale settles at close, which is this instant and is also when
         // `ever_now_ledger` credits `seller:{handle}`. The escrow lane leaves it NULL and earns it
-        // later, in `set_release_state`. A pool earns it with its first reported minutes. `status` stays `'scheduled'` — it describes delivery, and
+        // later, in `set_release_state`. A pool earns it with its first reported minutes, unless it
+        // is a trial's, whose fee settles at once. `status` stays `'scheduled'` — it describes delivery, and
         // nothing on Ever Now observes delivery yet.
         "INSERT INTO p_auction.slot
              (id, seller, round_id, buyer, amount_minor, currency, start_at, end_at, status,
@@ -1097,7 +1099,7 @@ async fn insert_slot(conn: &mut PgConnection, sale: &Sale<'_>, lane: Option<i16>
     .bind(money.release_at)
     .bind(lane)
     .bind(trial)
-    .bind(pool)
+    .bind(pool && trial.is_none())
     .execute(&mut *conn)
     .await
     .map_err(upstream)?;
