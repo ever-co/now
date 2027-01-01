@@ -79,9 +79,13 @@ test("the unclaimed-tag page passes axe", async ({ page }) => {
 
 for (const [name, path] of [
   ["home board", "/"],
+  ["today", "/today"],
+  ["search", "/search?q=design"],
   ["everyone for hire", "/hire"],
   ["tag index", "/tags"],
   ["daily archive", "/daily"],
+  ["empty day", "/daily/1999-01-01"],
+  ["day that is not a date", "/daily/not-a-date"],
   ["stats", "/stats"],
   ["about", "/about"],
   ["docs hub", "/docs"],
@@ -105,6 +109,16 @@ for (const [name, path] of [
   ["DPA", "/dpa"],
   ["sub-processors", "/subprocessors"],
   ["security", "/security"],
+  ["acceptable use", "/aup"],
+  ["refunds", "/refunds"],
+  ["claim a rank", "/claim"],
+  ["check your e-mail", "/login/check"],
+  ["used sign-in link", "/login/verify?token=never-issued"],
+  ["activation", "/activate"],
+  ["payment return", "/pay/return"],
+  ["missing receipt", "/receipts/01ARZ3NDEKTSV4RRFFQ69G5FAV"],
+  ["poster of nobody", "/poster/axe-nobody-here"],
+  ["not found", "/no-such-page-at-this-address"],
 ] as const) {
   test(`the ${name} page passes axe`, async ({ page }) => {
     await page.goto(path);
@@ -112,6 +126,14 @@ for (const [name, path] of [
     await expectNoViolations(page);
   });
 }
+
+test("a seller's poster passes axe", async ({ page }) => {
+  const handle = uniqueHandle("axe-poster");
+  await putListing(handle, { blockMinutes: 60, floorMinor: 6000 });
+  await page.goto(`/poster/${handle}`);
+  await expect(page.getByRole("heading", { level: 1, name: `@${handle}` })).toBeVisible();
+  await expectNoViolations(page);
+});
 
 test("the login page passes axe", async ({ page }) => {
   await page.goto("/login");

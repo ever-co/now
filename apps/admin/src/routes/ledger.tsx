@@ -113,7 +113,7 @@ export default function Ledger() {
                         </div>
                       }
                     >
-                      <div class="table-wrap">
+                      <section class="table-wrap" aria-label="Ledger entries" tabindex="0">
                         <table>
                           <thead>
                             <tr>
@@ -164,7 +164,7 @@ export default function Ledger() {
                             </For>
                           </tbody>
                         </table>
-                      </div>
+                      </section>
                     </Show>
                   </>
                 )}
