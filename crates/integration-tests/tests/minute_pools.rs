@@ -41,7 +41,9 @@ use ever_now_gauzy_client::Secret;
 use ever_now_gauzy_client::fake::{FakeConfig, FakeGauzy};
 use ever_now_payments_api::{NotificationAudience, PayeeStanding, PaymentRail, RailOutcomes};
 use ever_now_plugin_auction::fixed::{HourOffer, ListingMode, Pricing};
-use ever_now_plugin_auction::{MANIFEST as AUCTION, engine, pool, service, store as listings};
+use ever_now_plugin_auction::{
+    MANIFEST as AUCTION, engine, pool, service, settlement, store as listings,
+};
 use ever_now_plugin_gauzy::connect::{ConnectRequest, connect as gauzy_connect};
 use ever_now_plugin_gauzy::intake::{hold_pass, intake_pass};
 use ever_now_plugin_gauzy::record::{UsageAccepted, WorkerKind};
@@ -883,6 +885,42 @@ async fn a_sale_of_hours_is_paid_once_and_pays_nobody_yet() {
     world.list(&shop.handle, pool::Settlement::Block).await;
     world.bought(&shop.handle, &other).await;
     assert!(world.balance(&seller).await < 0, "a block pays at once");
+}
+
+/// Once the payment has settled both sides are put in touch, and what they are told names the hours: the
+/// weeks these can be used in are no appointment.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn both_sides_are_put_in_touch_about_the_hours_that_were_bought() {
+    let Some(world) = world().await else { return };
+    let shop = world.shop().await;
+    let (_, buyer) = world.person("ana").await;
+    let (sale, _) = world.bought(&shop.handle, &buyer).await;
+    world.dispatch_money(&sale.capture_ref).await;
+
+    let mut conn = world.pool.acquire().await.expect("connection");
+    let mut in_touch = None;
+    // A shared database may hold older paid sales; each pass takes a batch, oldest first.
+    for _ in 0..20 {
+        settlement::settlement_pass(&mut conn, OffsetDateTime::now_utc(), 500)
+            .await
+            .expect("a settlement pass");
+        in_touch = settlement::contact_exchanged_at(&mut conn, &sale.id)
+            .await
+            .expect("read");
+        if in_touch.is_some() {
+            break;
+        }
+    }
+    assert!(in_touch.is_some(), "the payment settled");
+    let told = world
+        .events(
+            &format!("seller/{}", shop.handle),
+            engine::CONTACT_EXCHANGE_READY,
+        )
+        .await;
+    assert_eq!(told.len(), 1, "{told:?}");
+    valid(engine::CONTACT_EXCHANGE_READY, 2, &told[0]);
+    assert_eq!(told[0]["pool_minutes"], 600);
 }
 
 // ── the reports ──────────────────────────────────────────────────────────────
