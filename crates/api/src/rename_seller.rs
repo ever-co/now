@@ -113,6 +113,7 @@ const HISTORY: &[Keyed] = &[
     keyed("p_auction.slot", "seller", "slots"),
     keyed("p_auction.operator_slot", "seller", "operator slots"),
     keyed("p_auction.operator_hold", "seller", "operator holds"),
+    keyed("p_auction.usage_report", "profile_handle", "usage reports"),
     keyed("p_feedback.block", "seller", "feedback blocks"),
     keyed("p_feedback.review", "subject", "feedback"),
     keyed("p_ranks.claim", "seller", "rank claims"),
