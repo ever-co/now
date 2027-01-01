@@ -543,9 +543,14 @@ export type Wallet = {
    * settlement later unwound, and never raised by a payout the rail sent back.
    */
   readonly earned_minor: number;
+  /**
+   * The fees of paid trials, less any given back. The seller's in full, and apart from
+   * `earned_minor` because a trial's fee is not a price of time.
+   */
+  readonly trial_fees_minor: number;
   /** Lifetime debits — what has left toward them. */
   readonly paid_out_minor: number;
-  /** `earned_minor - paid_out_minor`. */
+  /** `earned_minor + trial_fees_minor - paid_out_minor`. */
   readonly balance_minor: number;
   /** The part of the balance still inside the guard window. */
   readonly held_minor: number;

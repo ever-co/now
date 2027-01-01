@@ -3696,7 +3696,7 @@ function WalletPanel() {
             what the wait WILL be is the one useful thing this panel can tell a seller with no
             sales yet.
           */}
-          <Show when={wallet().earned_minor === 0}>
+          <Show when={wallet().earned_minor === 0 && wallet().trial_fees_minor === 0}>
             <p class="dash-note" data-wallet-empty>
               Nothing has been earned on this handle yet, so every figure below is zero. Your first
               sale starts in <a href={viewHref("sales")}>your sales</a>.
@@ -3709,6 +3709,24 @@ function WalletPanel() {
                 {moneyMinor(wallet().earned_minor, wallet().currency)}
               </dd>
             </div>
+            {/*
+              Apart from Earned, because a trial's fee is not a price of time and takes no part in
+              the boards. Shown only when there is one: most sellers never offer a trial.
+            */}
+            <Show when={wallet().trial_fees_minor > 0}>
+              <div class="fact">
+                <dt>Trial fees</dt>
+                <dd data-wallet-trial-fees>
+                  <span class="dash-amount">
+                    {moneyMinor(wallet().trial_fees_minor, wallet().currency)}
+                  </span>
+                  <span class="dash-quiet">
+                    {" "}
+                    · nothing taken out, and the wait starts with the trial
+                  </span>
+                </dd>
+              </div>
+            </Show>
             <div class="fact">
               <dt>Available now</dt>
               <dd class="dash-amount" data-wallet-available>
@@ -3790,7 +3808,9 @@ function WalletPanel() {
             the person whose money it is.
           */}
           <p class="dash-note" data-wallet-reconciliation>
-            Earned less paid out leaves{" "}
+            {wallet().trial_fees_minor > 0
+              ? "Earned and trial fees, less paid out, leave"
+              : "Earned less paid out leaves"}{" "}
             <b data-wallet-balance>{moneyMinor(wallet().balance_minor, wallet().currency)}</b> still
             owed to you.{" "}
             <Show
