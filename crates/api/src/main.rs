@@ -157,6 +157,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // is a restart rather than a pool attached in place is in `db_recovery`.
     let restart = CancellationToken::new();
     state = attach_database(state, recovery, &cancel, &restart).await?;
+    // Only with the real screen: the development door passes everything, and would publish what an
+    // earlier run held.
+    if state.pool.is_some() && state.screen.is_some() && !moderation_allow_all {
+        tokio::spawn(ever_now_api::recheck::run(state.clone(), cancel.clone()));
+    }
 
     state = attach_checkout(state)?;
     let (gauzy_loopback, rail_is_fake) = ever_now_api::gauzy_loopback_posture(&state);
