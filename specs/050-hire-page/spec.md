@@ -72,7 +72,7 @@ shows the first few under the board.
 |---|---|---|
 | OP-050-1 | The home section is not live: `live.js` has no room left in its budget (spec 001 NFR-1), and a page opens one stream. | The section says when its rates were read, as a provider's page does (046 OP-046-1), and `/hire` is live. |
 | OP-050-2 | Finding a profession ("designer"). | Not in this list. `/v1/search` finds names, handles and tags; what a card says about the work is not searched (spec 022). |
-| OP-050-3 | An MCP tool for the list. | Not built. `GET /v1/sellers` is the agent's way in, and `llms.txt` names it. |
+| OP-050-3 | An MCP tool for the list. | Built after the page: `get_sellers`, a thin adapter over `GET /v1/sellers` like the other tools. |
 
 ## Design
 
