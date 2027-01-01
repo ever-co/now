@@ -275,7 +275,8 @@ async fn days(conn: &mut PgConnection, pool: &Pool) -> Result<Value> {
 }
 
 /// A page of the versions a workspace's reports were accepted as, oldest first, each with its cursor:
-/// the version's own id, minted under the lock that serialises the workspace's reports.
+/// the version's own id, minted under the lock that serialises the workspace's reports. A provisional
+/// version another one came after is not among them.
 ///
 /// # Errors
 /// [`ever_now_core::EverNowError::Upstream`] on storage failure.
@@ -295,7 +296,7 @@ pub async fn reports_since(
                    FROM p_auction.pool_draw d JOIN p_auction.pool p ON p.id = d.pool_id
                   WHERE d.version_id = u.id) AS drawn_from
            FROM p_auction.usage_report u
-          WHERE u.workspace_id = $1 AND u.id > $2
+          WHERE u.workspace_id = $1 AND u.id > $2 AND u.status <> 'superseded'
           ORDER BY u.id
           LIMIT $3",
     )

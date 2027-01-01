@@ -267,11 +267,7 @@ async fn first_from_workspace(
     buyer: &str,
     slot_id: &str,
 ) -> Result<bool> {
-    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
-        .bind(format!("first-purchase:{workspace}:{buyer}"))
-        .execute(&mut *conn)
-        .await
-        .map_err(upstream)?;
+    ever_now_plugin_auction::store::lock_first_purchase(conn, workspace, buyer).await?;
     let sellers = ever_now_auth::workspace::account_handles(conn, workspace).await?;
     let earlier =
         ever_now_plugin_auction::store::bought_before(conn, buyer, &sellers, slot_id).await?;
@@ -283,11 +279,4 @@ fn text(data: &Value, key: &str) -> String {
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned()
-}
-
-fn upstream(error: impl core::fmt::Display) -> ever_now_core::EverNowError {
-    ever_now_core::EverNowError::Upstream {
-        service: "postgres".to_owned(),
-        message: error.to_string(),
-    }
 }

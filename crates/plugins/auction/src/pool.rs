@@ -414,6 +414,7 @@ pub const fn unit_of(billing: Option<crate::fixed::BillingMode>) -> Option<Unit>
 pub async fn create(conn: &mut PgConnection, pool: &NewPool<'_>) -> Result<()> {
     let minutes = i32::try_from(pool.length.whole_minutes())
         .map_err(|_| EverNowError::invalid("a pool this long does not fit"))?;
+    crate::store::lock_first_purchase(conn, pool.workspace_id, pool.buyer).await?;
     sqlx::query(
         "INSERT INTO p_auction.pool
              (id, slot_id, workspace_id, currency, price_minor, buyer_fee_minor, unit, minutes_total,
@@ -1038,7 +1039,8 @@ async fn pools_of(
     lock_pools(conn, &slots).await.map(Ok)
 }
 
-/// Writes one version down. Earlier provisional versions of the day are superseded and go.
+/// Writes one version down. Earlier provisional versions of the day count no longer. Their keys stay:
+/// one sent again late gets its own answer, and does not pass for news.
 async fn write_report(
     conn: &mut PgConnection,
     workspace_id: &str,
@@ -1049,12 +1051,11 @@ async fn write_report(
 ) -> Result<()> {
     sqlx::query(
         "WITH superseded AS (
-             SELECT id FROM p_auction.usage_report
+             UPDATE p_auction.usage_report SET status = 'superseded'
               WHERE workspace_id = $1 AND engagement_ref = $2 AND profile_handle = $3
-                AND billing_day = $4 AND status = 'provisional'),
-              draws AS (
-             DELETE FROM p_auction.pool_draw WHERE version_id IN (SELECT id FROM superseded))
-         DELETE FROM p_auction.usage_report WHERE id IN (SELECT id FROM superseded)",
+                AND billing_day = $4 AND status = 'provisional'
+             RETURNING id)
+         DELETE FROM p_auction.pool_draw WHERE version_id IN (SELECT id FROM superseded)",
     )
     .bind(workspace_id)
     .bind(&report.engagement_ref)
@@ -1196,7 +1197,7 @@ async fn settle(
             return Ok(Err(refusal));
         }
     }
-    if let Some(refusal) = out_of_order(conn, &changes, now).await? {
+    if let Some(refusal) = out_of_order(conn, &changes, report.unit, now).await? {
         return Ok(Err(refusal));
     }
 
@@ -1342,20 +1343,23 @@ fn expired(pool: &Pool) -> Refusal {
 }
 
 /// The pool that should have been drawn first, if there is one (FR-008): the same seller's, bought by
-/// the same buyer, active, expiring before one this report draws more from, and with minutes left
-/// when the report is through.
+/// the same buyer, expiring before one this report draws more from, and with minutes left when the
+/// report is through. Only one this report could draw counts: paid, not stopped by a reported problem,
+/// and counting the same unit.
 async fn out_of_order(
     conn: &mut PgConnection,
     changes: &[Change],
+    unit: Unit,
     now: OffsetDateTime,
 ) -> Result<Option<Refusal>> {
     for change in changes.iter().filter(|change| change.delta > 0) {
         let drawn = &change.pool;
-        let others: Vec<(String, i32)> = sqlx::query_as(
-            "SELECT p.slot_id, p.minutes_total - p.drawn_minutes
+        let others: Vec<(String, String, i32)> = sqlx::query_as(
+            "SELECT p.slot_id, s.capture_ref, p.minutes_total - p.drawn_minutes
                FROM p_auction.pool p JOIN p_auction.slot s ON s.id = p.slot_id
               WHERE s.seller = $1 AND s.buyer = $2 AND p.workspace_id = $3 AND p.status = 'active'
                 AND p.expires_at < $4 AND p.expires_at > $5 AND p.starts_at <= $5
+                AND s.release_state <> 'disputed' AND (p.unit IS NULL OR p.unit = $6)
               ORDER BY p.expires_at",
         )
         .bind(&drawn.seller)
@@ -1363,15 +1367,16 @@ async fn out_of_order(
         .bind(&drawn.workspace_id)
         .bind(drawn.expires_at)
         .bind(now)
+        .bind(unit.token())
         .fetch_all(&mut *conn)
         .await
         .map_err(upstream)?;
-        for (slot_id, left) in others {
+        for (slot_id, capture_ref, left) in others {
             let moved = changes
                 .iter()
                 .find(|other| other.pool.slot_id == slot_id)
                 .map_or(0, |other| other.delta);
-            if left > moved {
+            if left > moved && crate::service::is_paid(conn, &capture_ref).await? {
                 return Ok(Some(Refusal::new(
                     "draw_order",
                     format!(
