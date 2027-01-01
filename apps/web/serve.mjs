@@ -638,7 +638,8 @@ function isPaymentPage(pathname) {
   // page gets a security header, and a mistyped escape in a regex fails OPEN — the page renders
   // perfectly and simply carries no policy, which is the one failure nobody would notice.
   const path = pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
-  if (path === "/claim" || path === "/activate" || path === "/pay/return") return true;
+  if (path === "/claim" || path === "/activate") return true;
+  if (path === "/pay/return" || path === "/pay/trial") return true;
   const parts = path.split("/");
   if (parts.length !== 2) return false;
   const address = pageAddress(decodedOr(parts[1] ?? "", ""), true);
