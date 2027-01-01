@@ -29,7 +29,7 @@ use ever_now_core::{EverNowError, JobSpec, Result};
 use ever_now_payments_api::{Inspected, InspectedStatus};
 use ever_now_plugin_activation::{ActivationRequest, MANIFEST as ACTIVATION, activate};
 use ever_now_plugin_auction::engine::{AuctionPolicy, BidRequest};
-use ever_now_plugin_auction::{MANIFEST as AUCTION, service as auction};
+use ever_now_plugin_auction::{MANIFEST as AUCTION, service as auction, trial};
 use ever_now_plugin_host::apply;
 use ever_now_plugin_ranks::{ClaimRequest, MANIFEST as RANKS, RankPolicy, place_claim};
 use sqlx::{Acquire as _, PgConnection, PgPool};
@@ -211,7 +211,9 @@ async fn open(
         }
         InspectedStatus::Processing => Ok(BookingOutcome::Deferred("processing".to_owned())),
         InspectedStatus::Held => {
-            if !matches!(checkout.kind, Kind::Bid | Kind::Purchase) || checkout.lane != Lane::Hold {
+            if !matches!(checkout.kind, Kind::Bid | Kind::Purchase | Kind::Trial)
+                || checkout.lane != Lane::Hold
+            {
                 return Ok(BookingOutcome::Parked(
                     "held-on-a-capture-lane-checkout".to_owned(),
                 ));
@@ -394,9 +396,10 @@ async fn run_engine(
     tx: &mut PgConnection,
     checkout: &CheckoutRow,
     buyer: &mut Buyer,
-    payment: &str,
+    inspected: &Inspected,
     now: OffsetDateTime,
 ) -> Result<Decision> {
+    let payment = inspected.reference.id.as_str();
     match checkout.kind {
         Kind::Bid => {
             let seller = checkout.seller.clone().unwrap_or_default();
@@ -442,6 +445,7 @@ async fn run_engine(
         }
         Kind::Claim => claim_engine(tx, checkout, buyer, payment, now).await,
         Kind::Purchase => purchase_engine(tx, checkout, buyer, payment, now).await,
+        Kind::Trial => trial_engine(tx, checkout, buyer, inspected, now).await,
         Kind::Activation => {
             if ever_now_auth::activated_at(tx, &buyer.account.id)
                 .await?
@@ -513,6 +517,76 @@ async fn purchase_engine(
                 .unwrap_or("rejected")
                 .to_owned(),
         ),
+    })
+}
+
+/// The trial arm of [`run_engine`] (spec 040 FR-014): the application is judged again under its
+/// lock, the auction sells the slot, and the application is marked paid by it — one transaction, so
+/// there is no paid application without a slot and no slot without one.
+///
+/// The application is locked before the listing, the order the seller's decision and cancellation take
+/// them in.
+async fn trial_engine(
+    tx: &mut PgConnection,
+    checkout: &CheckoutRow,
+    buyer: &Buyer,
+    inspected: &Inspected,
+    now: OffsetDateTime,
+) -> Result<Decision> {
+    let id = checkout.trial_application_id.as_deref().unwrap_or_default();
+    let application = ever_now_plugin_trials::store::lock(tx, id).await?;
+    let Some(application) = application.filter(|one| one.buyer_account == buyer.account.id) else {
+        return Ok(Decision::Rejected("no such trial application".to_owned()));
+    };
+    if let Some(refusal) = ever_now_plugin_trials::refuse_payment(&application, now) {
+        return Ok(Decision::Rejected(refusal.sentence()));
+    }
+    let seller = application.seller_handle.clone();
+    let start = match (
+        application.start_basis.as_deref(),
+        application.scheduled_start,
+    ) {
+        (Some("operator_slot"), Some(held)) => trial::TrialStart::Held(held),
+        _ => trial::TrialStart::Queue,
+    };
+    let sale = trial::TrialSale {
+        application_id: application.id.clone(),
+        buyer: buyer.account.id.clone(),
+        length: time::Duration::hours(i64::from(application.hours)),
+        // The charge is the one the checkout froze from the approval, which nothing can change.
+        fee: checkout.charged,
+        start,
+        idempotency_key: checkout.idempotency_key.clone(),
+        rail_ref: Some(inspected.reference.id.clone()),
+        risk: risk_of(inspected),
+    };
+    let concurrency = ever_now_plugin_profiles::store::concurrency(tx, &seller).await?;
+    let placed = match trial::place_trial(tx, &seller, &sale, now, concurrency).await {
+        Ok(placed) => placed,
+        Err(error) => return Ok(Decision::Rejected(permanent_refusal(error)?)),
+    };
+    if placed.response["outcome"] != "won" {
+        let reason = placed.response["reason"].as_str().unwrap_or("rejected");
+        return Ok(Decision::Rejected(reason.to_owned()));
+    }
+    let slot_id = placed.response["slot_id"].as_str().unwrap_or("").to_owned();
+    let starts_at = ever_now_plugin_auction::store::slot_start(tx, &slot_id).await?;
+    ever_now_plugin_trials::paid(tx, &application, &slot_id, starts_at, now).await?;
+    Ok(Decision::Accepted {
+        domain_ref: slot_id,
+        effects: placed.effects,
+        plugin: (AUCTION.id, AUCTION.capabilities),
+    })
+}
+
+/// What the rail says about the card, as `time.slot_won.risk` carries it (spec 040 FR-018). The
+/// digest is the rail's own, under this deployment's pepper, and never the rail's identifier.
+fn risk_of(inspected: &Inspected) -> serde_json::Value {
+    let risk = inspected.risk.clone().unwrap_or_default();
+    serde_json::json!({
+        "radar_outcome": risk.level,
+        "card_country": risk.card_country,
+        "card_fingerprint_hash": inspected.instrument_identity,
     })
 }
 
@@ -618,7 +692,6 @@ async fn purchase(
             inspected.amount, checkout.charged
         )));
     }
-    let payment = inspected.reference.id.clone();
     let captured = matches!(inspected.status, InspectedStatus::Captured);
 
     let mut sp = tx.begin().await.map_err(upstream)?;
@@ -633,7 +706,7 @@ async fn purchase(
             return refuse(tx, deps, checkout, inspected, &reason, now).await;
         }
     };
-    let decision = run_engine(&mut sp, checkout, &mut buyer, &payment, now).await?;
+    let decision = run_engine(&mut sp, checkout, &mut buyer, inspected, now).await?;
     match decision {
         Decision::Rejected(reason) => {
             // Hold lane: nothing was taken, so nothing minted may stand — the savepoint drops the
@@ -814,8 +887,9 @@ async fn refund_captured(
     };
     let payment = inspected.reference.id.as_str();
     let (effects, keys, plugin) = match checkout.kind {
-        // A purchase is the auction plugin's sale, so its prepaid refund is the auction's too.
-        Kind::Bid | Kind::Purchase => {
+        // A purchase and a trial are the auction plugin's sales, so their prepaid refunds are the
+        // auction's too.
+        Kind::Bid | Kind::Purchase | Kind::Trial => {
             let (effects, keys) = ever_now_plugin_auction::engine::refuse_prepaid(
                 &payer,
                 inspected.amount,

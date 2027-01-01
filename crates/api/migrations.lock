@@ -63,6 +63,7 @@ core 20261208140000 workspace_page a7b38dccb556dc21
 core 20261208160000 checkout_intent_return_to f0211c7ec0dbc7e1
 core 20261209100000 outbox_written_by 5037ea2875486474
 core 20261209110000 totp_replacement 60644ae0ea61f4d8
+core 20261211110000 checkout_trial aa7619776cab8236
 p_assistant 20260917180000 assistant_schema 81c410298e9c6b30
 p_auction 20260830160000 auction_schema 03d7c3b737d4f07b
 p_auction 20260830180000 escrow f1ed662d509f95f2
@@ -80,6 +81,7 @@ p_auction 20261029130000 operator_slots 56a3fec9096e1852 cfd3645f70fe7043
 p_auction 20261031140000 slot_release_state_void ec85f671191ba551 237f13dd34c8bbe1
 p_auction 20261101100000 fixed_price_listings 12a695c0c21376d1 306715d5a24f735c
 p_auction 20261210100000 trial_offer 6820e7ae568ca506
+p_auction 20261211100000 trial_sale 98b165c6ed5d014c
 p_feedback 20260831120000 feedback_schema df5b26ad19ea547c 9bbdfa546b639744
 p_gauzy 20261031120000 gauzy_schema a689ee680b9ad05c
 p_gauzy 20261101090000 gauzy_blocked_by_existing_time 5c128444edef8c44 9fb72da8268d4978

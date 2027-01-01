@@ -615,7 +615,7 @@ pub async fn share_kit(
 /// One query behind two surfaces: the moment card is drawn from it, and the share kit asks it
 /// whether that card exists. `amount_minor` is the bid — never `charged_minor`, which carries the
 /// buyer's fee — so a card advertising a seller's price does not quietly include the platform's
-/// cut.
+/// cut. A trial's fee is no price of time (D124), so a trial is never the sale a card shows.
 async fn latest_settled_sale(
     conn: &mut sqlx::PgConnection,
     handle: &str,
@@ -627,6 +627,7 @@ async fn latest_settled_sale(
           WHERE seller = $1
             AND settled_at IS NOT NULL
             AND release_state <> 'refunded'
+            AND trial_application_id IS NULL
           ORDER BY settled_at DESC
           LIMIT 1",
     )
@@ -849,6 +850,7 @@ pub async fn moment_rate_card(
           WHERE seller = $1
             AND settled_at IS NOT NULL
             AND release_state <> 'refunded'
+            AND trial_application_id IS NULL
           ORDER BY settled_at DESC
           LIMIT 2",
     )

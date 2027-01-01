@@ -156,6 +156,7 @@ async fn write_checkout(pool: &PgPool, scope: &MoneyScope) -> Opened {
             purchase_quote: None,
             engagement_ref: None,
             return_to: None,
+            trial_application_id: None,
         },
     )
     .await

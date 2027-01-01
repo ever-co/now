@@ -19,7 +19,7 @@ use super::{
     Caller, Refusal, Refused, Who, refuse, refuse_over_rate, resolve, service_unavailable,
 };
 use crate::AppState;
-use crate::trials::{DecisionBody, ListQuery, application_json, decide, page};
+use crate::trials::{Decided, DecisionBody, ListQuery, application_json, cancel, decide, page};
 
 /// Admits a read of the applications.
 fn require_read(caller: &Caller) -> Result<(), Refusal> {
@@ -104,24 +104,73 @@ pub async fn decision(
         .map_err(service_unavailable)?;
     let mut tx = conn.begin().await.map_err(service_unavailable)?;
     let decided = decide(&mut tx, &state, &id, &sellers, &body, by, now).await?;
-    if decided.changed {
-        workspace::audit(
-            &mut tx,
-            &caller.workspace.id,
-            caller.actor_kind(),
-            caller.actor_id(),
-            "trial.decide",
-            Some(&decided.application.id),
-            &serde_json::json!({
-                "seller": decided.application.seller_handle,
-                "status": decided.application.status.token(),
-                "source": caller.source(),
-            }),
-            now,
-        )
-        .await
-        .map_err(service_unavailable)?;
-    }
+    audit(&mut tx, &caller, "trial.decide", &decided, now).await?;
     tx.commit().await.map_err(service_unavailable)?;
     Ok(Json(application_json(&decided.application)))
+}
+
+/// Writes down what the workspace did to one application, when the request changed it.
+async fn audit(
+    tx: &mut sqlx::PgConnection,
+    caller: &Caller,
+    action: &str,
+    decided: &Decided,
+    now: OffsetDateTime,
+) -> Result<(), Refused> {
+    if !decided.changed {
+        return Ok(());
+    }
+    workspace::audit(
+        tx,
+        &caller.workspace.id,
+        caller.actor_kind(),
+        caller.actor_id(),
+        action,
+        Some(&decided.application.id),
+        &serde_json::json!({
+            "seller": decided.application.seller_handle,
+            "status": decided.application.status.token(),
+            "source": caller.source(),
+        }),
+        now,
+    )
+    .await
+    .map(drop)
+    .map_err(|error| service_unavailable(error).into())
+}
+
+/// POST `/v1/seller-workspace/trial-applications/{id}/cancel` — call a paid trial off before it
+/// starts, for one of the workspace's accounts. Sent twice it cancels once.
+///
+/// # Errors
+/// As [`resolve`]; `403 missing_scope` without `trial.decide`; `429` over the write rate; then as
+/// [`cancel`].
+pub async fn cancellation(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Json<serde_json::Value>, Refused> {
+    let caller = resolve(&state, &headers).await?;
+    caller.require_write(Scope::TrialDecide)?;
+    let Some(pool) = state.pool.as_ref() else {
+        return Err((StatusCode::SERVICE_UNAVAILABLE, "no database".to_owned()).into());
+    };
+    let now = OffsetDateTime::now_utc();
+    let mut conn = pool.acquire().await.map_err(service_unavailable)?;
+    refuse_over_rate(
+        &mut conn,
+        &caller.workspace.id,
+        None,
+        WRITES_PER_MINUTE,
+        now,
+    )
+    .await?;
+    let sellers = workspace::account_handles(&mut conn, &caller.workspace.id)
+        .await
+        .map_err(service_unavailable)?;
+    let mut tx = conn.begin().await.map_err(service_unavailable)?;
+    let cancelled = cancel(&mut tx, &state, &id, &sellers).await?;
+    audit(&mut tx, &caller, "trial.cancel", &cancelled, now).await?;
+    tx.commit().await.map_err(service_unavailable)?;
+    Ok(Json(application_json(&cancelled.application)))
 }

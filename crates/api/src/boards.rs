@@ -1174,6 +1174,9 @@ pub async fn day_list(
 ///   before then would change `Stats`, `formatCounter`, the `counters.js` patcher and `/about`
 ///   for no gain.
 ///
+/// A trial (spec 040) is time somebody gave and somebody used, so its slot, its seconds and its buyer
+/// count. Its fee is no price of time, so the value of time sold leaves it out.
+///
 /// # Why the JSON keys still say `delivered`
 ///
 /// They are a published wire contract: `data-counter="seconds_delivered"` is the attribute the
@@ -1205,6 +1208,7 @@ pub async fn stats(
            (SELECT COALESCE(SUM(COALESCE(charged_minor, amount_minor)), 0)::bigint
               FROM p_auction.slot
              WHERE settled_at IS NOT NULL AND release_state <> 'refunded'
+               AND trial_application_id IS NULL
                AND currency = 'USD')                                                 AS time_gmv_minor,
            (SELECT COUNT(*) FROM p_ranks.claim WHERE day = CURRENT_DATE)::bigint     AS claims_today,
            (SELECT COUNT(DISTINCT tag) FROM p_ranks.claim WHERE day = CURRENT_DATE)::bigint

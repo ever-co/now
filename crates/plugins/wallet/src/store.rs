@@ -41,6 +41,17 @@ pub const DISBURSEMENT_ENTRY_KINDS: [&str; 4] = [
     "money.transfer_reversed",
 ];
 
+/// The entry kinds of money the seller is owed whole, with no fee taken, **mirrored** from
+/// `ever_now_ledger::PASS_THROUGH_ENTRY_KINDS` for the reason [`EARNED_ENTRY_KINDS`] is, and held to
+/// it by the same test.
+///
+/// A trial's verification fee (D124). It is the seller's money, so it is in the balance; it is no
+/// price of time, so it is not in "earned", which the public boards count with.
+pub const TRIAL_FEE_ENTRY_KINDS: [&str; 2] = [
+    "money.settled_pass_through",
+    "money.settle_pass_through_reversed",
+];
+
 /// The payout guard in force for a D3 trust tier, in hours.
 ///
 /// **The ladder lives here and nowhere else** (D3):
@@ -83,7 +94,10 @@ pub struct WalletView {
     /// A transfer the rail declined is reversed, and the pair nets to nothing here rather than
     /// leaving this figure claiming money that came back.
     pub paid_out_minor: i64,
-    /// `earned − paid_out`: what the ledger still records as owed to this seller.
+    /// The fees of paid trials, less any given back. The seller's in full, and apart from
+    /// [`WalletView::earned_minor`] because a trial's fee is not a price of time (D124).
+    pub trial_fees_minor: i64,
+    /// `earned + trial_fees − paid_out`: what the ledger still records as owed to this seller.
     pub balance_minor: i64,
     /// The part of the balance still inside the D3 guard window for [`WalletView::tier`], capped
     /// at [`WalletView::balance_minor`]: money that has already been paid out cannot also be held.
@@ -246,7 +260,34 @@ pub struct Refusal {
     pub settled_at: OffsetDateTime,
 }
 
-/// [`wallet`], plus the refusals the caller found — the read `GET /v1/my/wallet` performs.
+/// One trial the seller has been credited the fee of. The fee is paid out counting from the trial's
+/// START (spec 040 FR-015), and only the auction plugin knows that, so the caller hands it in, as it
+/// does a [`Refusal`].
+#[derive(Debug, Clone, Copy)]
+pub struct TrialFee {
+    /// The fee, as the ledger credited it.
+    pub amount_minor: i64,
+    /// When that credit was posted.
+    pub settled_at: OffsetDateTime,
+    /// When the trial starts.
+    pub start_at: OffsetDateTime,
+}
+
+/// [`wallet_with`], for a caller with no trial to hand in.
+///
+/// # Errors
+/// Same as [`wallet`].
+pub async fn wallet_with_refusals(
+    conn: &mut PgConnection,
+    handle: &str,
+    now: OffsetDateTime,
+    refusals: &[Refusal],
+) -> Result<WalletView> {
+    wallet_with(conn, handle, now, refusals, &[]).await
+}
+
+/// [`wallet`], plus the refusals and the trials the caller found — the read `GET /v1/my/wallet`
+/// performs.
 ///
 /// # Why a refusal changes `available` and not `held`
 ///
@@ -261,13 +302,17 @@ pub struct Refusal {
 /// guard window and refused at the same time, so `balance − held − frozen` would double-subtract
 /// and understate what the seller may draw.
 ///
+/// A trial's fee is held until the guard has passed since the trial STARTED. One that was credited
+/// inside the guard is already in the ledger's own sum, so only the others are added here.
+///
 /// # Errors
 /// Same as [`wallet`].
-pub async fn wallet_with_refusals(
+pub async fn wallet_with(
     conn: &mut PgConnection,
     handle: &str,
     now: OffsetDateTime,
     refusals: &[Refusal],
+    trials: &[TrialFee],
 ) -> Result<WalletView> {
     let tier = tier(&mut *conn, handle).await?;
     let guard = guard_hours(tier);
@@ -283,7 +328,10 @@ pub async fn wallet_with_refusals(
                     ::bigint AS earned,
                 COALESCE(SUM(CASE WHEN e.kind = ANY($4) THEN  p.amount_minor ELSE 0 END), 0)
                     ::bigint AS paid_out,
-                COALESCE(SUM(CASE WHEN e.kind = ANY($3) AND e.occurred_at > $2
+                COALESCE(SUM(CASE WHEN e.kind = ANY($5) THEN -p.amount_minor ELSE 0 END), 0)
+                    ::bigint AS trial_fees,
+                COALESCE(SUM(CASE WHEN (e.kind = ANY($3) OR e.kind = ANY($5))
+                                       AND e.occurred_at > $2
                                   THEN -p.amount_minor ELSE 0 END), 0)::bigint AS held
          FROM ledger_account a
          LEFT JOIN ledger_posting p ON p.account_id = a.id
@@ -295,6 +343,7 @@ pub async fn wallet_with_refusals(
     .bind(cutoff)
     .bind(&EARNED_ENTRY_KINDS[..])
     .bind(&DISBURSEMENT_ENTRY_KINDS[..])
+    .bind(&TRIAL_FEE_ENTRY_KINDS[..])
     .fetch_all(&mut *conn)
     .await
     .map_err(upstream)?;
@@ -312,24 +361,35 @@ pub async fn wallet_with_refusals(
         )));
     }
 
-    let (currency, earned_minor, paid_out_minor, inside_guard) = match rows.first() {
-        // No ledger account at all: this seller has never been paid anything. USD here is not an
-        // assumption about their money — they have none — it is the only currency the corpus
-        // settles in (D72).
-        None => (Currency::Usd, 0, 0, 0),
-        Some(row) => (
-            Currency::from_code(&row.try_get::<String, _>("currency").map_err(upstream)?)?,
-            row.try_get::<i64, _>("earned").map_err(upstream)?,
-            row.try_get::<i64, _>("paid_out").map_err(upstream)?,
-            row.try_get::<i64, _>("held").map_err(upstream)?,
-        ),
-    };
+    let (currency, earned_minor, trial_fees_minor, paid_out_minor, inside_guard) =
+        match rows.first() {
+            // No ledger account at all: this seller has never been paid anything. USD here is not an
+            // assumption about their money — they have none — it is the only currency the corpus
+            // settles in (D72).
+            None => (Currency::Usd, 0, 0, 0, 0),
+            Some(row) => (
+                Currency::from_code(&row.try_get::<String, _>("currency").map_err(upstream)?)?,
+                row.try_get::<i64, _>("earned").map_err(upstream)?,
+                row.try_get::<i64, _>("trial_fees").map_err(upstream)?,
+                row.try_get::<i64, _>("paid_out").map_err(upstream)?,
+                row.try_get::<i64, _>("held").map_err(upstream)?,
+            ),
+        };
 
-    let balance_minor = earned_minor.saturating_sub(paid_out_minor);
+    let balance_minor = earned_minor
+        .saturating_add(trial_fees_minor)
+        .saturating_sub(paid_out_minor);
     // A zero guard is the ABSENCE of a window (D3 tier 2, "transfer at win"), not a window of zero
     // length. Treating it as the latter would let a few milliseconds of skew between this clock
     // and the database's hold money from the one seller who was promised none would be held.
-    let inside_window = if guard == 0 { 0 } else { inside_guard };
+    //
+    // A trial that has not started is the exception at every tier: its fee moves at the start, so
+    // "transfer at win" does not apply to it.
+    let waiting_trials = trials
+        .iter()
+        .filter(|trial| trial.start_at > cutoff && (guard == 0 || trial.settled_at <= cutoff))
+        .fold(0_i64, |sum, trial| sum.saturating_add(trial.amount_minor));
+    let inside_window = if guard == 0 { 0 } else { inside_guard }.saturating_add(waiting_trials);
     // What the ledger still owes; a negative balance would be an over-payment to investigate, never
     // an amount to render as holdable.
     let owed = balance_minor.max(0);
@@ -386,6 +446,7 @@ pub async fn wallet_with_refusals(
         handle: handle.to_owned(),
         currency,
         earned_minor,
+        trial_fees_minor,
         paid_out_minor,
         balance_minor,
         held_minor,

@@ -43,7 +43,7 @@ use std::collections::{BTreeMap, HashMap};
 use async_trait::async_trait;
 use ever_now_core::{Money, PlatformEntity, Rail};
 use ever_now_payments_api::{
-    AuthorizeRequest, CaptureRequest, IdempotencyKey, PayeeRef, PayerRef, PaymentRail,
+    AuthorizeRequest, CaptureRequest, IdempotencyKey, PayeeRef, PayerRef, PaymentRail, PaymentRisk,
     PayoutRequest, RailCapture, RailError, RailHold, RailMode, RailPayout, RailRef, RailRefund,
     RailTransfer, RefundRequest, RefundStatus, ReleaseRequest, TransferRequest,
 };
@@ -438,6 +438,25 @@ pub(crate) fn card_fingerprint(intent: &stripe_shared::PaymentIntent) -> Option<
             .clone(),
         stripe_types::Expandable::Id(_) => None,
     }
+}
+
+/// What Radar said of an intent's charge, and where its card was issued (spec 040 FR-018), off the
+/// same expanded `latest_charge` as [`card_fingerprint`]. `None` before there is a charge.
+pub(crate) fn charge_risk(intent: &stripe_shared::PaymentIntent) -> Option<PaymentRisk> {
+    let stripe_types::Expandable::Object(charge) = intent.latest_charge.as_ref()? else {
+        return None;
+    };
+    let card = charge
+        .payment_method_details
+        .as_ref()
+        .and_then(|details| details.card.as_ref());
+    Some(PaymentRisk {
+        level: charge
+            .outcome
+            .as_ref()
+            .and_then(|outcome| outcome.risk_level.clone()),
+        card_country: card.and_then(|card| card.country.clone()),
+    })
 }
 
 /// The peppered digest of a card's fingerprint — what may be STORED, where the raw may not.

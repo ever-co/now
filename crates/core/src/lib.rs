@@ -47,7 +47,7 @@ pub use money::{Currency, Money};
 pub use money_position::{MoneyPosition, ReturnKind};
 pub use ports::{
     Announcement, Announcements, Clock, EventPublisher, JobSpec, Jobs, MoneyCommand, OutboxSource,
-    PendingEvent, RailOp,
+    PASS_THROUGH_PURPOSES, PendingEvent, RailOp,
 };
 pub use principal::{AccountId, Principal};
 pub use slot::{MinimumSale, Rate, SellerKind, SlotDuration, SlotPreset, slot_window, utc_stamp};

@@ -248,7 +248,7 @@
     },
     "trial_application_id": {
       "type": ["string", "null"],
-      "description": "Null until trial slots (spec 040)."
+      "description": "The application this sale is a trial for (spec 040); null for every other sale."
     },
     "risk": {
       "type": ["object", "null"],

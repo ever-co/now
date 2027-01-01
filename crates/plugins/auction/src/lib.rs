@@ -28,6 +28,7 @@ pub mod service;
 pub mod settings;
 pub mod settlement;
 pub mod store;
+pub mod trial;
 
 use ever_now_plugin_api::{
     Capability, Migration, MigrationSet, Plugin, PluginContext, PluginManifest, PluginResult,
@@ -133,6 +134,12 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 20_261_210_100_000,
         name: "trial_offer",
         sql: include_str!("../migrations/20261210100000_trial_offer.sql"),
+    },
+    // The sale a paid trial is, and the queue an open round keeps beside it (spec 040; D124).
+    Migration {
+        version: 20_261_211_100_000,
+        name: "trial_sale",
+        sql: include_str!("../migrations/20261211100000_trial_sale.sql"),
     },
 ];
 

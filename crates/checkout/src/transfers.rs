@@ -93,7 +93,7 @@ pub async fn run_transfer(
 /// The settle entry's reference is `auction:{capture}:{settle key}`, and its credit leg on
 /// `seller:{handle}` is the net after the seller fee at the rate in force then. Reading it back
 /// is D72's "carried rather than recomputed": a rate change tomorrow must not change what a sale
-/// made today pays out.
+/// made today pays out. A trial's fee is credited by its own entry, whole (spec 040 FR-012).
 async fn settled_credit(
     conn: &mut PgConnection,
     capture_ref: &str,
@@ -105,7 +105,7 @@ async fn settled_credit(
            FROM ledger_entry e
            JOIN ledger_posting p ON p.entry_id = e.id
            JOIN ledger_account a ON a.id = p.account_id
-          WHERE e.kind = 'money.settled'
+          WHERE e.kind IN ('money.settled', 'money.settled_pass_through')
             AND left(e.reference, length($1)) = $1
             AND a.key = $2
             AND p.amount_minor < 0

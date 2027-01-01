@@ -39,11 +39,15 @@
     "movement_key": {
       "type": "string",
       "minLength": 1,
-      "description": "The movement whose position says where the money is: the refund (why buyer_cancelled), or the capture that failed (why capture_declined)."
+      "description": "The movement whose position says where the money is: the refund (why buyer_cancelled or seller_cancelled), or the capture that failed (why capture_declined)."
     },
     "why": {
-      "enum": ["buyer_cancelled", "capture_declined"],
-      "description": "buyer_cancelled: the buyer called the block off before its start, and the whole charge is refunded. capture_declined: the payment's capture was declined or failed for good, so the block was never paid for and no money moved (a capture whose outcome is unknown is not cancelled until it is known). Absent from a body written before it existed, which is a buyer's cancellation. outcome stays cancelled for both, so a consumer of version 1 reads either unchanged."
+      "enum": ["buyer_cancelled", "seller_cancelled", "capture_declined"],
+      "description": "buyer_cancelled: the buyer called the block off before its start, and the whole charge is refunded. seller_cancelled: the seller called a paid trial off before its start, and the whole fee is refunded. capture_declined: the payment's capture was declined or failed for good, so the block was never paid for and no money moved (a capture whose outcome is unknown is not cancelled until it is known). Absent from a body written before it existed, which is a buyer's cancellation. outcome stays cancelled for every one, so a consumer of version 1 reads either unchanged."
+    },
+    "trial_application_id": {
+      "type": ["string", "null"],
+      "description": "The application this slot was a trial for (spec 040). Absent when the slot was no trial."
     },
     "slot_window": {
       "$ref": "#/$defs/window"

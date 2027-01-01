@@ -176,6 +176,10 @@ pub async fn start_hosted(
             "Time from {}",
             checkout.seller.as_deref().unwrap_or("a seller")
         ),
+        Kind::Trial => format!(
+            "Verification fee for a trial with {}",
+            checkout.seller.as_deref().unwrap_or("a seller")
+        ),
     };
     let payer = checkout
         .rail_payer

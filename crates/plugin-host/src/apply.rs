@@ -34,7 +34,7 @@ use ever_now_core::{
 };
 
 use crate::fees::SellerLinkage;
-use ever_now_ledger::{NewEntry, Posting};
+use ever_now_ledger::{EntryRecord, NewEntry, Posting};
 
 /// The topic [`EARNINGS_SETTLED`] is published on. Market-agnostic on purpose: the ledger does not
 /// know which board a seller stands on, and the signal says nothing a market would refine.
@@ -267,7 +267,7 @@ pub struct Applied {
 struct AppliedMoney {
     command: MoneyCommand,
     entry: NewEntry,
-    record: ever_now_ledger::EntryRecord,
+    record: EntryRecord,
 }
 
 /// Applies a plugin's effects inside the caller's transaction.
@@ -460,6 +460,48 @@ async fn apply_money(
             .await?
         }
 
+        MoneyCommand::SettlePassThrough {
+            capture_id,
+            payer,
+            payee,
+            amount,
+            purpose,
+            idempotency_key,
+        } => {
+            let settled = PassThrough {
+                capture_id,
+                buyer: payer,
+                seller: payee,
+                amount: *amount,
+                idempotency_key,
+            };
+            map_settle_pass_through(tx, scope, &settled, purpose).await?
+        }
+
+        // The one command that names an entry already in the ledger, so it is posted from that entry
+        // and not from the accounts the command mentions.
+        MoneyCommand::ReversePassThrough {
+            capture_id,
+            payer,
+            payee,
+            amount,
+            settle_key,
+        } => {
+            let settled = PassThrough {
+                capture_id,
+                buyer: payer,
+                seller: payee,
+                amount: *amount,
+                idempotency_key: settle_key,
+            };
+            let (entry, record) = reverse_pass_through(tx, plugin, scope, &settled).await?;
+            return Ok(AppliedMoney {
+                command: command.clone(),
+                entry,
+                record,
+            });
+        }
+
         MoneyCommand::Settle {
             capture_id,
             payer,
@@ -625,10 +667,10 @@ fn validate_rail_reference(command: &MoneyCommand) -> Result<()> {
 /// Exact entries to reverse if this rail movement is definitively refused.
 ///
 /// Every rail-bound movement owns its own optimistic entry. Capture additionally owns any Settle
-/// — or platform settle (D93) — in the same effect set that names that capture's idempotency
-/// key: that allocation is funded by the capture and is equally false when the capture never
-/// happens. Entry ids, not amounts or fee inputs, travel to the worker so compensation reads and
-/// reverses the immutable stored postings.
+/// — or platform settle (D93), or fee-free settle (D124) — in the same effect set that names that
+/// capture's idempotency key: that allocation is funded by the capture and is equally false when the
+/// capture never happens. Entry ids, not amounts or fee inputs, travel to the worker so compensation
+/// reads and reverses the immutable stored postings.
 fn compensation_entries(movement: &AppliedMoney, all: &[AppliedMoney]) -> Vec<serde_json::Value> {
     if !movement.command.rail_op().is_rail_bound() {
         return Vec::new();
@@ -648,6 +690,7 @@ fn compensation_entries(movement: &AppliedMoney, all: &[AppliedMoney]) -> Vec<se
             // settle is the same shape of allocation and is compensated by the same rule.
             MoneyCommand::Settle { capture_id, .. }
             | MoneyCommand::SettlePlatform { capture_id, .. }
+            | MoneyCommand::SettlePassThrough { capture_id, .. }
                 if capture_id == idempotency_key =>
             {
                 Some(serde_json::json!({
@@ -691,6 +734,7 @@ pub async fn compensate_terminal_failure(
             "money.captured" => "money.capture_reversed",
             "money.settled" => "money.settle_reversed",
             "money.settled_platform" => "money.settle_platform_reversed",
+            PASS_THROUGH => PASS_THROUGH_REVERSED,
             "money.refund_committed" => "money.refund_reversed",
             "money.transferred" => "money.transfer_reversed",
             "money.paid_out" => "money.payout_reversed",
@@ -741,7 +785,7 @@ async fn dispatch_to_rail(
     scope: &MoneyScope,
     command: &MoneyCommand,
     entry: &NewEntry,
-    record: &ever_now_ledger::EntryRecord,
+    record: &EntryRecord,
     compensation_entries: &[serde_json::Value],
 ) -> Result<()> {
     let op = command.rail_op();
@@ -1058,6 +1102,110 @@ async fn map_settle_platform(
         ],
     )
     .with_reference(format!("{capture_id}:{idempotency_key}")))
+}
+
+/// The entry of a charge owed whole to its payee, and the one that undoes it. In neither
+/// `ever_now_ledger::EARNED_ENTRY_KINDS` nor any fee: a trial's fee is not a price of time, so it
+/// counts toward no month, no badge and no board (spec 040 FR-013).
+const PASS_THROUGH: &str = "money.settled_pass_through";
+const PASS_THROUGH_REVERSED: &str = "money.settle_pass_through_reversed";
+
+/// A fee-free settlement: what it allocates, between whom, and under which key.
+struct PassThrough<'a> {
+    capture_id: &'a str,
+    buyer: &'a str,
+    seller: &'a str,
+    amount: Money,
+    idempotency_key: &'a str,
+}
+
+/// A captured charge becomes its payee's in one entry, whole (spec 040 FR-012, D124).
+///
+/// Every other sale pays two fees, so leaving them out is an exemption and this is where it is
+/// granted: by the purpose, against the list in `ever_now_core`, and never because a plugin asked. A
+/// plugin that could name its own purpose could sell time with no fee on it.
+async fn map_settle_pass_through(
+    tx: &mut PgConnection,
+    scope: &MoneyScope,
+    settled: &PassThrough<'_>,
+    purpose: &str,
+) -> Result<NewEntry> {
+    if !ever_now_core::PASS_THROUGH_PURPOSES.contains(&purpose) {
+        return Err(EverNowError::money(format!(
+            "a charge is settled without a fee only for {}; `{purpose}` is not one of them",
+            ever_now_core::PASS_THROUGH_PURPOSES.join(", ")
+        )));
+    }
+    if !settled.amount.is_positive() {
+        return Err(EverNowError::money(format!(
+            "a fee-free settlement of {} settles nothing",
+            settled.amount
+        )));
+    }
+    let payable = format!("payable:{}", settled.buyer);
+    let seller = format!("seller:{}", settled.seller);
+    ensure(tx, &payable, "liability", settled.amount).await?;
+    ensure(tx, &seller, "liability", settled.amount).await?;
+    Ok(NewEntry::new(
+        PASS_THROUGH,
+        scope.platform_entity.clone(),
+        vec![
+            Posting::debit(&payable, settled.amount),
+            Posting::credit(&seller, settled.amount)?,
+        ],
+    )
+    .with_reference(format!(
+        "{}:{}",
+        settled.capture_id, settled.idempotency_key
+    )))
+}
+
+/// Takes a fee-free settlement back from its payee, exactly (spec 040 FR-016).
+///
+/// The entry is found under the reference [`map_settle_pass_through`] gave it, qualified with the
+/// plugin that booked it, and its stored postings are negated, so nothing here is recomputed. The
+/// command's own parties and amount are checked against those postings first: a caller that names
+/// other ones is asking about another settlement, and is refused rather than answered with this one.
+///
+/// Undoing it twice posts once. So does a reversal the rail's refusal already made, because both
+/// write the reference `ever_now_ledger::reverse_entry` derives from the entry they undo.
+async fn reverse_pass_through(
+    tx: &mut PgConnection,
+    plugin: PluginId,
+    scope: &MoneyScope,
+    settled: &PassThrough<'_>,
+) -> Result<(NewEntry, EntryRecord)> {
+    let owner = format!("{plugin}:");
+    let reference = format!("{owner}{}:{}", settled.capture_id, settled.idempotency_key);
+    let booked = ever_now_ledger::booked_entry(tx, PASS_THROUGH, &reference)
+        .await?
+        .ok_or_else(|| {
+            EverNowError::money(format!(
+                "no fee-free settlement is booked as `{reference}`, so there is none to undo"
+            ))
+        })?;
+    let expected = [
+        Posting::debit(format!("payable:{}", settled.buyer), settled.amount),
+        Posting::credit(format!("seller:{}", settled.seller), settled.amount)?,
+    ];
+    if booked.postings != expected {
+        return Err(EverNowError::money(format!(
+            "the settlement booked as `{reference}` moved another amount or names other parties; \
+             it is not undone"
+        )));
+    }
+    let record =
+        ever_now_ledger::reverse_entry(tx, booked.id, PASS_THROUGH, &owner, PASS_THROUGH_REVERSED)
+            .await?;
+    let entry = NewEntry::new(
+        PASS_THROUGH_REVERSED,
+        scope.platform_entity.clone(),
+        vec![
+            Posting::credit(&expected[0].account, settled.amount)?,
+            Posting::debit(&expected[1].account, settled.amount),
+        ],
+    );
+    Ok((entry, record))
 }
 
 /// A refund **committed** — the rail has accepted it, but it has not landed yet.

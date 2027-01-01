@@ -53,11 +53,37 @@ pub async fn my_wallet(
     // auction's alone (D21.1) and the wallet is derived from the ledger, which a refusal never
     // touches — so the API is the one place that can hold both facts at once.
     let refusals = frozen_refusals(&mut conn, &state, &handle).await?;
-    let view =
-        store::wallet_with_refusals(&mut conn, &handle, OffsetDateTime::now_utc(), &refusals)
-            .await
-            .map_err(service_unavailable)?;
+    let now = OffsetDateTime::now_utc();
+    let trials = waiting_trials(&mut conn, &handle, now).await?;
+    let view = store::wallet_with(&mut conn, &handle, now, &refusals, &trials)
+        .await
+        .map_err(service_unavailable)?;
     Ok(Json(view))
+}
+
+/// The seller's trials whose fee may still be held: it is paid out counting from the trial's start
+/// (spec 040 FR-015), so every one that starts after the longest guard ago is handed in, and the
+/// wallet applies the seller's own.
+///
+/// # Errors
+/// `503` on storage failure.
+async fn waiting_trials(
+    conn: &mut sqlx::PgConnection,
+    handle: &str,
+    now: OffsetDateTime,
+) -> Result<Vec<store::TrialFee>, (StatusCode, String)> {
+    let longest = time::Duration::hours(store::guard_hours(0));
+    let trials = ever_now_plugin_auction::store::trials_starting_after(conn, handle, now - longest)
+        .await
+        .map_err(service_unavailable)?;
+    Ok(trials
+        .iter()
+        .map(|trial| store::TrialFee {
+            amount_minor: trial.fee.minor(),
+            settled_at: trial.settled_at,
+            start_at: trial.start_at,
+        })
+        .collect())
 }
 
 /// The seller's frozen sales, as amounts the wallet can reconcile against its own figures.

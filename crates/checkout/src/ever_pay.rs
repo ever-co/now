@@ -553,7 +553,8 @@ impl PgSaleDirectory {
     ) -> Result<Option<Sale>> {
         let row = sqlx::query(
             "SELECT s.id, s.seller, a.id AS seller_account, s.amount_minor, s.charged_minor,
-                    s.currency, s.start_at, s.end_at, s.release_at IS NULL AS settled_now
+                    s.currency, s.start_at, s.end_at, s.release_at IS NULL AS settled_now,
+                    s.trial_application_id IS NOT NULL AS trial
                FROM p_auction.slot s
                LEFT JOIN account a ON a.handle = s.seller
               WHERE s.capture_ref = $1
@@ -581,6 +582,9 @@ impl PgSaleDirectory {
         let charged_minor: Option<i64> = row.try_get("charged_minor").map_err(upstream)?;
         let charged = Money::from_minor(charged_minor.unwrap_or(bid.minor()), currency);
         let settled_now: bool = row.try_get("settled_now").map_err(upstream)?;
+        // A trial's fee is the seller's in full (spec 040 FR-011): nothing is taken out of it, and it
+        // is no part of the month a fee is priced on.
+        let trial: bool = row.try_get("trial").map_err(upstream)?;
 
         let now: OffsetDateTime = sqlx::query_scalar("SELECT now()")
             .fetch_one(&mut *conn)
@@ -597,7 +601,11 @@ impl PgSaleDirectory {
             // `map_settle` priced this sale before posting it; take it back out of the month.
             volume = (volume - bid.minor()).max(0);
         }
-        let seller_fee = self.scope.fees.seller.fee(bid, volume)?;
+        let seller_fee = if trial {
+            Money::from_minor(0, currency)
+        } else {
+            self.scope.fees.seller.fee(bid, volume)?
+        };
         Ok(Some(Sale {
             slot_id: get_text("id")?,
             seller_account,

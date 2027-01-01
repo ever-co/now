@@ -249,6 +249,46 @@ pub fn for_purchase(seller: &str, length: Duration, lane: Lane, charged: Money) 
     disclosures
 }
 
+/// The disclosures for a trial's fee (spec 040 FR-011): `length` of `seller`'s time, charged
+/// `charged`.
+///
+/// No refusal window, because there is none: the fee is not refundable (D124), and the one way it
+/// comes back is the seller calling the trial off before it starts. So the quality line does not
+/// borrow D35's "you get your money back" either, which would promise exactly what the line below it
+/// says does not happen.
+#[must_use]
+pub fn for_trial(seller: &str, length: Duration, lane: Lane, charged: Money) -> Disclosures {
+    Disclosures {
+        version: LEGAL_VERSIONS.disclosures,
+        contact: Some(format!(
+            "Your email address is shared with {seller} so they can deliver the trial. It is used \
+             for this booking only."
+        )),
+        refusal_window: None,
+        block_is_the_unit: Some(format!(
+            "You are paying for one {} trial. Unused time is not refunded.",
+            block_words(length)
+        )),
+        quality: Some(format!(
+            "You're trying {} of {seller}'s time, not buying a result. Ever Now doesn't vet \
+             sellers or guarantee the quality of their work.",
+            block_duration_words(length)
+        )),
+        authorisation: match lane {
+            Lane::Hold => format!(
+                "Your card is authorised for {} now and charged when the trial is booked, which is \
+                 at once.",
+                display(charged)
+            ),
+            Lane::Capture => format!("Your card is charged {} now.", display(charged)),
+        },
+        mandate: MANDATE,
+        refundability: "Verification fee, non-refundable. If the seller cancels the trial before \
+                        it starts, you get all of it back."
+            .to_owned(),
+    }
+}
+
 /// The disclosures for a rank claim.
 ///
 /// `tag` is an `Option` because the checkout row's is: `CheckoutRow::tag` is nullable, and
@@ -323,6 +363,12 @@ pub fn for_kind(
         Kind::Claim => for_claim(tag, charged),
         Kind::Activation => for_activation(charged),
         Kind::Purchase => for_purchase(
+            seller.unwrap_or("the seller"),
+            block.unwrap_or(Duration::hours(1)),
+            lane,
+            charged,
+        ),
+        Kind::Trial => for_trial(
             seller.unwrap_or("the seller"),
             block.unwrap_or(Duration::hours(1)),
             lane,

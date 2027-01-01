@@ -953,3 +953,191 @@ async fn a_settlement_signals_earnings_moved_and_a_capture_does_not() {
     assert_eq!(signals[0].0, ever_now_plugin_host::EARNINGS_TOPIC);
     assert_eq!(signals[0].1, json!({}), "the signal carries nothing");
 }
+
+/// Applies one money command in its own transaction and says why it was refused, if it was.
+async fn try_money(pool: &PgPool, command: MoneyCommand) -> ever_now_core::Result<()> {
+    let mut conn = pool.acquire().await.expect("connection");
+    let mut tx = conn.begin().await.expect("begin");
+    let applied = apply(
+        &mut tx,
+        AUCTION,
+        &[Capability::MoneyPropose],
+        &MoneyScope::launch_defaults(),
+        &Effects::none().money(command),
+    )
+    .await;
+    if applied.is_ok() {
+        tx.commit().await.expect("commit");
+    }
+    applied.map(|_| ())
+}
+
+/// A trial of `$9` between two parties nobody else uses: the capture, the fee-free settlement and
+/// its reversal.
+struct TrialFee {
+    buyer: String,
+    seller: String,
+    capture: String,
+}
+
+impl TrialFee {
+    fn new() -> Self {
+        let id = ulid::Ulid::new();
+        Self {
+            buyer: format!("buyer-{id}"),
+            seller: format!("seller-{id}"),
+            capture: format!("cap-{id}"),
+        }
+    }
+
+    fn capture(&self) -> MoneyCommand {
+        MoneyCommand::Capture {
+            hold_id: None,
+            payer: self.buyer.clone(),
+            amount: Money::from_minor(900, USD),
+            idempotency_key: self.capture.clone(),
+            rail_ref: None,
+        }
+    }
+
+    fn settle(&self, minor: i64, purpose: &str) -> MoneyCommand {
+        MoneyCommand::SettlePassThrough {
+            capture_id: self.capture.clone(),
+            payer: self.buyer.clone(),
+            payee: self.seller.clone(),
+            amount: Money::from_minor(minor, USD),
+            purpose: purpose.to_owned(),
+            idempotency_key: format!("{}-settle", self.capture),
+        }
+    }
+
+    fn reverse(&self, minor: i64) -> MoneyCommand {
+        MoneyCommand::ReversePassThrough {
+            capture_id: self.capture.clone(),
+            payer: self.buyer.clone(),
+            payee: self.seller.clone(),
+            amount: Money::from_minor(minor, USD),
+            settle_key: format!("{}-settle", self.capture),
+        }
+    }
+
+    async fn owed(&self, pool: &PgPool) -> (i64, i64) {
+        (
+            bal(pool, &format!("payable:{}", self.buyer)).await,
+            bal(pool, &format!("seller:{}", self.seller)).await,
+        )
+    }
+}
+
+/// **The whole of a trial's fee is the seller's (D124, spec 040 FR-012).** The buyer's obligation is
+/// discharged, the seller is owed every cent, and neither fee account nor the boards' signal hears
+/// of it. Booking it again posts nothing.
+#[tokio::test]
+async fn a_trial_fee_is_settled_whole_and_once() {
+    let _guard = GUARD.lock().await;
+    let Some(pool) = pool().await else { return };
+    let trial = TrialFee::new();
+    let fees = ["fees:ever_now:buyer", "fees:ever_now:seller"];
+    let mut before = Vec::new();
+    for account in fees {
+        before.push(bal(&pool, account).await);
+    }
+
+    money(&pool, trial.capture()).await;
+    assert_eq!(trial.owed(&pool).await, (-900, 0));
+    money(&pool, trial.settle(900, "trial-fee")).await;
+    assert_eq!(trial.owed(&pool).await, (0, -900));
+    money(&pool, trial.settle(900, "trial-fee")).await;
+    assert_eq!(
+        trial.owed(&pool).await,
+        (0, -900),
+        "one settlement, twice asked"
+    );
+
+    for (account, before) in fees.into_iter().zip(before) {
+        assert_eq!(bal(&pool, account).await, before, "{account}");
+    }
+
+    let other = TrialFee::new();
+    money(&pool, other.capture()).await;
+    let mut conn = pool.acquire().await.expect("connection");
+    let mut tx = conn.begin().await.expect("begin");
+    apply(
+        &mut tx,
+        AUCTION,
+        &[Capability::MoneyPropose],
+        &MoneyScope::launch_defaults(),
+        &Effects::none().money(other.settle(900, "trial-fee")),
+    )
+    .await
+    .expect("settle");
+    assert!(
+        earnings_signals_in_this_tx(&mut tx).await.is_empty(),
+        "a trial's fee moves no board"
+    );
+    tx.commit().await.expect("commit");
+}
+
+/// **Only the applier grants the exemption (A10).** A plugin that names any other purpose, or none,
+/// is refused and nothing moves; the same charge under `trial-fee` is the control.
+#[tokio::test]
+async fn a_fee_free_settlement_for_another_purpose_is_refused() {
+    let _guard = GUARD.lock().await;
+    let Some(pool) = pool().await else { return };
+    let trial = TrialFee::new();
+    money(&pool, trial.capture()).await;
+    for purpose in ["", "sale", "activation", "Trial-Fee", "trial-fee "] {
+        let refused = try_money(&pool, trial.settle(900, purpose)).await;
+        let why = refused.expect_err("refused").to_string();
+        assert!(why.contains("trial-fee"), "`{purpose}`: {why}");
+        assert_eq!(
+            trial.owed(&pool).await,
+            (-900, 0),
+            "`{purpose}` moved money"
+        );
+    }
+    assert!(
+        try_money(&pool, trial.settle(0, "trial-fee"))
+            .await
+            .is_err()
+    );
+    money(&pool, trial.settle(900, "trial-fee")).await;
+    assert_eq!(trial.owed(&pool).await, (0, -900));
+}
+
+/// **A cancelled trial takes back exactly what was credited, once (FR-016).** Another amount, another
+/// party, or a settlement nobody booked is refused before anything moves.
+#[tokio::test]
+async fn a_trial_fee_is_taken_back_exactly_and_once() {
+    let _guard = GUARD.lock().await;
+    let Some(pool) = pool().await else { return };
+    let trial = TrialFee::new();
+    money(&pool, trial.capture()).await;
+    assert!(
+        try_money(&pool, trial.reverse(900)).await.is_err(),
+        "there is no settlement to undo yet"
+    );
+    money(&pool, trial.settle(900, "trial-fee")).await;
+
+    assert!(try_money(&pool, trial.reverse(899)).await.is_err());
+    let stranger = TrialFee {
+        buyer: trial.buyer.clone(),
+        seller: TrialFee::new().seller,
+        capture: trial.capture.clone(),
+    };
+    assert!(try_money(&pool, stranger.reverse(900)).await.is_err());
+    assert_eq!(
+        trial.owed(&pool).await,
+        (0, -900),
+        "a refused undoing moved money"
+    );
+
+    money(&pool, trial.reverse(900)).await;
+    assert_eq!(trial.owed(&pool).await, (-900, 0));
+    money(&pool, trial.reverse(900)).await;
+    assert_eq!(
+        trial.owed(&pool).await,
+        (-900, 0),
+        "one undoing, twice asked"
+    );
+}

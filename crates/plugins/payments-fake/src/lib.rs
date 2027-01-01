@@ -46,10 +46,11 @@ use ever_now_core::{Money, PlatformEntity, Rail};
 use ever_now_payments_api::{
     AuthorizeRequest, CaptureMode, CaptureRequest, CheckoutRail, HostedSession, Inspected,
     InspectedStatus, Notification, NotificationAudience, NotificationError, NotificationKind,
-    OnboardPayee, OnboardingLink, PayeeReadiness, PayeeStanding, PaymentRail, PayoutRequest,
-    PrepareHosted, PrepareIntent, PreparedIntent, RailCapture, RailError, RailEvent, RailEventKind,
-    RailHold, RailMode, RailPayout, RailRef, RailRefund, RailTransfer, RefundRequest, RefundStatus,
-    ReleaseRequest, SERVICE_NAME, Secret, TransferRequest, VoidOutcome,
+    OnboardPayee, OnboardingLink, PayeeReadiness, PayeeStanding, PaymentRail, PaymentRisk,
+    PayoutRequest, PrepareHosted, PrepareIntent, PreparedIntent, RailCapture, RailError, RailEvent,
+    RailEventKind, RailHold, RailMode, RailPayout, RailRef, RailRefund, RailTransfer,
+    RefundRequest, RefundStatus, ReleaseRequest, SERVICE_NAME, Secret, TransferRequest,
+    VoidOutcome,
 };
 use ever_now_plugin_api::{
     Capability, Plugin, PluginContext, PluginError, PluginId, PluginManifest, PluginResult,
@@ -454,6 +455,11 @@ impl FakeRail {
             // The default is `None` — unknown — because a fake that invented an identity per
             // instrument would make every linkage test pass by never finding a link.
             instrument_identity: intent.card_identity.clone(),
+            // Fixed (spec 040 FR-018): one answer a test can name.
+            risk: Some(PaymentRisk {
+                level: Some("normal".to_owned()),
+                card_country: Some("US".to_owned()),
+            }),
             payer: intent
                 .payer
                 .as_ref()

@@ -431,31 +431,40 @@ async fn addressed_for(
                 .and_then(serde_json::Value::as_bool)
                 .unwrap_or(false);
             let slot = slot_line(data, "/slot");
+            // A trial (spec 040): its fee is no bid, and it has no refusal window to remind of.
+            let trial = str_field(data, "trial_application_id").is_some();
 
             if let Some(entry) = entry_for(event_type, Role::Buyer)
                 && let Some(account) = account_for(conn, Role::Buyer, buyer).await?
             {
+                let mail = if trial {
+                    templates::trial_booked(entry, seller, &slot, paid, web_url)
+                } else {
+                    templates::won(entry, seller, &slot, paid, escrow, web_url)
+                };
                 for recipient in recipients(conn, &account).await? {
                     out.push(Addressed {
                         entry,
                         source_key: source_key.clone(),
                         recipient,
-                        mail: name_account(
-                            &account,
-                            templates::won(entry, seller, &slot, paid, escrow, web_url),
-                        ),
+                        mail: name_account(&account, mail.clone()),
                     });
                 }
             }
             if let Some(entry) = entry_for(event_type, Role::Seller)
                 && let Some(account) = account_for(conn, Role::Seller, seller).await?
             {
+                let mail = if trial {
+                    templates::trial_sold(entry, &slot, paid, web_url)
+                } else {
+                    templates::sold(entry, &slot, paid, web_url)
+                };
                 for recipient in recipients(conn, &account).await? {
                     out.push(Addressed {
                         entry,
                         source_key: source_key.clone(),
                         recipient,
-                        mail: name_account(&account, templates::sold(entry, &slot, paid, web_url)),
+                        mail: name_account(&account, mail.clone()),
                     });
                 }
             }
@@ -535,6 +544,11 @@ async fn addressed_for(
 
         // N10 — the block has ended. Both parties, one fact, two different sentences.
         "time.slot_ended" => {
+            // A trial has no window to refuse it in (spec 040), and the window is what this mail is
+            // about: both halves would name a deadline that is already over.
+            if str_field(data, "trial_application_id").is_some() {
+                return Ok(out);
+            }
             let (Some(seller), Some(buyer)) = (str_field(data, "seller"), str_field(data, "buyer"))
             else {
                 return Ok(out);

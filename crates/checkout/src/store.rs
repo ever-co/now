@@ -29,6 +29,8 @@ pub enum Kind {
     Activation,
     /// One offer of a fixed-price listing, at the seller's price (spec 037 FR-011).
     Purchase,
+    /// The fee of an approved trial application (spec 040 FR-011).
+    Trial,
 }
 
 impl Kind {
@@ -40,6 +42,7 @@ impl Kind {
             Self::Claim => "claim",
             Self::Activation => "activation",
             Self::Purchase => "purchase",
+            Self::Trial => "trial",
         }
     }
 
@@ -53,6 +56,7 @@ impl Kind {
             "claim" => Ok(Self::Claim),
             "activation" => Ok(Self::Activation),
             "purchase" => Ok(Self::Purchase),
+            "trial" => Ok(Self::Trial),
             other => Err(EverNowError::invalid(format!(
                 "unknown checkout kind `{other}`"
             ))),
@@ -170,6 +174,8 @@ pub struct CheckoutRow {
     pub booked_at: Option<OffsetDateTime>,
     /// When it last moved — what the sweep judges a stale `superseding` by.
     pub updated_at: OffsetDateTime,
+    /// The application a trial's fee is paid for (spec 040 FR-011); `None` for every other kind.
+    pub trial_application_id: Option<String>,
     /// A purchase's frozen quote (spec 037 FR-011): list price, hours or block, discount, price,
     /// buyer fee, total, currency and the start shown. `None` for every other kind.
     pub purchase_quote: Option<serde_json::Value>,
@@ -189,7 +195,8 @@ macro_rules! columns {
          rail, rail_mode, rail_ref, rail_payer, browser_credential, idempotency_key, \
          request_fingerprint, tos_version, privacy_version, disclosures_version, domain_ref, \
          refusal_reason, last_failure, refund_movement, account_created, signin_link_sent, \
-         created_at, booked_at, updated_at, purchase_quote, engagement_ref, return_to"
+         created_at, booked_at, updated_at, purchase_quote, engagement_ref, return_to, \
+         trial_application_id"
     };
 }
 
@@ -239,6 +246,7 @@ fn parse(row: &sqlx::postgres::PgRow) -> Result<CheckoutRow> {
         booked_at: row.try_get("booked_at").map_err(upstream)?,
         updated_at: row.try_get("updated_at").map_err(upstream)?,
         purchase_quote: row.try_get("purchase_quote").map_err(upstream)?,
+        trial_application_id: row.try_get("trial_application_id").map_err(upstream)?,
         engagement_ref: row.try_get("engagement_ref").map_err(upstream)?,
         return_to: row.try_get("return_to").map_err(upstream)?,
     })
@@ -306,6 +314,8 @@ pub struct NewCheckout {
     pub client_ip: Option<String>,
     /// A purchase's frozen quote (spec 037 FR-011); `None` for every other kind.
     pub purchase_quote: Option<serde_json::Value>,
+    /// The application a trial's fee is paid for (spec 040 FR-011); `None` for every other kind.
+    pub trial_application_id: Option<String>,
     /// The opaque `ref` (spec 033 FR-009), already checked.
     pub engagement_ref: Option<String>,
     /// The way back (spec 043 FR-004), already validated.
@@ -324,9 +334,10 @@ pub async fn insert(conn: &mut PgConnection, new: &NewCheckout) -> Result<bool> 
               amount_minor, fee_minor, charged_minor, currency, lane, platform_entity, rail,
               rail_mode, rail_ref, rail_payer, browser_credential, idempotency_key,
               request_fingerprint, tos_version, privacy_version, disclosures_version, client_ip,
-              fee_basis_minor, fee_month, purchase_quote, engagement_ref, return_to)
+              fee_basis_minor, fee_month, purchase_quote, engagement_ref, return_to,
+              trial_application_id)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18,
-                 $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32)
+                 $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33)
          ON CONFLICT (idempotency_key) DO NOTHING
          RETURNING id",
     )
@@ -362,6 +373,7 @@ pub async fn insert(conn: &mut PgConnection, new: &NewCheckout) -> Result<bool> 
     .bind(&new.purchase_quote)
     .bind(&new.engagement_ref)
     .bind(&new.return_to)
+    .bind(&new.trial_application_id)
     .fetch_optional(&mut *conn)
     .await
     .map_err(upstream)?;

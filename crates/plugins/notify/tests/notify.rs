@@ -1804,6 +1804,69 @@ async fn a_cancellation_that_cannot_be_explained_mails_nobody() {
     assert_eq!(mail_count(&mut conn, &buyer_email).await, 1);
 }
 
+/// A trial's sale tells both sides in its own words, and its end tells nobody: there is no window to
+/// refuse it in (spec 040), and the window is all the ended mail is about.
+#[tokio::test]
+async fn a_trial_is_told_as_a_trial_and_its_end_offers_no_refusal() {
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+
+    let buyer_email = format!("{}@example.test", unique("applicant"));
+    let seller_email = format!("{}@example.test", unique("trialseller"));
+    let seller_handle = unique("trial");
+    let buyer_id = insert_account(&mut conn, &buyer_email, None).await;
+    insert_account(&mut conn, &seller_email, Some(&seller_handle)).await;
+    let sale = unique("trial-capture");
+    let fact = |trial: serde_json::Value| {
+        serde_json::json!({
+            "sale": sale,
+            "trial_application_id": trial,
+            "seller": seller_handle,
+            "buyer": buyer_id,
+            "amount_minor": 9_900,
+            "charged_minor": 9_900,
+            "currency": "USD",
+            "escrow": false,
+            "slot": { "start": "2026-09-01T15:00:00Z", "end": "2026-09-01T16:00:00Z" },
+            "refusal_closes": "2026-09-01T16:00:00Z",
+        })
+    };
+
+    let event = insert_event(&mut conn, "time.slot_won", fact("01JTRIAL".into())).await;
+    drain_until_done(&mut conn, &event).await;
+    for (email, says) in [
+        (&buyer_email, "is booked"),
+        (&seller_email, "All of the fee is yours"),
+    ] {
+        let (subject, body): (String, String) =
+            sqlx::query_as("SELECT subject, body FROM mail_outbox WHERE to_email = $1")
+                .bind(email)
+                .fetch_one(&mut *conn)
+                .await
+                .expect("one mail");
+        assert!(
+            format!("{subject}\n{body}").contains(says),
+            "{subject}: {body}"
+        );
+        assert!(body.contains("$99.00"), "{body}");
+        assert!(
+            !body.contains("bid") && !body.contains("inside the window"),
+            "a trial has no bid and no window to refuse it in: {body}"
+        );
+    }
+
+    let event = insert_event(&mut conn, "time.slot_ended", fact("01JTRIAL".into())).await;
+    drain_until_done(&mut conn, &event).await;
+    assert_eq!(mail_count(&mut conn, &buyer_email).await, 1);
+    assert_eq!(mail_count(&mut conn, &seller_email).await, 1);
+
+    // The control: the same end of an ordinary sale does mail both.
+    let event = insert_event(&mut conn, "time.slot_ended", fact(serde_json::Value::Null)).await;
+    drain_until_done(&mut conn, &event).await;
+    assert_eq!(mail_count(&mut conn, &buyer_email).await, 2);
+    assert_eq!(mail_count(&mut conn, &seller_email).await, 2);
+}
+
 /// N2 — the rank claim tells the person who paid for it.
 ///
 /// # The purchase that mailed nobody

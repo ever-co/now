@@ -22,7 +22,8 @@
 //! `money.transferred` entry that discharged `seller:{handle}` — and `payout_id` is that entry's id,
 //! which is also the `id` the workspace read-back (`GET /v1/seller-workspace/payouts`) lists the
 //! transfer under. Under block sales (D89) a transfer pays one sale, so there is one `sale` line for
-//! the whole amount; Features 039 and 040 add `usage`, `adjustment` and `trial_fee` lines, and the
+//! the whole amount, `trial_fee` when what was sold was a trial (spec 040 FR-015); Feature 039 adds
+//! `usage` and `adjustment` lines, and the
 //! lines must still sum to the amount (SC-004).
 //!
 //! # Where it is published
@@ -179,11 +180,14 @@ pub async fn transferred(
     } else {
         None
     };
+    let trial = store::trial_of_capture(conn, source_capture)
+        .await
+        .map_err(|error| sqlx::Error::Protocol(error.to_string()))?;
     let line = match slot_id {
         Some(slot_id) => PayoutLine {
             slot_id: Some(slot_id),
             sale: Some(source_capture.clone()),
-            kind: "sale",
+            kind: if trial.is_some() { "trial_fee" } else { "sale" },
             minutes: None,
             amount_minor: amount.minor(),
         },
