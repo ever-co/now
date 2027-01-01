@@ -7,9 +7,10 @@ import { describe, expect, it } from "vitest";
 
 import { cancelState } from "./dashboard/cancellation";
 import { purchaseState } from "./dashboard/lifecycle";
-import { slotSeconds } from "./dashboard/summary";
+import { recentActivity, slotSeconds } from "./dashboard/summary";
 import {
   type BoughtHours,
+  bookedText,
   boughtState,
   canCallOff,
   hoursFacts,
@@ -17,7 +18,7 @@ import {
   hoursText,
   moneyBackLine,
 } from "./pools/hours";
-import type { PurchaseSummary } from "./server/my";
+import type { Overview, PurchaseSummary } from "./server/my";
 
 const STARTS = "2027-01-04T09:00:00Z";
 const LAST_DAY = "2027-04-04T09:00:00Z";
@@ -239,6 +240,17 @@ describe("the buyer's list", () => {
   it("counts the hours bought, never the weeks they can be used in", () => {
     expect(slotSeconds(purchase(held()))).toBe(10 * 3_600);
     expect(slotSeconds(purchase(null))).toBe(90 * 24 * 3_600);
+  });
+
+  it("says until when the hours can be used, never the weeks as one appointment", () => {
+    const hours = purchase(held());
+    expect(bookedText(hours)).toBe("10 h, to use until 2027-04-04 09:00 UTC");
+    const overview = { sales: null, purchases: [hours] } as unknown as Overview;
+    const [line] = recentActivity(overview);
+    expect(line?.duration).toBe("10h");
+    expect(line?.when).toBe("to use until 2027-04-04 09:00 UTC");
+    // The control: one block of time keeps its start and its end.
+    expect(bookedText(purchase(null))).toContain("2027-01-04 09:00");
   });
 
   it("offers the cancellation until the first hour is used or the start has come", () => {

@@ -32,8 +32,8 @@
  *     would be a lie told by the sort itself.
  */
 
-import { moneyMinor, slotRange } from "../market/view";
-import type { BoughtHours } from "../pools/hours";
+import { moneyMinor } from "../market/view";
+import { type BoughtHours, whenText } from "../pools/hours";
 import { HANDLE } from "../reserved";
 import type { ListingView, Overview, SlotSummary } from "../server/my";
 import { profilePath, siteHost } from "../site-origin";
@@ -498,7 +498,7 @@ function activityRow(
     side,
     counterparty,
     duration: durationText(slotSeconds(slot)),
-    when: slotRange({ start: slot.start_at, end: slot.end_at }),
+    when: whenText(slot),
     amount: moneyMinor(slot.amount_minor, slot.currency),
     // The state as this account reads it — the same function the panel this row links to renders
     // from, so the summary and the panel cannot describe one booking two ways.

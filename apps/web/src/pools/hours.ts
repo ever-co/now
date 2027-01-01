@@ -7,7 +7,7 @@
  * nothing here is on a public page.
  */
 
-import { moneyMinor, utcStamp } from "../market/view";
+import { moneyMinor, slotRange, utcStamp } from "../market/view";
 
 /** Whether the buyer can have the unused hours back, in the API's words. */
 export type MoneyBack =
@@ -69,6 +69,25 @@ export function hoursText(minutes: number): string {
   const rest = minutes % 60;
   if (hours === 0) return rest === 0 ? "0 h" : `${rest} min`;
   return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
+}
+
+/** A booking in a list, with the hours of one that is used over weeks. */
+type Booking = {
+  readonly start_at: string;
+  readonly end_at: string;
+  readonly pool?: Pick<BoughtHours, "minutes_total" | "expires_at"> | null;
+};
+
+/** When a booking is: a block from its start to its end, or until when its hours can be used. */
+export function whenText(booking: Booking): string {
+  if (booking.pool) return `to use until ${utcStamp(booking.pool.expires_at)}`;
+  return slotRange({ start: booking.start_at, end: booking.end_at });
+}
+
+/** The same for a line that does not say how long the booking is. */
+export function bookedText(booking: Booking): string {
+  if (!booking.pool) return whenText(booking);
+  return `${hoursText(booking.pool.minutes_total)}, ${whenText(booking)}`;
 }
 
 /** One line of the ledger: a label and what it says. */
