@@ -536,6 +536,67 @@ pub async fn post(tx: &mut PgConnection, entry: &NewEntry) -> Result<EntryRecord
     Ok(EntryRecord { id, ulid, hash })
 }
 
+/// An entry already in the ledger, with its postings in the order they were written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BookedEntry {
+    /// The entry's id, as [`reverse_entry`] takes it.
+    pub id: i64,
+    /// What it moved.
+    pub postings: Vec<Posting>,
+}
+
+/// The entry of `kind` booked under `reference`, or `None`.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn booked_entry(
+    tx: &mut PgConnection,
+    kind: &str,
+    reference: &str,
+) -> Result<Option<BookedEntry>> {
+    let id: Option<i64> =
+        sqlx::query_scalar("SELECT id FROM ledger_entry WHERE kind = $1 AND reference = $2")
+            .bind(kind)
+            .bind(reference)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(upstream)?;
+    let Some(id) = id else {
+        return Ok(None);
+    };
+    Ok(Some(BookedEntry {
+        id,
+        postings: postings_of(tx, id).await?,
+    }))
+}
+
+/// One entry's stored postings, in the order they were written.
+async fn postings_of(tx: &mut PgConnection, entry_id: i64) -> Result<Vec<Posting>> {
+    let rows = sqlx::query(
+        "SELECT a.key, p.amount_minor, p.currency
+           FROM ledger_posting p
+           JOIN ledger_account a ON a.id = p.account_id
+          WHERE p.entry_id = $1
+          ORDER BY p.id",
+    )
+    .bind(entry_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(upstream)?;
+    rows.iter()
+        .map(|row| {
+            let code: String = row.try_get("currency").map_err(upstream)?;
+            Ok(Posting {
+                account: row.try_get("key").map_err(upstream)?,
+                amount: Money::from_minor(
+                    row.try_get("amount_minor").map_err(upstream)?,
+                    Currency::from_code(&code)?,
+                ),
+            })
+        })
+        .collect()
+}
+
 /// Appends the exact inverse of one immutable entry.
 ///
 /// This is intentionally a stored-entry operation rather than a business-formula operation. A
@@ -588,25 +649,9 @@ pub async fn reverse_entry(
 
     let entity = PlatformEntity::new(entity_key)?;
     let rail = rail_key.map(Rail::new).transpose()?;
-    let rows = sqlx::query(
-        "SELECT a.key, p.amount_minor, p.currency
-           FROM ledger_posting p
-           JOIN ledger_account a ON a.id = p.account_id
-          WHERE p.entry_id = $1
-          ORDER BY p.id",
-    )
-    .bind(source_entry_id)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(upstream)?;
-    let mut postings = Vec::with_capacity(rows.len());
-    for posting in rows {
-        let account: String = posting.try_get("key").map_err(upstream)?;
-        let minor: i64 = posting.try_get("amount_minor").map_err(upstream)?;
-        let code: String = posting.try_get("currency").map_err(upstream)?;
-        let currency = Currency::from_code(&code)?;
-        let amount = Money::zero(currency).checked_sub(Money::from_minor(minor, currency))?;
-        postings.push(Posting { account, amount });
+    let mut postings = postings_of(tx, source_entry_id).await?;
+    for posting in &mut postings {
+        posting.amount = Money::zero(posting.amount.currency()).checked_sub(posting.amount)?;
     }
 
     let mut reversal = NewEntry::new(reversal_kind, entity, postings)
@@ -1110,6 +1155,17 @@ fn upstream(error: impl core::fmt::Display) -> EverNowError {
 /// net. See [`credited_totals`] for why netting replaced the sign test outright.
 pub const EARNED_ENTRY_KINDS: [&str; 2] = ["money.settled", "money.settle_reversed"];
 
+/// The entry kinds of a charge owed whole to its payee, with no fee (spec 040 FR-012, D124): a
+/// trial's verification fee, and its undoing.
+///
+/// The money is the seller's, so a wallet adds it to what the seller is owed. It is deliberately not
+/// in [`EARNED_ENTRY_KINDS`]: it is no price of time, so it counts toward no board, no month of
+/// either fee schedule and no badge (FR-013).
+pub const PASS_THROUGH_ENTRY_KINDS: [&str; 2] = [
+    "money.settled_pass_through",
+    "money.settle_pass_through_reversed",
+];
+
 /// Lifetime earned totals for a set of accounts — the boards' "earned" number.
 ///
 /// Everything ever **settled to** the account for work sold, less any settlement later unwound.
@@ -1406,8 +1462,9 @@ pub async fn settled_gross_by_payer(
         .collect()
 }
 
-/// What the `money.settled` entries whose reference starts with `prefix` credited to `account`,
-/// minor units; `None` when there is no such entry.
+/// What the settlement whose reference starts with `prefix` credited to `account`, minor units;
+/// `None` when there is no such entry. A sale's net, or the whole of a charge settled with no fee
+/// ([`PASS_THROUGH_ENTRY_KINDS`]).
 ///
 /// For a figure that must equal what the ledger moved and cannot be recomputed: the seller's net
 /// on one sale, whose fee D115 priced from the seller's month at settlement. The account narrows
@@ -1427,7 +1484,7 @@ pub async fn settled_credit_by_reference(
            JOIN ledger_account a ON a.id = p.account_id
            JOIN ledger_entry   e ON e.id = p.entry_id
           WHERE a.key = $1
-            AND e.kind = 'money.settled'
+            AND e.kind IN ('money.settled', 'money.settled_pass_through')
             AND starts_with(e.reference, $2)",
     )
     .bind(account)

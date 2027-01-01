@@ -385,7 +385,54 @@ pub enum MoneyCommand {
         /// Idempotency key.
         idempotency_key: String,
     },
+
+    /// Allocate a captured charge to its payee WHOLE: no buyer fee, no seller fee (spec 040 FR-012;
+    /// D124 — a trial's verification fee is the seller's, and Ever Now takes nothing from it).
+    ///
+    /// Neither neighbour can be reused. [`Self::Settle`] prices both fees and refuses a charge that
+    /// does not carry them, and [`Self::SettlePlatform`] makes the money Ever Now's own. One balanced
+    /// entry: the buyer's obligation is discharged and the whole amount is owed to the payee.
+    ///
+    /// A sale without a fee is an exemption, so the applier decides it, and not the plugin that
+    /// asks: only a purpose in [`PASS_THROUGH_PURPOSES`] is booked.
+    SettlePassThrough {
+        /// The capture being allocated.
+        capture_id: String,
+        /// Whose obligation is discharged.
+        payer: String,
+        /// Who is owed the whole amount.
+        payee: String,
+        /// The whole captured amount.
+        amount: Money,
+        /// What the charge was for, one of [`PASS_THROUGH_PURPOSES`].
+        purpose: String,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
+
+    /// Undo a [`Self::SettlePassThrough`] exactly, so the capture can be refunded (spec 040 FR-016).
+    ///
+    /// The applier finds the entry the settle booked and posts its inverse, so what is taken back
+    /// from the payee is what was credited, whatever this command says: a different amount, or no
+    /// such entry, is refused. The refund itself is a [`Self::Refund`] beside it.
+    ReversePassThrough {
+        /// The capture the settle allocated.
+        capture_id: String,
+        /// Whose obligation is restored.
+        payer: String,
+        /// Who gives the amount back.
+        payee: String,
+        /// The whole amount, as it was settled.
+        amount: Money,
+        /// The idempotency key of the settle being undone. It is this command's own key too: one
+        /// settle is undone once.
+        settle_key: String,
+    },
 }
+
+/// What a charge may be for, to be owed to its payee with no fee taken: a trial's verification fee
+/// (D124), and nothing else. Adding one is a ruling about Ever Now's fees.
+pub const PASS_THROUGH_PURPOSES: [&str; 1] = ["trial-fee"];
 
 impl MoneyCommand {
     /// The first party on this command that is not one of Ever Now's own identities, if any.
@@ -439,7 +486,9 @@ impl MoneyCommand {
             | Self::Refund { payer, .. }
             | Self::Settle { payer, .. }
             | Self::RefundFailed { payer, .. }
-            | Self::SettlePlatform { payer, .. } => Some(payer.as_str()),
+            | Self::SettlePlatform { payer, .. }
+            | Self::SettlePassThrough { payer, .. }
+            | Self::ReversePassThrough { payer, .. } => Some(payer.as_str()),
             _ => None,
         }
     }
@@ -450,6 +499,8 @@ impl MoneyCommand {
         match self {
             Self::Transfer { payee, .. }
             | Self::Settle { payee, .. }
+            | Self::SettlePassThrough { payee, .. }
+            | Self::ReversePassThrough { payee, .. }
             | Self::Payout { payee, .. } => Some(payee.as_str()),
             _ => None,
         }
@@ -488,6 +539,13 @@ impl MoneyCommand {
             }
             | Self::SettlePlatform {
                 idempotency_key, ..
+            }
+            | Self::SettlePassThrough {
+                idempotency_key, ..
+            }
+            | Self::ReversePassThrough {
+                settle_key: idempotency_key,
+                ..
             } => Some(idempotency_key),
             Self::ReleaseHold { .. } => None,
         }
@@ -509,7 +567,7 @@ impl MoneyCommand {
     ///
     /// # Why "no rail call" costs a sentence
     ///
-    /// [`RailOp::NoneBecause`] carries a reason rather than being a bare `None`. Four of the nine
+    /// [`RailOp::NoneBecause`] carries a reason rather than being a bare `None`. Six of the twelve
     /// variants genuinely move no money at a rail, and the difference between "this one is pure
     /// bookkeeping" and "somebody forgot" is invisible in a `None`. Writing the reason is the
     /// smallest thing that makes the author decide which of the two they meant.
@@ -538,6 +596,15 @@ impl MoneyCommand {
             // Capture beside it; this only says whose money it is now.
             Self::SettlePlatform { .. } => RailOp::NoneBecause(
                 "pure ledger allocation of a platform charge; money moved at Capture",
+            ),
+
+            // The fee-free twin of Settle (D124), and its undoing: the Capture moved the money in,
+            // and the Refund beside a reversal moves it back.
+            Self::SettlePassThrough { .. } => {
+                RailOp::NoneBecause("pure ledger allocation, no fee taken; money moved at Capture")
+            }
+            Self::ReversePassThrough { .. } => RailOp::NoneBecause(
+                "pure ledger correction; the Refund beside it moves the money back",
             ),
 
             // These two are posted FROM a rail answer — a webhook or a reconciler telling us how a
@@ -705,5 +772,34 @@ mod tests {
         assert!(!command.rail_op().is_rail_bound());
         assert!(matches!(command.rail_op(), super::RailOp::NoneBecause(_)));
         assert_eq!(command.idempotency_key(), Some("k"));
+    }
+
+    /// D124: a trial's fee is allocated, and given back, without a rail call of its own; and both
+    /// name the two parties, so a rail's identifier in either is refused before an account exists.
+    #[test]
+    fn a_pass_through_and_its_reversal_owe_no_rail_call_and_name_both_parties() {
+        let amount = Money::from_minor(900, Currency::Usd);
+        let settle = MoneyCommand::SettlePassThrough {
+            capture_id: "c".into(),
+            payer: "01J0".into(),
+            payee: "northwind".into(),
+            amount,
+            purpose: "trial-fee".into(),
+            idempotency_key: "k".into(),
+        };
+        let reverse = MoneyCommand::ReversePassThrough {
+            capture_id: "c".into(),
+            payer: "01J0".into(),
+            payee: "acct_1".into(),
+            amount,
+            settle_key: "k".into(),
+        };
+        for command in [&settle, &reverse] {
+            assert!(!command.rail_op().is_rail_bound());
+            assert_eq!(command.idempotency_key(), Some("k"));
+            assert_eq!(command.payer(), Some("01J0"));
+        }
+        assert_eq!(settle.foreign_party(), None);
+        assert_eq!(reverse.foreign_party(), Some("acct_1"));
     }
 }
