@@ -1696,9 +1696,10 @@ pub async fn cancel_before_start(
             slot.release_state
         )));
     }
-    let Some(start) = store::slot_start(conn, slot_id).await? else {
+    let Some(window) = store::slot_window(conn, slot_id).await? else {
         return Err(EverNowError::not_found(format!("slot `{slot_id}` start")));
     };
+    let start = window.end - window.block;
     // Read AFTER the lock, never before — see the note above.
     let db_now = store::db_clock(conn).await?;
     if db_now >= start {
@@ -1731,7 +1732,7 @@ pub async fn cancel_before_start(
     store::give_back_queue_time(conn, slot_id).await?;
     operator::release_booking(conn, slot_id, db_now).await?;
     Ok(Placed {
-        effects: engine::decide_buyer_cancellation(&slot.pending),
+        effects: engine::decide_buyer_cancellation(&slot.pending, start, window.end),
         response: json!({ "outcome": "cancelled", "slot_id": slot_id }),
     })
 }
@@ -1870,7 +1871,7 @@ pub async fn ended_due(conn: &mut PgConnection, capture_ref: &str) -> Result<Tim
     // records the decline, and the block is voided and cancelled here — so its gate is closed to a
     // confirmation, a refusal and a cancellation from then on, not only from its end.
     if capture_outcome(conn, capture_ref).await? == Some(Capture::Failed) {
-        return void_unpaid(conn, &slot, now).await;
+        return void_unpaid(conn, &slot, window, now).await;
     }
     if now < window.end {
         // Fired early — the job ran ahead of its due time, or the window moved after it was
@@ -1889,7 +1890,7 @@ pub async fn ended_due(conn: &mut PgConnection, capture_ref: &str) -> Result<Tim
     // capture still unanswered is bounded, and is asked again until that window has closed.
     match capture_answer(conn, capture_ref, window.end, closes, now).await? {
         Capture::Landed => {}
-        Capture::Failed => return void_unpaid(conn, &slot, now).await,
+        Capture::Failed => return void_unpaid(conn, &slot, window, now).await,
         // Parked: money may have moved. No end, no cancellation, no void while it is unknown
         // — asked again until a person reconciles it, however long.
         Capture::Unknown => return Ok(Timing::Later(now + PARKED_RECHECK)),
@@ -1922,6 +1923,7 @@ pub async fn ended_due(conn: &mut PgConnection, capture_ref: &str) -> Result<Tim
 async fn void_unpaid(
     conn: &mut PgConnection,
     slot: &store::SlotRow,
+    window: store::SlotWindow,
     now: OffsetDateTime,
 ) -> Result<Timing> {
     if !matches!(slot.release_state.as_str(), "none" | "pending" | "disputed") {
@@ -1934,7 +1936,11 @@ async fn void_unpaid(
     store::give_back_queue_time(conn, &slot.id).await?;
     operator::release_booking(conn, &slot.id, now).await?;
     Ok(Timing::Due(Placed {
-        effects: engine::decide_capture_declined(&slot.pending),
+        effects: engine::decide_capture_declined(
+            &slot.pending,
+            window.end - window.block,
+            window.end,
+        ),
         response: json!({ "outcome": "capture_declined", "slot_id": slot.id }),
     }))
 }

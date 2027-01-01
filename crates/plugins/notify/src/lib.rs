@@ -279,6 +279,86 @@ async fn gauzy_needs_credentials(
     Ok(out)
 }
 
+/// N11 — a purchased block will not happen. Both parties, one fact, two different sentences.
+///
+/// Silent without the slot's window (a body queued before the event carried it) and for a `why` this
+/// build does not know: a mail that cannot name the hour, or names the wrong reason, is worse than
+/// none.
+async fn slot_cancelled(
+    conn: &mut PgConnection,
+    web_url: &str,
+    event_type: &str,
+    data: &serde_json::Value,
+) -> Result<Vec<Addressed>> {
+    let mut out = Vec::new();
+    let (Some(seller), Some(buyer), Some(slot_id)) = (
+        str_field(data, "seller"),
+        str_field(data, "buyer"),
+        str_field(data, "slot"),
+    ) else {
+        return Ok(out);
+    };
+    if data.get("slot_window").is_none() {
+        return Ok(out);
+    }
+    let why = match str_field(data, "why") {
+        Some("buyer_cancelled") => templates::Cancelled::ByBuyer,
+        Some("capture_declined") => templates::Cancelled::PaymentDeclined,
+        _ => return Ok(out),
+    };
+    let slot = slot_line(data, "/slot_window");
+    let charged = charged_of(data, "charged_minor");
+    // Read back rather than trust the event, as the refund lane does: the event says the refund was
+    // booked, the row says where it is now.
+    let refund = match (why, str_field(data, "movement_key")) {
+        (templates::Cancelled::ByBuyer, Some(key)) => ever_now_db::rail_calls::position(conn, key)
+            .await
+            .map_err(upstream)?,
+        _ => MoneyPosition::Unknown,
+    };
+    for (role, who) in [(Role::Seller, seller), (Role::Buyer, buyer)] {
+        let Some(entry) = entry_for(event_type, role) else {
+            continue;
+        };
+        let Some(account) = account_for(conn, role, who).await? else {
+            continue;
+        };
+        let money_state = match (why, role) {
+            (templates::Cancelled::PaymentDeclined, _) => {
+                templates::payment_declined(role, charged)
+            }
+            (templates::Cancelled::ByBuyer, Role::Seller) => {
+                refund.counterparty_refund_line(charged)
+            }
+            (templates::Cancelled::ByBuyer, _) => refund.line(ReturnKind::Refund, charged),
+        };
+        let mail = match role {
+            Role::Seller => {
+                templates::slot_cancelled_for_seller(entry, &slot, why, &money_state, web_url)
+            }
+            _ => templates::slot_cancelled_for_buyer(
+                entry,
+                seller,
+                &slot,
+                why,
+                &money_state,
+                web_url,
+            ),
+        };
+        for recipient in recipients(conn, &account).await? {
+            out.push(Addressed {
+                entry,
+                // One slot is cancelled at most once: the cancellation and the void both close
+                // its gate under the row lock.
+                source_key: slot_id.to_owned(),
+                recipient,
+                mail: name_account(&account, mail.clone()),
+            });
+        }
+    }
+    Ok(out)
+}
+
 /// Every mailbox one notification about `account` goes to (spec 034 FR-046).
 ///
 /// A person: their own address, exactly as before. A seller account a workspace owns has no
@@ -509,6 +589,10 @@ async fn addressed_for(
                     });
                 }
             }
+        }
+
+        "time.slot_cancelled" => {
+            out.extend(slot_cancelled(conn, web_url, event_type, data).await?);
         }
 
         "auction.bid_leading" => {

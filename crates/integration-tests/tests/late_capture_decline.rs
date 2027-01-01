@@ -218,6 +218,11 @@ async fn a_capture_declined_after_the_rail_accepted_it_voids_the_block_and_rever
     let cancelled = cancellations(&pool, &slot_id).await;
     assert_eq!(cancelled.len(), 1, "{cancelled:?}");
     assert_eq!(cancelled[0]["why"], "capture_declined");
+    let window = &cancelled[0]["slot_window"];
+    assert!(
+        window["start"].is_string() && window["end"].is_string(),
+        "the mail to both sides has no hour to name: {window}"
+    );
 
     // A redelivered fact is a replay: acknowledged, and nothing reversed twice.
     let again = ever_now_worker::rail::resolve_event_batch(&pool, &scope, &name, vec![fact]).await;

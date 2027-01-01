@@ -2148,6 +2148,36 @@ async fn a_buyer_cancels_a_block_that_has_not_started_and_gets_every_cent_back()
         0,
         "a cancelled block owes the seller nothing"
     );
+
+    // The event names the hour itself, as the row stores it: the mail to both sides has no other
+    // place to read which hour is off.
+    let event = placed
+        .effects
+        .as_slice()
+        .iter()
+        .find_map(|effect| match effect {
+            ever_now_plugin_api::Effect::Event(event)
+                if event.event_type == "time.slot_cancelled" =>
+            {
+                Some(event)
+            }
+            _ => None,
+        })
+        .expect("the cancellation is announced");
+    let window: (OffsetDateTime, OffsetDateTime) =
+        sqlx::query_as("SELECT start_at, end_at FROM p_auction.slot WHERE id = $1")
+            .bind(&slot_id)
+            .fetch_one(&pool)
+            .await
+            .expect("the slot");
+    let rfc3339 = |at: OffsetDateTime| {
+        at.format(&time::format_description::well_known::Rfc3339)
+            .expect("an instant formats")
+    };
+    assert_eq!(
+        event.data["slot_window"],
+        serde_json::json!({ "start": rfc3339(window.0), "end": rfc3339(window.1) })
+    );
 }
 
 /// The boundary, from the wrong side of it.

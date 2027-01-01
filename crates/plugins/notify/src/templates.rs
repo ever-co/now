@@ -477,6 +477,107 @@ pub fn block_ended_for_seller(entry: &Entry, slot: &str, closes: &str, escrow: b
     )
 }
 
+/// Why a purchased block will not happen, as `time.slot_cancelled` says it in `why`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cancelled {
+    /// The buyer called it off before it started, and the whole charge is refunded.
+    ByBuyer,
+    /// The payment's capture was declined or failed for good, so no money moved.
+    PaymentDeclined,
+}
+
+/// The money sentence for a block whose payment was declined, per side.
+///
+/// Like [`no_refund_owed`], it reads no movement: there is none to read. The event is published
+/// only on the rail's own answer that the capture failed, never on a capture still unanswered, so
+/// "no money was taken" is that answer and not a guess.
+#[must_use]
+pub fn payment_declined(role: Role, charged: Money) -> String {
+    let sum = money(charged);
+    match role {
+        Role::Seller => format!(
+            "The buyer's payment of {sum} did not go through. No money was taken, so no payout \
+             comes from this sale."
+        ),
+        _ => format!(
+            "Your payment of {sum} did not go through. No money was taken, and you owe nothing for \
+             this booking."
+        ),
+    }
+}
+
+/// N11, buyer's half — the block will not happen.
+///
+/// `money_state` is [`ever_now_core::MoneyPosition::line`] for a cancellation and
+/// [`payment_declined`] for a declined payment.
+#[must_use]
+pub fn slot_cancelled_for_buyer(
+    entry: &Entry,
+    seller: &str,
+    slot: &str,
+    why: Cancelled,
+    money_state: &str,
+    web_url: &str,
+) -> Mail {
+    let (subject, happened) = match why {
+        Cancelled::ByBuyer => (
+            format!("You cancelled your time with {seller}: {slot}"),
+            format!("You cancelled this booking with {seller} before it started."),
+        ),
+        Cancelled::PaymentDeclined => (
+            format!("Your booking with {seller} is cancelled: {slot}"),
+            format!("This booking with {seller} is cancelled, because it was never paid for."),
+        ),
+    };
+    let market = ever_now_core::profile_url(web_url, seller);
+    render(
+        entry,
+        subject,
+        format!(
+            "{happened}\n\nThe slot: {slot}.\n\n{money_state}\n\n\
+             {seller}'s page: {market}\n\
+             Your purchases: {web_url}/dashboard?view=purchases\n"
+        ),
+    )
+}
+
+/// N11, seller's half — the hour they were keeping is theirs again.
+///
+/// It does not say the hour is back on sale: only the last booked hour of a queue goes back to it,
+/// and this mail cannot know which one this was. `money_state` is
+/// [`ever_now_core::MoneyPosition::counterparty_refund_line`] for a cancellation and
+/// [`payment_declined`] for a declined payment.
+///
+/// A declined payment can be known after the block started, so that half never says the time is
+/// still ahead.
+#[must_use]
+pub fn slot_cancelled_for_seller(
+    entry: &Entry,
+    slot: &str,
+    why: Cancelled,
+    money_state: &str,
+    web_url: &str,
+) -> Mail {
+    let happened = match why {
+        Cancelled::ByBuyer => {
+            "The buyer cancelled this slot before it started, which is free for them. You do not \
+             need to keep the time, and no payout comes from this sale."
+        }
+        Cancelled::PaymentDeclined => {
+            "This sale is cancelled, because it was never paid for. If you have not given the time \
+             yet, you do not need to."
+        }
+    };
+    render(
+        entry,
+        format!("Your sold slot is cancelled: {slot}"),
+        format!(
+            "{happened}\n\nThe slot: {slot}.\n\n{money_state}\n\n\
+             Your sales: {web_url}/dashboard?view=sales\n"
+        ),
+    )
+}
+
 /// N2 — what a rank claim bought, told to the person who paid for it.
 ///
 /// # The purchase that mailed nobody
@@ -680,6 +781,21 @@ mod tests {
                 charged(),
                 charged(),
                 true,
+                "https://ever.test",
+            ),
+            ("time.slot_cancelled", Role::Buyer) => super::slot_cancelled_for_buyer(
+                entry,
+                "maria",
+                slot,
+                super::Cancelled::ByBuyer,
+                &line,
+                "https://ever.test",
+            ),
+            ("time.slot_cancelled", Role::Seller) => super::slot_cancelled_for_seller(
+                entry,
+                slot,
+                super::Cancelled::ByBuyer,
+                &MoneyPosition::Accepted.counterparty_refund_line(charged()),
                 "https://ever.test",
             ),
             ("time.slot_ended", Role::Buyer) => super::block_ended_for_buyer(

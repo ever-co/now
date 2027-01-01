@@ -1649,6 +1649,161 @@ async fn a_block_end_with_no_deadline_mails_nobody() {
     );
 }
 
+/// The `time.slot_cancelled` body the engine publishes, for one pair of accounts.
+fn cancellation(seller: &str, buyer: &str, slot: &str, why: &str, key: &str) -> serde_json::Value {
+    serde_json::json!({
+        "schema_version": 2,
+        "slot": slot,
+        "slot_id": slot,
+        "seller": seller,
+        "buyer": buyer,
+        "charged_minor": 6_300,
+        "currency": "USD",
+        "outcome": "cancelled",
+        "why": why,
+        "movement_key": key,
+        "slot_window": { "start": "2026-09-01T15:00:00Z", "end": "2026-09-01T16:00:00Z" },
+    })
+}
+
+/// N11 — the buyer cancels a booked hour: both sides are told which hour, and each reads the
+/// refund's own position in their own words, never an arrival the rail has not reported.
+#[tokio::test]
+async fn a_cancelled_hour_tells_both_sides_which_hour_and_where_the_refund_is() {
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+
+    let buyer_email = format!("{}@example.test", unique("offbuyer"));
+    let seller_email = format!("{}@example.test", unique("offseller"));
+    let seller = unique("calledoff");
+    let slot = unique("off-slot");
+    let buyer = insert_account(&mut conn, &buyer_email, None).await;
+    insert_account(&mut conn, &seller_email, Some(&seller)).await;
+    let key = format!("money.refund_committed|auction:{slot}:buyer-cancel-refund");
+
+    let event = insert_event(
+        &mut conn,
+        "time.slot_cancelled",
+        cancellation(&seller, &buyer, &slot, "buyer_cancelled", &key),
+    )
+    .await;
+    drain_until_done(&mut conn, &event).await;
+
+    let (buyer_subject, buyer_body) = one_mail(&mut conn, &buyer_email).await;
+    let (seller_subject, seller_body) = one_mail(&mut conn, &seller_email).await;
+    for text in [&buyer_subject, &buyer_body, &seller_subject, &seller_body] {
+        assert!(text.contains("2026-09-01 15:00–16:00 UTC"), "{text}");
+        assert!(
+            !text.contains(&slot),
+            "a raw slot id reached a reader: {text}"
+        );
+    }
+    assert!(
+        buyer_body.contains("You were charged $63.00")
+            && buyer_body.contains("The refund has not been sent yet."),
+        "{buyer_body}"
+    );
+    assert!(
+        seller_body.contains("do not need to keep the time"),
+        "{seller_body}"
+    );
+    assert!(
+        seller_body.contains("The buyer is owed the full $63.00"),
+        "{seller_body}"
+    );
+
+    // The same fact carried by a second outbox row tells nobody twice.
+    let again = insert_event(
+        &mut conn,
+        "time.slot_cancelled",
+        cancellation(&seller, &buyer, &slot, "buyer_cancelled", &key),
+    )
+    .await;
+    drain_until_done(&mut conn, &again).await;
+    assert_eq!(mail_count(&mut conn, &buyer_email).await, 1);
+    assert_eq!(mail_count(&mut conn, &seller_email).await, 1);
+}
+
+/// N11 — the payment was declined: no refund exists, so this is the only mail either side gets, and
+/// it speaks of no refund.
+#[tokio::test]
+async fn a_declined_payment_tells_both_sides_and_promises_no_refund() {
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+
+    let buyer_email = format!("{}@example.test", unique("decbuyer"));
+    let seller_email = format!("{}@example.test", unique("decseller"));
+    let seller = unique("declined");
+    let slot = unique("dec-slot");
+    let buyer = insert_account(&mut conn, &buyer_email, None).await;
+    insert_account(&mut conn, &seller_email, Some(&seller)).await;
+
+    let event = insert_event(
+        &mut conn,
+        "time.slot_cancelled",
+        cancellation(
+            &seller,
+            &buyer,
+            &slot,
+            "capture_declined",
+            "money.captured|auction:bid:k:capture",
+        ),
+    )
+    .await;
+    drain_until_done(&mut conn, &event).await;
+
+    let (_, buyer_body) = one_mail(&mut conn, &buyer_email).await;
+    let (_, seller_body) = one_mail(&mut conn, &seller_email).await;
+    assert!(
+        buyer_body.contains("Your payment of $63.00 did not go through"),
+        "{buyer_body}"
+    );
+    assert!(
+        seller_body.contains("The buyer's payment of $63.00 did not go through"),
+        "{seller_body}"
+    );
+    for body in [&buyer_body, &seller_body] {
+        assert!(body.contains("2026-09-01 15:00–16:00 UTC"), "{body}");
+        assert!(!body.to_lowercase().contains("refund"), "{body}");
+    }
+}
+
+/// A body that cannot name the hour, or gives a reason this build does not know, mails nobody.
+#[tokio::test]
+async fn a_cancellation_that_cannot_be_explained_mails_nobody() {
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+
+    let buyer_email = format!("{}@example.test", unique("vague"));
+    let seller = unique("vagueseller");
+    let buyer = insert_account(&mut conn, &buyer_email, None).await;
+    let known = cancellation(
+        &seller,
+        &buyer,
+        &unique("vague-slot"),
+        "buyer_cancelled",
+        "k",
+    );
+
+    let mut no_window = known.clone();
+    no_window
+        .as_object_mut()
+        .expect("an object")
+        .remove("slot_window");
+    let mut unknown_why = known.clone();
+    unknown_why["why"] = serde_json::json!("seller_cancelled");
+    for data in [no_window, unknown_why] {
+        let event = insert_event(&mut conn, "time.slot_cancelled", data).await;
+        drain_until_done(&mut conn, &event).await;
+        assert_eq!(mail_count(&mut conn, &buyer_email).await, 0);
+    }
+
+    // The control: the same body, whole, does reach the same buyer.
+    let event = insert_event(&mut conn, "time.slot_cancelled", known).await;
+    drain_until_done(&mut conn, &event).await;
+    assert_eq!(mail_count(&mut conn, &buyer_email).await, 1);
+}
+
 /// N2 — the rank claim tells the person who paid for it.
 ///
 /// # The purchase that mailed nobody

@@ -45,6 +45,9 @@
       "enum": ["buyer_cancelled", "capture_declined"],
       "description": "buyer_cancelled: the buyer called the block off before its start, and the whole charge is refunded. capture_declined: the payment's capture was declined or failed for good, so the block was never paid for and no money moved (a capture whose outcome is unknown is not cancelled until it is known). Absent from a body written before it existed, which is a buyer's cancellation. outcome stays cancelled for both, so a consumer of version 1 reads either unchanged."
     },
+    "slot_window": {
+      "$ref": "#/$defs/window"
+    },
     "schema_version": {
       "type": "integer",
       "minimum": 2,
@@ -57,6 +60,23 @@
     }
   },
   "$defs": {
+    "datetime": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "window": {
+      "type": "object",
+      "description": "A purchased block: when it starts and when it ends.",
+      "required": ["start", "end"],
+      "properties": {
+        "start": {
+          "$ref": "#/$defs/datetime"
+        },
+        "end": {
+          "$ref": "#/$defs/datetime"
+        }
+      }
+    },
     "currency": {
       "type": "string",
       "minLength": 3,

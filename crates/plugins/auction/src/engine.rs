@@ -1661,9 +1661,14 @@ pub fn cancellation_refund_money(pending: &PendingRelease) -> DisplacedMoney {
 /// Both parties need it, so it names both, and it carries `movement_key` for the same reason the
 /// upheld branch does: the fan-out reads where the refund actually is from the movement, because
 /// the ruling is a decision about the record and where the money stands belongs to the rail
-/// (D97 §2, D76 c.3).
+/// (D97 §2, D76 c.3). `slot_window` names the hour that will not happen, for the mail to both sides
+/// (catalogue N11): a slot id tells a person nothing.
 #[must_use]
-pub fn decide_buyer_cancellation(pending: &PendingRelease) -> Effects {
+pub fn decide_buyer_cancellation(
+    pending: &PendingRelease,
+    started: OffsetDateTime,
+    ended: OffsetDateTime,
+) -> Effects {
     Effects::none()
         .money(MoneyCommand::Refund {
             capture_id: pending.capture_ref.clone(),
@@ -1685,6 +1690,7 @@ pub fn decide_buyer_cancellation(pending: &PendingRelease) -> Effects {
                 "outcome": "cancelled",
                 "why": "buyer_cancelled",
                 "movement_key": cancellation_refund_money(pending).movement_key(),
+                "slot_window": { "start": wire(started), "end": wire(ended) },
             }),
         ))
 }
@@ -1701,7 +1707,11 @@ pub fn decide_buyer_cancellation(pending: &PendingRelease) -> Effects {
 /// names its refund: the movement whose position says where the money is, which here is "it never
 /// left the buyer" (`failed`).
 #[must_use]
-pub fn decide_capture_declined(pending: &PendingRelease) -> Effects {
+pub fn decide_capture_declined(
+    pending: &PendingRelease,
+    started: OffsetDateTime,
+    ended: OffsetDateTime,
+) -> Effects {
     Effects::none().event(PendingEvent::new(
         format!("seller/{}", pending.seller),
         SLOT_CANCELLED,
@@ -1716,6 +1726,7 @@ pub fn decide_capture_declined(pending: &PendingRelease) -> Effects {
             "outcome": "cancelled",
             "why": "capture_declined",
             "movement_key": capture_movement_key(&pending.capture_ref),
+            "slot_window": { "start": wire(started), "end": wire(ended) },
         }),
     ))
 }
@@ -1920,7 +1931,9 @@ mod tests {
             charged: usd(6_300),
             capture_ref: "bid:k1:capture".to_owned(),
         };
-        let cancelled = refund_key(&decide_buyer_cancellation(&pending));
+        let start = time::macros::datetime!(2026-09-20 14:00 UTC);
+        let end = start + time::Duration::hours(1);
+        let cancelled = refund_key(&decide_buyer_cancellation(&pending, start, end));
         assert_eq!(
             sale_refund(&cancelled),
             Some((pending.slot_id.as_str(), SaleRefund::Cancellation))

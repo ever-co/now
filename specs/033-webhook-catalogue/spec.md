@@ -285,6 +285,8 @@ A refused money-back request moves no money and emits nothing.
   version 1 (`contracts/events/validate-events.cjs` refuses a v2 fixture v1 rejects). A `time.slot_ended`
   for a captured block is published however late its job runs; one whose capture has not answered by the
   refusal window's close is told neither.
+  Both bodies carry the additive `slot_window` (`{start, end}`), the booked block as the store has it, so a
+  subscriber can name the hour that will not happen without a second read.
 - **FR-012** `time.slot_started` (new) MUST be published by a `slot.started` job due at `slot.start`,
   carrying `{schema_version, slot_id, sale, seller, seller_handle, buyer, slot{start,end},
   scheduled_start, workspace_id | null, managed_by | null}`; a slot cancelled before its start publishes
