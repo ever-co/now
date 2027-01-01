@@ -1226,6 +1226,41 @@ async fn an_upheld_ruling_reads_the_rail_and_words_it_per_side() {
     );
 }
 
+/// Hours paid out as they are used come back without the part the seller was already sent, so both
+/// mails name what goes back and never what was charged.
+#[tokio::test]
+async fn an_upheld_ruling_on_used_hours_names_the_part_that_goes_back() {
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+
+    let seller_email = format!("{}@example.test", unique("part-seller"));
+    let buyer_email = format!("{}@example.test", unique("part-buyer"));
+    let seller_handle = unique("partseller");
+    insert_account(&mut conn, &seller_email, Some(&seller_handle)).await;
+    let buyer_id = insert_account(&mut conn, &buyer_email, None).await;
+    let ruled = insert_event(
+        &mut conn,
+        "escrow.resolved",
+        serde_json::json!({
+            "slot": unique("part-slot"),
+            "seller": seller_handle,
+            "buyer": buyer_id,
+            "charged_minor": 30_450,
+            "refunded_minor": 24_360,
+            "currency": "USD",
+            "outcome": "refunded",
+        }),
+    )
+    .await;
+    drain_until_done(&mut conn, &ruled).await;
+
+    for email in [&buyer_email, &seller_email] {
+        let (_, body) = one_mail(&mut conn, email).await;
+        assert!(body.contains("$243.60"), "{body}");
+        assert!(!body.contains("$304.50"), "{body}");
+    }
+}
+
 /// A refusal that did NOT stand states the absence of a refund — and no position at all.
 ///
 /// There is no movement on this branch, so there is nothing to look up and nothing may be claimed.

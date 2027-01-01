@@ -1250,7 +1250,7 @@ const EVENT_CATALOGUE: readonly CatalogueRow[] = [
     type: "escrow.resolved",
     version: 2,
     topic: "seller/{handle}",
-    what: "A dispute was resolved: released to the seller, or refunded to the buyer.",
+    what: "A dispute was resolved: released to the seller, or refunded to the buyer. refunded_minor says how much of the charge goes back: all of it for a block; for hours paid out as they are used, what had not been sent to the seller.",
     public: "nothing",
   },
   {
