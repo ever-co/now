@@ -49,6 +49,7 @@ pub mod sessions;
 pub mod store;
 pub mod sweep;
 pub mod transfers;
+pub mod usage;
 pub mod voids;
 
 use std::sync::Arc;

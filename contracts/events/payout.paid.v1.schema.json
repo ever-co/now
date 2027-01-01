@@ -52,7 +52,7 @@
     "lines": {
       "type": "array",
       "minItems": 1,
-      "description": "What the amount paid for, one line per slot today; they sum to amount_minor, so there is always at least one.",
+      "description": "What the amount paid for; they sum to amount_minor, so there is always at least one.",
       "items": {
         "type": "object",
         "required": ["slot_id", "sale", "kind", "minutes", "amount_minor"],
@@ -67,12 +67,16 @@
           },
           "kind": {
             "enum": ["sale", "trial_fee", "usage", "adjustment", "refund_clawback"],
-            "description": "sale, a sold block's net; trial_fee, a trial's verification fee; usage, a pool's reported minutes; adjustment and refund_clawback, corrections. Only sale and adjustment are written today."
+            "description": "sale, a sold block's net; trial_fee, a trial's verification fee; usage, minutes of a pool: one accepted report's, or what was left when the pool expired; adjustment and refund_clawback, corrections, an adjustment with a report_id being minutes a later report took back. trial_fee and refund_clawback are not written today."
           },
           "minutes": {
             "type": ["integer", "null"],
             "minimum": 0,
             "description": "The minutes a usage line pays for; null otherwise."
+          },
+          "report_id": {
+            "type": ["string", "null"],
+            "description": "The usage report a usage line pays for or an adjustment corrects, as its acknowledgement names it. Null for a line no report caused, such as the minutes nobody used before the pool expired. Absent on events written before pools existed."
           },
           "amount_minor": {
             "type": "integer",

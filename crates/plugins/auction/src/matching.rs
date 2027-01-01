@@ -244,6 +244,7 @@ async fn read_terms(conn: &mut PgConnection, sellers: &[String]) -> Result<HashM
             },
             // Not read here either: no filter asks about trials.
             trial_hours: None,
+            settlement: crate::pool::Settlement::Block,
             seller: seller.clone(),
             block: Duration::nanoseconds(row.try_get("block_nanos").map_err(upstream)?),
             floor: Money::from_minor(row.try_get("floor_minor").map_err(upstream)?, money),

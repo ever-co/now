@@ -370,6 +370,9 @@ impl PublicProjection {
         // A payout to the seller of record (spec 033 FR-016): an account, its money and its
         // workspace — nothing of it is public.
         .publishing("payout.paid", &[])
+        // A usage report (spec 039 FR-024a): what one buyer's hours went to, which is the seller's
+        // and that buyer's business alone.
+        .publishing("usage.accepted", &[])
         // A trial application (spec 033 FR-017, emitted by spec 040): an applicant's work
         // e-mail, company and answers, given to ONE seller. Classified before it is written,
         // and silent.
@@ -800,6 +803,7 @@ mod tests {
             // ahead of their emitter).
             "listing.updated",
             "payout.paid",
+            "usage.accepted",
             "trial.applied",
             "trial.approved",
             "trial.declined",
@@ -812,14 +816,15 @@ mod tests {
                 "{event_type} would publish an empty payload"
             );
         }
-        // 29: the ten base types, the three refund-lifecycle types, the contact exchange, the
+        // 30: the ten base types, the three refund-lifecycle types, the contact exchange, the
         // relay message, D5's revealed feedback pair, D114's `earnings.settled`, spec 033's five
         // silent lifecycle types, spec 041's `gauzy.needs_credentials`, and spec 033 phase B's
-        // `listing.updated`, `payout.paid` and the four trial types. The number is asserted
+        // `listing.updated`, `payout.paid` and the four trial types, and spec 039's
+        // `usage.accepted`. The number is asserted
         // rather than derived so that adding a type without classifying it here is a failing test
         // rather than a silent public field — and it must stay an EQUALITY. A `>=` would keep
         // passing while the very thing it guards went unclassified.
-        assert_eq!(projection.len(), 29, "the table above is the whole table");
+        assert_eq!(projection.len(), 30, "the table above is the whole table");
 
         // The moderation pair is classified AND silent, which is a different thing from being
         // unclassified. Without this the assertions above would pass just as happily if somebody

@@ -13,7 +13,7 @@ use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive as _;
 use serde_json::json;
 use sqlx::PgConnection;
-use time::OffsetDateTime;
+use time::{Duration, OffsetDateTime};
 
 use crate::engine::{
     self, AuctionPolicy, BidOutcome, BidRequest, CloseOutcome, IdleListing, Lane, OpenAuction,
@@ -21,7 +21,7 @@ use crate::engine::{
 };
 use crate::fixed::{Offer, PricedOffer};
 use crate::operator::{self, Holder, StartRule, Window};
-use crate::{floor, store};
+use crate::{floor, pool, store};
 
 /// The version of the field set a bid's fingerprint covers.
 ///
@@ -318,6 +318,7 @@ async fn place_buy_now(
                         release_at,
                     },
                     trial: None,
+                    pool: false,
                 },
             )
             .await?;
@@ -742,6 +743,7 @@ pub async fn close_due(
                         release_at,
                     },
                     trial: None,
+                    pool: false,
                 },
             )
             .await?;
@@ -842,6 +844,9 @@ pub struct FrozenQuote {
     pub offer: PricedOffer,
     /// The buyer fee quoted from the buyer's month at quote time (D115).
     pub buyer_fee: Money,
+    /// Whether the buyer was sold a block or hours that expire (spec 039): what they were shown is
+    /// what they get, whatever the seller has chosen since.
+    pub settlement: pool::Settlement,
 }
 
 /// A purchase of one offer of a fixed-price listing (spec 037 FR-011, FR-012).
@@ -858,6 +863,16 @@ pub struct Purchase {
     pub rail_hold: Option<String>,
     /// The checkout's frozen quote; `None` on the direct lane, priced from the listing now.
     pub frozen: Option<FrozenQuote>,
+}
+
+/// What the composition root knows of a seller and this plugin does not: it reads no profile table and
+/// no account (D70).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SellerFacts<'a> {
+    /// How many sales the seller takes side by side (FR-017).
+    pub concurrency: i32,
+    /// The workspace that owns the account, which is the one that reports its used hours (spec 039).
+    pub workspace: Option<&'a str>,
 }
 
 /// Where a purchase would start: the lane, the instant, and the operator window it books.
@@ -978,8 +993,11 @@ pub fn priced_offer(
 ///
 /// Serialised per seller by the listing row lock, like every sale: two buyers racing for the last
 /// free lane decide one after the other and get different starts, so no lane ever holds two
-/// overlapping sales (FR-015, US3.3). `concurrency` is the seller's, read by the composition root
-/// from the profiles plugin and handed in — this plugin reads no profile table (FR-017).
+/// overlapping sales (FR-015, US3.3). `facts` are read by the composition root and handed in.
+///
+/// On a listing paid out as its hours are used, the sale's pool is written in this same transaction
+/// (spec 039 FR-003). A seller who has left the workspace that would report those hours sells none of
+/// them: the money could never be paid out as the listing says.
 ///
 /// A replay of the same key with the same body returns the stored answer and moves nothing; the
 /// same key with a different body is refused (`idempotency_mismatch`). A refusal claims no key.
@@ -994,7 +1012,7 @@ pub async fn place_purchase(
     purchase: &Purchase,
     now: OffsetDateTime,
     policy: &AuctionPolicy,
-    concurrency: i32,
+    facts: SellerFacts<'_>,
 ) -> Result<Placed> {
     let Some(listing) = store::lock_listing(conn, seller).await? else {
         return Err(EverNowError::not_found(format!(
@@ -1035,7 +1053,18 @@ pub async fn place_purchase(
             return Ok(reject(reason));
         }
     };
-    let start = match purchase_start(conn, &listing, now, concurrency, Some(own), true).await? {
+    let settlement = purchase
+        .frozen
+        .map_or(listing.settlement, |frozen| frozen.settlement);
+    let pool = match sold_pool(settlement, facts.workspace) {
+        Ok(pool) => pool,
+        Err(reason) => {
+            operator::release(conn, own, now).await?;
+            return Ok(reject(reason.to_owned()));
+        }
+    };
+    let found = purchase_start(conn, &listing, now, facts.concurrency, Some(own), true).await?;
+    let start = match found {
         Ok(start) => start,
         Err(no_start) => {
             operator::release(conn, own, now).await?;
@@ -1048,10 +1077,12 @@ pub async fn place_purchase(
     let terms = engine::PurchaseTerms {
         seller: seller.to_owned(),
         paused: listing.paused,
-        escrow: listing.escrow,
+        // A quote frozen for a pool stays one, even if the listing has gone to "paid after work" since.
+        escrow: listing.escrow && pool.is_none(),
         start: start.start,
         operator_start: start.window.is_some(),
         billing_mode: listing.pricing.billing_mode,
+        pool: pool.as_ref().map(|(terms, _)| terms.clone()),
     };
     let request = engine::PurchaseRequest {
         buyer: purchase.buyer.clone(),
@@ -1071,9 +1102,32 @@ pub async fn place_purchase(
         offer,
         start,
         billing_mode: listing.pricing.billing_mode,
+        pool,
         fingerprint: &fingerprint,
     };
     book_purchase(conn, &sold, decision, now).await
+}
+
+/// The pool a sale becomes and the workspace that reports its hours, `None` for a block, or why it
+/// cannot be sold.
+///
+/// # Errors
+/// The sentence the buyer reads.
+pub fn sold_pool(
+    settlement: pool::Settlement,
+    workspace: Option<&str>,
+) -> std::result::Result<Option<(pool::Terms, &str)>, &'static str> {
+    let pool::Settlement::Pool { validity_days } = settlement else {
+        return Ok(None);
+    };
+    let workspace = workspace.ok_or(
+        "this seller's hours are paid out as they are used, and nobody reports them any more",
+    )?;
+    let terms = pool::Terms {
+        id: ulid::Ulid::new().to_string(),
+        validity_days,
+    };
+    Ok(Some((terms, workspace)))
 }
 
 /// A purchase the engine sold, on its way to the books.
@@ -1083,6 +1137,7 @@ struct Sold<'a> {
     offer: PricedOffer,
     start: PurchaseStart,
     billing_mode: Option<crate::fixed::BillingMode>,
+    pool: Option<(pool::Terms, &'a str)>,
     fingerprint: &'a str,
 }
 
@@ -1106,15 +1161,7 @@ async fn book_purchase(
         ));
     };
     let slot_id = store::new_slot_id();
-    let response = purchase_response(
-        &slot_id,
-        &sold.offer,
-        charged,
-        release_at,
-        slot,
-        sold.start.lane,
-        sold.billing_mode,
-    );
+    let response = purchase_response(&slot_id, sold, charged, release_at, slot);
     if let KeyTaken::Replay(stored) = take_key_as(
         conn,
         sold.seller,
@@ -1146,33 +1193,50 @@ async fn book_purchase(
                 release_at,
             },
             trial: None,
+            pool: sold.pool.is_some(),
         },
         sold.start.lane,
     )
     .await?;
+    let mut effects = with_slot_id(&decision.effects, &slot_id);
+    if let Some((terms, workspace_id)) = &sold.pool {
+        pool::create(
+            conn,
+            &pool::NewPool {
+                id: &terms.id,
+                slot_id: &slot_id,
+                workspace_id,
+                buyer: &sold.purchase.buyer,
+                price: sold.offer.price,
+                buyer_fee: charged.checked_sub(sold.offer.price)?,
+                unit: pool::unit_of(sold.billing_mode),
+                length: sold.offer.length,
+                starts_at: slot.start,
+                expires_at: slot.end,
+            },
+        )
+        .await?;
+        effects = effects.job(pool::expire_job(sold.seller, &slot_id, slot.end));
+    }
     if let Some(window) = sold.start.window {
         let own = Holder::Checkout(&sold.purchase.idempotency_key);
         operator::book(conn, sold.seller, window, &slot_id, Some(own), now).await?;
     }
-    Ok(Placed {
-        effects: with_slot_id(&decision.effects, &slot_id),
-        response,
-    })
+    Ok(Placed { effects, response })
 }
 
 /// The answer to a purchase that sold, exactly as a replay of its key will receive it again: the
 /// quote it was charged by — list price, hours or block, discount, price, buyer fee, total — the
-/// start before payment (D36), and D89's line (FR-011, FR-014, FR-026).
+/// start before payment (D36), and D89's line (FR-011, FR-014, FR-026), or the pool's own.
 fn purchase_response(
     slot_id: &str,
-    offer: &PricedOffer,
+    sold: &Sold<'_>,
     charged: Money,
     release_at: Option<OffsetDateTime>,
     slot: engine::SlotCommitment,
-    lane: i16,
-    billing_mode: Option<crate::fixed::BillingMode>,
 ) -> serde_json::Value {
-    json!({
+    let offer = &sold.offer;
+    let mut response = json!({
         "outcome": "won",
         "slot_id": slot_id,
         "offer": offer.offer.token(),
@@ -1191,11 +1255,18 @@ fn purchase_response(
         "release_at": release_at.map(engine::wire),
         "starts_at": engine::wire(slot.start),
         "slot": slot,
-        "lane": lane,
-        "billing_mode": billing_mode.map(crate::fixed::BillingMode::token),
+        "lane": sold.start.lane,
+        "billing_mode": sold.billing_mode.map(crate::fixed::BillingMode::token),
         "settlement": "block",
         "block_is_what_you_bought": crate::fixed::BLOCK_IS_WHAT_YOU_BOUGHT,
-    })
+    });
+    if let Some((terms, _)) = &sold.pool {
+        response["settlement"] = json!("pool");
+        response["pool_id"] = json!(terms.id);
+        response["expires_at"] = json!(engine::wire(slot.end));
+        response["block_is_what_you_bought"] = json!(pool::unused_hours_line(slot.end));
+    }
+    response
 }
 
 /// What a fixed-price listing offers, priced, with when each would start (FR-025).
@@ -1219,6 +1290,16 @@ async fn fixed_price_market(
         }
         None => Vec::new(),
     };
+    // A pool's slot ends on the last day its hours can be used, whichever offer was taken.
+    let valid_for = listing
+        .settlement
+        .validity_days()
+        .map(|days| Duration::days(i64::from(days)));
+    let unused_hours = match (valid_for, start.as_ref()) {
+        (Some(valid_for), Ok(start)) => pool::unused_hours_line(start.start + valid_for),
+        (Some(_), Err(_)) => pool::UNUSED_HOURS_EXPIRE.to_owned(),
+        (None, _) => crate::fixed::BLOCK_IS_WHAT_YOU_BOUGHT.to_owned(),
+    };
     let mut rendered = Vec::with_capacity(offers.len());
     for offer in &offers {
         let mut value = offer.to_json(minimum);
@@ -1226,7 +1307,7 @@ async fn fixed_price_market(
         value["charged_at_price_minor"] = json!(policy.charged_for(offer.price)?.minor());
         value["slot"] = json!(start.as_ref().ok().map(|start| engine::SlotCommitment {
             start: start.start,
-            end: start.start + offer.length,
+            end: start.start + valid_for.unwrap_or(offer.length),
         }));
         if listing.paused {
             value["available"] = json!(false);
@@ -1234,8 +1315,7 @@ async fn fixed_price_market(
         }
         rendered.push(value);
     }
-    // Every listing settles by block until Feature 039 gives it a settlement (`settlement` below).
-    let billing = crate::fixed::billing_json(listing.pricing.billing_mode, false);
+    let billing = crate::fixed::billing_json(listing.pricing.billing_mode, valid_for.is_some());
     Ok(json!({
         "seller": listing.seller,
         "mode": if listing.paused { "paused" } else { "fixed_price" },
@@ -1251,13 +1331,15 @@ async fn fixed_price_market(
         // The next start of the one-block offer, from the earliest lane (FR-016); every offer
         // carries its own slot from the same start.
         "slot": start.as_ref().ok().filter(|_| !listing.paused).map(|start| {
-            engine::SlotCommitment { start: start.start, end: start.start + listing.block }
+            let end = start.start + valid_for.unwrap_or(listing.block);
+            engine::SlotCommitment { start: start.start, end }
         }),
         "lanes": concurrency.max(1),
         "billing_mode": listing.pricing.billing_mode.map(crate::fixed::BillingMode::token),
         "billing": billing,
-        "settlement": "block",
-        "block_is_what_you_bought": crate::fixed::BLOCK_IS_WHAT_YOU_BOUGHT,
+        "settlement": listing.settlement.token(),
+        "pool_validity_days": listing.settlement.validity_days(),
+        "block_is_what_you_bought": unused_hours,
         "start_rule": listing.start_rule.token(),
         "starts_kind": if listing.start_rule == StartRule::Queue { "queue" } else { "operator_slot" },
         "no_start": start.err(),
@@ -1668,7 +1750,7 @@ pub async fn dispute_release(
     // before the column existed, and the two agree by construction.
     let closes = slot
         .release_at
-        .unwrap_or_else(|| window.end + engine::release_window(window.block));
+        .unwrap_or_else(|| window.end + engine::release_window(window.bought));
     if now > closes {
         return Err(EverNowError::invalid(format!(
             "the window to tell us the time was not given closed at {closes}"
@@ -1758,9 +1840,17 @@ pub async fn cancel_before_start(
              block ends."
         )));
     }
+    // A pool credits its seller only as its hours are used (spec 039 FR-021), so one with none used is
+    // in the buyer's hands whole, as a sale behind the escrow gate is.
+    let pool = pool::of_slot(conn, slot_id).await?;
+    if pool.as_ref().is_some_and(|pool| pool.drawn_minutes > 0) {
+        return Err(EverNowError::invalid(
+            "hours of this sale have been used already, so it cannot be cancelled whole",
+        ));
+    }
     // `release_at` is set only where a gate DEFERS the settle, so its absence means the seller was
     // already credited at the moment of sale.
-    if slot.release_at.is_none() {
+    if slot.release_at.is_none() && pool.is_none() {
         return Err(EverNowError::invalid(
             "this sale paid the seller when it was made, so cancelling it has to reverse their \
              credit as well as refund you, and that reversal is not built. \
@@ -1780,6 +1870,7 @@ pub async fn cancel_before_start(
     // the listing lock, which a purchase takes BEFORE the windows, so both paths lock in one order.
     store::give_back_queue_time(conn, slot_id).await?;
     operator::release_booking(conn, slot_id, db_now).await?;
+    pool::end_without_use(conn, slot_id, db_now).await?;
     Ok(Placed {
         effects: engine::decide_buyer_cancellation(&slot.pending, start, window.end),
         response: json!({ "outcome": "cancelled", "slot_id": slot_id }),
@@ -1812,9 +1903,15 @@ pub async fn cancel_before_start(
 ///   exactly what the shipped checkout copy promises while `REFUSAL_REFUND_IS_AUTOMATIC` is
 ///   false.
 ///
+/// # A pool is neither lane
+///
+/// Its seller is credited as its hours are used (spec 039), so a pool nobody has drawn from is in the
+/// buyer's hands whole and an upheld refusal refunds it like an escrow sale's. One that has paid a part
+/// out needs that part reversed, which is not built. A dismissal credits nothing: the pool goes on.
+///
 /// # Errors
 /// [`EverNowError::NotFound`] for an unknown slot; [`EverNowError::Invalid`] when the gate is not
-/// disputed, or when upholding a refusal on a sale that settled at sale;
+/// disputed, or when upholding a refusal on a sale that settled at sale or paid a part out;
 /// [`EverNowError::Upstream`] on storage failure.
 pub async fn resolve_dispute(
     conn: &mut PgConnection,
@@ -1839,8 +1936,16 @@ pub async fn resolve_dispute(
     // `release_at` is written only where a gate DEFERS the settle (`engine::decide_buy_now` sets
     // it on the escrow lane and leaves it null on the other). `set_release_state` never touches
     // the column, so it still says which lane this sale was on after the refusal landed.
-    let settled_at_sale = slot.release_at.is_none();
-    if upheld && settled_at_sale {
+    let deferred = slot.release_at.is_some();
+    let pool = pool::of_slot(conn, slot_id).await?;
+    if upheld && pool.as_ref().is_some_and(pool::Pool::has_paid) {
+        return Err(EverNowError::invalid(
+            "part of this sale was paid out as its hours were used, so upholding the refusal has to \
+             take that back from the seller as well as refund the buyer, and that is not built. \
+             The gate stays `disputed`, which already stops its reports and its payouts.",
+        ));
+    }
+    if upheld && !deferred && pool.is_none() {
         return Err(EverNowError::invalid(
             "this sale settled when it was made, so upholding the refusal has to reverse the \
              seller's credit as well as refund the buyer, and that reversal is not built. \
@@ -1850,11 +1955,14 @@ pub async fn resolve_dispute(
     }
     let state = if upheld { "refunded" } else { "released" };
     store::set_release_state(conn, slot_id, state, None, now).await?;
+    if upheld {
+        pool::end_without_use(conn, slot_id, now).await?;
+    }
     Ok(Placed {
-        effects: if settled_at_sale {
-            engine::decide_dismissal_after_sale_settle(&slot.pending)
-        } else {
+        effects: if upheld || deferred {
             engine::decide_resolution(&slot.pending, upheld)
+        } else {
+            engine::decide_dismissal_after_sale_settle(&slot.pending)
         },
         response: json!({ "outcome": state, "slot_id": slot_id }),
     })
@@ -1930,7 +2038,7 @@ pub async fn ended_due(conn: &mut PgConnection, capture_ref: &str) -> Result<Tim
     }
     let closes = slot
         .release_at
-        .unwrap_or_else(|| window.end + engine::release_window(window.block));
+        .unwrap_or_else(|| window.end + engine::release_window(window.bought));
     // The end follows the capture as the start does: a block whose money
     // never arrived gets no `time.slot_ended`, and so no mail offering its buyer a refusal of
     // time nobody paid for — it is cancelled instead. A capture that LANDED
@@ -1953,7 +2061,7 @@ pub async fn ended_due(conn: &mut PgConnection, capture_ref: &str) -> Result<Tim
         window.end
     } else {
         slot.release_at
-            .unwrap_or_else(|| window.end + engine::release_window(window.block))
+            .unwrap_or_else(|| window.end + engine::release_window(window.bought))
     };
     let ended = engine::decide_slot_ended(
         &slot.pending,
@@ -1989,6 +2097,7 @@ async fn void_unpaid(
     // listing lock (taken by the queue) before the windows, the order a purchase locks in.
     store::give_back_queue_time(conn, &slot.id).await?;
     operator::release_booking(conn, &slot.id, now).await?;
+    pool::end_without_use(conn, &slot.id, now).await?;
     Ok(Timing::Due(Placed {
         effects: crate::trial::named(
             engine::decide_capture_declined(
@@ -2212,6 +2321,14 @@ async fn capture_outcome(conn: &mut PgConnection, capture_ref: &str) -> Result<O
     )
 }
 
+/// Whether the money of a capture has arrived.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub(crate) async fn is_paid(conn: &mut PgConnection, capture_ref: &str) -> Result<bool> {
+    Ok(capture_outcome(conn, capture_ref).await? == Some(Capture::Landed))
+}
+
 /// What the capture behind a block says at `now`, for an announcement due inside `[from, until)`.
 /// An unanswered capture is asked again after the larger of a minute and a quarter of the time
 /// since `from`, never past `until`, and past `until` it is `Unanswered(None)`. The bound applies
@@ -2396,6 +2513,11 @@ pub async fn transfer_due(
     if let Some(key) = store::transfer_key(conn, &slot.id).await? {
         return Ok(TransferDecision::Skip {
             why: format!("already transferred as `{key}`"),
+        });
+    }
+    if pool::of_slot(conn, &slot.id).await?.is_some() {
+        return Ok(TransferDecision::Skip {
+            why: "a pool is paid out part by part, each by its own job".to_owned(),
         });
     }
     match slot.release_state.as_str() {

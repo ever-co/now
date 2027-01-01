@@ -21,7 +21,12 @@ use time::{Duration, OffsetDateTime};
 /// bug fix. What keeps the two honest is a test in `crates/plugins/wallet/tests/wallet.rs`, which
 /// already links both crates and asserts them equal — so a change to one is a red build, not a
 /// slow drift between two figures the product presents as the same number.
-pub const EARNED_ENTRY_KINDS: [&str; 2] = ["money.settled", "money.settle_reversed"];
+pub const EARNED_ENTRY_KINDS: [&str; 4] = [
+    "money.settled",
+    "money.settle_reversed",
+    "money.settled_slice",
+    "money.slice_reversed",
+];
 
 /// The entry kinds that make up "paid out": money that left toward the seller, net of what came
 /// back.
@@ -247,11 +252,14 @@ pub async fn wallet(
 ///
 /// The wallet plugin may not read `p_auction` (D21.1), and a refusal writes nothing to the ledger
 /// this module derives everything else from — so the caller composes these from the auction
-/// plugin's own `store::frozen_by_refusal` and the fee policy in force, and hands them in. Two
-/// fields, because the reconciliation needs both: *how much* is frozen, and *when it settled*, so
-/// money that is inside its payout guard AND frozen is subtracted once rather than twice.
-#[derive(Debug, Clone, Copy)]
+/// plugin's own `store::frozen_by_refusal` and the fee policy in force, and hands them in. The
+/// reconciliation needs *how much* is frozen and *when it settled*, so money that is inside its
+/// payout guard AND frozen is subtracted once rather than twice. A sale credited in parts as its hours
+/// are used (spec 039) is one of these per part, which is why each names its sale.
+#[derive(Debug, Clone)]
 pub struct Refusal {
+    /// The sale, which a seller is told the number of.
+    pub slot_id: String,
     /// The seller's NET on that sale — what the ledger actually credited `seller:{handle}`, not
     /// the bid and not the charge. Composed with the same `Money::split_rate` the applier used, so
     /// this figure and the credit it describes can never round apart.
@@ -260,20 +268,21 @@ pub struct Refusal {
     pub settled_at: OffsetDateTime,
 }
 
-/// One trial the seller has been credited the fee of. The fee is paid out counting from the trial's
-/// START (spec 040 FR-015), and only the auction plugin knows that, so the caller hands it in, as it
-/// does a [`Refusal`].
+/// One credit whose payout guard counts from a later moment than the credit itself: a trial's fee, from
+/// the trial's START (spec 040 FR-015), and used hours, from the day after their report (spec 039
+/// FR-016). Only the auction plugin knows that moment, so the caller hands it in, as it does a
+/// [`Refusal`].
 #[derive(Debug, Clone, Copy)]
-pub struct TrialFee {
-    /// The fee, as the ledger credited it.
+pub struct GuardedLater {
+    /// The seller's part, as the ledger credited it.
     pub amount_minor: i64,
     /// When that credit was posted.
     pub settled_at: OffsetDateTime,
-    /// When the trial starts.
-    pub start_at: OffsetDateTime,
+    /// When its guard starts to count.
+    pub guard_from: OffsetDateTime,
 }
 
-/// [`wallet_with`], for a caller with no trial to hand in.
+/// [`wallet_with`], for a caller with no credit guarded later to hand in.
 ///
 /// # Errors
 /// Same as [`wallet`].
@@ -286,7 +295,7 @@ pub async fn wallet_with_refusals(
     wallet_with(conn, handle, now, refusals, &[]).await
 }
 
-/// [`wallet`], plus the refusals and the trials the caller found — the read `GET /v1/my/wallet`
+/// [`wallet`], plus the refusals and the later guards the caller found — the read `GET /v1/my/wallet`
 /// performs.
 ///
 /// # Why a refusal changes `available` and not `held`
@@ -312,7 +321,7 @@ pub async fn wallet_with(
     handle: &str,
     now: OffsetDateTime,
     refusals: &[Refusal],
-    trials: &[TrialFee],
+    later: &[GuardedLater],
 ) -> Result<WalletView> {
     let tier = tier(&mut *conn, handle).await?;
     let guard = guard_hours(tier);
@@ -383,13 +392,11 @@ pub async fn wallet_with(
     // length. Treating it as the latter would let a few milliseconds of skew between this clock
     // and the database's hold money from the one seller who was promised none would be held.
     //
-    // A trial that has not started is the exception at every tier: its fee moves at the start, so
-    // "transfer at win" does not apply to it.
-    let waiting_trials = trials
-        .iter()
-        .filter(|trial| trial.start_at > cutoff && (guard == 0 || trial.settled_at <= cutoff))
-        .fold(0_i64, |sum, trial| sum.saturating_add(trial.amount_minor));
-    let inside_window = if guard == 0 { 0 } else { inside_guard }.saturating_add(waiting_trials);
+    // A credit whose guard has not started to count is the exception at every tier: a trial's fee
+    // moves at the trial's start, and used hours a day after their report, so "transfer at win" does
+    // not apply to either.
+    let waiting = guarded_later(later, cutoff, guard);
+    let inside_window = if guard == 0 { 0 } else { inside_guard }.saturating_add(waiting);
     // What the ledger still owes; a negative balance would be an over-payment to investigate, never
     // an amount to render as holdable.
     let owed = balance_minor.max(0);
@@ -420,7 +427,7 @@ pub async fn wallet_with(
         .iter()
         .fold(0_i64, |sum, refusal| sum.saturating_add(refusal.net_minor));
     let frozen_minor = frozen_total.clamp(0, owed);
-    let frozen_slots = i64::try_from(refusals.len()).unwrap_or(i64::MAX);
+    let frozen_slots = sales_of(refusals);
     // The overlap: money that is inside its payout guard AND under an open refusal. A zero guard
     // is the absence of a window (tier 2), so nothing can be inside it — the same rule
     // `inside_window` follows above, restated here rather than inferred, because a guard of zero
@@ -456,6 +463,24 @@ pub async fn wallet_with(
         tier,
         guard_hours: guard,
     })
+}
+
+/// What of `later` is still waiting and is not counted already: a credit younger than the guard is in
+/// the ledger's own sum.
+fn guarded_later(later: &[GuardedLater], cutoff: OffsetDateTime, guard: i64) -> i64 {
+    later
+        .iter()
+        .filter(|credit| credit.guard_from > cutoff && (guard == 0 || credit.settled_at <= cutoff))
+        .fold(0, |sum, credit| sum.saturating_add(credit.amount_minor))
+}
+
+/// How many sales the refusals are of.
+fn sales_of(refusals: &[Refusal]) -> i64 {
+    let sales: std::collections::HashSet<&str> = refusals
+        .iter()
+        .map(|refusal| refusal.slot_id.as_str())
+        .collect();
+    i64::try_from(sales.len()).unwrap_or(i64::MAX)
 }
 
 #[cfg(test)]

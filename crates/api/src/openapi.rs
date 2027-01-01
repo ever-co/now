@@ -920,6 +920,12 @@ pub const OPERATIONS: &[Operation] = &[
         "session-or-workspace",
     ),
     op(
+        "POST",
+        "/v1/seller-workspace/usage-reports",
+        "Reports the minutes an account worked on one day, which pays out its pools (scope usage.write).",
+        "session-or-workspace",
+    ),
+    op(
         "GET",
         "/v1/seller-workspace/trial-applications",
         "The trial applications every account of the workspace received (scope trial.decide).",

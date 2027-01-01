@@ -105,8 +105,8 @@ fn check(
                     problems.push(format!("{at}: {instance} is not {value}"));
                 }
             }
-            "properties" | "minimum" | "minLength" | "maxLength" | "format" | "minItems"
-            | "uniqueItems" => {
+            "properties" | "minimum" | "maximum" | "minLength" | "maxLength" | "format"
+            | "minItems" | "uniqueItems" => {
                 check_value(root, keyword, value, instance, at, strict, problems);
             }
             "if" => check_condition(root, keywords, value, instance, at, problems),
@@ -182,6 +182,13 @@ fn check_value(
                 && number < floor
             {
                 problems.push(format!("{at}: {number} is below {floor}"));
+            }
+        }
+        "maximum" => {
+            if let (Some(ceiling), Some(number)) = (value.as_f64(), instance.as_f64())
+                && number > ceiling
+            {
+                problems.push(format!("{at}: {number} is above {ceiling}"));
             }
         }
         "minLength" | "maxLength" => {
@@ -328,7 +335,7 @@ mod tests {
             "properties": {
                 "at": { "$ref": "#/$defs/datetime" },
                 "kind": { "enum": ["human", "agent", null] },
-                "n": { "type": ["integer", "null"], "minimum": 0 },
+                "n": { "type": ["integer", "null"], "minimum": 0, "maximum": 365 },
             },
             "$defs": { "datetime": { "type": "string", "format": "date-time" } },
         })
@@ -372,6 +379,9 @@ mod tests {
             )
             .is_empty()
         );
+        let days = |n: u32| json!({"at": "2026-10-30T12:00:00Z", "kind": "agent", "n": n});
+        assert!(validate(&schema, &days(365), true).is_empty());
+        assert!(!validate(&schema, &days(366), true).is_empty());
     }
 
     #[test]

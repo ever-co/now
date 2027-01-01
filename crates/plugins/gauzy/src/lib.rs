@@ -6,7 +6,7 @@
 //!
 //! A seller — a workspace, or an account without one — connects its Gauzy organisation with the
 //! refresh token of a dedicated connector user (OP-041-1), and maps its accounts, team members and
-//! agent instances to Gauzy employees. From then on every sold slot (and, once Feature 039 publishes
+//! agent instances to Gauzy employees. From then on every sold slot (and, as Feature 039 publishes
 //! `usage.accepted`, every accepted usage version) becomes a Gauzy manual time log under this
 //! product's source (`ever_now_gauzy_client::TIME_LOG_SOURCE`) — once, and corrected in place when a
 //! later version changes it.

@@ -9,7 +9,7 @@
 
 use ever_now_core::{Currency, EverNowError, JobSpec, Money, Result};
 use ever_now_plugin_auction::engine::TRANSFER_JOB;
-use ever_now_plugin_auction::{MANIFEST as AUCTION, service};
+use ever_now_plugin_auction::{MANIFEST as AUCTION, pool, service};
 use ever_now_plugin_host::{MoneyScope, apply};
 use ever_now_plugin_wallet::store as wallet;
 use sqlx::{Acquire as _, PgConnection, PgPool, Row as _};
@@ -123,6 +123,129 @@ async fn settled_credit(
         Ok(Money::from_minor(minor, Currency::from_code(&code)?))
     })
     .transpose()
+}
+
+/// Runs one `pool.transfer` job (spec 039 FR-016), in the caller's transaction: pays one slice of a pool
+/// out, less what corrections of slices paid earlier took back from the seller. `Some(at)` is not yet.
+///
+/// Both sides are read from the ledger, under the references their entries were booked with, for the
+/// reason [`settled_credit`]'s note gives.
+///
+/// # Errors
+/// [`EverNowError::NotFound`] for an unknown slice; [`EverNowError::Upstream`] on storage failure.
+pub async fn run_slice_transfer(
+    tx: &mut PgConnection,
+    scope: &MoneyScope,
+    slice_id: &str,
+    seller: &str,
+) -> Result<Option<OffsetDateTime>> {
+    let tier = wallet::tier(tx, seller).await?;
+    let guard_hours = wallet::guard_hours(tier);
+    let slice = match pool::payment_due(tx, slice_id, guard_hours).await? {
+        pool::Payment::Due(slice) => slice,
+        pool::Payment::Later(at) => return Ok(Some(at)),
+        pool::Payment::Never => return Ok(None),
+    };
+    let booked = seller_side(tx, &slice.capture_ref, &pool::slice_key(slice_id), seller).await?;
+    let mut amount = booked.ok_or_else(|| {
+        EverNowError::internal(format!(
+            "slice `{slice_id}` credited its seller nothing in the ledger"
+        ))
+    })?;
+    for reversal in &slice.reversals {
+        let key = pool::reversal_key(reversal);
+        if let Some(back) = seller_side(tx, &slice.capture_ref, &key, seller).await? {
+            amount = amount.checked_add(back)?;
+        }
+    }
+    let mut kept_back = Vec::new();
+    for owed in pool::owed_by(tx, seller, amount.currency()).await? {
+        if !amount.is_positive() {
+            break;
+        }
+        let key = pool::reversal_key(&owed.reversal_id);
+        let back = seller_side(tx, &owed.capture_ref, &key, seller).await?;
+        let owes = back.map_or(0, Money::minor).saturating_neg() - owed.netted_minor;
+        let keeps = owes.min(amount.minor());
+        if keeps <= 0 {
+            continue;
+        }
+        let keeps = Money::from_minor(keeps, amount.currency());
+        amount = amount.checked_sub(keeps)?;
+        kept_back.push(pool::Netting {
+            reversal_id: owed.reversal_id,
+            amount: keeps,
+            whole: keeps.minor() == owes,
+        });
+    }
+    let effects = pool::pay(tx, &slice, amount, &kept_back).await?;
+    apply(tx, AUCTION.id, AUCTION.capabilities, scope, &effects).await?;
+    info!(slice_id, seller, tier, amount = %amount, "slice paid out");
+    Ok(None)
+}
+
+/// A part of a sale its seller was credited and has not been sent: hours already used, waiting for
+/// their day.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Waiting {
+    /// The sale.
+    pub slot_id: String,
+    /// What the seller holds of it, after their fee and its corrections.
+    pub net_minor: i64,
+    /// When it was credited.
+    pub settled_at: OffsetDateTime,
+    /// When its payout guard starts to count.
+    pub guard_from: OffsetDateTime,
+    /// Whether the sale's buyer has reported a problem, which stops it.
+    pub disputed: bool,
+}
+
+/// What `seller` was credited for used hours and not sent yet, as the ledger holds it.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn waiting_slices(conn: &mut PgConnection, seller: &str) -> Result<Vec<Waiting>> {
+    let mut waiting = Vec::new();
+    for slice in pool::unpaid(conn, seller).await? {
+        let mut net_minor: i64 = 0;
+        for key in &slice.entries {
+            let booked = seller_side(conn, &slice.capture_ref, key, seller).await?;
+            net_minor = net_minor.saturating_add(booked.map_or(0, Money::minor));
+        }
+        waiting.push(Waiting {
+            slot_id: slice.slot_id,
+            net_minor,
+            settled_at: slice.settled_at,
+            guard_from: slice.settled_at + pool::TRANSFER_AFTER,
+            disputed: slice.disputed,
+        });
+    }
+    Ok(waiting)
+}
+
+/// What the entry booked under `key` against a capture moved on the seller's own account: positive for
+/// a credit, negative for what a correction took back, `None` when nothing was booked under it.
+async fn seller_side(
+    conn: &mut PgConnection,
+    capture_ref: &str,
+    key: &str,
+    seller: &str,
+) -> Result<Option<Money>> {
+    let row: Option<(i64, String)> = sqlx::query_as(
+        "SELECT -p.amount_minor, p.currency
+           FROM ledger_entry e
+           JOIN ledger_posting p ON p.entry_id = e.id
+           JOIN ledger_account a ON a.id = p.account_id
+          WHERE e.kind IN ('money.settled_slice', 'money.slice_reversed')
+            AND e.reference = $1 AND a.key = $2",
+    )
+    .bind(format!("{}:{capture_ref}:{key}", AUCTION.id))
+    .bind(format!("seller:{seller}"))
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(upstream)?;
+    row.map(|(minor, code)| Ok(Money::from_minor(minor, Currency::from_code(&code)?)))
+        .transpose()
 }
 
 fn upstream(error: impl core::fmt::Display) -> EverNowError {

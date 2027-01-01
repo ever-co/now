@@ -224,9 +224,16 @@ pub fn for_bid(seller: &str, block: Duration, lane: Lane, charged: Money) -> Dis
 /// The disclosures for a fixed-price purchase of `length` of `seller`'s time, charged `charged`
 /// (spec 037 FR-014): the same obligations as a bid — the contact, the refusal window sized by what
 /// was bought, the block as the unit, the quality line — with an authorisation that has no outbid,
-/// because a purchase is sold the moment it books.
+/// because a purchase is sold the moment it books. `unused` is the quote's own line on time nobody
+/// uses; without one it is D89's.
 #[must_use]
-pub fn for_purchase(seller: &str, length: Duration, lane: Lane, charged: Money) -> Disclosures {
+pub fn for_purchase(
+    seller: &str,
+    length: Duration,
+    lane: Lane,
+    charged: Money,
+    unused: Option<&str>,
+) -> Disclosures {
     let mut disclosures = for_bid(seller, length, lane, charged);
     disclosures.contact = Some(format!(
         "Your email address is shared with {seller} so they can deliver the time you bought. It \
@@ -236,7 +243,7 @@ pub fn for_purchase(seller: &str, length: Duration, lane: Lane, charged: Money) 
     disclosures.block_is_the_unit = Some(format!(
         "You are buying the whole {} block. {}",
         block_words(length),
-        ever_now_plugin_auction::fixed::BLOCK_IS_WHAT_YOU_BOUGHT
+        unused.unwrap_or(ever_now_plugin_auction::fixed::BLOCK_IS_WHAT_YOU_BOUGHT)
     ));
     disclosures.authorisation = match lane {
         Lane::Hold => format!(
@@ -343,7 +350,8 @@ pub fn for_activation(charged: Money) -> Disclosures {
     }
 }
 
-/// The disclosures for a checkout of `kind`, from what its row records.
+/// The disclosures for a checkout of `kind`, from what its row records. `unused` is what a purchase's
+/// frozen quote says of time nobody uses.
 #[must_use]
 pub fn for_kind(
     kind: Kind,
@@ -352,6 +360,7 @@ pub fn for_kind(
     block: Option<Duration>,
     lane: Lane,
     charged: Money,
+    unused: Option<&str>,
 ) -> Disclosures {
     match kind {
         Kind::Bid => for_bid(
@@ -367,6 +376,7 @@ pub fn for_kind(
             block.unwrap_or(Duration::hours(1)),
             lane,
             charged,
+            unused,
         ),
         Kind::Trial => for_trial(
             seller.unwrap_or("the seller"),
@@ -577,6 +587,29 @@ mod tests {
     /// `for_kind` passes the row's `tag` through untouched — the seam the defect actually lived
     /// in. `for_claim` could be correct on its own while `for_kind` went on substituting a word
     /// that does not fit the sentence, and this is the only test that would notice.
+    /// D89's line is the block's. Hours that expire say when, and who is paid for them, in its place.
+    #[test]
+    fn a_purchase_says_what_becomes_of_time_nobody_uses() {
+        let charged = Money::from_minor(30_450, Currency::Usd);
+        let bought = |unused| {
+            for_kind(
+                Kind::Purchase,
+                Some("northwind"),
+                None,
+                Some(Duration::hours(10)),
+                Lane::Capture,
+                charged,
+                unused,
+            )
+            .block_is_the_unit
+            .unwrap()
+        };
+        let expires = "Unused hours expire on 2027-04-04 and are paid to the seller.";
+        assert!(bought(Some(expires)).ends_with(expires));
+        assert!(!bought(Some(expires)).contains("No refunds"));
+        assert!(bought(None).contains("No refunds for unused time"));
+    }
+
     #[test]
     fn for_kind_hands_a_claim_its_tag_or_nothing_at_all() {
         let charged = Money::from_minor(500, Currency::Usd);
@@ -587,13 +620,14 @@ mod tests {
             None,
             Lane::Capture,
             charged,
+            None,
         );
         assert_eq!(
             with.authorisation,
             for_claim(Some("rust"), charged).authorisation
         );
 
-        let without = for_kind(Kind::Claim, None, None, None, Lane::Capture, charged);
+        let without = for_kind(Kind::Claim, None, None, None, Lane::Capture, charged, None);
         assert_eq!(
             without.authorisation,
             for_claim(None, charged).authorisation

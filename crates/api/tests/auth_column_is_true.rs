@@ -101,6 +101,10 @@ const MODULES: &[(&str, &str)] = &[
         "seller_workspace::trials",
         include_str!("../src/seller_workspace/trials.rs"),
     ),
+    (
+        "seller_workspace::usage",
+        include_str!("../src/seller_workspace/usage.rs"),
+    ),
     ("settings", include_str!("../src/settings.rs")),
     ("sellers", include_str!("../src/sellers.rs")),
     ("sign_in", include_str!("../src/sign_in.rs")),

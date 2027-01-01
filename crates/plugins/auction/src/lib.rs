@@ -24,6 +24,7 @@ pub mod floor;
 pub mod listing;
 pub mod matching;
 pub mod operator;
+pub mod pool;
 pub mod service;
 pub mod settings;
 pub mod settlement;
@@ -140,6 +141,12 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 20_261_211_100_000,
         name: "trial_sale",
         sql: include_str!("../migrations/20261211100000_trial_sale.sql"),
+    },
+    // Hours paid out to the seller as they are used (spec 039; D123).
+    Migration {
+        version: 20_270_101_100_000,
+        name: "minute_pools",
+        sql: include_str!("../migrations/20270101100000_minute_pools.sql"),
     },
 ];
 

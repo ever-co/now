@@ -428,6 +428,52 @@ pub enum MoneyCommand {
         /// settle is undone once.
         settle_key: String,
     },
+
+    /// Allocate PART of a captured sale to its seller, as the time it paid for is used (spec 039
+    /// FR-013, D123).
+    ///
+    /// [`Self::Settle`] cannot do it: it allocates the whole capture once, and its check that the
+    /// buyer fee is one the schedule could have produced is a check on a whole sale. Here the fee was
+    /// fixed on the whole sale and this carries its share. The seller fee is the applier's, priced on
+    /// the slice from the seller's month like every other sale.
+    SettleSlice {
+        /// The capture being allocated in part.
+        capture_id: String,
+        /// Whose obligation is discharged.
+        payer: String,
+        /// Who is owed the net.
+        payee: String,
+        /// The slice of the price.
+        price: Money,
+        /// The slice of the buyer fee, which may be nothing on a small slice.
+        buyer_fee: Money,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
+
+    /// Take back part of a [`Self::SettleSlice`], or the whole of it: the seller corrected a report
+    /// down, or a refund gives back time that was reported (spec 039 FR-015).
+    ///
+    /// It names the slice, so the seller fee that returns is the share of the fee that slice was
+    /// charged, whatever the seller's month looks like today.
+    ReverseSlice {
+        /// The capture the slice was taken from.
+        capture_id: String,
+        /// Whose obligation is restored.
+        payer: String,
+        /// Who gives the amount back.
+        payee: String,
+        /// How much of the slice's price comes back.
+        price: Money,
+        /// How much of its buyer fee comes back.
+        buyer_fee: Money,
+        /// How much of its price earlier reversals took back already.
+        reversed_before: Money,
+        /// The idempotency key of the slice.
+        slice_key: String,
+        /// Idempotency key: a slice can be taken back in more than one step.
+        idempotency_key: String,
+    },
 }
 
 /// What a charge may be for, to be owed to its payee with no fee taken: a trial's verification fee
@@ -488,7 +534,9 @@ impl MoneyCommand {
             | Self::RefundFailed { payer, .. }
             | Self::SettlePlatform { payer, .. }
             | Self::SettlePassThrough { payer, .. }
-            | Self::ReversePassThrough { payer, .. } => Some(payer.as_str()),
+            | Self::ReversePassThrough { payer, .. }
+            | Self::SettleSlice { payer, .. }
+            | Self::ReverseSlice { payer, .. } => Some(payer.as_str()),
             _ => None,
         }
     }
@@ -501,6 +549,8 @@ impl MoneyCommand {
             | Self::Settle { payee, .. }
             | Self::SettlePassThrough { payee, .. }
             | Self::ReversePassThrough { payee, .. }
+            | Self::SettleSlice { payee, .. }
+            | Self::ReverseSlice { payee, .. }
             | Self::Payout { payee, .. } => Some(payee.as_str()),
             _ => None,
         }
@@ -546,6 +596,12 @@ impl MoneyCommand {
             | Self::ReversePassThrough {
                 settle_key: idempotency_key,
                 ..
+            }
+            | Self::SettleSlice {
+                idempotency_key, ..
+            }
+            | Self::ReverseSlice {
+                idempotency_key, ..
             } => Some(idempotency_key),
             Self::ReleaseHold { .. } => None,
         }
@@ -606,6 +662,14 @@ impl MoneyCommand {
             Self::ReversePassThrough { .. } => RailOp::NoneBecause(
                 "pure ledger correction; the Refund beside it moves the money back",
             ),
+
+            // A sale settled in parts (D123): the Capture moved all of it at once.
+            Self::SettleSlice { .. } => {
+                RailOp::NoneBecause("pure ledger allocation of a part; money moved at Capture")
+            }
+            Self::ReverseSlice { .. } => {
+                RailOp::NoneBecause("pure ledger correction of a part; the capture stands")
+            }
 
             // These two are posted FROM a rail answer — a webhook or a reconciler telling us how a
             // refund ended. Dispatching them would ask the rail to confirm what it just said.
@@ -799,6 +863,40 @@ mod tests {
             assert_eq!(command.idempotency_key(), Some("k"));
             assert_eq!(command.payer(), Some("01J0"));
         }
+        assert_eq!(settle.foreign_party(), None);
+        assert_eq!(reverse.foreign_party(), Some("acct_1"));
+    }
+
+    /// D123: a sale settled in parts asks the rail for nothing, and both commands name the two
+    /// parties, so a rail's identifier in either is refused.
+    #[test]
+    fn a_slice_and_its_reversal_owe_no_rail_call_and_name_both_parties() {
+        let price = Money::from_minor(5_800, Currency::Usd);
+        let buyer_fee = Money::from_minor(290, Currency::Usd);
+        let settle = MoneyCommand::SettleSlice {
+            capture_id: "c".into(),
+            payer: "01J0".into(),
+            payee: "northwind".into(),
+            price,
+            buyer_fee,
+            idempotency_key: "r:1".into(),
+        };
+        let reverse = MoneyCommand::ReverseSlice {
+            capture_id: "c".into(),
+            payer: "01J0".into(),
+            payee: "acct_1".into(),
+            price,
+            buyer_fee,
+            reversed_before: Money::zero(Currency::Usd),
+            slice_key: "r:1".into(),
+            idempotency_key: "r:2".into(),
+        };
+        for command in [&settle, &reverse] {
+            assert!(!command.rail_op().is_rail_bound());
+            assert_eq!(command.payer(), Some("01J0"));
+        }
+        assert_eq!(settle.idempotency_key(), Some("r:1"));
+        assert_eq!(reverse.idempotency_key(), Some("r:2"));
         assert_eq!(settle.foreign_party(), None);
         assert_eq!(reverse.foreign_party(), Some("acct_1"));
     }

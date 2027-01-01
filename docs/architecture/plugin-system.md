@@ -145,7 +145,7 @@ of every rule above:
   T1 crate with no `ever-now-*` dependency at all — Ever Ops is meant to reuse it — and carries the
   in-process fake Gauzy (feature `fake`) every test writes to.
 - **It reads no other plugin's tables.** It consumes committed outbox rows (`time.slot_ended`,
-  `escrow.resolved`, `time.slot_cancelled`, and `usage.accepted` once Feature 039 publishes it),
+  `escrow.resolved`, `time.slot_cancelled`, and `usage.accepted`),
   marked one by one in `p_gauzy.seen`; the slot behind an event comes from the auction plugin's
   store through a `SlotLookup` the worker — the composition root — implements.
 - **Off is a real state.** Without `EVER_NOW_GAUZY=1` the plugin registers its schema and nothing else:

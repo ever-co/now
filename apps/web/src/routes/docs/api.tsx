@@ -436,7 +436,7 @@ const GROUPS: readonly Group[] = [
         method: "PUT",
         path: "/v1/seller-workspace/accounts/{id}/listing",
         what: "The body of PUT /v1/sellers/{seller}/listing plus paused, written through the same rules: the minimum sale and the round freeze. If-Match answers 412 version_mismatch on a stale version; a write that changes nothing moves no version and is not audited. A write that would put an account on sale before it can be paid answers 409 payee_required (no payee) or 409 payee_cannot_receive (its payee has not finished onboarding) and writes nothing: paused false on a paused listing, or a first listing that does not say paused true. Route the account to a payee that can receive first, or list it paused.",
-        body: "block_minutes, floor_minor, currency, lead_minutes, escrow, paused (optional), start_rule (optional: queue or operator_slots), mode, list_price_minor, offers, billing_mode, trial_offered and trial_hours (optional, as on PUT /v1/sellers/{seller}/listing)",
+        body: "block_minutes, floor_minor, currency, lead_minutes, escrow, paused (optional), start_rule (optional: queue or operator_slots), mode, list_price_minor, offers, billing_mode, trial_offered and trial_hours, settlement and pool_validity_days (optional, as on PUT /v1/sellers/{seller}/listing)",
         auth: "listing.write, or an owner or admin session.",
       },
       {
@@ -592,9 +592,16 @@ const GROUPS: readonly Group[] = [
       {
         method: "GET",
         path: "/v1/seller-workspace/payouts",
-        what: "Every transfer to the workspace's accounts in ledger order, with the amount the ledger discharged, the payee it is routed to, the rail's state, and a line per sale (gross, seller fee, net).",
+        what: "Every transfer to the workspace's accounts in ledger order, with the amount the ledger discharged, the payee it is routed to, the rail's state, and a line per sale (gross, seller fee, net). A transfer of used hours has a line for the report it pays, with report_id and minutes, and a negative line for what a correction took back.",
         query: "since (the next_since of the previous page), limit (1-200, default 100)",
         auth: "payouts.read, or a member's session.",
+      },
+      {
+        method: "POST",
+        path: "/v1/seller-workspace/usage-reports",
+        what: "Reports the minutes one account worked for one engagement on one day, and answers 202 with what each pool has left and what was paid out of it. Only for sales of a listing whose settlement is pool: the buyer paid for the hours already, and each accepted report pays its part to the account. Minutes are multiples of 6, they must add up in by_instance, by_member and drawn_from, and the pool that expires first is drawn from first. A day is corrected by sending its next version with the minutes of the one before: a higher number pays the difference, a lower one takes it back. status provisional is stored and pays nothing. The same idempotency_key with the same body answers what it answered before and moves nothing; with another body it is 409 idempotency_mismatch. Refused with nothing written: 404 unknown_workspace, unknown_profile or unknown_slot, 409 version_conflict, 422 invalid_report, not_a_pool, unit_mismatch, draw_order, pool_exhausted (with the minutes left: send the rest as overage_minutes, which are written down and never paid), pool_expired, pool_refunded, pool_frozen while the buyer's problem with the sale is looked at, or pool_unpaid until the payment has arrived. At most 600 a minute.",
+        body: "idempotency_key, workspace_id, engagement_ref, profile_handle, billing_day, billing_tz, status (provisional or final), version, previous_minutes, minutes, unit (instance_minutes, team_minutes, member_minutes or human_minutes), by_instance (each { instance_ref, minutes }), by_member (each { member_handle or position, minutes }), drawn_from (each { slot_id, minutes }), trial_minutes, overage_minutes, work_summary (up to 200 characters)",
+        auth: "usage.write, or an owner or admin session.",
       },
       {
         method: "GET",
@@ -883,8 +890,8 @@ const GROUPS: readonly Group[] = [
       {
         method: "PUT",
         path: "/v1/sellers/{seller}/listing",
-        what: "Creates or updates the seller's listing and answers 204. A floor below the $5 minimum is refused with 422 here, at listing time, so no buyer can reach a checkout that could not complete. mode chooses how the listing sells: auction (the floor, raised to the winning price by every sale, and an optional list_price_minor: the standard price per hour, shown beside the floor and never charged) or fixed_price (an hourly list_price_minor that no sale moves, the one-block offer at that price, and up to five hour-block offers, each { hours, discount_bps } with a discount of at most 9000 basis points, replaced wholesale on every save). Every offer, the one-block offer included, must reach the $5 minimum sale or the save is 422; an offer's price is rounded down to the cent. The four fields are written together and only with mode; a body without mode keeps what is stored. A mode change while a round is open is 409 with the round's own sentence and applies once it closes, and switching back to auction takes the floor from the same body. billing_mode team_rate says the list price is one rate for a team; per_member is 422 until usage reports exist (\"Billed per member charges each member's own minutes, which needs usage reports — not available yet\"). trial_offered true with trial_hours says the seller takes trial applications for a trial of that many hours; the two are sent together, false stops taking them, and a body with neither keeps what is stored.",
-        body: "block_minutes, floor_minor, currency, lead_minutes, escrow, start_rule (optional: queue or operator_slots), mode (optional: auction or fixed_price), list_price_minor, offers, billing_mode (optional: team_rate), trial_offered with trial_hours (optional, 1 to 4)",
+        what: "Creates or updates the seller's listing and answers 204. A floor below the $5 minimum is refused with 422 here, at listing time, so no buyer can reach a checkout that could not complete. mode chooses how the listing sells: auction (the floor, raised to the winning price by every sale, and an optional list_price_minor: the standard price per hour, shown beside the floor and never charged) or fixed_price (an hourly list_price_minor that no sale moves, the one-block offer at that price, and up to five hour-block offers, each { hours, discount_bps } with a discount of at most 9000 basis points, replaced wholesale on every save). Every offer, the one-block offer included, must reach the $5 minimum sale or the save is 422; an offer's price is rounded down to the cent. The four fields are written together and only with mode; a body without mode keeps what is stored. A mode change while a round is open is 409 with the round's own sentence and applies once it closes, and switching back to auction takes the floor from the same body. billing_mode team_rate says the list price is one rate for a team; per_member is 422 until usage reports exist (\"Billed per member charges each member's own minutes, which needs usage reports — not available yet\"). trial_offered true with trial_hours says the seller takes trial applications for a trial of that many hours; the two are sent together, false stops taking them, and a body with neither keeps what is stored. settlement says how a sale is paid out: block pays the seller for the whole sale, and pool pays them as the hours are used and reported, for pool_validity_days after the purchase, after which the unused hours are paid to the seller. A pool needs a fixed price, no escrow and a seller workspace that reports usage; anything else is 422.",
+        body: "block_minutes, floor_minor, currency, lead_minutes, escrow, start_rule (optional: queue or operator_slots), mode (optional: auction or fixed_price), list_price_minor, offers, billing_mode (optional: team_rate), trial_offered with trial_hours (optional, 1 to 4), settlement (optional: block or pool) with pool_validity_days (30 to 365, 90 when a pool names none)",
         auth: OWNS_HANDLE,
       },
       {
@@ -1321,7 +1328,14 @@ const EVENT_CATALOGUE: readonly CatalogueRow[] = [
     type: "payout.paid",
     version: 1,
     topic: "money/{id}; workspace/{id}",
-    what: "Ever Now paid the seller of record: the payment rail accepted a transfer of a sale's net to the payee's connected account. Not the payment processor's own bank payout, which comes later and is not described here. payout_id is the transfer's id in GET /v1/seller-workspace/payouts; the lines (one sale line per slot today) always sum to amount_minor. Published on the payee account's money topic, or, for an account a workspace owns, once on the workspace's topic.",
+    what: "Ever Now paid the seller of record: the payment rail accepted a transfer of a sale's net to the payee's connected account. Not the payment processor's own bank payout, which comes later and is not described here. payout_id is the transfer's id in GET /v1/seller-workspace/payouts; the lines always sum to amount_minor: a sale line for a sold block, a usage line with its minutes and report_id for hours paid out as they are used, and a negative adjustment line for minutes a later report took back. Published on the payee account's money topic, or, for an account a workspace owns, once on the workspace's topic.",
+    public: "nothing",
+  },
+  {
+    type: "usage.accepted",
+    version: 1,
+    topic: "seller/{handle}",
+    what: "The final version of a usage report was accepted: one engagement's minutes for one billing day, who worked them, the version and minutes it replaces, and the sales they are drawn from. Once per accepted version; a provisional report publishes nothing. It names no buyer and no amount: payout.paid carries the money.",
     public: "nothing",
   },
   {

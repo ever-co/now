@@ -8,6 +8,9 @@ import { pathToFileURL } from "node:url";
 /**
  * Enforces D89 at the executable boundary: MVP sells and charges one whole block.
  *
+ * D123 amends D89 for minute pools (Feature 039): the buyer still pays for all the hours at once, and
+ * the seller is paid part by part. Nothing of that uses the words below, so it has no exemption here.
+ *
  * This is deliberately a shape check, not a broad vocabulary ban. Ledger debit/credit polarity,
  * total refunds, referral credit and API rate limits are valid concepts. Superseded proposals may
  * remain in explicitly historical/North-Star documents, but active source, persistence schemas,

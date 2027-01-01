@@ -494,11 +494,10 @@ pub(crate) async fn billing_badges(
     Ok(ever_now_plugin_auction::store::billing_modes(conn, handles)
         .await?
         .into_iter()
-        .map(|(seller, mode)| {
+        .map(|(seller, (mode, is_pool))| {
             (
                 seller,
-                // Every listing settles by block until Feature 039 gives it a settlement.
-                ever_now_plugin_auction::fixed::billing_json(Some(mode), false),
+                ever_now_plugin_auction::fixed::billing_json(Some(mode), is_pool),
             )
         })
         .collect())

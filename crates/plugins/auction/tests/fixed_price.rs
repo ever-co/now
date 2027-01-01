@@ -20,6 +20,7 @@ use ever_now_db::{apply as apply_migrations, connect, core_migration_set};
 use ever_now_plugin_api::{Effect, MigrationSet};
 use ever_now_plugin_auction::engine::{self, AuctionPolicy, BidRequest};
 use ever_now_plugin_auction::fixed::{BillingMode, HourOffer, ListingMode, Offer, Pricing};
+use ever_now_plugin_auction::pool::Settlement;
 use ever_now_plugin_auction::service::{self, FrozenQuote, Purchase, Timing};
 use ever_now_plugin_auction::{MANIFEST, MIGRATIONS, store};
 use ever_now_plugin_host::{MoneyScope, apply};
@@ -175,7 +176,10 @@ async fn purchase_at(
         },
         now,
         &AuctionPolicy::defaults(),
-        concurrency,
+        service::SellerFacts {
+            concurrency,
+            workspace: None,
+        },
     )
     .await?;
     apply(
@@ -452,6 +456,7 @@ async fn a3_a_frozen_quote_is_charged_after_a_discount_edit_and_a_new_one_is_not
             .buyer_fee
             .fee(quoted.price, 0)
             .expect("fee"),
+        settlement: Settlement::Block,
     };
     // The seller then gives 10 % off.
     list_fixed(

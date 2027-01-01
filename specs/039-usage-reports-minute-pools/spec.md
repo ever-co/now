@@ -5,6 +5,32 @@ minutes **settle to the seller** at expiry (OP-039-3), amending D89 and the D3 /
 hosted Ever Ops's payee. The D89 CI gate (`tools/check-feature024-d89.mjs`) gains its counted exemption in the
 change that builds this feature (FR-028), never before.
 
+**Built so far**: phase A of [plan.md](plan.md): pool listings, the pool of a sale, usage reports, their slices and
+payouts, corrections, expiry, the hours on the boards, and `usage.accepted` (FR-001 to FR-019, FR-024a, FR-026). The
+money-back, staff resolution of a pool's dispute and the read-backs (phase B), and the buyer's view, the console's
+setting and the policy texts (phase C) are not built, so `settlement: pool` is offered by the API only. What the build
+adds to the text below:
+
+- A pool is sold on a **fixed-price** listing only. An auction's winner is charged by a hold on one block of time, and a
+  listing that names `pool` with an auction is refused in words.
+- `per_member` billing stays refused: the pool's own price is one rate, and the members' frozen rates come with it.
+- `report_id` names the **day**, and is the same in every version of it, as FR-009 keys it. Each version has a row of its
+  own, which its draws, slices and reversals point at. The Gauzy connector (Feature 041) relies on it to take minutes off
+  a worker whom a correction no longer names.
+- A sale of another workspace and one that does not exist get the same `404 unknown_slot`, so the answer never says
+  which sales exist.
+- A report on a sale whose buyer has reported a problem is `422 pool_frozen`, and neither its payouts nor its expiry run
+  until staff have decided.
+- A correction is accepted until the pool's last day, also of a pool that was used up, which opens again. After the last
+  day it is `422 pool_expired`.
+- What a correction takes back of a part already sent is kept back from the next transfers of the same seller, in as many
+  steps as it takes, each an `adjustment` line.
+- Minutes that are worth less than a cent are drawn, and the cent is in the part that reaches it.
+- The refund of a pool nobody has drawn from works as a block's. One with reported minutes waits for phase B, and the
+  refund routes refuse it in words.
+- FR-028's counted exemption is not needed by phase A: none of its surfaces uses the gate's words. It comes with the
+  words of phase B.
+
 **Rulings** ([register](../../docs/decisions/rulings.md)): **D123** — a sold slot or block of N hours is a pool of N × 60 minutes with `expires_at`,
 drawn down by Ever Ops's daily usage reports against the sale's `slot_id`; Ever Now settles the seller of record
 **per usage report**, not at slot end + 48–72 h; the billing increment is 6 minutes, rounded to the nearest, per

@@ -57,6 +57,10 @@ const CLASSIFIED: &[(&str, Touches)] = &[
     // The sale, and its retraction. This pair IS "earned".
     ("money.settled", Touches::Earned),
     ("money.settle_reversed", Touches::Earned),
+    // The same, in parts (D123): a slice of a sale as its time is used, and what a correction takes
+    // back of one.
+    ("money.settled_slice", Touches::Earned),
+    ("money.slice_reversed", Touches::Earned),
     // Money leaving toward the seller, and its retraction. Not an earning in either direction: a
     // disbursement is not a de-earning, and the retraction of a disbursement is not an earning.
     ("money.paid_out", Touches::Disbursement),

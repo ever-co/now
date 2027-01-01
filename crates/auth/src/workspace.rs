@@ -1183,6 +1183,22 @@ pub async fn owned_account(
     row.map(|row| read_owned(&row)).transpose()
 }
 
+/// The workspace that owns the account holding `handle`, or `None` for a personal account and for a
+/// handle nobody holds.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn workspace_of_account(conn: &mut PgConnection, handle: &str) -> Result<Option<String>> {
+    Ok(sqlx::query_scalar::<_, Option<String>>(
+        "SELECT workspace_id FROM account WHERE handle = $1",
+    )
+    .bind(handle)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(upstream)?
+    .flatten())
+}
+
 /// How many accounts a workspace owns.
 ///
 /// # Errors

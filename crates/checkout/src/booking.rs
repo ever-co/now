@@ -486,6 +486,7 @@ async fn purchase_engine(
         checkout.fee,
     )?;
     let concurrency = ever_now_plugin_profiles::store::concurrency(tx, &seller).await?;
+    let workspace = ever_now_auth::workspace::workspace_of_account(tx, &seller).await?;
     let placed = match auction::place_purchase(
         tx,
         &seller,
@@ -498,7 +499,10 @@ async fn purchase_engine(
         },
         now,
         &AuctionPolicy::defaults(),
-        concurrency,
+        auction::SellerFacts {
+            concurrency,
+            workspace: workspace.as_deref(),
+        },
     )
     .await
     {
