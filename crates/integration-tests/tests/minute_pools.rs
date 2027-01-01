@@ -1189,6 +1189,37 @@ async fn hours_that_cannot_be_used_do_not_come_first() {
     assert_eq!(world.stands(&first).await.0, 0);
 }
 
+/// A card can be declined after the sale was made. The hours are then nobody's: the buyer reads that
+/// there was no sale, never that something went back to them, and the seller reads the same.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn hours_whose_payment_was_declined_are_no_sale() {
+    let Some(world) = world().await else { return };
+    let shop = world.shop().await;
+    let (_, buyer) = world.person("ana").await;
+    let (sale, _) = world.bought(&shop.handle, &buyer).await;
+    sqlx::query(
+        "UPDATE ever_now_rail_call SET state = 'declined'
+          WHERE movement_key = 'money.captured|auction:' || $1",
+    )
+    .bind(&sale.capture_ref)
+    .execute(&world.pool)
+    .await
+    .expect("the bank's answer");
+    world.past_its_last_day(&sale).await;
+    assert_eq!(world.run(engine::ENDED_JOB, &sale.capture_ref).await, 1);
+
+    let read = world.usage(&sale, &buyer).await;
+    assert_eq!(read["status"], "void", "{read}");
+    assert_eq!(read["remaining_minutes"], 0, "{read}");
+    assert_eq!(read["refunded_minor"], 0, "{read}");
+    assert_eq!(read["money_back"]["state"], "unavailable", "{read}");
+    let path = format!("/v1/seller-workspace/slots/{}", sale.id);
+    let credential = Some(("authorization", format!("Bearer {}", shop.token)));
+    let (_, sold) = world.send("GET", &path, credential, None).await;
+    assert_eq!(sold["pool"]["status"], "void", "{sold}");
+    assert_eq!(sold["pool"]["value_remaining_minor"], 0, "{sold}");
+}
+
 /// Two accounts of one workspace sell to one buyer at the same moment: the second sale waits for the
 /// first, and only one of them is the buyer's first purchase.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
