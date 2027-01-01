@@ -2163,6 +2163,14 @@ async fn capture_outcome(conn: &mut PgConnection, capture_ref: &str) -> Result<O
     )
 }
 
+/// Whether the money of a capture has arrived.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub(crate) async fn is_paid(conn: &mut PgConnection, capture_ref: &str) -> Result<bool> {
+    Ok(capture_outcome(conn, capture_ref).await? == Some(Capture::Landed))
+}
+
 /// What the capture behind a block says at `now`, for an announcement due inside `[from, until)`.
 /// An unanswered capture is asked again after the larger of a minute and a quarter of the time
 /// since `from`, never past `until`, and past `until` it is `Unanswered(None)`. The bound applies
