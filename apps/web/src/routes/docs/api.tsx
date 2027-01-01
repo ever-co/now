@@ -1299,7 +1299,7 @@ const EVENT_CATALOGUE: readonly CatalogueRow[] = [
     type: "money.refund_started",
     version: 2,
     topic: "money/{id}; seller/{handle}",
-    what: "A refund was accepted by the payment rail and is on its way to the payer. When it returns the money of a sold slot, the seller is told too: the same body on the seller's topic, naming the slot, the sale, both parties and the reason (cancellation, dispute_upheld; refusal and money_back are reserved). Both copies carry one movement_key, so act once per refund. A displaced bidder's refund names no slot and has no seller copy.",
+    what: "A refund was accepted by the payment rail and is on its way to the payer. When it returns the money of a sold slot, the seller is told too: the same body on the seller's topic, naming the slot, the sale, both parties and the reason (cancellation, dispute_upheld, or money_back for the unused hours a buyer asked for in time, with minutes_refunded; refusal is reserved). Both copies carry one movement_key, so act once per refund. A displaced bidder's refund names no slot and has no seller copy.",
     public: "nothing",
   },
   {

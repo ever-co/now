@@ -55,12 +55,12 @@
     },
     "reason": {
       "enum": ["cancellation", "refusal", "dispute_upheld", "money_back", null],
-      "description": "Why the sale's money comes back: cancellation, the buyer cancelled before the start; dispute_upheld, the buyer's refusal was upheld; refusal, a refusal that refunded by itself (not used yet); money_back, a pool's unused minutes (not used yet). Null with slot_id."
+      "description": "Why the sale's money comes back: cancellation, the buyer cancelled before the start; dispute_upheld, the buyer's refusal was upheld; refusal, a refusal that refunded by itself (not used yet); money_back, the unused hours of a pool its buyer asked for in time. Null with slot_id."
     },
     "minutes_refunded": {
       "type": ["integer", "null"],
       "minimum": 0,
-      "description": "The minutes of a pool this returns (not used yet); null for a block, which is returned whole."
+      "description": "The minutes of a pool this returns; null for a block, which is returned whole."
     }
   },
   "if": {
