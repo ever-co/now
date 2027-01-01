@@ -967,7 +967,8 @@ pub async fn record_windowed_trial(conn: &mut PgConnection, sale: &Sale<'_>) -> 
 /// standing on that lane, or to the block's own start when none stands. A block in the middle of
 /// the queue is left as it is: the queue only appends, and moving the blocks after it would move
 /// times already promised to their buyers. With no block standing on the lane, the tail goes back
-/// to no later than now. Under the listing's row lock (the lock a sale takes), so a sale landing
+/// to no later than now. Hours sold as a pool took the queue to their start and no further
+/// ([`Sale::pool`]), so that is the tail they give back. Under the listing's row lock (the lock a sale takes), so a sale landing
 /// meanwhile is either seen as the new tail or waits.
 ///
 /// Returns whether the tail moved.
@@ -976,7 +977,9 @@ pub async fn record_windowed_trial(conn: &mut PgConnection, sale: &Sale<'_>) -> 
 /// [`EverNowError::Upstream`] on storage failure.
 pub async fn give_back_queue_time(conn: &mut PgConnection, slot_id: &str) -> Result<bool> {
     let row = sqlx::query(
-        "SELECT seller, COALESCE(lane, 0)::SMALLINT AS lane, start_at, end_at
+        "SELECT seller, COALESCE(lane, 0)::SMALLINT AS lane, start_at,
+                CASE WHEN EXISTS (SELECT 1 FROM p_auction.pool p WHERE p.slot_id = slot.id)
+                     THEN start_at ELSE end_at END AS end_at
            FROM p_auction.slot WHERE id = $1",
     )
     .bind(slot_id)
