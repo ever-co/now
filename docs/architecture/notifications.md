@@ -200,7 +200,8 @@ A deadline pointed at a control that does not exist is the same defect as an inp
 refuses, with a clock on it. So the mail states the ruled right, states plainly that the surface and
 the staff role for it are not built, says the 72 hours will not be held against a form that does not
 exist, and steers the seller to the one channel that IS built and IS the record a review would read
-— the relay (D86 c.5). It says "links to evidence", D87's wording, not "attach".
+— the relay (D86 c.5). It asks for links, and never to
+"attach" anything.
 
 > **D109: evidence files are allowed. Ruled, not built.** D109 lifts D87's upload ban on four
 > surfaces and only those: voice messages and file attachments in the assistant chat, dispute
@@ -214,26 +215,10 @@ exist, and steers the seller to the one channel that IS built and IS the record 
 > no staff, and no ruling defines a buyer evidence step or a no-show claim. What "resolution" means
 > for the 180 days is also open.
 >
-> **🟠 Two sentences of N19's copy are stale.** This mail is product copy, and a docs change does
-> not rewrite it. `appeal_opened` in `crates/plugins/notify/src/templates.rs` sends:
->
-> - *"Ever Now's rules give you 72 hours to contest a refusal, with links to evidence …"* followed by
->   *"Links only"*. That states as **Ever Now's rule** a links-only limit D109 does not have. The rule
->   allows evidence files beside links. What is missing is the control, not the right.
-> - *"Ever Now accepts no uploads."* That is **false**, about the product as a whole: `PUT
->   /v1/my/avatar` is mounted in `crates/api/src/lib.rs` and accepts a profile picture (D109 item 5),
->   and D109 withdrew the rule the sentence restates (D87's *"No upload surface exists anywhere in
->   the product at launch"*).
->
-> What the mail can still say truthfully is narrower: nothing files an appeal today, and no
-> evidence-file control exists. The correction is a copy change that rewrites N19 against D109. At
-> the latest it must land in the same change that ships **the next upload
-> surface of any kind**, not only an evidence-file control: chat attachments (spec 021 FR119–FR121),
-> voice (Feature 028), evidence files (spec 027) or another profile-image route. Each of those makes
-> the sentence false a second way. The template's own doc comment (*"evidence is **links**, never an
-> upload"*), the notify test that holds `!body.contains("attach")`, and that test's comment citing
-> D25 §4 as a product-wide upload ban are revised in that change, not switched off (D109 binding
-> constraint 4).
+> **N19's copy follows it.** The mail names the right and its evidence without a limit to links, says
+> there is no place to send an evidence file yet, and asks for links meanwhile. It makes no claim
+> about uploads elsewhere in the product, where a profile picture is one. The change that ships an
+> evidence-file control changes that sentence and its test in `crates/plugins/notify`.
 >
 > **Two surfaces D109 did not open stay closed.** The buyer's bid note keeps D25 §4: text and links,
 > no files. The relay (§6.4) stays text and links until it is decided.

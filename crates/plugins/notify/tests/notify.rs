@@ -1107,11 +1107,16 @@ async fn an_appeal_tells_the_seller_it_opened_and_both_sides_how_it_was_ruled() 
         body.contains("refusal window"),
         "the window is named: {body}"
     );
-    // D87 amends D78 §3: evidence is LINKS. "attach" sends a seller looking for a file picker,
-    // and D25 §4 rules that no upload surface exists anywhere in the product.
+    // D109 allows evidence files and nothing takes one yet: "attach" would send a seller looking
+    // for a file picker. It is this mail's limit, never the product's: a profile picture is an
+    // upload, so "Ever Now accepts no uploads" would be false.
     assert!(
-        !body.contains("attach"),
-        "nothing is attached to anything on Ever Now: {body}"
+        !body.contains("attach") && body.contains("no place to send an evidence file yet"),
+        "no evidence control exists, and the mail says so: {body}"
+    );
+    assert!(
+        !body.contains("no uploads") && !body.contains("Links only"),
+        "the mail claims no product-wide ban on files: {body}"
     );
     // 🛑 The appeal itself has no endpoint, no field and no staff role (D76 c.4 — `Principal::
     // Staff` is a type no account carries). A mail that pointed a 72-hour deadline at a control
@@ -1124,8 +1129,8 @@ async fn an_appeal_tells_the_seller_it_opened_and_both_sides_how_it_was_ruled() 
     // dropped the ruled right altogether — which would be a different, quieter wrong. So the same
     // mail must still carry D78's substance.
     assert!(
-        body.contains("72 hours") && body.contains("links to evidence"),
-        "the ruled right and D87's shape are still stated: {body}"
+        body.contains("72 hours") && body.contains("share links to it"),
+        "the ruled right and the way to use it today are still stated: {body}"
     );
 
     let ruled = insert_event(
