@@ -223,12 +223,11 @@ impl PublicProjection {
             .publishing("auction.extended", &[])
             // THE ESCROW GATE IS PRIVATE, AND PUBLISHES NOTHING PUBLIC. Two reasons:
             //
-            // 1. The slot id is a JOIN KEY to the buyer's account. These events carry a slot ULID,
-            //    `GET /v1/slots/{id}` is unauthenticated, and its payload names the buyer — so
-            //    allowlisting `slot` here would close the leak on this wire and reopen it one hop
-            //    later: subscribe to `seller/{handle}`, read a slot id off a release, fetch it,
-            //    read the account ULID. Slot ids are ULIDs and unguessable; the stream would be the
-            //    only thing disclosing them.
+            // 1. The slot id opens one buyer's purchase. These events carry a slot ULID, and
+            //    `GET /v1/slots/{id}` answers anyone who has it with what that buyer paid and what
+            //    became of the money — so allowlisting `slot` here would publish both, one hop
+            //    later. Slot ids are ULIDs and unguessable; the stream would be the only thing
+            //    disclosing them.
             // 2. Even without the join, "whoever bought slot X refused to confirm the seller
             //    showed up" is one buyer's private conduct, and the release reason says which.
             //    A named seller's prices are the public board (D34); a named buyer's behaviour is
@@ -243,10 +242,9 @@ impl PublicProjection {
             // A revealed feedback pair (D5). Three fields, and the two that are missing are the
             // point.
             //
-            // `block` is NOT public. A feedback block id **is** a slot id, `GET /v1/slots/{id}` is
-            // unauthenticated and names the buyer, so publishing it would close the leak on this
-            // wire and reopen it one hop later — the identical hole the escrow classification above
-            // exists to shut. `buyer` is not public for the plainer reason: it is an account ULID.
+            // `block` is NOT public. A feedback block id **is** a slot id, and `GET /v1/slots/{id}`
+            // takes no credential, so publishing it would open one buyer's purchase — the identical
+            // hole the escrow classification above exists to shut. `buyer` is not public for the plainer reason: it is an account ULID.
             //
             // What travels is the seller's public rating total, which is exactly what their profile
             // renders, sent as two integers so the page patches values rather than re-deriving a

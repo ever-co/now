@@ -488,8 +488,8 @@ async fn the_listing_lane_loses_its_credential_free_fall_through() {
 /// The release gate's BUYER lanes: **session-pinned in BOTH postures**.
 ///
 /// With the flag off, a body-supplied buyer answering the gate with `200` would not be a guest
-/// lane but a hole: `GET /v1/slots/{id}` names the buyer without a credential, so answering
-/// somebody else's gate would mean reading one field and posting it back.
+/// lane but a hole: an account id is not a secret, so answering somebody else's gate would mean
+/// posting back an id seen once.
 ///
 /// Both halves assert the same property — *knowing an account id is not being it* — with the flag
 /// on and with the flag OFF.
