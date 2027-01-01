@@ -1778,7 +1778,7 @@ async fn refused(
 ) -> Result<Placed> {
     store::set_release_state(conn, &slot.id, "disputed", note, now).await?;
     Ok(Placed {
-        effects: engine::decide_dispute(&slot.pending),
+        effects: pool::named(conn, &slot.id, engine::decide_dispute(&slot.pending)).await?,
         response: json!({ "outcome": "disputed", "slot_id": slot.id }),
     })
 }
@@ -1893,8 +1893,9 @@ pub async fn cancel_before_start(
     if let Some(pool) = pool {
         pool::cancel(conn, pool, db_now).await?;
     }
+    let cancelled = engine::decide_buyer_cancellation(&slot.pending, start, window.end);
     Ok(Placed {
-        effects: engine::decide_buyer_cancellation(&slot.pending, start, window.end),
+        effects: pool::named(conn, slot_id, cancelled).await?,
         response: json!({ "outcome": "cancelled", "slot_id": slot_id }),
     })
 }
@@ -1979,7 +1980,7 @@ pub async fn resolve_dispute(
         _ => engine::decide_dismissal_after_sale_settle(&slot.pending),
     };
     Ok(Placed {
-        effects,
+        effects: pool::named(conn, slot_id, effects).await?,
         response: json!({ "outcome": state, "slot_id": slot_id }),
     })
 }
@@ -2118,11 +2119,11 @@ async fn void_unpaid(
     store::give_back_queue_time(conn, &slot.id).await?;
     operator::release_booking(conn, &slot.id, now).await?;
     pool::end_without_use(conn, &slot.id, now).await?;
+    let declined =
+        engine::decide_capture_declined(&slot.pending, window.end - window.block, window.end);
+    let declined = pool::named(conn, &slot.id, declined).await?;
     Ok(Timing::Due(Placed {
-        effects: crate::trial::named(
-            engine::decide_capture_declined(&slot.pending, window.end - window.block, window.end),
-            slot,
-        ),
+        effects: crate::trial::named(declined, slot),
         response: json!({ "outcome": "capture_declined", "slot_id": slot.id }),
     }))
 }

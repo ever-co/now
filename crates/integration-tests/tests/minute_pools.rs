@@ -1408,6 +1408,12 @@ async fn hours_called_off_before_they_start_give_their_place_back() {
     let (status, answer) = world.send("POST", &path, session, Some(json!({}))).await;
     assert_eq!(status, StatusCode::OK, "{answer}");
     assert!(tail().await <= OffsetDateTime::now_utc());
+    let told = world
+        .events(&format!("seller/{}", shop.handle), engine::SLOT_CANCELLED)
+        .await;
+    assert_eq!(told.len(), 1, "{told:?}");
+    valid(engine::SLOT_CANCELLED, 2, &told[0]);
+    assert_eq!(told[0]["pool_minutes"], 600);
 }
 
 /// Two accounts of one workspace sell to one buyer at the same moment: the second sale waits for the
@@ -1736,6 +1742,11 @@ async fn a9_an_upheld_problem_returns_everything_that_was_not_sent() {
     valid("escrow.resolved", 2, &resolved[0]);
     assert_eq!(resolved[0]["refunded_minor"], back);
     assert_eq!(resolved[0]["charged_minor"], PRICE + BUYER_FEE);
+    assert_eq!(resolved[0]["pool_minutes"], 600);
+    let reported = world.events(&topic, engine::ESCROW_DISPUTED).await;
+    assert_eq!(reported.len(), 1, "{reported:?}");
+    valid(engine::ESCROW_DISPUTED, 2, &reported[0]);
+    assert_eq!(reported[0]["pool_minutes"], 600);
 
     // Once every hour was used and sent there is nothing left to return, and it says so.
     let (spent, _) = world.bought(&shop.handle, &buyer).await;

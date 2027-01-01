@@ -35,7 +35,7 @@ use sqlx::{PgConnection, Row as _};
 use time::{Date, Duration, OffsetDateTime};
 use ulid::Ulid;
 
-use crate::engine::wire;
+use crate::engine::{self, wire};
 use crate::store::upstream;
 
 mod read;
@@ -577,6 +577,22 @@ pub async fn of_slot(conn: &mut PgConnection, slot_id: &str) -> Result<Option<Po
         .as_ref()
         .map(pool_from)
         .transpose()
+}
+
+/// Says on the events of a sale how many minutes were bought, when they are used over weeks: the window
+/// such an event names is then the time they can be used in. A block's effects come back as they are.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub(crate) async fn named(
+    conn: &mut PgConnection,
+    slot_id: &str,
+    effects: Effects,
+) -> Result<Effects> {
+    Ok(match of_slot(conn, slot_id).await? {
+        Some(hours) => engine::with_pool_minutes(&effects, hours.minutes_total),
+        None => effects,
+    })
 }
 
 /// Whether the hours of this sale are being used: it is a pool that started and has not ended. Its

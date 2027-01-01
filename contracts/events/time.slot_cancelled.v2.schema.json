@@ -49,6 +49,11 @@
       "type": ["string", "null"],
       "description": "The application this slot was a trial for (spec 040). Absent when the slot was no trial."
     },
+    "pool_minutes": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "How many minutes were bought, when they can be used over weeks (spec 039): `slot_window` is then the time they can be used in. Absent for a block."
+    },
     "slot_window": {
       "$ref": "#/$defs/window"
     },

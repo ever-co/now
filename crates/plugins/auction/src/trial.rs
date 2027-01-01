@@ -460,8 +460,9 @@ pub async fn cancel_trial(conn: &mut PgConnection, application_id: &str) -> Resu
     store::give_back_queue_time(conn, &slot_id).await?;
     operator::release_booking(conn, &slot_id, db_now).await?;
     pool::end_without_use(conn, &slot_id, db_now).await?;
+    let cancelled = cancelled(&slot.pending, application_id);
     Ok(Some(Placed {
-        effects: cancelled(&slot.pending, application_id),
+        effects: pool::named(conn, &slot_id, cancelled).await?,
         response: json!({ "outcome": "cancelled", "slot_id": slot_id }),
     }))
 }
