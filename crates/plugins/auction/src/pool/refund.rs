@@ -92,7 +92,7 @@ impl Pool {
                 "every hour of this purchase has been used",
             );
         }
-        if self.disputed {
+        if self.is_disputed() {
             return because(
                 "pool_frozen",
                 "you reported a problem with this purchase, and that is answered first",
@@ -235,7 +235,7 @@ pub async fn decide_money_back(conn: &mut PgConnection, slot_id: &str) -> Result
         return Ok(Decision::Never);
     };
     let now = crate::store::db_clock(conn).await?;
-    if pool.disputed {
+    if pool.is_disputed() {
         return Ok(Decision::Later(now + TRY_AGAIN));
     }
     let is_first = pool.refunded_minutes == 0;
