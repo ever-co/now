@@ -512,7 +512,8 @@ pub(crate) fn application_json(application: &Application) -> serde_json::Value {
 }
 
 /// The hours of a paid trial as its applicant reads them (FR-020): how many were used, and until when
-/// the rest can be. `null` for a trial of one block, and while there is no sale.
+/// the rest can be. `null` for a trial of one block, and while there is no sale. Its seller reads the
+/// same but for what can go back, which is told in words to the applicant.
 async fn hours_held(
     conn: &mut PgConnection,
     application: &Application,
@@ -605,8 +606,19 @@ pub(crate) async fn page(
         .map_err(service_unavailable)?;
     let full = i64::try_from(received.len()).is_ok_and(|read| read == limit);
     let next = received.last().filter(|_| full).map(|last| last.id.clone());
+    let now = OffsetDateTime::now_utc();
+    let mut applications = Vec::with_capacity(received.len());
+    for application in &received {
+        let mut held = hours_held(&mut *conn, application, now).await?;
+        if let Some(hours) = held.as_object_mut() {
+            hours.remove("money_back");
+        }
+        let mut row = application_json(application);
+        row["pool"] = held;
+        applications.push(row);
+    }
     Ok(serde_json::json!({
-        "applications": received.iter().map(application_json).collect::<Vec<_>>(),
+        "applications": applications,
         "next_before": next,
         "limit": limit,
     }))

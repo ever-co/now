@@ -5762,7 +5762,7 @@
             "description": "See /docs/api; bodies are not described here yet."
           }
         },
-        "summary": "The trial applications every account of the workspace received (scope trial.decide).",
+        "summary": "The trial applications every account of the workspace received (scope trial.decide), each with the pool of a paid trial whose hours are used over time.",
         "x-ever-now-auth": "session-or-workspace"
       }
     },
@@ -5965,7 +5965,7 @@
             "description": "See /docs/api; bodies are not described here yet."
           }
         },
-        "summary": "The trial applications this seller received, newest first.",
+        "summary": "The trial applications this seller received, newest first. pool holds the minutes used and left of a paid trial whose hours are used over time, and is null for one block.",
         "x-ever-now-auth": "session"
       },
       "post": {

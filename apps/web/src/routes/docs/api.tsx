@@ -961,7 +961,7 @@ const GROUPS: readonly Group[] = [
       {
         method: "GET",
         path: "/v1/sellers/{seller}/trial-applications",
-        what: "The trial applications you received, newest first, 50 a page: ?status=applied|approved|declined|expired|paid|started|ended|cancelled, ?before= the previous page's next_before, ?limit= up to 100.",
+        what: "The trial applications you received, newest first, 50 a page: ?status=applied|approved|declined|expired|paid|started|ended|cancelled, ?before= the previous page's next_before, ?limit= up to 100. A paid trial whose hours are used over time carries pool, as in GET /v1/my/trial-applications.",
         auth: "the seller's own session; a key is refused with 403. An account a workspace owns is read through /v1/seller-workspace/trial-applications.",
       },
       {

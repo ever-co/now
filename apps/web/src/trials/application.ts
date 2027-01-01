@@ -38,8 +38,8 @@ export type TrialApplication = {
   readonly hours: number;
   /** For how many days from its start the hours can be used, once approved; `null` for one block. */
   readonly valid_days?: number | null;
-  /** What was used of a paid trial's hours. Only in the applicant's own list. */
-  readonly pool?: (BoughtHours & { readonly slot_id: string }) | null;
+  /** What was used of a paid trial's hours; the applicant is also told what can go back. */
+  readonly pool?: TrialHours | null;
   /** RFC3339, UTC: the start the applicant was shown. */
   readonly proposed_start: string | null;
   /** RFC3339, UTC: the start since the approval. */
@@ -52,6 +52,9 @@ export type TrialApplication = {
   readonly decline_reason: string | null;
   readonly created_at: string;
 };
+
+type TrialHours = Omit<BoughtHours, "money_back"> &
+  Partial<Pick<BoughtHours, "money_back">> & { readonly slot_id: string };
 
 /** What a seller's trial is, before anybody applies (`GET /v1/sellers/{seller}/trial`). */
 export type TrialTerms = {
@@ -161,8 +164,9 @@ export function canDecide(application: TrialApplication, now: Date): boolean {
   return standing(application, now) === "applied";
 }
 
-/** Whether the seller can still call it off: it is paid and has not started. */
+/** Whether the seller can still call it off: it is paid, has not started and none of it was used. */
 export function canCancel(application: TrialApplication, now: Date): boolean {
+  if (application.pool && application.pool.used_minutes > 0) return false;
   return application.status === "paid" && !past(application.scheduled_start, now);
 }
 

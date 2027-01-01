@@ -134,28 +134,29 @@ describe("an application in words", () => {
     expect(lengthText({ hours: 4, valid_days: null })).toBe("4 hours");
   });
 
-  it("tells the applicant how much of their hours is left, and how much they used", () => {
-    const pool = {
-      trial: true,
-      slot_id: "01JSLOT",
-      status: "active",
-      minutes_total: 240,
-      used_minutes: 90,
-      refunded_minutes: 0,
-      remaining_minutes: 150,
-      currency: "USD",
-      price_minor: 0,
-      buyer_fee_minor: 0,
-      starts_at: "2026-11-03T09:00:00Z",
-      expires_at: "2026-12-03T09:00:00Z",
-      closed_at: null,
-      refunded_minor: 0,
-      money_back: { state: "unavailable", code: "not_covered", why: "this is a trial" },
-    } as const;
+  const pool = {
+    trial: true,
+    slot_id: "01JSLOT",
+    status: "active",
+    minutes_total: 240,
+    used_minutes: 90,
+    refunded_minutes: 0,
+    remaining_minutes: 150,
+    currency: "USD",
+    price_minor: 0,
+    buyer_fee_minor: 0,
+    starts_at: "2026-11-03T09:00:00Z",
+    expires_at: "2026-12-03T09:00:00Z",
+    closed_at: null,
+    refunded_minor: 0,
+  } as const;
+
+  it("tells both how much of the hours is left, and the applicant how much they used", () => {
     const running = approved({ status: "started", valid_days: 30, pool });
     expect(applicantWords(running, BEFORE).detail).toBe(
       "2 h 30 min of 4 h left, to use until 2026-12-03 09:00 UTC. Hours not used by then expire.",
     );
+    expect(sellerWords(running, BEFORE)).toEqual(applicantWords(running, BEFORE));
     const over = { ...pool, status: "expired" } as const;
     const ended = { ...running, status: "ended", pool: over } as const;
     expect(applicantWords(ended, BEFORE).detail).toContain("You used 1 h 30 min of 4 h");
@@ -170,6 +171,9 @@ describe("an application in words", () => {
     const paid = approved({ status: "paid" });
     expect(canCancel(paid, at("2026-11-03T08:59:59Z"))).toBe(true);
     expect(canCancel(paid, at("2026-11-03T09:00:00Z"))).toBe(false);
+    const untouched = { ...pool, used_minutes: 0, remaining_minutes: 240 } as const;
+    expect(canCancel({ ...paid, pool: untouched }, BEFORE)).toBe(true);
+    expect(canCancel({ ...paid, pool }, BEFORE)).toBe(false);
     const others: TrialStatus[] = ["applied", "approved", "started", "ended", "cancelled"];
     for (const status of others) {
       expect(canCancel(approved({ status }), BEFORE), status).toBe(false);
