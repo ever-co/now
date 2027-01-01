@@ -285,13 +285,13 @@ async fn the_bid_guest_lane_is_open_without_the_flag_and_shut_with_it() {
     .await;
     assert_eq!(status, StatusCode::OK, "a signed-in buyer buys: {answer}");
     let slot = sold_slot(&answer);
-    let (status, state_of_slot) = send(&shut, get(&format!("/v1/slots/{slot}"))).await;
-    assert_eq!(status, StatusCode::OK, "{state_of_slot}");
-    let rendered: Value = serde_json::from_str(&state_of_slot).expect("a JSON response");
-    assert_eq!(
-        rendered["buyer"], account,
-        "the session pins the buyer: {state_of_slot}"
-    );
+    // Read from the row: the public answer about a slot names no buyer.
+    let buyer: String = sqlx::query_scalar("SELECT buyer FROM p_auction.slot WHERE id = $1")
+        .bind(&slot)
+        .fetch_one(shut.pool.as_ref().expect("a pool"))
+        .await
+        .expect("the sold slot");
+    assert_eq!(buyer, account, "the session pins the buyer");
 }
 
 /// The rank lane, both postures — and the board proves whose name the money bought.

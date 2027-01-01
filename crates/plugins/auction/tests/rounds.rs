@@ -1652,6 +1652,10 @@ async fn a_non_escrow_sale_can_be_refused_and_the_refusal_freezes_the_transfer()
         serde_json::Value::String(format!("Did {seller} give you the time you bought?")),
         "the API asks the buyer a question it must then be willing to answer"
     );
+    assert!(
+        !state.to_string().contains(&buyer),
+        "the public read names nobody's account: {state}"
+    );
 
     let ends = slot_end(&pool, &slot_id).await;
     // A one-hour block: D79 gives two hours, computed from start and end because a non-escrow

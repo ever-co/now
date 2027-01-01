@@ -2484,6 +2484,9 @@ pub async fn sold_block(
 /// A slot's public state — always carrying the server-authored release question (D40), so no
 /// surface can drift the wording.
 ///
+/// It names no buyer: the read takes no credential, and an account id is not a public fact (D86
+/// consequence 1). The buyer reads their purchases signed in, and the seller their sales.
+///
 /// # Errors
 /// [`EverNowError::Upstream`] on storage failure.
 pub async fn slot_state(
@@ -2496,7 +2499,6 @@ pub async fn slot_state(
     Ok(Some(json!({
         "slot_id": slot.id,
         "seller": slot.pending.seller,
-        "buyer": slot.pending.buyer,
         "amount_minor": slot.pending.amount.minor(),
         "currency": slot.pending.amount.currency().code(),
         "release_state": slot.release_state,
