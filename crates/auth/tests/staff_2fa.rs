@@ -106,6 +106,36 @@ async fn seed_of(conn: &mut PgConnection, key: &SeedKey, account_id: &str) -> Ve
     key.open(account_id, &cipher, &nonce).expect("open")
 }
 
+/// Begins a replacement of `account`'s live factor from a session that presented it, and returns
+/// the waiting seed and its recovery codes.
+async fn replacement(
+    conn: &mut PgConnection,
+    key: &SeedKey,
+    account: &Account,
+) -> (Vec<u8>, Vec<String>) {
+    let mut tx = conn.begin().await.expect("begin");
+    let begun = begin_enrolment(
+        &mut tx,
+        key,
+        account,
+        "Ever Now test",
+        true,
+        OffsetDateTime::now_utc(),
+    )
+    .await
+    .expect("a replacement from a session that presented the factor");
+    tx.commit().await.expect("commit");
+    let (cipher, nonce): (Vec<u8>, Vec<u8>) = sqlx::query_as(
+        "SELECT pending_cipher, pending_nonce FROM account_totp WHERE account_id = $1",
+    )
+    .bind(&account.id)
+    .fetch_one(&mut *conn)
+    .await
+    .expect("a waiting replacement");
+    let seed = key.open(&account.id, &cipher, &nonce).expect("open");
+    (seed, begun.recovery_codes)
+}
+
 fn code_at(seed: &[u8], at: OffsetDateTime) -> String {
     totp::code_at(
         seed,
@@ -288,16 +318,11 @@ async fn re_enrolment_over_a_live_factor_needs_the_current_factor() {
 
     // The control: the same call from a session that HAS presented the factor succeeds. Without
     // this, a `begin_enrolment` that always failed would pass the assertion above.
-    let mut tx = conn.begin().await.expect("begin");
-    let fresh = begin_enrolment(&mut tx, &key, &account, "Ever Now test", true, now)
-        .await
-        .expect("an authenticated re-enrolment must work");
-    tx.commit().await.expect("commit");
-    assert_eq!(fresh.recovery_codes.len(), totp::RECOVERY_CODE_COUNT);
+    let (new_seed, fresh) = replacement(&mut conn, &key, &account).await;
+    assert_eq!(fresh.len(), totp::RECOVERY_CODE_COUNT);
 
-    // And the old set is dead. D99 §1 requires it; the no-removal rule forbids deleting the rows,
-    // so they are superseded and simply never match again.
-    let new_seed = seed_of(&mut conn, &key, &account.id).await;
+    // And once it is confirmed the old set is dead. D99 §1 requires it; the no-removal rule forbids
+    // deleting the rows, so they are superseded and simply never match again.
     let mut tx = conn.begin().await.expect("begin");
     confirm_enrolment(
         &mut tx,
@@ -321,7 +346,7 @@ async fn re_enrolment_over_a_live_factor_needs_the_current_factor() {
 
     // The control for THAT: a code from the new set does work.
     let mut tx = conn.begin().await.expect("begin");
-    consume_recovery_code(&mut tx, &account.id, &fresh.recovery_codes[0], now)
+    consume_recovery_code(&mut tx, &account.id, &fresh[0], now)
         .await
         .expect("a current recovery code must work");
     tx.commit().await.expect("commit");
@@ -341,6 +366,160 @@ async fn re_enrolment_over_a_live_factor_needs_the_current_factor() {
         kept,
         i64::try_from(totp::RECOVERY_CODE_COUNT).expect("ten fits"),
         "superseded codes are kept, stamped — the no-removal rule covers data"
+    );
+}
+
+/// A person who begins a replacement and does not finish still has the authenticator and the
+/// recovery codes they had, and a wrong code at the confirmation changes nothing.
+#[tokio::test]
+async fn a_replacement_nobody_confirms_leaves_the_factor_and_its_codes_in_force() {
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+    let account = fresh_account(&mut conn, "abandon").await;
+    let key = key();
+    let (old_seed, old_codes) = enrolled(&mut conn, &key, &account).await;
+    let (new_seed, new_codes) = replacement(&mut conn, &key, &account).await;
+    assert_ne!(old_seed, new_seed);
+
+    let state = factor_state(&mut conn, &account.id)
+        .await
+        .expect("state")
+        .expect("a factor");
+    assert!(
+        state.is_enrolled() && state.replacement_pending,
+        "{state:?}"
+    );
+    assert_eq!(state.recovery_codes_remaining, 10, "the live set's codes");
+
+    // The step after the one the enrolment spent.
+    let later = OffsetDateTime::now_utc() + Duration::seconds(30);
+    let mut tx = conn.begin().await.expect("begin");
+    let wrong = confirm_enrolment(
+        &mut tx,
+        &key,
+        &account.id,
+        &code_at(&old_seed, later),
+        true,
+        later,
+    )
+    .await;
+    assert!(
+        matches!(wrong, Err(EverNowError::Invalid(_))),
+        "a code of the old authenticator confirmed the new one: {wrong:?}"
+    );
+    verify_code(
+        &mut tx,
+        &key,
+        &account.id,
+        &code_at(&old_seed, later),
+        later,
+    )
+    .await
+    .expect("the authenticator in use still works");
+    let early = consume_recovery_code(&mut tx, &account.id, &new_codes[0], later).await;
+    assert!(
+        matches!(early, Err(EverNowError::Invalid(_))),
+        "a code of the waiting set worked before it was confirmed: {early:?}"
+    );
+    consume_recovery_code(&mut tx, &account.id, &old_codes[0], later)
+        .await
+        .expect("a recovery code in use still works");
+    tx.commit().await.expect("commit");
+}
+
+/// Confirmed, the replacement is the factor: the old authenticator opens nothing and the code that
+/// confirmed it cannot be presented again.
+#[tokio::test]
+async fn a_confirmed_replacement_ends_the_authenticator_it_replaced() {
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+    let account = fresh_account(&mut conn, "swap").await;
+    let key = key();
+    let (old_seed, _) = enrolled(&mut conn, &key, &account).await;
+    let (new_seed, _) = replacement(&mut conn, &key, &account).await;
+
+    let now = OffsetDateTime::now_utc();
+    let code = code_at(&new_seed, now);
+    let mut tx = conn.begin().await.expect("begin");
+    confirm_enrolment(&mut tx, &key, &account.id, &code, true, now)
+        .await
+        .expect("confirm the replacement");
+    let replayed = confirm_enrolment(&mut tx, &key, &account.id, &code, true, now).await;
+    assert!(
+        matches!(replayed, Err(EverNowError::Invalid(_))),
+        "the same code confirmed twice: {replayed:?}"
+    );
+    let later = now + Duration::seconds(30);
+    let old = verify_code(
+        &mut tx,
+        &key,
+        &account.id,
+        &code_at(&old_seed, later),
+        later,
+    )
+    .await;
+    assert!(
+        matches!(old, Err(EverNowError::Invalid(_))),
+        "the replaced authenticator still works: {old:?}"
+    );
+    verify_code(
+        &mut tx,
+        &key,
+        &account.id,
+        &code_at(&new_seed, later),
+        later,
+    )
+    .await
+    .expect("the new authenticator works");
+    tx.commit().await.expect("commit");
+
+    let state = factor_state(&mut conn, &account.id)
+        .await
+        .expect("state")
+        .expect("a factor");
+    assert!(
+        state.is_enrolled() && !state.replacement_pending,
+        "{state:?}"
+    );
+}
+
+/// Whoever holds a lost phone and a signed-in browser can begin a replacement. The owner's recovery
+/// ends it with the factor it was begun over.
+#[tokio::test]
+async fn a_recovery_drops_a_replacement_begun_over_the_lost_factor() {
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+    let account = fresh_account(&mut conn, "thief").await;
+    let key = key();
+    let (_, old_codes) = enrolled(&mut conn, &key, &account).await;
+    let (thiefs_seed, _) = replacement(&mut conn, &key, &account).await;
+
+    let now = OffsetDateTime::now_utc();
+    let mut tx = conn.begin().await.expect("begin");
+    consume_recovery_code(&mut tx, &account.id, &old_codes[0], now)
+        .await
+        .expect("the owner recovers");
+    let confirmed = confirm_enrolment(
+        &mut tx,
+        &key,
+        &account.id,
+        &code_at(&thiefs_seed, now),
+        true,
+        now,
+    )
+    .await;
+    assert!(
+        matches!(confirmed, Err(EverNowError::Invalid(_))),
+        "a replacement begun before the recovery was confirmed after it: {confirmed:?}"
+    );
+    tx.commit().await.expect("commit");
+    let state = factor_state(&mut conn, &account.id)
+        .await
+        .expect("state")
+        .expect("a row");
+    assert!(
+        !state.is_enrolled() && state.retired && !state.replacement_pending,
+        "{state:?}"
     );
 }
 
@@ -391,10 +570,31 @@ async fn rewriting_the_seed_clears_verification_on_every_session_of_that_account
         );
     }
 
+    // Begun, it has rewritten nothing yet: the factor these sessions presented is still the factor.
+    let (new_seed, _) = replacement(&mut conn, &key, &subject).await;
+    for token in [&one.raw, &two.raw] {
+        assert!(
+            session_context(&mut conn, token, now)
+                .await
+                .expect("context")
+                .expect("live")
+                .totp_verified_at
+                .is_some(),
+            "a replacement nobody confirmed signed a session out of its factor"
+        );
+    }
+
     let mut tx = conn.begin().await.expect("begin");
-    begin_enrolment(&mut tx, &key, &subject, "Ever Now test", true, now)
-        .await
-        .expect("re-enrol");
+    confirm_enrolment(
+        &mut tx,
+        &key,
+        &subject.id,
+        &code_at(&new_seed, now),
+        true,
+        now,
+    )
+    .await
+    .expect("confirm the new factor");
     tx.commit().await.expect("commit");
 
     for token in [&one.raw, &two.raw] {
