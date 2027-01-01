@@ -237,6 +237,27 @@ impl Status {
     }
 }
 
+/// What became of the sale a pool is, where that is no longer plainly a sale.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SaleState {
+    /// It stands.
+    Stands,
+    /// Its buyer has refused it and nobody has answered yet: nothing moves until then.
+    Disputed,
+    /// Its payment was declined: nobody has bought these hours.
+    Unpaid,
+}
+
+impl SaleState {
+    fn from_release_state(state: &str) -> Self {
+        match state {
+            "disputed" => Self::Disputed,
+            "void" => Self::Unpaid,
+            _ => Self::Stands,
+        }
+    }
+}
+
 /// One pool, with the facts of the sale it is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pool {
@@ -287,10 +308,8 @@ pub struct Pool {
     pub expires_at: OffsetDateTime,
     /// Where it is in its life.
     pub status: Status,
-    /// Whether its buyer has refused the sale and nobody has answered yet: nothing moves until then.
-    pub disputed: bool,
-    /// Whether the payment of its sale was declined: nobody has bought these hours.
-    pub unpaid: bool,
+    /// Whether the sale itself stands.
+    pub sale: SaleState,
     /// When it first closed.
     pub closed_at: Option<OffsetDateTime>,
 }
@@ -300,6 +319,21 @@ impl Pool {
     #[must_use]
     pub const fn minutes_left(&self) -> i32 {
         self.minutes_total - self.drawn_minutes - self.refunded_minutes
+    }
+
+    /// Whether nobody has paid for it, so its hours are not sold.
+    fn is_unpaid(&self) -> bool {
+        self.sale == SaleState::Unpaid
+    }
+
+    /// Whether its buyer has reported a problem that nobody has answered yet.
+    fn is_disputed(&self) -> bool {
+        self.sale == SaleState::Disputed
+    }
+
+    /// Whether a reported problem has stopped it, whatever else it is: no report, payout or expiry.
+    fn is_stopped(&self) -> bool {
+        self.is_disputed() || self.status == Status::Frozen
     }
 
     /// Whether its hours are being used: it has begun and has not ended.
@@ -328,10 +362,10 @@ impl Pool {
     /// Where it stands, as its parties read it: a reported problem stops it whatever it was.
     #[must_use]
     pub const fn standing(&self) -> Status {
-        match self.status {
-            _ if self.unpaid => Status::Void,
-            Status::Active if self.disputed => Status::Frozen,
-            status => status,
+        match (self.sale, self.status) {
+            (SaleState::Unpaid, _) => Status::Void,
+            (SaleState::Disputed, Status::Active) => Status::Frozen,
+            (_, status) => status,
         }
     }
 
@@ -472,9 +506,7 @@ macro_rules! select_pool {
                     p.settled_price_minor, p.settled_fee_minor, p.starts_at, p.expires_at, p.status,
                     p.refunded_minutes, p.refunded_price_minor, p.refunded_fee_minor, p.created_at,
                     p.first_purchase, p.money_back_asked_at, p.money_back_due_at,
-                    p.closed_at, s.release_state = 'disputed' AS disputed,
-                    s.trial_application_id IS NOT NULL AS trial,
-                    s.release_state = 'void' AS unpaid
+                    p.closed_at, s.trial_application_id IS NOT NULL AS trial, s.release_state
                FROM p_auction.pool p JOIN p_auction.slot s ON s.id = p.slot_id ",
             $rest
         )
@@ -524,8 +556,10 @@ fn pool_from(row: &sqlx::postgres::PgRow) -> Result<Pool> {
         expires_at: row.try_get("expires_at").map_err(upstream)?,
         status: Status::parse(&status)
             .ok_or_else(|| EverNowError::internal(format!("a pool is `{status}`")))?,
-        disputed: row.try_get("disputed").map_err(upstream)?,
-        unpaid: row.try_get("unpaid").map_err(upstream)?,
+        sale: SaleState::from_release_state(
+            &row.try_get::<String, _>("release_state")
+                .map_err(upstream)?,
+        ),
         closed_at: row.try_get("closed_at").map_err(upstream)?,
     })
 }
@@ -1306,7 +1340,7 @@ async fn admits(
 ) -> Answer<()> {
     let slot = &pool.slot_id;
     let refuse = |code, sentence: String| Ok(Err(Refusal::new(code, sentence)));
-    if pool.disputed || pool.status == Status::Frozen {
+    if pool.is_stopped() {
         return refuse(
             "pool_frozen",
             format!(
@@ -1799,7 +1833,7 @@ pub async fn expire(conn: &mut PgConnection, slot_id: &str) -> Result<Expiry> {
         return Ok(Expiry::Never);
     }
     // Its buyer's question is answered first.
-    if pool.disputed || pool.status == Status::Frozen {
+    if pool.is_stopped() {
         return Ok(Expiry::Later(now + Duration::days(1)));
     }
     if !crate::service::is_paid(conn, &pool.capture_ref).await? {
@@ -1894,7 +1928,7 @@ pub async fn payment_due(
         return Ok(Payment::Never);
     }
     let now = crate::store::db_clock(conn).await?;
-    if pool.disputed || pool.status == Status::Frozen {
+    if pool.is_stopped() {
         return Ok(Payment::Later(now + Duration::days(1)));
     }
     let due = settled_at + TRANSFER_AFTER + Duration::hours(guard_hours);
@@ -2185,7 +2219,9 @@ mod tests {
     use ever_now_core::{Currency, Money};
     use time::macros::{date, datetime};
 
-    use super::{By, Finality, Pool, Report, Settlement, Share, Status, Unit, parse_settlement};
+    use super::{
+        By, Finality, Pool, Report, SaleState, Settlement, Share, Status, Unit, parse_settlement,
+    };
 
     fn pool() -> Pool {
         let usd = |minor| Money::from_minor(minor, Currency::Usd);
@@ -2213,8 +2249,7 @@ mod tests {
             starts_at: datetime!(2027-01-04 09:00 UTC),
             expires_at: datetime!(2027-04-04 09:00 UTC),
             status: Status::Active,
-            disputed: false,
-            unpaid: false,
+            sale: SaleState::Stands,
             closed_at: None,
         }
     }

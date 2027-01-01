@@ -30,7 +30,7 @@ fn day(row: &PgRow) -> Result<String> {
 /// What both parties read of a pool: its minutes, its money and its days.
 fn summary(pool: &Pool) -> Value {
     let was_called_off = pool.trial && pool.status == Status::Refunded;
-    let minutes_left = if pool.unpaid || was_called_off {
+    let minutes_left = if pool.is_unpaid() || was_called_off {
         0
     } else {
         pool.minutes_left()
@@ -64,7 +64,7 @@ pub async fn for_workspace(conn: &mut PgConnection, slot_id: &str) -> Result<Opt
     let mut view = summary(&pool);
     view["first_purchase"] = pool.first_purchase.into();
     view["settled_minor"] = pool.settled_price.minor().into();
-    view["value_remaining_minor"] = if pool.unpaid {
+    view["value_remaining_minor"] = if pool.is_unpaid() {
         0.into()
     } else {
         pool.value_left()?.minor().into()
