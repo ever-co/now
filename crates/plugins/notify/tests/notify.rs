@@ -2014,6 +2014,46 @@ async fn hours_bought_for_weeks_are_told_in_hours() {
 
     let event = insert_event(&mut conn, "time.slot_ended", fact).await;
     drain_until_done(&mut conn, &event).await;
+
+    let slot = unique("01JHOURS");
+    let contact = serde_json::json!({
+        "schema_version": 2,
+        "slot": slot,
+        "slot_id": slot,
+        "seller": seller,
+        "buyer": buyer,
+        "amount_minor": 29_000,
+        "currency": "USD",
+        "escrow": false,
+        "pool_minutes": 600,
+        "slot_window": { "start": "2026-09-01T15:00:00Z", "end": "2026-11-30T15:00:00Z" },
+    });
+    let event = insert_event(&mut conn, "slot.contact_exchange_ready", contact).await;
+    drain_until_done(&mut conn, &event).await;
+    for (email, subject) in [
+        (
+            &buyer_email,
+            format!("{seller} can now reach you: 10 hours"),
+        ),
+        (
+            &seller_email,
+            "Your buyer's contact details: 10 hours".to_owned(),
+        ),
+    ] {
+        let body: String =
+            sqlx::query_scalar("SELECT body FROM mail_outbox WHERE to_email = $1 AND subject = $2")
+                .bind(email)
+                .bind(&subject)
+                .fetch_one(&mut *conn)
+                .await
+                .expect("the mail");
+        assert!(
+            body.contains("Bought: 10 hours. They can be used: 2026-09-01 15:00"),
+            "{body}"
+        );
+        assert!(!body.contains("slot"), "{body}");
+    }
+
     for (email, says) in [
         (
             &buyer_email,
@@ -2030,7 +2070,7 @@ async fn hours_bought_for_weeks_are_told_in_hours() {
                 .fetch_all(&mut *conn)
                 .await
                 .expect("the mails");
-        assert_eq!(bodies.len(), 2, "{bodies:?}");
+        assert_eq!(bodies.len(), 3, "{bodies:?}");
         assert!(bodies.iter().any(|body| body.contains(says)), "{bodies:?}");
         assert!(bodies.iter().all(|body| !body.contains("block you")));
     }

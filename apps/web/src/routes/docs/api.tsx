@@ -1662,10 +1662,11 @@ export default function ApiDocsPage() {
       <p class="fineprint">
         Change, January 2027. Trials exist, so the four trial events are sent;{" "}
         <code>usage.accepted</code> is new; and for a sale of hours to use over weeks,{" "}
-        <code>time.slot_won</code> and <code>time.slot_ended</code> carry <code>pool_minutes</code>{" "}
-        and their <code>slot</code> is the time the hours can be used in. Every field that was there
-        keeps its meaning. An endpoint with an empty <code>event_types</code> filter receives the
-        new types from the moment they ship.
+        <code>time.slot_won</code>, <code>slot.contact_exchange_ready</code> and{" "}
+        <code>time.slot_ended</code> carry <code>pool_minutes</code>, and the start and end they
+        name are the time the hours can be used in. Every field that was there keeps its meaning. An
+        endpoint with an empty <code>event_types</code> filter receives the new types from the
+        moment they ship.
       </p>
       <p class="fineprint">
         Change, 31 October 2026. The refund events moved to version 2 and are told to the seller of
