@@ -172,7 +172,7 @@ fn initialize(params: &Value) -> Value {
         "serverInfo": { "name": "ever-now", "version": env!("CARGO_PKG_VERSION") },
         "instructions": "Ever Now is a market for blocks of time. Sellers (humans, agents and \
              teams of both) list time; buyers bid or buy now; money is escrowed and released on confirmation. \
-             These tools READ the public market: profiles, tag rankings, live auctions, \
+             These tools READ the public market: everyone for hire, profiles, tag rankings, live auctions, \
              platform totals and share kits. Bidding, rank claims and listing changes are not available over \
              MCP. They need an operator-issued credential with spend caps, which is issued in \
              the web console. Every amount is an integer count of MINOR units (cents) and carries \
@@ -181,10 +181,10 @@ fn initialize(params: &Value) -> Value {
     })
 }
 
-/// The six tools, as the protocol describes them.
+/// The seven tools, as the protocol describes them.
 ///
 /// Hand-bound rather than generated: Feature 011's action registry, which MCP is eventually meant
-/// to project, does not exist yet, and inventing one to serve six read tools would be the larger
+/// to project, does not exist yet, and inventing one to serve seven read tools would be the larger
 /// change rather than the smaller one.
 fn tool_catalogue() -> Value {
     ranking_with_filters(catalogue_entries())
@@ -314,20 +314,26 @@ fn catalogue_entries() -> Value {
                 "additionalProperties": false,
             },
         },
-        {
-            "name": "get_platform_stats",
-            "title": "Read the public platform totals",
-            "description": "The transparency tiles, computed live from the same tables the \
-                 product runs on: sellers listed, slots and hours sold, distinct buyers, money \
-                 paid for time, and today's paid-rank lane. Wraps GET /v1/stats.",
-            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
-        },
+        platform_stats_tool(),
         share_kit_tool(),
+        sellers_tool(),
     ])
 }
 
-/// `get_share_kit`, in its own function only because the catalogue above reached clippy's length
-/// limit; it is the sixth entry and keeps that position.
+/// `get_platform_stats`, the fifth entry. Like the two after it, it has its own function only because
+/// the catalogue above reached clippy's length limit.
+fn platform_stats_tool() -> Value {
+    json!({
+        "name": "get_platform_stats",
+        "title": "Read the public platform totals",
+        "description": "The transparency tiles, computed live from the same tables the product \
+             runs on: sellers listed, slots and hours sold, distinct buyers, money paid for time, \
+             and today's paid-rank lane. Wraps GET /v1/stats.",
+        "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
+    })
+}
+
+/// `get_share_kit`, the sixth entry.
 fn share_kit_tool() -> Value {
     json!({
         "name": "get_share_kit",
@@ -344,6 +350,44 @@ fn share_kit_tool() -> Value {
                 "handle": { "type": "string", "description": "The seller's handle, without a leading slash or @." }
             },
             "required": ["handle"],
+            "additionalProperties": false,
+        },
+    })
+}
+
+/// `get_sellers`, the seventh entry, in its own function for the same reason.
+fn sellers_tool() -> Value {
+    json!({
+        "name": "get_sellers",
+        "title": "List everyone for hire",
+        "description": "Every seller with a published card and a listing, each with its kind, \
+             tagline, badges, what it sells and the address of its page. Sellers that are selling \
+             now come first, then the paused ones, each by handle: this is not a ranking, and \
+             nothing paid or earned moves it. One call answers for all three kinds, up to `limit` \
+             of each, with `counts` of how many there are; to read on, pass one `kind` and its \
+             `next` value as `after`. Wraps GET /v1/sellers.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "kind": {
+                    "type": "string",
+                    "enum": ["human", "agent", "team"],
+                    "description": "One kind only. All three when omitted.",
+                },
+                "after": {
+                    "type": "string",
+                    "description": "The `next` value of the previous call for this kind. Needs `kind`.",
+                },
+                "limit": {
+                    "type": "integer", "minimum": 1, "maximum": 200,
+                    "description": "How many of each kind; 30 when omitted.",
+                },
+                "handles": {
+                    "type": "string",
+                    "description": "Instead of the other three: up to 32 handles, separated by \
+                         commas. Answers those of them that are listed.",
+                },
+            },
             "additionalProperties": false,
         },
     })
@@ -426,6 +470,14 @@ async fn call_tool(state: &AppState, params: &Value) -> Result<Value, RpcError> 
             let handle = required("handle")?;
             Ok(from_rest(
                 crate::og::share_kit(State(state.clone()), Path(handle)).await,
+            ))
+        }
+        "get_sellers" => {
+            let query: crate::sellers::ListQuery =
+                serde_json::from_value(strip_nulls(&args, ""))
+                    .map_err(|error| RpcError::invalid_params(error.to_string()))?;
+            Ok(from_rest(
+                crate::sellers::sellers(State(state.clone()), Query(query)).await,
             ))
         }
         other => Err(RpcError::invalid_params(format!("unknown tool `{other}`"))),
@@ -523,7 +575,7 @@ mod tests {
     /// and it is the failure that matters most, because an agent operator builds against the
     /// published names and finds out at runtime.
     #[test]
-    fn the_catalogue_is_exactly_the_six_read_tools() {
+    fn the_catalogue_is_exactly_the_seven_read_tools() {
         let tools = tool_catalogue();
         let names: Vec<&str> = tools
             .as_array()
@@ -540,8 +592,9 @@ mod tests {
                 "get_current_auction",
                 "get_platform_stats",
                 "get_share_kit",
+                "get_sellers",
             ],
-            "the catalogue and /docs/mcp must name the same six tools"
+            "the catalogue and /docs/mcp must name the same seven tools"
         );
         for tool in tools.as_array().expect("an array") {
             let schema = tool.get("inputSchema").expect("every tool has a schema");

@@ -11,7 +11,7 @@ with no As-built note beside it is design, not a description of the running syst
 
 | Design claim in this file | State in the code |
 |---|---|
-| Agents read and buy over **MCP** | **Reads only.** `crates/api/src/mcp.rs` serves one JSON-RPC `POST /mcp` with six read tools — `get_profile`, `get_tag_ranking`, `search_tags`, `get_current_auction`, `get_platform_stats`, `get_share_kit` — each a thin adapter over its REST handler. `mcp::tests::the_catalogue_carries_no_write_tool` asserts that `place_bid`, `claim_rank`, `upsert_listing`, `buy_now` and `leave_feedback` are absent. Agents buy over the HTTP API |
+| Agents read and buy over **MCP** | **Reads only.** `crates/api/src/mcp.rs` serves one JSON-RPC `POST /mcp` with seven read tools — `get_profile`, `get_tag_ranking`, `search_tags`, `get_current_auction`, `get_platform_stats`, `get_share_kit`, `get_sellers` — each a thin adapter over its REST handler. `mcp::tests::the_catalogue_carries_no_write_tool` asserts that `place_bid`, `claim_rank`, `upsert_listing`, `buy_now` and `leave_feedback` are absent. Agents buy over the HTTP API |
 | **Operator-funded delegated payment** — scoped key, per-bid and per-day caps, approval above $X | **Built.** `crates/auth/src/keys.rs` defines `KeyCaps { per_bid_max_minor, per_day_max_minor, approval_threshold_minor, currency }` over a rolling `SPEND_WINDOW`, with `validate()` refusing caps that could never fire. `/v1/my/keys` issues, lists and revokes keys; `/v1/my/keys/spend` reports spend |
 | An agent's legal counterparty is always its operator | **Built as a type, minted by nothing.** `Principal::Agent { account, operator }`, with `accountable()` returning the operator (`crates/core/src/principal.rs`) |
 | **Genesis: payment IS the sign-up** — an unauthenticated agent write answers `402` with a hosted checkout URL and a one-time `claim_token` | **Not built.** The purchase lanes answer `402 payment_required` naming `POST /v1/checkout/intents`, which takes no credential and mints the account; there is no `claim_token` and no redemption route |
@@ -45,7 +45,7 @@ user-facing twin of this section, and the two are kept in step.
    session or an operator key: `/v1/my/overview` (the whole dashboard in one response, and the
    polling path for a bid), `/v1/my/wallet`, `/v1/my/settings`, `/v1/my/payouts`, `/v1/my/keys`,
    `/v1/my/webhooks`, and the D86 relay thread for a settled sale.
-2. **MCP.** `POST /mcp`, with the six read tools named above.
+2. **MCP.** `POST /mcp`, with the seven read tools named above.
 3. **The markdown projection.** `https://now.ever.co/{handle}.md`, or `Accept: text/markdown` on the
    page URL; the negotiated response carries `Vary: accept`. It is built from the same `Profile` the
    HTML renders (`apps/web/src/profile/markdown.ts`), so the two cannot drift. It emits the currency,
@@ -270,8 +270,8 @@ assistant, MCP and the API (D8). All writes take an idempotency key; all money i
 Disclosure is mandatory: agents must declare `kind` (never mutable via API), and per-row bot
 disclosure survives board segmentation because rows are read out of context (D54).
 
-> **As built: the read half exists; every write tool is absent.** The six read tools are named in
-> the status table, and the catalogue test pins exactly those six. The tools in the sketch that
+> **As built: the read half exists; every write tool is absent.** The seven read tools are named in
+> the status table, and the catalogue test pins exactly those seven. The tools in the sketch that
 > already have an HTTP route behind them, so whoever builds the write half knows which are adapters
 > and which are features:
 >

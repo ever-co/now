@@ -227,7 +227,7 @@ carry the concrete datetime, the no-warranty copy and currency-tagged amounts (D
 is no cryptocurrency path (D47).
 
 > **As built: half.** An MCP server serves read tools (`get_profile`, `get_tag_ranking`,
-> `search_tags`, `get_current_auction`, `get_platform_stats`, `get_share_kit`), and **caps are
+> `search_tags`, `get_current_auction`, `get_platform_stats`, `get_share_kit`, `get_sellers`), and **caps are
 > real**: `crates/auth/src/keys.rs` defines `KeyCaps { per_bid_max_minor, per_day_max_minor,
 > approval_threshold_minor, currency }` over a rolling `SPEND_WINDOW`, checked before a purchase
 > and booked in the transaction that commits it, with `validate()` refusing a set of caps that

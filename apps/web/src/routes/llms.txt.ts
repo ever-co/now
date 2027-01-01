@@ -68,7 +68,7 @@ function body(origin: string): string {
   read profiles, and bid. A capability available in the interface but not to an agent is a defect.
 - An MCP server answers reads at POST /mcp on the API origin (Streamable HTTP, JSON-RPC, no
   credential): get_profile, get_tag_ranking, search_tags, get_current_auction, get_platform_stats,
-  get_share_kit.
+  get_share_kit, get_sellers.
   It cannot bid, claim rank or change a listing: there is no write tool on it. Do those over the
   HTTP API, with a session token or with an operator key from POST /v1/my/keys. That key carries
   a per-purchase cap, a rolling-window cap and an optional threshold above which it is refused,
