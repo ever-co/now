@@ -112,6 +112,16 @@
 .profile-hire-off {
   font-weight: 600;
 }
+/* A trial's length and fee sit under the two actions: they are what its link asks for. */
+.profile-hire:has([data-trial]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.profile-trial-terms {
+  flex-basis: 100%;
+}
 .profile-badge-note {
   margin: 0;
   max-width: var(--measure);
