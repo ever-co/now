@@ -1108,6 +1108,7 @@ mod tests {
     /// a buyer received did not.
     fn render_entry_with_slot(entry: &Entry, slot: &str) -> super::Mail {
         let line = MoneyPosition::Accepted.line(ReturnKind::Refund, charged());
+        let booking = block(slot);
         match (entry.event_type, entry.role) {
             ("time.slot_won", Role::Buyer) => {
                 won(entry, "maria", slot, charged(), true, "https://ever.test")
@@ -1123,32 +1124,27 @@ mod tests {
             ("money.refund_started" | "money.refund_settled" | "money.refund_failed", _) => {
                 super::refund(entry, "A refund", &line, "https://ever.test")
             }
-            ("escrow.disputed", _) => super::appeal_opened(entry, block(slot), "https://ever.test"),
+            ("escrow.disputed", _) => super::appeal_opened(entry, booking, "https://ever.test"),
             ("escrow.resolved", role) => super::appeal_ruled(
                 entry,
-                block(slot),
+                booking,
                 false,
                 &super::no_refund_owed(role, charged()),
                 "https://ever.test",
             ),
             ("slot.contact_exchange_ready", Role::Seller) => contact_for_seller(
                 entry,
-                block(slot),
+                booking,
                 "buyer@example.test",
                 Some("bob"),
                 "https://ever.test",
             ),
             ("slot.contact_exchange_ready", Role::Buyer) => {
-                super::contact_for_buyer(entry, "maria", block(slot), "https://ever.test")
+                super::contact_for_buyer(entry, "maria", booking, "https://ever.test")
             }
-            ("slot.relay_message", role) => super::relay(
-                entry,
-                "maria",
-                role,
-                block(slot),
-                "hello",
-                "https://ever.test",
-            ),
+            ("slot.relay_message", role) => {
+                super::relay(entry, "maria", role, booking, "hello", "https://ever.test")
+            }
             ("trial.applied", _) => super::trial_requested(
                 entry,
                 "ana@acme.example",
@@ -1194,14 +1190,14 @@ mod tests {
             ("time.slot_cancelled", Role::Buyer) => super::slot_cancelled_for_buyer(
                 entry,
                 "maria",
-                block(slot),
+                booking,
                 super::Cancelled::ByBuyer,
                 &line,
                 "https://ever.test",
             ),
             ("time.slot_cancelled", Role::Seller) => super::slot_cancelled_for_seller(
                 entry,
-                block(slot),
+                booking,
                 super::Cancelled::ByBuyer,
                 &MoneyPosition::Accepted.counterparty_refund_line(charged()),
                 "https://ever.test",
