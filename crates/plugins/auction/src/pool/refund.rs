@@ -264,7 +264,12 @@ pub async fn decide_money_back(conn: &mut PgConnection, slot_id: &str) -> Result
             .checked_sub(pool.refunded_fee)?,
     };
     let refund = give_to_buyer(conn, &mut pool, SaleRefund::MoneyBack, back, now).await?;
-    let mut effects = Effects::none().money(refund);
+    let mut effects = Effects::none();
+    // The last minutes of a cheap purchase can be worth less than a cent, and no payment is that small.
+    let is_worthless = back.price.is_zero() && back.buyer_fee.is_zero();
+    if !is_worthless {
+        effects = effects.money(refund);
+    }
     if is_partial {
         effects = effects.job(JobSpec::at(MONEY_BACK_JOB, payload(&pool), kept_until));
     } else {

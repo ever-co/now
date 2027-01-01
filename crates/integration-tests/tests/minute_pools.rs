@@ -1697,6 +1697,47 @@ async fn a5_a_day_that_is_not_closed_keeps_its_minutes_for_two_days() {
     world.adds_up(&open).await;
 }
 
+/// The minutes kept for a day that is never closed go back with no payment when they are worth less than
+/// a cent: the rail sends no zero.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a5_minutes_worth_less_than_a_cent_go_back_without_a_payment() {
+    let Some(world) = world().await else { return };
+    let shop = world.shop().await;
+    let five_cents_an_hour = Pricing {
+        mode: ListingMode::FixedPrice,
+        list_price: Some(Money::from_minor(5, Currency::Usd)),
+        offers: vec![HourOffer {
+            hours: 100,
+            discount_bps: 0,
+        }],
+        billing_mode: None,
+    };
+    let mut conn = world.pool.acquire().await.expect("a connection");
+    listings::set_pricing(&mut conn, &shop.handle, &five_cents_an_hour)
+        .await
+        .expect("a price");
+    drop(conn);
+    let (_, buyer) = world.person("ana").await;
+    let (sale, _) = world.bought_hours(&shop.handle, &buyer, 100).await;
+    world.earlier(&sale, Duration::hours(2)).await;
+    let mut report = day(&shop, &sale, "2027-01-05", 6);
+    report["status"] = json!("provisional");
+    world.accepted(&shop, &report).await;
+    assert_eq!(world.ask(&sale, &buyer).await.0, StatusCode::ACCEPTED);
+    world.waited(&sale, Duration::hours(1)).await;
+    assert_eq!(world.run(pool::MONEY_BACK_JOB, &sale.id).await, 1);
+    world.waited(&sale, Duration::days(2)).await;
+    assert_eq!(world.run(pool::MONEY_BACK_JOB, &sale.id).await, 1);
+    world.dispatch_money(&sale.capture_ref).await;
+
+    assert_eq!(world.stands(&sale).await, (0, 0, 0, "refunded".to_owned()));
+    assert_eq!(world.usage(&sale, &buyer).await["refunded_minutes"], 6_000);
+    let told = world.refunds_told(&shop).await;
+    let minutes: Vec<_> = told.iter().map(|body| &body["minutes_refunded"]).collect();
+    assert_eq!(minutes, [5_994], "{told:?}");
+    world.adds_up(&sale).await;
+}
+
 /// Minutes that went back are not left to use: a day that takes the rest of a purchase goes on with the
 /// next one.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
