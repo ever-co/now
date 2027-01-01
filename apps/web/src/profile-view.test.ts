@@ -451,6 +451,28 @@ describe("the JSON-LD projection (D73)", () => {
     });
   });
 
+  it("adds the trial beside the hours, at its fee, never as in stock", () => {
+    const trial = { offered: true, hours: 4, fee_minor: 900, currency: "USD" } as const;
+    const offering = { ...BUY_NOW, trial };
+    const sold = jsonLd({ handle: CARD.handle, profile: CARD, market: BUY_NOW }).offers;
+    expect(jsonLd({ handle: CARD.handle, profile: CARD, market: offering }).offers).toEqual([
+      sold,
+      {
+        "@type": "Offer",
+        name: "Trial, 4 hours",
+        description: "4 hours for a $9.00 fee, if they approve it",
+        price: "9.00",
+        priceCurrency: "USD",
+        availability: "https://schema.org/LimitedAvailability",
+        url: `${ORIGIN}/@maya-chen`,
+      },
+    ]);
+    const paused: PausedMarket = { ...offering, mode: "paused" };
+    expect(
+      jsonLd({ handle: CARD.handle, profile: CARD, market: paused }).offers,
+    ).not.toBeInstanceOf(Array);
+  });
+
   it("offers no slot window when the market names no concrete slot (D36)", () => {
     // The control for the pair above: a market with no slot must not invent one, and the
     // purchase surface that cannot state a datetime states nothing rather than a vague promise.

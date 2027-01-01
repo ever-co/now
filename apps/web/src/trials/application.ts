@@ -82,6 +82,11 @@ export function hoursText(hours: number): string {
   return hours === 1 ? "1 hour" : `${hours} hours`;
 }
 
+/** What a trial is, in the words of the seller's page and of its Markdown twin. */
+export function offerText(trial: TrialOffer): string {
+  return `${hoursText(trial.hours)} for a ${moneyMinor(trial.fee_minor, trial.currency)} fee, if they approve it`;
+}
+
 function past(instant: string | null, now: Date): boolean {
   return instant !== null && Date.parse(instant) <= now.getTime();
 }

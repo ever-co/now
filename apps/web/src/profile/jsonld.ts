@@ -44,6 +44,7 @@
 import { buyable, isFixedPrice } from "../market/fixed";
 import type { AnyMarket } from "../server/market";
 import { profilePath, siteOrigin } from "../site-origin";
+import { hoursText, offerText } from "../trials/application";
 import { badgeNames, cardBadges, memberBadges } from "./badges";
 import { KIND_SCHEMA_TYPE, type SellerKind, sellerKind } from "./kind";
 import { memberHref, memberKind } from "./members";
@@ -398,6 +399,21 @@ export function profileJsonLd(input: {
         : "https://schema.org/LimitedAvailability",
       url,
     };
+  }
+
+  // The trial the page offers beside the hours (spec 040). It has no buyer fee, so the price is the
+  // whole charge. Nobody can take one before the seller approves it, so it is never `InStock`.
+  if (market?.trial && market.mode !== "paused") {
+    const trial = {
+      "@type": "Offer",
+      name: `Trial, ${hoursText(market.trial.hours)}`,
+      description: offerText(market.trial),
+      price: price(market.trial.fee_minor),
+      priceCurrency: market.trial.currency,
+      availability: "https://schema.org/LimitedAvailability",
+      url,
+    };
+    document.offers = [document.offers, trial].flat();
   }
 
   return document;
