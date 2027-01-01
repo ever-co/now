@@ -1035,6 +1035,52 @@ async fn the_hours_that_expire_first_are_used_first() {
         .await;
 }
 
+/// A pool that cannot be drawn holds nobody up: one whose buyer reported a problem, one not paid for
+/// yet, and one that counts another unit.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn hours_that_cannot_be_used_do_not_come_first() {
+    let Some(world) = world().await else { return };
+    let shop = world.shop().await;
+    let (_, buyer) = world.person("ana").await;
+    let (first, _) = world.bought(&shop.handle, &buyer).await;
+    let (second, _) = world.bought(&shop.handle, &buyer).await;
+    let released: String =
+        sqlx::query_scalar("SELECT release_state FROM p_auction.slot WHERE id = $1")
+            .bind(&first.id)
+            .fetch_one(&world.pool)
+            .await
+            .expect("the first sale");
+    let problem = "UPDATE p_auction.slot SET release_state = $2 WHERE id = $1";
+    let payment = "UPDATE ever_now_rail_call SET state = $2
+                    WHERE movement_key = (SELECT 'money.captured|auction:' || capture_ref
+                                            FROM p_auction.slot WHERE id = $1)";
+    let unit = "UPDATE p_auction.pool SET unit = $2 WHERE slot_id = $1";
+    let states = [
+        (problem, Some("disputed"), Some(released.as_str())),
+        (payment, Some("in_flight"), Some("succeeded")),
+        (unit, Some("team_minutes"), None),
+    ];
+    for (number, (statement, stopped, usable)) in states.into_iter().enumerate() {
+        let set = async |value: Option<&str>| {
+            let changed = sqlx::query(statement)
+                .bind(&first.id)
+                .bind(value)
+                .execute(&world.pool)
+                .await
+                .expect("the first sale's state");
+            assert_eq!(changed.rows_affected(), 1, "{statement}");
+        };
+        let report = day(&shop, &second, &format!("2027-01-0{}", number + 4), 60);
+        let (_, refused) = world.report(&shop, &report).await;
+        assert_eq!(code(&refused), "draw_order", "{refused}");
+        set(stopped).await;
+        world.accepted(&shop, &report).await;
+        set(usable).await;
+    }
+    assert_eq!(world.stands(&second).await.0, 180);
+    assert_eq!(world.stands(&first).await.0, 0);
+}
+
 // ── the payouts ──────────────────────────────────────────────────────────────
 
 /// A3's control and FR-017: each part is sent a day and the seller's guard after its report, a correction of a
