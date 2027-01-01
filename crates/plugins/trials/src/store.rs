@@ -196,6 +196,25 @@ pub(crate) async fn lock_key(conn: &mut PgConnection, class: &str, key: &str) ->
     Ok(())
 }
 
+/// One application, as it stands.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn read(conn: &mut PgConnection, id: &str) -> Result<Option<Application>> {
+    sqlx::query(concat!(
+        "SELECT ",
+        columns!(),
+        " FROM p_trials.application WHERE id = $1"
+    ))
+    .bind(id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(upstream)?
+    .as_ref()
+    .map(application)
+    .transpose()
+}
+
 /// One application, locked for the rest of the transaction.
 ///
 /// # Errors
@@ -394,6 +413,59 @@ pub(crate) async fn expire(
     ))
     .bind(id)
     .bind(now)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(upstream)?
+    .as_ref()
+    .map(application)
+    .transpose()
+}
+
+/// Marks an approved application paid, by the slot its payment bought.
+pub(crate) async fn paid(
+    conn: &mut PgConnection,
+    id: &str,
+    sale_ref: &str,
+    starts_at: Option<OffsetDateTime>,
+    now: OffsetDateTime,
+) -> Result<Option<Application>> {
+    sqlx::query(concat!(
+        "UPDATE p_trials.application
+            SET status = 'paid', sale_ref = $2, scheduled_start = COALESCE($3, scheduled_start),
+                updated_at = $4
+          WHERE id = $1 AND status = 'approved'
+      RETURNING ",
+        columns!()
+    ))
+    .bind(id)
+    .bind(sale_ref)
+    .bind(starts_at)
+    .bind(now)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(upstream)?
+    .as_ref()
+    .map(application)
+    .transpose()
+}
+
+/// Moves a paid application on, from any status in `from`.
+pub(crate) async fn advance(
+    conn: &mut PgConnection,
+    id: &str,
+    from: &[Status],
+    to: Status,
+) -> Result<Option<Application>> {
+    let from: Vec<&str> = from.iter().map(|status| status.token()).collect();
+    sqlx::query(concat!(
+        "UPDATE p_trials.application SET status = $3, updated_at = now()
+          WHERE id = $1 AND status = ANY($2)
+      RETURNING ",
+        columns!()
+    ))
+    .bind(id)
+    .bind(&from)
+    .bind(to.token())
     .fetch_optional(&mut *conn)
     .await
     .map_err(upstream)?

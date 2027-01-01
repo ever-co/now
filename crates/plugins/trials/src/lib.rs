@@ -577,6 +577,139 @@ pub async fn expire_due(conn: &mut PgConnection, id: &str) -> Result<Expiry> {
     })))
 }
 
+/// Why the fee of an application cannot be paid (FR-011). Nothing was charged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PaymentRefusal {
+    /// It is not approved, or no longer.
+    NotApproved {
+        /// Where it stands.
+        status: Status,
+    },
+    /// The time to pay has passed.
+    Late,
+}
+
+impl PaymentRefusal {
+    /// The machine-readable code.
+    #[must_use]
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::NotApproved { .. } => "trial_not_approved",
+            Self::Late => "trial_payment_late",
+        }
+    }
+
+    /// The sentence a person reads.
+    #[must_use]
+    pub fn sentence(self) -> String {
+        match self {
+            Self::NotApproved {
+                status: Status::Applied,
+            } => "the seller has not decided on this trial yet, so there is nothing to pay"
+                .to_owned(),
+            Self::NotApproved {
+                status: Status::Paid | Status::Started | Status::Ended,
+            } => "this trial is already paid".to_owned(),
+            Self::NotApproved { status } => {
+                format!(
+                    "this application is {}, so there is nothing to pay",
+                    status.token()
+                )
+            }
+            Self::Late => {
+                "the time to pay for this trial has passed. Apply again to ask for another start"
+                    .to_owned()
+            }
+        }
+    }
+}
+
+/// Why the fee of `application` cannot be paid at `now`, or `None` when it can.
+///
+/// Asked when the payment is opened and again, under the application's lock, when it has gone
+/// through: an approval can run out, or be paid by another tab, while the applicant types a card
+/// number.
+#[must_use]
+pub fn refuse_payment(application: &Application, now: OffsetDateTime) -> Option<PaymentRefusal> {
+    if application.status != Status::Approved {
+        return Some(PaymentRefusal::NotApproved {
+            status: application.status,
+        });
+    }
+    application
+        .pay_by
+        .is_none_or(|pay_by| now >= pay_by)
+        .then_some(PaymentRefusal::Late)
+}
+
+/// Marks an application paid, by the slot its fee bought (FR-014), with the start that slot really
+/// has: a queue can have grown since the approval showed one. `None` keeps the approval's.
+///
+/// # Errors
+/// [`EverNowError::Conflict`] when it is not approved, which the caller's lock makes impossible;
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn paid(
+    conn: &mut PgConnection,
+    application: &Application,
+    sale_ref: &str,
+    starts_at: Option<OffsetDateTime>,
+    now: OffsetDateTime,
+) -> Result<Application> {
+    store::paid(conn, &application.id, sale_ref, starts_at, now)
+        .await?
+        .ok_or_else(|| EverNowError::conflict("this application is no longer waiting for payment"))
+}
+
+/// Marks a paid application started. Nothing changes for one that is not paid, so a job that runs
+/// twice, or after the trial ended, is harmless.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn started(conn: &mut PgConnection, id: &str) -> Result<()> {
+    store::advance(conn, id, &[Status::Paid], Status::Started)
+        .await
+        .map(drop)
+}
+
+/// Marks a paid application ended, whether or not its start was recorded.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn ended(conn: &mut PgConnection, id: &str) -> Result<()> {
+    store::advance(conn, id, &[Status::Paid, Status::Started], Status::Ended)
+        .await
+        .map(drop)
+}
+
+/// Marks a paid application cancelled by its seller (FR-016). The company may apply again: the trial
+/// it had was never given.
+///
+/// # Errors
+/// [`EverNowError::Conflict`] when it is not paid; [`EverNowError::Upstream`] on storage failure.
+pub async fn cancelled(conn: &mut PgConnection, id: &str) -> Result<Application> {
+    store::advance(conn, id, &[Status::Paid], Status::Cancelled)
+        .await?
+        .ok_or_else(|| EverNowError::conflict("only a paid trial can be cancelled"))
+}
+
+/// Runs out an application whose payment the rail declined after it was marked paid. No money moved,
+/// so the company may apply again. `None` when it was not paid.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn payment_declined(conn: &mut PgConnection, id: &str) -> Result<Option<Recorded>> {
+    let paid = [Status::Paid, Status::Started, Status::Ended];
+    let Some(application) = store::advance(conn, id, &paid, Status::Expired).await? else {
+        return Ok(None);
+    };
+    let mut expired = event(TRIAL_EXPIRED, &application)?;
+    expired.data["reason"] = json!("its payment was declined");
+    Ok(Some(Recorded {
+        application,
+        effects: Effects::none().event(expired),
+    }))
+}
+
 /// The deadline job for one application.
 fn expire_at(id: &str, at: OffsetDateTime) -> JobSpec {
     JobSpec::at(EXPIRE_JOB, json!({ "application": id }), at)
