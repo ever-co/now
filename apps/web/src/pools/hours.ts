@@ -21,7 +21,8 @@ export type MoneyBack =
 export type BoughtHours = {
   /** These hours are a trial: its fee stays paid, and hours nobody used expire. */
   readonly trial?: boolean;
-  readonly status: "active" | "frozen" | "refunded" | "expired" | "closed";
+  /** `void`: the payment was declined, so there was no sale. */
+  readonly status: "active" | "frozen" | "refunded" | "expired" | "closed" | "void";
   readonly minutes_total: number;
   readonly used_minutes: number;
   readonly refunded_minutes: number;
@@ -83,7 +84,7 @@ export function hoursFacts(held: BoughtHours): readonly Fact[] {
     const money = moneyMinor(held.refunded_minor, held.currency);
     facts.push({ label: "Returned", value: `${hoursText(held.refunded_minutes)}, ${money}` });
   }
-  const isOver = held.status === "expired" || held.status === "refunded";
+  const isOver = ["expired", "refunded", "void"].includes(held.status);
   if (!isOver || held.remaining_minutes > 0) {
     const left = hoursText(held.remaining_minutes);
     const label = held.status === "expired" ? "Not used" : "Left";
@@ -100,7 +101,7 @@ function hasBegun(held: BoughtHours, now: Date): boolean {
 
 /** How a list names the state of these hours, and the sentence under it. */
 export type HoursState = {
-  readonly key: "booked" | "running" | "refused" | "stands" | "refunded";
+  readonly key: "booked" | "running" | "refused" | "stands" | "refunded" | "void";
   readonly label: string;
   readonly detail: string;
 };
@@ -159,6 +160,13 @@ export function boughtState(held: BoughtHours, now: Date): HoursState {
         key: "refunded",
         label: "Returned",
         detail: `${hoursText(held.refunded_minutes)} of ${total} went back to you: ${moneyMinor(held.refunded_minor, held.currency)}, the fee's share included.`,
+      };
+    case "void":
+      return {
+        key: "void",
+        label: "Not paid",
+        detail:
+          "Your payment for these hours was declined, so there was no sale. Nothing was charged.",
       };
     case "expired":
       return {

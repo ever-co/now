@@ -141,6 +141,13 @@ describe("hours as a person counts them", () => {
     const labels = hoursFacts(held({ status: "expired" })).map((fact) => fact.label);
     expect(labels).toEqual(["Bought", "Used", "Not used"]);
   });
+
+  it("says nothing was charged when the payment was declined", () => {
+    const declined = held({ status: "void", used_minutes: 0, remaining_minutes: 0 });
+    expect(boughtState(declined, DURING).label).toBe("Not paid");
+    expect(boughtState(declined, DURING).detail).toContain("Nothing was charged");
+    expect(hoursFacts(declined).map((fact) => fact.label)).toEqual(["Bought", "Used"]);
+  });
 });
 
 describe("what the hours are to their buyer", () => {
