@@ -103,8 +103,8 @@ pub struct Entry {
     /// Every version published, oldest first; the last is [`Entry::latest`]'s.
     pub schemas: &'static [Schema],
     /// `None` for a type the product writes today; otherwise who will write it. Its schema is
-    /// published ahead of its emitter so an integrator can build the handler first (FR-017: the
-    /// trial events are spec 040's), and the catalogue test holds that nothing writes it yet.
+    /// published ahead of its emitter so an integrator can build the handler first (FR-017), and
+    /// the catalogue test holds that nothing writes it yet.
     pub pending: Option<&'static str>,
 }
 
@@ -388,44 +388,42 @@ pub static CATALOGUE: &[Entry] = &[
         event_type: "trial.applied",
         latest: 1,
         families: TRIAL,
-        summary: "Somebody applied for a trial of the seller's profile. Published ahead of trials, which do not exist yet: nothing sends it today.",
+        summary: "Somebody applied for a trial of the seller's profile.",
         public: &[],
         schemas: &[schema!(1, "trial.applied.v1.schema.json")],
-        pending: Some(TRIALS),
+        pending: None,
     },
     Entry {
         event_type: "trial.approved",
         latest: 1,
         families: TRIAL,
-        summary: "The seller approved a trial: the held start, the frozen fee and the pay-by. Published ahead of trials, which do not exist yet: nothing sends it today.",
+        summary: "The seller approved a trial: the held start, the frozen fee and the pay-by.",
         public: &[],
         schemas: &[schema!(1, "trial.approved.v1.schema.json")],
-        pending: Some(TRIALS),
+        pending: None,
     },
     Entry {
         event_type: "trial.declined",
         latest: 1,
         families: TRIAL,
-        summary: "The seller declined a trial application. Published ahead of trials, which do not exist yet: nothing sends it today.",
+        summary: "The seller declined a trial application.",
         public: &[],
         schemas: &[schema!(1, "trial.declined.v1.schema.json")],
-        pending: Some(TRIALS),
+        pending: None,
     },
     Entry {
         event_type: "trial.expired",
         latest: 1,
         families: TRIAL,
-        summary: "A trial application expired, undecided or unpaid; any held start is released. Published ahead of trials, which do not exist yet: nothing sends it today.",
+        summary: "A trial application expired, undecided or unpaid; any held start is released.",
         public: &[],
         schemas: &[schema!(1, "trial.expired.v1.schema.json")],
-        pending: Some(TRIALS),
+        pending: None,
     },
 ];
 
 /// The trial events are the seller's, and its workspace's (spec 040 FR-010).
 const TRIAL: &[Family] = &[Family::Seller, Family::Workspace];
-/// Who writes the trial events (spec 033 FR-017).
-const TRIALS: &str = "Feature 040 (trials)";
 
 /// A refund is the payer's fact, and its seller's when it returns a sold slot (spec 033 FR-013).
 const REFUND: &[Family] = &[Family::Money, Family::Seller];

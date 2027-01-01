@@ -1192,6 +1192,8 @@ async fn every_listing_writer_publishes_one_change_and_a_re_save_none() {
             "list_price_minor",
             "offers",
             "billing_mode",
+            "trial_offered",
+            "trial_hours",
         ],
     );
     assert_eq!(created["listing"]["block_nanos"], "3600000000000");
