@@ -1,0 +1,31 @@
+{
+  "billing_day": "2027-01-04",
+  "billing_tz": "UTC",
+  "by_instance": [],
+  "by_member": [
+    {
+      "member_handle": "lee",
+      "minutes": 60
+    },
+    {
+      "position": "designer",
+      "minutes": 30
+    }
+  ],
+  "drawn_from": [
+    {
+      "minutes": 72,
+      "slot_id": "01M67GCNZTJFHM4KGQ4H106ZXA"
+    }
+  ],
+  "engagement_ref": "engagement-1",
+  "minutes": 90,
+  "overage_minutes": 18,
+  "previous_minutes": 0,
+  "report_id": "01M6USAGEREPORT00000000001",
+  "schema_version": 1,
+  "seller_handle": "ana",
+  "unit": "human_minutes",
+  "version": 1,
+  "work_summary": null
+}

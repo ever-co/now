@@ -55,6 +55,8 @@ pub const TRANSFER_JOB: &str = "pool.transfer";
 pub const EXPIRE_JOB: &str = "pool.expire";
 /// The event of an accepted final report.
 pub const USAGE_ACCEPTED: &str = "usage.accepted";
+/// The version of that fact's body.
+pub const USAGE_SCHEMA_VERSION: u32 = 1;
 
 /// Why a listing with no workspace cannot sell pools.
 pub const NEEDS_WORKSPACE: &str = "pool settlement needs a workspace that reports usage, and this \
@@ -1583,7 +1585,7 @@ fn accepted(report_id: &str, report: &Report) -> PendingEvent {
         format!("seller/{}", report.profile_handle),
         USAGE_ACCEPTED,
         json!({
-            "schema_version": 1,
+            "schema_version": USAGE_SCHEMA_VERSION,
             "report_id": report_id,
             "seller_handle": report.profile_handle,
             "version": report.version,

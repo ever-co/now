@@ -18,7 +18,7 @@
 //! on real Postgres through the same calls the API and the worker make — buy-now, a bidding war, an
 //! extension, the worker's close, a lapse, the start and end jobs, a refusal and its upheld
 //! resolution, a cancellation, a confirmation, the contact exchange, a feedback reveal, a rank claim,
-//! an activation, the refund lifecycle and three trial applications — and validates every row it wrote against the schema the
+//! an activation, the refund lifecycle, three trial applications and a usage report — and validates every row it wrote against the schema the
 //! catalogue says is current, in STRICT mode: a field the schema does not declare fails. Then it
 //! asks the completeness check (`catalogue::unregistered`) about the same rows, and plants a type
 //! nobody catalogued to prove the check can say so.
@@ -48,6 +48,7 @@ use ever_now_db::{OutboxWriter, PgPool, apply as apply_migrations, connect, core
 use ever_now_plugin_activation::{ACCOUNT_ACTIVATED, ACTIVATED_SCHEMA_VERSION};
 use ever_now_plugin_auction::engine::{self, MARKET_SCHEMA_VERSION, SALE_SCHEMA_VERSION};
 use ever_now_plugin_auction::listing::{LISTING_SCHEMA_VERSION, LISTING_UPDATED};
+use ever_now_plugin_auction::pool::{self as pools, USAGE_ACCEPTED, USAGE_SCHEMA_VERSION};
 use ever_now_plugin_auction::{MANIFEST as AUCTION, service, settlement, store};
 use ever_now_plugin_feedback::{FEEDBACK_REVEALED, REVEALED_SCHEMA_VERSION};
 use ever_now_plugin_host::MoneyScope;
@@ -99,6 +100,7 @@ fn published() -> Vec<(&'static str, u32)> {
         (TRIAL_APPROVED, TRIAL_SCHEMA_VERSION),
         (TRIAL_DECLINED, TRIAL_SCHEMA_VERSION),
         (TRIAL_EXPIRED, TRIAL_SCHEMA_VERSION),
+        (USAGE_ACCEPTED, USAGE_SCHEMA_VERSION),
     ]
 }
 
@@ -1057,6 +1059,43 @@ async fn apply_trial(tx: &mut sqlx::PgConnection, effects: ever_now_plugin_api::
     .expect("apply the trial's effects");
 }
 
+/// An hour the team worked beyond anything it had sold: accepted, announced, and paid nothing.
+async fn a_usage_report(pool: &PgPool, cast: &Cast) {
+    let instance = pools::Share {
+        by: pools::By::Instance,
+        name: "instance-1".to_owned(),
+        minutes: 60,
+    };
+    let report = pools::Report {
+        idempotency_key: handle("report"),
+        fingerprint: "a-body".to_owned(),
+        engagement_ref: handle("engagement"),
+        profile_handle: cast.team.clone(),
+        billing_day: time::macros::date!(2027 - 01 - 04),
+        billing_tz: "UTC".to_owned(),
+        finality: pools::Finality::Final,
+        version: 1,
+        previous_minutes: 0,
+        minutes: 60,
+        unit: pools::Unit::Instance,
+        by_instance: vec![instance],
+        by_member: Vec::new(),
+        drawn_from: Vec::new(),
+        trial_minutes: 0,
+        overage_minutes: 60,
+        work_summary: Some("Ported the billing worker.".to_owned()),
+    };
+    let mut conn = pool.acquire().await.expect("connection");
+    let mut tx = conn.begin().await.expect("begin");
+    let handles = [cast.team.clone()];
+    let taken = pools::take_report(&mut tx, &cast.workspace, &handles, &report)
+        .await
+        .expect("storage")
+        .expect("accepted");
+    apply(&mut tx, &taken.effects).await;
+    tx.commit().await.expect("commit");
+}
+
 /// Every row validates against its catalogued schema in strict mode and carries its version.
 fn validate_every_row(rows: &[(String, String, Value)]) -> BTreeMap<String, Value> {
     let mut first: BTreeMap<String, Value> = BTreeMap::new();
@@ -1124,6 +1163,7 @@ async fn every_event_the_sale_lifecycle_writes_is_catalogued_and_in_its_schema()
     let confirmed = the_confirmed_block(&pool, &cast).await;
     let fresh = a_claim_and_an_activation(&pool, &cast).await;
     three_trials(&pool, &cast).await;
+    a_usage_report(&pool, &cast).await;
 
     let topics: Vec<String> = vec![
         format!("seller/{}", cast.team),

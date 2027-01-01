@@ -385,6 +385,15 @@ pub static CATALOGUE: &[Entry] = &[
         pending: None,
     },
     Entry {
+        event_type: "usage.accepted",
+        latest: 1,
+        families: SELLER,
+        summary: "A usage report's final version was accepted: the day's minutes, the version it replaces and the sales they are drawn from. Once per version; a provisional report publishes nothing.",
+        public: &[],
+        schemas: &[schema!(1, "usage.accepted.v1.schema.json")],
+        pending: None,
+    },
+    Entry {
         event_type: "trial.applied",
         latest: 1,
         families: TRIAL,

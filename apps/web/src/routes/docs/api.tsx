@@ -1321,7 +1321,14 @@ const EVENT_CATALOGUE: readonly CatalogueRow[] = [
     type: "payout.paid",
     version: 1,
     topic: "money/{id}; workspace/{id}",
-    what: "Ever Now paid the seller of record: the payment rail accepted a transfer of a sale's net to the payee's connected account. Not the payment processor's own bank payout, which comes later and is not described here. payout_id is the transfer's id in GET /v1/seller-workspace/payouts; the lines (one sale line per slot today) always sum to amount_minor. Published on the payee account's money topic, or, for an account a workspace owns, once on the workspace's topic.",
+    what: "Ever Now paid the seller of record: the payment rail accepted a transfer of a sale's net to the payee's connected account. Not the payment processor's own bank payout, which comes later and is not described here. payout_id is the transfer's id in GET /v1/seller-workspace/payouts; the lines always sum to amount_minor: a sale line for a sold block, a usage line with its minutes and report_id for hours paid out as they are used, and a negative adjustment line for minutes a later report took back. Published on the payee account's money topic, or, for an account a workspace owns, once on the workspace's topic.",
+    public: "nothing",
+  },
+  {
+    type: "usage.accepted",
+    version: 1,
+    topic: "seller/{handle}",
+    what: "The final version of a usage report was accepted: one engagement's minutes for one billing day, who worked them, the version and minutes it replaces, and the sales they are drawn from. Once per accepted version; a provisional report publishes nothing. It names no buyer and no amount: payout.paid carries the money.",
     public: "nothing",
   },
   {
