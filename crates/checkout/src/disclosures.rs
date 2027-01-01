@@ -271,7 +271,8 @@ pub fn for_pool(
 ) -> Disclosures {
     let mut disclosures = for_purchase(seller, length, lane, charged, Some(unused));
     // Its time runs for weeks, so it has the window of the longest blocks.
-    let hours = release_window(Duration::days(i64::from(*pool::VALIDITY_DAYS.start()))).whole_hours();
+    let hours =
+        release_window(Duration::days(i64::from(*pool::VALIDITY_DAYS.start()))).whole_hours();
     disclosures.refusal_window = Some(RefusalWindow {
         hours,
         text: format!(
@@ -655,7 +656,13 @@ mod tests {
         for block in [block, bought(None)] {
             let unit = block.block_is_the_unit.unwrap();
             assert!(unit.contains("No refunds for unused time"), "{unit}");
-            assert!(block.refusal_window.unwrap().text.contains("cannot be used"));
+            assert!(
+                block
+                    .refusal_window
+                    .unwrap()
+                    .text
+                    .contains("cannot be used")
+            );
             assert!(block.refundability.contains("did not use is not refunded"));
         }
     }
