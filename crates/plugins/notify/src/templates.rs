@@ -145,6 +145,8 @@ pub struct TrialApproved<'a> {
     pub seller: &'a str,
     /// How long it lasts.
     pub hours: i64,
+    /// For how many days from its start the hours can be used; `None` when it is one block.
+    pub valid_days: Option<i64>,
     /// The fee the approval fixed.
     pub fee: Money,
     /// When the approval runs out, as a person reads it.
@@ -157,11 +159,14 @@ pub struct TrialApproved<'a> {
 #[must_use]
 pub fn trial_approved(entry: &Entry, terms: &TrialApproved<'_>) -> Mail {
     let seller = terms.seller;
+    let usable = terms.valid_days.map_or_else(String::new, |days| {
+        format!(", to use within {days} days of its start")
+    });
     render(
         entry,
         format!("{seller} approved your trial: pay by {}", terms.pay_by),
         format!(
-            "{seller} approved your trial of {}.\n\n\
+            "{seller} approved your trial of {}{usable}.\n\n\
              Pay the {} fee before {} to book it: {}\n\n\
              The fee is not refundable, except when {seller} cancels before the trial starts. If \
              you do not pay, the approval runs out and nothing is charged.\n",
@@ -218,6 +223,57 @@ pub fn trial_sold(entry: &Entry, slot: &str, fee: Money, web_url: &str) -> Mail 
             "An applicant you approved paid the {} fee.\n\nThe trial: {slot}.\n\n\
              All of the fee is yours. Its payout counts from the start of the trial, and if you \
              cancel before then the applicant gets all of it back.\n\n\
+             Your sales: {web_url}/dashboard?view=sales\n",
+            money(fee)
+        ),
+    )
+}
+
+/// [`trial_booked`] when the seller's hours are used over time (D123): the slot is then the days they
+/// can be used in, and the trial is not all of them.
+#[must_use]
+pub fn trial_hours_booked(
+    entry: &Entry,
+    seller: &str,
+    minutes: i64,
+    usable: &str,
+    fee: Money,
+    web_url: &str,
+) -> Mail {
+    let hours = hours_bought(minutes);
+    render(
+        entry,
+        format!("Your trial with {seller} is booked: {hours}"),
+        format!(
+            "You paid {} for a trial of {hours} with {seller}.\n\nYou can use them: {usable}. \
+             Hours you have not used by then expire.\n\n\
+             The fee is not refundable, except when {seller} cancels before the trial starts: then \
+             you get all of it back.\n\n\
+             See what was used, day by day: {web_url}/dashboard?view=purchases\n",
+            money(fee)
+        ),
+    )
+}
+
+/// [`trial_sold`] for the same sale.
+#[must_use]
+pub fn trial_hours_sold(
+    entry: &Entry,
+    minutes: i64,
+    usable: &str,
+    fee: Money,
+    web_url: &str,
+) -> Mail {
+    let hours = hours_bought(minutes);
+    render(
+        entry,
+        format!("Your trial of {hours} is paid"),
+        format!(
+            "An applicant you approved paid the {} fee for a trial of {hours}.\n\n\
+             They can use them: {usable}.\n\n\
+             All of the fee is yours, and it is all you are paid for these hours. Its payout counts \
+             from the start of the trial, and if you cancel before then the applicant gets all of it \
+             back.\n\n\
              Your sales: {web_url}/dashboard?view=sales\n",
             money(fee)
         ),
@@ -992,6 +1048,7 @@ mod tests {
                     fee: charged(),
                     pay_by: "2026-09-05 09:21 UTC",
                     pay_url: "https://ever.test/pay/trial?application=01JTRIAL",
+                    valid_days: Some(30),
                 },
             ),
             ("trial.declined", _) => {

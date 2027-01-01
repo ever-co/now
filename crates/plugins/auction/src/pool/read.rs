@@ -8,7 +8,7 @@ use sqlx::postgres::PgRow;
 use sqlx::{PgConnection, Row as _};
 use time::{Date, Duration, OffsetDateTime};
 
-use super::{MONEY_BACK_DAYS, Pool, of_slot};
+use super::{MONEY_BACK_DAYS, Pool, Status, of_slot};
 use crate::engine::wire;
 use crate::store::upstream;
 
@@ -29,13 +29,20 @@ fn day(row: &PgRow) -> Result<String> {
 
 /// What both parties read of a pool: its minutes, its money and its days.
 fn summary(pool: &Pool) -> Value {
+    let was_called_off = pool.trial && pool.status == Status::Refunded;
+    let minutes_left = if pool.is_unpaid() || was_called_off {
+        0
+    } else {
+        pool.minutes_left()
+    };
     json!({
         "status": pool.standing().token(),
+        "trial": pool.trial,
         "unit": pool.unit.map(super::Unit::token),
         "minutes_total": pool.minutes_total,
         "used_minutes": pool.drawn_minutes,
         "refunded_minutes": pool.refunded_minutes,
-        "remaining_minutes": pool.minutes_left(),
+        "remaining_minutes": minutes_left,
         "currency": pool.price.currency().code(),
         "price_minor": pool.price.minor(),
         "buyer_fee_minor": pool.buyer_fee.minor(),
@@ -57,14 +64,28 @@ pub async fn for_workspace(conn: &mut PgConnection, slot_id: &str) -> Result<Opt
     let mut view = summary(&pool);
     view["first_purchase"] = pool.first_purchase.into();
     view["settled_minor"] = pool.settled_price.minor().into();
-    view["value_remaining_minor"] = pool.value_left()?.minor().into();
+    view["value_remaining_minor"] = if pool.is_unpaid() {
+        0.into()
+    } else {
+        pool.value_left()?.minor().into()
+    };
     view["money_back"] = pool.money_back.map_or(
         Value::Null,
         |(asked, due)| json!({ "asked_at": wire(asked), "decided_by": wire(due) }),
     );
     view["reports"] = reports(conn, &pool).await?;
-    view["slices"] = slices(conn, &pool).await?;
-    view["reversals"] = reversals(conn, &pool).await?;
+    // A trial pays its seller nothing for a used minute, so it has no parts to list.
+    let has_parts = !pool.trial;
+    view["slices"] = if has_parts {
+        slices(conn, &pool).await?
+    } else {
+        json!([])
+    };
+    view["reversals"] = if has_parts {
+        reversals(conn, &pool).await?
+    } else {
+        json!([])
+    };
     view["refunds"] = refunds(conn, &pool).await?;
     Ok(Some(view))
 }
@@ -199,7 +220,9 @@ pub async fn for_buyer(
     view["slot_id"] = pool.slot_id.clone().into();
     view["seller"] = pool.seller.clone().into();
     view["days"] = days(conn, &pool).await?;
-    view["can_report"] = (pool.in_use(now) && is_unanswered(conn, &pool).await?).into();
+    // A trial's buyer has no refusal to give: its fee is not returned.
+    let can_report = !pool.trial && pool.in_use(now) && is_unanswered(conn, &pool).await?;
+    view["can_report"] = can_report.into();
     Ok(Some(view))
 }
 

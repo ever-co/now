@@ -186,6 +186,38 @@ describe("the trials a person asked for", () => {
     );
   });
 
+  it("leads to each day's hours only where the trial is hours to use", async () => {
+    const pool = {
+      trial: true,
+      slot_id: "01JSLOT",
+      status: "active",
+      minutes_total: 120,
+      used_minutes: 30,
+      refunded_minutes: 0,
+      remaining_minutes: 90,
+      currency: "USD",
+      price_minor: 0,
+      buyer_fee_minor: 0,
+      starts_at: inHours(-30),
+      expires_at: inHours(690),
+      closed_at: null,
+      refunded_minor: 0,
+      money_back: { state: "unavailable", code: "not_covered", why: "this is a trial" },
+    } as const;
+    list = [
+      application("started", { id: "app-hours", valid_days: 30, pool }),
+      application("started", { id: "app-block" }),
+    ];
+    const shown = await render(SentTrials);
+    const hours = shown.querySelector('[data-trial="app-hours"]');
+    expect(hours?.textContent).toContain("1 h 30 min of 2 h left");
+    expect(hours?.querySelector("a[href*='/dashboard/hours']")?.getAttribute("href")).toBe(
+      "/dashboard/hours?purchase=01JSLOT",
+    );
+    const block = shown.querySelector('[data-trial="app-block"]');
+    expect(block?.querySelector("a[href*='/dashboard/hours']")).toBeNull();
+  });
+
   it("is silent for somebody who never asked", async () => {
     list = [];
     expect((await render(() => <SentTrials />)).querySelector("#trials")).toBeNull();

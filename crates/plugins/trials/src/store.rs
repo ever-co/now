@@ -102,6 +102,9 @@ pub struct Application {
     pub start_basis: Option<String>,
     /// The fee, frozen at approval.
     pub fee: Option<Money>,
+    /// For how many days from its start its hours can be used, frozen with the fee; `None` for a
+    /// trial of one block of time.
+    pub valid_days: Option<i16>,
     /// When an undecided application runs out.
     pub decide_by: OffsetDateTime,
     /// When an approved, unpaid one does.
@@ -121,6 +124,7 @@ pub(crate) struct Approval<'a> {
     pub(crate) seller: &'a Seller,
     pub(crate) start: Start,
     pub(crate) fee: Money,
+    pub(crate) valid_days: Option<i16>,
     pub(crate) pay_by: OffsetDateTime,
     pub(crate) by: DecidedBy,
     pub(crate) override_free_mail: bool,
@@ -133,7 +137,7 @@ macro_rules! columns {
         "id, seller_handle, workspace_id, buyer_account, work_email, company_key, free_mail,
          company, website, repo_urls, tools, what_they_want_to_do, requested_members, hours,
          status, proposed_start, scheduled_start, start_basis, fee_minor, fee_currency, decide_by,
-         pay_by, decided_by, decided_at, decline_reason, created_at"
+         pay_by, decided_by, decided_at, decline_reason, created_at, valid_days"
     };
 }
 
@@ -169,6 +173,7 @@ fn application(row: &PgRow) -> Result<Application> {
         scheduled_start: row.try_get("scheduled_start").map_err(upstream)?,
         start_basis: row.try_get("start_basis").map_err(upstream)?,
         fee,
+        valid_days: row.try_get("valid_days").map_err(upstream)?,
         decide_by: row.try_get("decide_by").map_err(upstream)?,
         pay_by: row.try_get("pay_by").map_err(upstream)?,
         decided_by: row.try_get("decided_by").map_err(upstream)?,
@@ -347,7 +352,7 @@ pub(crate) async fn approve(
         "UPDATE p_trials.application
             SET status = 'approved', workspace_id = $2, provider_key = $3, scheduled_start = $4,
                 start_basis = $5, fee_minor = $6, fee_currency = $7, pay_by = $8, decided_by = $9,
-                decided_at = $10, override_free_mail = $11, updated_at = $10
+                decided_at = $10, override_free_mail = $11, valid_days = $12, updated_at = $10
           WHERE id = $1 AND status = 'applied'
       RETURNING ",
         columns!()
@@ -363,6 +368,7 @@ pub(crate) async fn approve(
     .bind(approval.by.token())
     .bind(now)
     .bind(approval.override_free_mail)
+    .bind(approval.valid_days)
     .fetch_optional(&mut *conn)
     .await
     .map_err(upstream)?

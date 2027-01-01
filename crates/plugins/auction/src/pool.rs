@@ -206,6 +206,8 @@ pub enum Status {
     Expired,
     /// Every minute was drawn.
     Closed,
+    /// Its payment was declined, so there was no sale. Read from the sale, never stored here.
+    Void,
 }
 
 impl Status {
@@ -218,6 +220,7 @@ impl Status {
             Self::Refunded => "refunded",
             Self::Expired => "expired",
             Self::Closed => "closed",
+            Self::Void => "void",
         }
     }
 
@@ -231,6 +234,27 @@ impl Status {
         ]
         .into_iter()
         .find(|status| status.token() == token)
+    }
+}
+
+/// What became of the sale a pool is, where that is no longer plainly a sale.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SaleState {
+    /// It stands.
+    Stands,
+    /// Its buyer has refused it and nobody has answered yet: nothing moves until then.
+    Disputed,
+    /// Its payment was declined: nobody has bought these hours.
+    Unpaid,
+}
+
+impl SaleState {
+    fn from_release_state(state: &str) -> Self {
+        match state {
+            "disputed" => Self::Disputed,
+            "void" => Self::Unpaid,
+            _ => Self::Stands,
+        }
     }
 }
 
@@ -269,6 +293,9 @@ pub struct Pool {
     pub refunded_price: Money,
     /// What went back of the buyer fee.
     pub refunded_fee: Money,
+    /// Whether its hours are a trial's (spec 040): the fee was the whole money, so its minutes are
+    /// counted and limited as any pool's are, and no part of it is worth anything.
+    pub trial: bool,
     /// When it was sold.
     pub sold_at: OffsetDateTime,
     /// Whether it is its buyer's first from this workspace, which is what the money-back covers.
@@ -281,8 +308,8 @@ pub struct Pool {
     pub expires_at: OffsetDateTime,
     /// Where it is in its life.
     pub status: Status,
-    /// Whether its buyer has refused the sale and nobody has answered yet: nothing moves until then.
-    pub disputed: bool,
+    /// Whether the sale itself stands.
+    pub sale: SaleState,
     /// When it first closed.
     pub closed_at: Option<OffsetDateTime>,
 }
@@ -292,6 +319,21 @@ impl Pool {
     #[must_use]
     pub const fn minutes_left(&self) -> i32 {
         self.minutes_total - self.drawn_minutes - self.refunded_minutes
+    }
+
+    /// Whether nobody has paid for it, so its hours are not sold.
+    fn is_unpaid(&self) -> bool {
+        self.sale == SaleState::Unpaid
+    }
+
+    /// Whether its buyer has reported a problem that nobody has answered yet.
+    fn is_disputed(&self) -> bool {
+        self.sale == SaleState::Disputed
+    }
+
+    /// Whether a reported problem has stopped it, whatever else it is: no report, payout or expiry.
+    fn is_stopped(&self) -> bool {
+        self.is_disputed() || self.status == Status::Frozen
     }
 
     /// Whether its hours are being used: it has begun and has not ended.
@@ -320,9 +362,10 @@ impl Pool {
     /// Where it stands, as its parties read it: a reported problem stops it whatever it was.
     #[must_use]
     pub const fn standing(&self) -> Status {
-        match self.status {
-            Status::Active if self.disputed => Status::Frozen,
-            status => status,
+        match (self.sale, self.status) {
+            (SaleState::Unpaid, _) => Status::Void,
+            (SaleState::Disputed, Status::Active) => Status::Frozen,
+            (_, status) => status,
         }
     }
 
@@ -402,6 +445,8 @@ pub struct NewPool<'a> {
     pub starts_at: OffsetDateTime,
     /// The last instant it can be drawn.
     pub expires_at: OffsetDateTime,
+    /// Whether its hours are a trial's (spec 040): they were not bought, so they are no first purchase.
+    pub trial: bool,
 }
 
 /// The unit a listing's billing mode implies, if it has one.
@@ -428,9 +473,10 @@ pub async fn create(conn: &mut PgConnection, pool: &NewPool<'_>) -> Result<()> {
              (id, slot_id, workspace_id, currency, price_minor, buyer_fee_minor, unit, minutes_total,
               starts_at, expires_at, first_purchase)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-                 NOT EXISTS (SELECT 1 FROM p_auction.pool p
+                 NOT $12 AND NOT EXISTS (SELECT 1 FROM p_auction.pool p
                                JOIN p_auction.slot s ON s.id = p.slot_id
                               WHERE p.workspace_id = $3 AND s.buyer = $11 AND s.id <> $2
+                                AND s.trial_application_id IS NULL
                                 AND s.release_state <> 'void'))",
     )
     .bind(pool.id)
@@ -444,6 +490,7 @@ pub async fn create(conn: &mut PgConnection, pool: &NewPool<'_>) -> Result<()> {
     .bind(pool.starts_at)
     .bind(pool.expires_at)
     .bind(pool.buyer)
+    .bind(pool.trial)
     .execute(&mut *conn)
     .await
     .map_err(upstream)?;
@@ -459,7 +506,7 @@ macro_rules! select_pool {
                     p.settled_price_minor, p.settled_fee_minor, p.starts_at, p.expires_at, p.status,
                     p.refunded_minutes, p.refunded_price_minor, p.refunded_fee_minor, p.created_at,
                     p.first_purchase, p.money_back_asked_at, p.money_back_due_at,
-                    p.closed_at, s.release_state = 'disputed' AS disputed
+                    p.closed_at, s.trial_application_id IS NOT NULL AS trial, s.release_state
                FROM p_auction.pool p JOIN p_auction.slot s ON s.id = p.slot_id ",
             $rest
         )
@@ -498,6 +545,7 @@ fn pool_from(row: &sqlx::postgres::PgRow) -> Result<Pool> {
         refunded_minutes: row.try_get("refunded_minutes").map_err(upstream)?,
         refunded_price: money("refunded_price_minor")?,
         refunded_fee: money("refunded_fee_minor")?,
+        trial: row.try_get("trial").map_err(upstream)?,
         sold_at: row.try_get("created_at").map_err(upstream)?,
         first_purchase: row.try_get("first_purchase").map_err(upstream)?,
         money_back: row
@@ -508,7 +556,10 @@ fn pool_from(row: &sqlx::postgres::PgRow) -> Result<Pool> {
         expires_at: row.try_get("expires_at").map_err(upstream)?,
         status: Status::parse(&status)
             .ok_or_else(|| EverNowError::internal(format!("a pool is `{status}`")))?,
-        disputed: row.try_get("disputed").map_err(upstream)?,
+        sale: SaleState::from_release_state(
+            &row.try_get::<String, _>("release_state")
+                .map_err(upstream)?,
+        ),
         closed_at: row.try_get("closed_at").map_err(upstream)?,
     })
 }
@@ -591,8 +642,8 @@ async fn save(
     Ok(())
 }
 
-/// Marks the pool of a sale that was never paid for. Nothing is settled from it any more and nothing
-/// goes back. A block has no pool and nothing changes.
+/// Marks the pool of a sale that will not happen and has nothing to give back by the minute: it was
+/// never paid for, or it is a trial its seller called off. A block has no pool and nothing changes.
 ///
 /// # Errors
 /// [`EverNowError::Upstream`] on storage failure.
@@ -1289,7 +1340,7 @@ async fn admits(
 ) -> Answer<()> {
     let slot = &pool.slot_id;
     let refuse = |code, sentence: String| Ok(Err(Refusal::new(code, sentence)));
-    if pool.disputed || pool.status == Status::Frozen {
+    if pool.is_stopped() {
         return refuse(
             "pool_frozen",
             format!(
@@ -1298,7 +1349,7 @@ async fn admits(
         );
     }
     match pool.status {
-        Status::Refunded => {
+        Status::Refunded | Status::Void => {
             return refuse(
                 "pool_refunded",
                 format!("the unused hours of `{slot}` went back to its buyer, so none can be used"),
@@ -1480,13 +1531,17 @@ async fn draw(
         buyer_fee,
     };
     let effects = book_slice(conn, pool, &slice, now, effects).await?;
-    slices.push(json!({
-        "slot_id": pool.slot_id,
-        "minutes": minutes,
-        "amount_minor": price.minor(),
-        "buyer_fee_minor": buyer_fee.minor(),
-        "currency": price.currency().code(),
-    }));
+    // A trial's row is there for its minutes, which the boards count by the day they were reported.
+    // It settles nothing, so nobody is told of a settled part.
+    if !pool.trial {
+        slices.push(json!({
+            "slot_id": pool.slot_id,
+            "minutes": minutes,
+            "amount_minor": price.minor(),
+            "buyer_fee_minor": buyer_fee.minor(),
+            "currency": price.currency().code(),
+        }));
+    }
     if pool.minutes_left() == 0 {
         // The rest of it may have gone back to the buyer before its last minute was reported.
         let ended = if pool.refunded_minutes > 0 {
@@ -1778,7 +1833,7 @@ pub async fn expire(conn: &mut PgConnection, slot_id: &str) -> Result<Expiry> {
         return Ok(Expiry::Never);
     }
     // Its buyer's question is answered first.
-    if pool.disputed || pool.status == Status::Frozen {
+    if pool.is_stopped() {
         return Ok(Expiry::Later(now + Duration::days(1)));
     }
     if !crate::service::is_paid(conn, &pool.capture_ref).await? {
@@ -1873,7 +1928,7 @@ pub async fn payment_due(
         return Ok(Payment::Never);
     }
     let now = crate::store::db_clock(conn).await?;
-    if pool.disputed || pool.status == Status::Frozen {
+    if pool.is_stopped() {
         return Ok(Payment::Later(now + Duration::days(1)));
     }
     let due = settled_at + TRANSFER_AFTER + Duration::hours(guard_hours);
@@ -1926,6 +1981,7 @@ pub async fn unpaid(conn: &mut PgConnection, seller: &str) -> Result<Vec<Unpaid>
            JOIN p_auction.pool p ON p.id = x.pool_id
            JOIN p_auction.slot s ON s.id = p.slot_id
           WHERE s.seller = $1 AND x.transfer_key IS NULL
+            AND (x.price_minor > 0 OR x.buyer_fee_minor > 0)
           ORDER BY x.settled_at, x.id",
     )
     .bind(seller)
@@ -2163,7 +2219,9 @@ mod tests {
     use ever_now_core::{Currency, Money};
     use time::macros::{date, datetime};
 
-    use super::{By, Finality, Pool, Report, Settlement, Share, Status, Unit, parse_settlement};
+    use super::{
+        By, Finality, Pool, Report, SaleState, Settlement, Share, Status, Unit, parse_settlement,
+    };
 
     fn pool() -> Pool {
         let usd = |minor| Money::from_minor(minor, Currency::Usd);
@@ -2184,13 +2242,14 @@ mod tests {
             refunded_minutes: 0,
             refunded_price: usd(0),
             refunded_fee: usd(0),
+            trial: false,
             sold_at: datetime!(2027-01-02 15:00 UTC),
             first_purchase: true,
             money_back: None,
             starts_at: datetime!(2027-01-04 09:00 UTC),
             expires_at: datetime!(2027-04-04 09:00 UTC),
             status: Status::Active,
-            disputed: false,
+            sale: SaleState::Stands,
             closed_at: None,
         }
     }

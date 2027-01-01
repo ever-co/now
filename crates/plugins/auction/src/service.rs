@@ -1213,6 +1213,7 @@ async fn book_purchase(
                 length: sold.offer.length,
                 starts_at: slot.start,
                 expires_at: slot.end,
+                trial: false,
             },
         )
         .await?;
@@ -2530,7 +2531,7 @@ pub async fn transfer_due(
             why: format!("already transferred as `{key}`"),
         });
     }
-    if pool::of_slot(conn, &slot.id).await?.is_some() {
+    if slot.trial.is_none() && pool::of_slot(conn, &slot.id).await?.is_some() {
         return Ok(TransferDecision::Skip {
             why: "a pool is paid out part by part, each by its own job".to_owned(),
         });

@@ -791,6 +791,7 @@ fn trial_quote(
         charged: fee,
         lane: Lane::Hold,
         block: Some(trial_length(application)),
+        valid_days: application.valid_days,
         minimum_next_bid: None,
     }))
 }
@@ -870,6 +871,10 @@ fn stored_quote(row: &CheckoutRow, named: Option<Named<'_>>) -> Quote {
             .and_then(|quote| quote["block_minutes"].as_i64())
             .map(Duration::minutes),
     };
+    let valid_days = match named {
+        Some(Named::Trial(application)) => application.valid_days,
+        _ => None,
+    };
     Quote {
         amount: row.amount,
         fee: row.fee,
@@ -877,6 +882,7 @@ fn stored_quote(row: &CheckoutRow, named: Option<Named<'_>>) -> Quote {
         charged: row.charged,
         lane: row.lane,
         block,
+        valid_days,
         minimum_next_bid: None,
     }
 }
@@ -1141,7 +1147,7 @@ fn return_url(web_url: &str, checkout: &CheckoutRow) -> String {
 }
 
 fn disclosures_for(checkout: &CheckoutRow, quote: &Quote) -> Disclosures {
-    disclosures::for_kind(
+    let said = disclosures::for_kind(
         checkout.kind,
         checkout.seller.as_deref(),
         checkout.tag.as_deref(),
@@ -1149,7 +1155,11 @@ fn disclosures_for(checkout: &CheckoutRow, quote: &Quote) -> Disclosures {
         checkout.lane,
         checkout.charged,
         checkout.purchase_quote.as_ref(),
-    )
+    );
+    match (quote.block, quote.valid_days) {
+        (Some(length), Some(days)) => said.for_trial_hours(length, days),
+        _ => said,
+    }
 }
 
 fn upstream(error: impl core::fmt::Display) -> EverNowError {

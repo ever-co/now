@@ -14,6 +14,13 @@
 //! not returned (D124). It moves to the seller counting from the start, not from a refusal window's
 //! close, for the same reason.
 //!
+//! # Its shape
+//!
+//! One block of time, or, on a listing whose hours are used over time (D123), a pool of the hours the
+//! seller offers, usable for the days the approval wrote down. The seller's reports draw the pool.
+//! Nothing more is paid out of it, because the fee was the whole money, and what is left on its last
+//! day expires.
+//!
 //! # Where it starts
 //!
 //! In the operator window the approval held, or after the seller's queue, worked out again now. An
@@ -31,7 +38,8 @@ use time::{Duration, OffsetDateTime};
 
 use crate::engine::{self, DisplacedMoney, PendingRelease, SlotCommitment, SoldFacts};
 use crate::operator::{self, Holder};
-use crate::service::{self, GateAction, KeyTaken, Placed};
+use crate::pool::{self, Settlement};
+use crate::service::{self, GateAction, KeyTaken, Placed, SellerFacts};
 use crate::store;
 
 /// What the fee is for, as the host's list of fee-free settlements names it
@@ -62,6 +70,9 @@ pub struct TrialSale {
     pub buyer: String,
     /// How long the trial lasts.
     pub length: Duration,
+    /// Whether that is one block from its start or hours that can be used for a while, as it was
+    /// approved, whatever the seller has chosen since.
+    pub settlement: Settlement,
     /// The fee the approval froze: the whole charge.
     pub fee: Money,
     /// Where it starts.
@@ -117,14 +128,14 @@ fn settle_key(capture_ref: &str) -> String {
 ///
 /// # Errors
 /// [`EverNowError::NotFound`] if the seller lists nothing; [`EverNowError::Invalid`] for a key spent on
-/// a different request; [`EverNowError::Upstream`] on storage failure. No free start is a `rejected`
-/// response with no effects, as every sale's refusal is.
+/// a different request; [`EverNowError::Upstream`] on storage failure. No free start, or hours that no
+/// workspace would report, is a `rejected` response with no effects, as every sale's refusal is.
 pub async fn place_trial(
     conn: &mut PgConnection,
     seller: &str,
     sale: &TrialSale,
     now: OffsetDateTime,
-    concurrency: i32,
+    facts: SellerFacts<'_>,
 ) -> Result<Placed> {
     let Some(listing) = store::lock_listing(conn, seller).await? else {
         return Err(EverNowError::not_found(format!(
@@ -140,22 +151,25 @@ pub async fn place_trial(
             response: spent.response,
         });
     }
-    let found = match find_start(conn, &listing, sale, now, concurrency).await? {
-        Ok(found) => found,
-        Err(reason) => {
-            return Ok(Placed {
-                effects: Effects::none(),
-                response: json!({ "outcome": "rejected", "reason": reason }),
-            });
-        }
+    let hours = match service::sold_pool(sale.settlement, facts.workspace) {
+        Ok(hours) => hours,
+        Err(reason) => return Ok(rejected(reason)),
     };
+    let found = match find_start(conn, &listing, sale, now, facts.concurrency).await? {
+        Ok(found) => found,
+        Err(reason) => return Ok(rejected(reason)),
+    };
+    let terms = hours.as_ref().map(|(terms, _)| terms);
+    let lasts = terms.map_or(sale.length, |terms| {
+        Duration::days(i64::from(terms.validity_days))
+    });
     let slot = SlotCommitment {
         start: found.start,
-        end: found.start + sale.length,
+        end: found.start + lasts,
     };
     let capture_ref = capture_key(&sale.idempotency_key);
     let slot_id = store::new_slot_id();
-    let response = answer(sale, &slot_id, slot);
+    let response = answer(sale, &slot_id, slot, terms);
     // The key is taken before anything is written, as on every sale.
     if let KeyTaken::Replay(stored) = service::take_key_as(
         conn,
@@ -186,7 +200,7 @@ pub async fn place_trial(
             release_at: None,
         },
         trial: Some(&sale.application_id),
-        pool: false,
+        pool: hours.is_some(),
     };
     if let Some(window) = found.window {
         store::record_windowed_trial(conn, &row).await?;
@@ -198,23 +212,56 @@ pub async fn place_trial(
         }
         store::record_purchase(conn, &row, found.lane).await?;
     }
-    Ok(Placed {
-        effects: sold(
-            seller,
-            sale,
-            &capture_ref,
-            slot,
-            &slot_id,
-            found.window.is_some(),
-        ),
-        response,
-    })
+    let mut effects = sold(seller, sale, &row, found.window.is_some(), terms);
+    if let Some((terms, workspace_id)) = &hours {
+        let unit = pool::unit_of(listing.pricing.billing_mode);
+        pool::create(conn, &hours_of(sale, &row, terms, workspace_id, unit)).await?;
+        effects = effects.job(pool::expire_job(seller, &slot_id, slot.end));
+    }
+    Ok(Placed { effects, response })
+}
+
+/// The answer to a trial that cannot be given. Nothing is written and nothing moves.
+fn rejected(reason: &str) -> Placed {
+    Placed {
+        effects: Effects::none(),
+        response: json!({ "outcome": "rejected", "reason": reason }),
+    }
+}
+
+/// The pool of a trial's hours. It has no price: the fee is not one, and it is settled already.
+fn hours_of<'a>(
+    sale: &'a TrialSale,
+    row: &store::Sale<'a>,
+    terms: &'a pool::Terms,
+    workspace_id: &'a str,
+    unit: Option<pool::Unit>,
+) -> pool::NewPool<'a> {
+    let nothing = Money::zero(sale.fee.currency());
+    pool::NewPool {
+        id: &terms.id,
+        slot_id: row.id,
+        workspace_id,
+        buyer: row.buyer,
+        price: nothing,
+        buyer_fee: nothing,
+        unit,
+        length: sale.length,
+        starts_at: row.slot.start,
+        expires_at: row.slot.end,
+        trial: true,
+    }
 }
 
 /// What the payment answers, in the fields every sale's answer has: the fee, no platform fee on it, and
-/// the block it bought.
-fn answer(sale: &TrialSale, slot_id: &str, slot: SlotCommitment) -> Value {
-    json!({
+/// the block or the hours it bought.
+fn answer(
+    sale: &TrialSale,
+    slot_id: &str,
+    slot: SlotCommitment,
+    hours: Option<&pool::Terms>,
+) -> Value {
+    let mut answer = json!({
         "outcome": "won",
         "sale_type": "trial",
         "slot_id": slot_id,
@@ -229,7 +276,13 @@ fn answer(sale: &TrialSale, slot_id: &str, slot: SlotCommitment) -> Value {
         "starts_at": engine::wire(slot.start),
         "slot": slot,
         "settlement": "block",
-    })
+    });
+    if let Some(hours) = hours {
+        answer["settlement"] = json!("pool");
+        answer["pool_id"] = json!(hours.id);
+        answer["expires_at"] = json!(engine::wire(slot.end));
+    }
+    answer
 }
 
 /// Where a trial starts, and what taking that start has to write.
@@ -298,11 +351,12 @@ async fn find_start(
 fn sold(
     seller: &str,
     sale: &TrialSale,
-    capture_ref: &str,
-    slot: SlotCommitment,
-    slot_id: &str,
+    row: &store::Sale<'_>,
     windowed: bool,
+    hours: Option<&pool::Terms>,
 ) -> Effects {
+    let slot = row.slot;
+    let capture_ref = row.money.capture_ref.as_str();
     let mut won = engine::slot_won_data(&SoldFacts {
         sale: capture_ref,
         auction: None,
@@ -315,13 +369,16 @@ fn sold(
         sale_type: "trial",
         starts_kind: if windowed { "operator_slot" } else { "queue" },
     });
-    won["slot_id"] = json!(slot_id);
+    won["slot_id"] = json!(row.id);
     won["trial_application_id"] = json!(sale.application_id);
     won["risk"] = sale.risk.clone();
     won["block_hours"] = engine::block_hours(sale.length);
     // Nothing is taken from either side, and that is known now: both are settled with the payment.
     won["price"]["seller_fee_minor"] = json!(0);
     won["price"]["net_minor"] = json!(sale.fee.minor());
+    if let Some(hours) = hours {
+        engine::pool_facts(&mut won, hours, sale.length, slot.end);
+    }
     Effects::none()
         .money(MoneyCommand::Capture {
             hold_id: None,
@@ -385,6 +442,12 @@ pub async fn cancel_trial(conn: &mut PgConnection, application_id: &str) -> Resu
             "this trial started at {start}, so it can no longer be cancelled"
         )));
     }
+    let hours = pool::of_slot(conn, &slot_id).await?;
+    if hours.is_some_and(|hours| hours.drawn_minutes > 0) {
+        return Err(EverNowError::invalid(
+            "hours of this trial have been used already, so it can no longer be cancelled",
+        ));
+    }
     store::set_release_state(
         conn,
         &slot_id,
@@ -396,6 +459,7 @@ pub async fn cancel_trial(conn: &mut PgConnection, application_id: &str) -> Resu
     // The queue before the windows: the order every sale locks them in.
     store::give_back_queue_time(conn, &slot_id).await?;
     operator::release_booking(conn, &slot_id, db_now).await?;
+    pool::end_without_use(conn, &slot_id, db_now).await?;
     Ok(Some(Placed {
         effects: cancelled(&slot.pending, application_id),
         response: json!({ "outcome": "cancelled", "slot_id": slot_id }),

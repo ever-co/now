@@ -109,7 +109,7 @@ export default function TermsPage() {
 
       <h1>Terms of Service</h1>
       <p class="version-line" id="v1">
-        Version 1 (draft), 2027-01-02
+        Version 1 (draft), 2027-01-03
       </p>
 
       <H2 s={S["what-ever-now-is"]}>1. What Ever Now is</H2>
@@ -165,7 +165,8 @@ export default function TermsPage() {
         asking. Once a request is approved, the fee is shown to you and charged when you pay it, and
         the seller receives all of it. That fee is not refundable and a trial has no window to
         refuse it in, unless the seller cancels before the trial starts: then you get all of it
-        back.
+        back. With a seller whose hours are used over weeks, the hours of a trial can be used within
+        30 days of its start, and the ones not used by then expire.
       </p>
       <p>
         Some sellers sell hours to use over weeks. You pay for all of them once, and they can be

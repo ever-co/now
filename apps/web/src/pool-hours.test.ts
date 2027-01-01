@@ -43,7 +43,75 @@ const held = (over: Partial<BoughtHours> = {}): BoughtHours => ({
   ...over,
 });
 
+/** Four hours of a trial, which cost a fee and no price. */
+const trial = (over: Partial<BoughtHours> = {}) =>
+  held({
+    trial: true,
+    minutes_total: 240,
+    used_minutes: 60,
+    remaining_minutes: 180,
+    price_minor: 0,
+    buyer_fee_minor: 0,
+    money_back: { state: "unavailable", code: "not_covered", why: "this is a trial" },
+    ...over,
+  });
+
 const untouched = held({ used_minutes: 0, remaining_minutes: 600 });
+
+describe("the hours of a trial", () => {
+  it("names each state without promising its seller or its buyer any money", () => {
+    const states = [
+      trial(),
+      trial({ used_minutes: 0, remaining_minutes: 240 }),
+      trial({ status: "expired" }),
+      trial({ status: "closed", used_minutes: 240, remaining_minutes: 0 }),
+      trial({ status: "refunded", used_minutes: 0, remaining_minutes: 0 }),
+      trial({ status: "void", used_minutes: 0, remaining_minutes: 0 }),
+    ];
+    const words = states.map((state) => boughtState(state, BEFORE));
+    expect(words.map((state) => state.label)).toEqual([
+      "In use",
+      "Booked",
+      "Ended",
+      "Used up",
+      "Cancelled",
+      "Not paid",
+    ]);
+    for (const { detail } of words) expect(detail).not.toContain("paid to the seller");
+    expect(words[0]?.detail).toContain("3 h of 4 h of this trial left");
+    expect(words[2]?.detail).toContain("have expired");
+    expect(words[5]?.detail).toContain("Nothing was charged");
+    // The control: what a purchase leaves unused is paid to the seller.
+    expect(boughtState(held({ status: "expired" }), DURING).detail).toContain("paid to the seller");
+  });
+
+  it("is the seller's to call off, never its buyer's", () => {
+    const unused = { used_minutes: 0, remaining_minutes: 240 };
+    expect(canCallOff(trial(unused), BEFORE)).toBe(false);
+    expect(canCallOff(untouched, BEFORE)).toBe(true);
+  });
+
+  it("says what becomes of its fee, once, and nothing when it went back", () => {
+    expect(moneyBackLine(trial())).toContain("not refundable, unless the seller cancels");
+    expect(moneyBackLine(trial({ status: "refunded" }))).toBeNull();
+    expect(moneyBackLine(trial({ status: "void" }))).toBeNull();
+    expect(hoursFacts(trial())[0]).toEqual({ label: "Trial", value: "4 h" });
+  });
+
+  it("is read from its hours in the purchase list, and a block trial from its dates", () => {
+    const row = (pool: BoughtHours | null) =>
+      ({
+        status: "scheduled",
+        release_state: "none",
+        start_at: STARTS,
+        end_at: LAST_DAY,
+        trial_application_id: "01JTRIAL",
+        pool,
+      }) as unknown as PurchaseSummary;
+    expect(purchaseState(row(trial()), DURING).detail).toContain("3 h of 4 h");
+    expect(purchaseState(row(null), DURING).detail).toContain("This trial is running");
+  });
+});
 
 describe("hours as a person counts them", () => {
   it("says whole hours, and the minutes beside them", () => {
@@ -76,6 +144,13 @@ describe("hours as a person counts them", () => {
     ]);
     const labels = hoursFacts(held({ status: "expired" })).map((fact) => fact.label);
     expect(labels).toEqual(["Bought", "Used", "Not used"]);
+  });
+
+  it("says nothing was charged when the payment was declined", () => {
+    const declined = held({ status: "void", used_minutes: 0, remaining_minutes: 0 });
+    expect(boughtState(declined, DURING).label).toBe("Not paid");
+    expect(boughtState(declined, DURING).detail).toContain("Nothing was charged");
+    expect(hoursFacts(declined).map((fact) => fact.label)).toEqual(["Bought", "Used"]);
   });
 });
 

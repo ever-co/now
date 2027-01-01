@@ -405,7 +405,7 @@ export const OPERATIONS = {
     method: "GET",
     path: "/v1/my/trial-applications",
     auth: "session",
-    summary: "The trial applications the signed-in person sent, newest first.",
+    summary: "The trial applications the signed-in person sent, newest first. pool holds the minutes used and left of a paid trial whose hours are used over time, and is null for one block.",
   },
   "GET /v1/my/wallet": {
     method: "GET",
@@ -831,7 +831,7 @@ export const OPERATIONS = {
     method: "GET",
     path: "/v1/sellers/{seller}/trial",
     auth: "none",
-    summary: "The trial a seller offers: its length, fixed fee, deadlines and next start. 404 when they offer none.",
+    summary: "The trial a seller offers: its length, fixed fee, deadlines and next start. valid_days says for how long its hours can be used, when the seller's hours are used over time, and is null for one block. 404 when they offer none.",
   },
   "GET /v1/sellers/{seller}/trial-applications": {
     method: "GET",

@@ -10,7 +10,15 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { E2E_WEB } from "./global-setup";
-import { apiSession, claimHandle, gotoDashboard, putListing, uniqueHandle } from "./helpers";
+import {
+  apiSession,
+  claimHandle,
+  expectAccessible,
+  gotoDashboard,
+  putListing,
+  sql,
+  uniqueHandle,
+} from "./helpers";
 
 async function as(page: Page, token: string): Promise<void> {
   await page.context().addCookies([{ name: "ever_now_session", value: token, url: E2E_WEB }]);
@@ -145,4 +153,90 @@ test("asking works with no script, and a refusal keeps what was typed", async ({
   await page.getByRole("button", { name: "Send the request" }).click();
   await expect(page.locator("#trials")).toContainText("Waiting for an answer");
   await context.close();
+});
+
+/**
+ * What an approval, a payment and a report write for a trial of hours (spec 040 US5). The path that
+ * writes them is `crates/integration-tests/tests/minute_pools.rs`; here they are what the page reads.
+ */
+async function approvedForHours(handle: string): Promise<string> {
+  const [approved] = await sql<{ id: string }>(
+    `UPDATE p_trials.application
+        SET status = 'approved', valid_days = 30, scheduled_start = now() + interval '1 day',
+            start_basis = 'queue', fee_minor = 900, fee_currency = 'USD',
+            pay_by = now() + interval '2 days', decided_by = 'console', decided_at = now()
+      WHERE seller_handle = $1 RETURNING id`,
+    [handle],
+  );
+  if (!approved) throw new Error("no application to approve");
+  return approved.id;
+}
+
+async function usedForAnHour(handle: string, application: string): Promise<void> {
+  const slot = `trial-${handle}`;
+  await sql(
+    `INSERT INTO p_auction.slot
+       (id, seller, buyer, amount_minor, charged_minor, currency, start_at, end_at, status,
+        release_state, capture_ref, settled_at, contact_exchanged_at, created_at,
+        trial_application_id)
+     SELECT $1, seller_handle, buyer_account, 900, 900, 'USD', now() - interval '1 day',
+            now() + interval '29 days', 'scheduled', 'none', $2, now(), now(), now(), id
+       FROM p_trials.application WHERE id = $3`,
+    [slot, `trial:${slot}:capture`, application],
+  );
+  await sql(
+    `INSERT INTO p_auction.pool
+       (id, slot_id, workspace_id, currency, price_minor, buyer_fee_minor, minutes_total,
+        drawn_minutes, starts_at, expires_at, first_purchase)
+     VALUES ($1, $1, $2, 'USD', 0, 0, 240, 60, now() - interval '1 day',
+             now() + interval '29 days', false)`,
+    [slot, `ws-${handle}`],
+  );
+  await sql(
+    `UPDATE p_trials.application
+        SET status = 'started', sale_ref = $2, scheduled_start = now() - interval '1 day'
+      WHERE id = $1`,
+    [application, slot],
+  );
+}
+
+test("a trial of hours says until when they can be used, and how many are left", async ({
+  page,
+}) => {
+  const { handle, buyer } = await people("trial-hours");
+  await sql(
+    `UPDATE p_auction.listing SET settlement = 'pool', trial_offered = true, trial_hours = 4
+      WHERE seller = $1`,
+    [handle],
+  );
+
+  await as(page, buyer);
+  await page.goto(`/dashboard/trial?seller=${handle}`);
+  await expect(page.getByTestId("trial-terms")).toContainText(
+    "4 hours, to use within 30 days of the start",
+  );
+  await expectAccessible(page);
+  await page.getByLabel("What do you want done?").fill("Port our worker.");
+  await page.getByRole("button", { name: "Send the request" }).click();
+  const mine = page.locator("#trials [data-trial]");
+  await expect(mine).toContainText("Waiting for an answer");
+
+  const application = await approvedForHours(handle);
+  await gotoDashboard(page, "purchases");
+  await expect(mine).toContainText("Your 4 hours can be used for 30 days from then.");
+  await mine.getByRole("link", { name: "Pay the fee" }).click();
+  await expect(page.locator("main")).toContainText("You can use the hours for 30 days from then.");
+
+  await usedForAnHour(handle, application);
+  await gotoDashboard(page, "purchases");
+  await expect(mine).toContainText("3 h of 4 h left");
+  const row = page.locator(`[data-purchase="trial-${handle}"]`);
+  await expect(row).toContainText("3 h of 4 h of this trial left");
+  await expectAccessible(page);
+  await mine.getByRole("link", { name: "See each day's hours" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Your trial with ${handle}`);
+  await expect(page.locator("main")).toContainText("The fee of a trial is not refundable");
+  await expectAccessible(page);
+  // Nothing here asks for money back or reports the seller: a trial has neither.
+  await expect(page.locator("main form")).toHaveCount(0);
 });

@@ -7,6 +7,9 @@
 //! exactly what it corrects, and what nobody used by the last day is the seller's, unless its buyer
 //! asked for it back in time.
 //!
+//! A trial from the same seller is hours too (spec 040 US5): reports draw them, and they pay nobody
+//! anything beyond the fee.
+//!
 //! Requires Postgres; skips without `DATABASE_URL`, like every integration test here.
 
 #![allow(
@@ -54,6 +57,8 @@ use tower::ServiceExt as _;
 const HOUR: i64 = 2_900;
 const PRICE: i64 = 29_000;
 const BUYER_FEE: i64 = 1_450;
+/// What a trial costs here: the plugin's default.
+const TRIAL_FEE: i64 = 900;
 
 fn unique(label: &str) -> String {
     static NEXT: AtomicU64 = AtomicU64::new(0);
@@ -214,7 +219,7 @@ impl World {
             &mut tx,
             &made.id,
             "reports",
-            &[Scope::UsageWrite, Scope::PayoutsRead],
+            &[Scope::UsageWrite, Scope::PayoutsRead, Scope::TrialDecide],
             &owner.id,
             now,
         )
@@ -346,6 +351,11 @@ impl World {
                 .await
                 .expect("the checkout");
         self.paid(&payment).await;
+        (self.newest_sale(handle).await, body)
+    }
+
+    /// What `handle` sold last, with its payment at the rail.
+    async fn newest_sale(&self, handle: &str) -> Sale {
         let sale: Sale = sqlx::query_as(
             "SELECT id, capture_ref, start_at, end_at FROM p_auction.slot
               WHERE seller = $1 ORDER BY created_at DESC LIMIT 1",
@@ -354,17 +364,120 @@ impl World {
         .fetch_one(&self.pool)
         .await
         .expect("the sale");
-        let Sale { capture_ref, .. } = &sale;
-        self.dispatch_money(capture_ref).await;
-        (sale, body)
+        self.dispatch_money(&sale.capture_ref).await;
+        sale
+    }
+
+    /// The shop offers a trial of four hours, and a buyer's application for it is approved.
+    async fn approved_trial(&self, shop: &Shop, buyer: &str) -> String {
+        let mut conn = self.pool.acquire().await.expect("a connection");
+        listings::set_trial(&mut conn, &shop.handle, Some(4))
+            .await
+            .expect("a trial");
+        let (_, terms) = self
+            .send(
+                "GET",
+                &format!("/v1/sellers/{}/trial", shop.handle),
+                None,
+                None,
+            )
+            .await;
+        let over_time = listings::read_listing(&mut conn, &shop.handle)
+            .await
+            .expect("storage")
+            .is_some_and(|listing| listing.settlement != pool::Settlement::Block);
+        assert_eq!(terms["valid_days"].is_null(), !over_time, "{terms}");
+        let (status, body) = self
+            .send(
+                "POST",
+                &format!("/v1/sellers/{}/trial-applications", shop.handle),
+                Some(("x-ever-now-session", buyer.to_owned())),
+                Some(json!({ "what_they_want_to_do": "Port our worker." })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        let id = body["id"].as_str().expect("an id").to_owned();
+        let (status, body) = self
+            .decide_trial(shop, &id, "decision", json!({ "decision": "approve" }))
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        id
+    }
+
+    /// The workspace decides one of its applications, or calls it off.
+    async fn decide_trial(
+        &self,
+        shop: &Shop,
+        id: &str,
+        step: &str,
+        body: Value,
+    ) -> (StatusCode, Value) {
+        self.send(
+            "POST",
+            &format!("/v1/seller-workspace/trial-applications/{id}/{step}"),
+            Some(("authorization", format!("Bearer {}", shop.token))),
+            Some(body),
+        )
+        .await
+    }
+
+    /// An approved trial, paid for: its sale.
+    async fn paid_trial(&self, shop: &Shop, buyer: &str, id: &str) -> Sale {
+        let (status, body) = self
+            .send(
+                "POST",
+                "/v1/checkout/intents",
+                Some(("x-ever-now-session", buyer.to_owned())),
+                Some(json!({
+                    "kind": "trial",
+                    "trial_application_id": id,
+                    "idempotency_key": unique("pay"),
+                    "accept": { "tos": LEGAL_VERSIONS.tos, "privacy": LEGAL_VERSIONS.privacy },
+                })),
+            )
+            .await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+        let valid_days: Option<i16> =
+            sqlx::query_scalar("SELECT valid_days FROM p_trials.application WHERE id = $1")
+                .bind(id)
+                .fetch_one(&self.pool)
+                .await
+                .expect("the application");
+        let bought = valid_days.map_or("one 4-hour trial", |_| "4 hours, to use within 30 days");
+        let said = body["disclosures"]["block_is_the_unit"].as_str();
+        assert!(said.is_some_and(|said| said.contains(bought)), "{body}");
+        let payment: String =
+            sqlx::query_scalar("SELECT rail_ref FROM checkout_intent WHERE id = $1")
+                .bind(body["checkout_id"].as_str().expect("an id"))
+                .fetch_one(&self.pool)
+                .await
+                .expect("the checkout");
+        self.answered(&payment, FakeSettlement::Held, "hold_placed")
+            .await;
+        self.newest_sale(&shop.handle).await
+    }
+
+    /// Where an application stands.
+    async fn application(&self, id: &str) -> String {
+        sqlx::query_scalar("SELECT status FROM p_trials.application WHERE id = $1")
+            .bind(id)
+            .fetch_one(&self.pool)
+            .await
+            .expect("the application")
     }
 
     /// The rail's word that the card was charged.
     async fn paid(&self, payment: &str) {
+        self.answered(payment, FakeSettlement::Captured, "capture_succeeded")
+            .await;
+    }
+
+    /// The rail's word on a payment, which must book what it pays for.
+    async fn answered(&self, payment: &str, settlement: FakeSettlement, kind: &str) {
         self.rail
-            .settle_intent(payment, FakeSettlement::Captured)
+            .settle_intent(payment, settlement)
             .expect("the payment exists");
-        let body = json!({ "id": unique("evt"), "type": "capture_succeeded", "object": payment })
+        let body = json!({ "id": unique("evt"), "type": kind, "object": payment })
             .to_string()
             .into_bytes();
         let headers = vec![(
@@ -1189,6 +1302,68 @@ async fn hours_that_cannot_be_used_do_not_come_first() {
     assert_eq!(world.stands(&first).await.0, 0);
 }
 
+/// A card can be declined after the sale was made. The hours are then nobody's: the buyer reads that
+/// there was no sale, never that something went back to them, and the seller reads the same.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn hours_whose_payment_was_declined_are_no_sale() {
+    let Some(world) = world().await else { return };
+    let shop = world.shop().await;
+    let (_, buyer) = world.person("ana").await;
+    let (sale, _) = world.bought(&shop.handle, &buyer).await;
+    sqlx::query(
+        "UPDATE ever_now_rail_call SET state = 'declined'
+          WHERE movement_key = 'money.captured|auction:' || $1",
+    )
+    .bind(&sale.capture_ref)
+    .execute(&world.pool)
+    .await
+    .expect("the bank's answer");
+    world.past_its_last_day(&sale).await;
+    assert_eq!(world.run(engine::ENDED_JOB, &sale.capture_ref).await, 1);
+
+    let read = world.usage(&sale, &buyer).await;
+    assert_eq!(read["status"], "void", "{read}");
+    assert_eq!(read["remaining_minutes"], 0, "{read}");
+    assert_eq!(read["refunded_minor"], 0, "{read}");
+    assert_eq!(read["money_back"]["state"], "unavailable", "{read}");
+    let path = format!("/v1/seller-workspace/slots/{}", sale.id);
+    let credential = Some(("authorization", format!("Bearer {}", shop.token)));
+    let (_, sold) = world.send("GET", &path, credential, None).await;
+    assert_eq!(sold["pool"]["status"], "void", "{sold}");
+    assert_eq!(sold["pool"]["value_remaining_minor"], 0, "{sold}");
+}
+
+/// A seller who needs half an hour's notice sells hours that start in half an hour, so the next buyer's
+/// would start in an hour. When the first buyer calls theirs off, that half hour goes back to the queue.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn hours_called_off_before_they_start_give_their_place_back() {
+    let Some(world) = world().await else { return };
+    let shop = world.shop().await;
+    let (_, buyer) = world.person("ana").await;
+    sqlx::query("UPDATE p_auction.listing SET lead_offset_nanos = $2 WHERE seller = $1")
+        .bind(&shop.handle)
+        .bind(i64::try_from(Duration::minutes(30).whole_nanoseconds()).expect("half an hour"))
+        .execute(&world.pool)
+        .await
+        .expect("half an hour's notice");
+    let tail = async || -> OffsetDateTime {
+        sqlx::query_scalar("SELECT queue_until FROM p_auction.listing WHERE seller = $1")
+            .bind(&shop.handle)
+            .fetch_one(&world.pool)
+            .await
+            .expect("the listing")
+    };
+    let (sale, _) = world.bought(&shop.handle, &buyer).await;
+    assert!(sale.start_at > OffsetDateTime::now_utc() + Duration::minutes(25));
+    assert_eq!(tail().await, sale.start_at);
+
+    let path = format!("/v1/slots/{}/cancel", sale.id);
+    let session = Some(("x-ever-now-session", buyer.clone()));
+    let (status, answer) = world.send("POST", &path, session, Some(json!({}))).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert!(tail().await <= OffsetDateTime::now_utc());
+}
+
 /// Two accounts of one workspace sell to one buyer at the same moment: the second sale waits for the
 /// first, and only one of them is the buyer's first purchase.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1256,6 +1431,7 @@ async fn sold_pool(
         length: Duration::hours(10),
         starts_at: sale.start_at,
         expires_at: sale.end_at,
+        trial: false,
     };
     pool::create(conn, &pool).await.expect("a pool");
 }
@@ -1996,4 +2172,186 @@ async fn a7_the_boards_count_the_hours_used() {
         90 * 60 + 600 * 60,
         "a block counts whole"
     );
+}
+
+// ── a trial ──────────────────────────────────────────────────────────────────
+
+/// Spec 040 A7, SC-005: a trial from an account that sells hours is four hours to use within thirty
+/// days. Reports draw them and the minute after the last is refused, the seller is paid the fee and
+/// nothing else, and the buyer's first purchase afterwards still is their first. The control is that
+/// purchase: its minutes are paid out.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_trial_is_hours_that_pay_nobody_a_second_time() {
+    let Some(world) = world().await else { return };
+    let shop = world.shop().await;
+    let (_, buyer) = world.person("ana").await;
+    let id = world.approved_trial(&shop, &buyer).await;
+    let sale = world.paid_trial(&shop, &buyer, &id).await;
+    let seller = format!("seller:{}", shop.handle);
+    let topic = format!("seller/{}", shop.handle);
+
+    assert_eq!(sale.end_at - sale.start_at, Duration::days(30));
+    assert_eq!(world.stands(&sale).await, (0, 0, 0, "active".to_owned()));
+    assert_eq!(world.balance(&seller).await, -TRIAL_FEE);
+    let won = world.events(&topic, engine::SLOT_WON).await;
+    valid(engine::SLOT_WON, 2, &won[0]);
+    assert_eq!(won[0]["sale_type"], "trial");
+    assert_eq!(won[0]["settlement"], "pool");
+    assert_eq!(won[0]["pool_minutes"], 240);
+    assert_eq!(won[0]["block_hours"], 4);
+    assert_eq!(won[0]["trial_application_id"], id.as_str());
+
+    world.earlier(&sale, Duration::hours(1)).await;
+    let first = day(&shop, &sale, "2027-01-04", 120);
+    let answer = world.accepted(&shop, &first).await;
+    assert_eq!(answer["pools"][0]["drawn_minutes"], 120, "{answer}");
+    assert_eq!(answer["slices"], json!([]), "{answer}");
+    let held = world.usage(&sale, &buyer).await;
+    assert_eq!(held["trial"], true, "{held}");
+    assert_eq!(held["remaining_minutes"], 120, "{held}");
+    assert_eq!(held["can_report"], false, "{held}");
+    assert_eq!(held["money_back"]["state"], "unavailable", "{held}");
+    let (_, kept) = world.ask(&sale, &buyer).await;
+    assert_eq!(code(&kept), "not_covered", "{kept}");
+
+    let (_, sent) = world
+        .send(
+            "GET",
+            "/v1/my/trial-applications",
+            Some(("x-ever-now-session", buyer.clone())),
+            None,
+        )
+        .await;
+    let mine = &sent["applications"][0];
+    assert_eq!(mine["valid_days"], 30, "{sent}");
+    assert_eq!(mine["pool"]["used_minutes"], 120, "{sent}");
+    assert_eq!(mine["pool"]["slot_id"], sale.id.as_str(), "{sent}");
+
+    let too_many = day(&shop, &sale, "2027-01-05", 126);
+    let (status, refused) = world.report(&shop, &too_many).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+    assert_eq!(code(&refused), "pool_exhausted");
+    world
+        .accepted(&shop, &day(&shop, &sale, "2027-01-05", 120))
+        .await;
+    assert_eq!(world.stands(&sale).await, (240, 0, 0, "closed".to_owned()));
+    assert_eq!(world.balance(&seller).await, -TRIAL_FEE);
+
+    // Its hours are on the boards once, whichever way they are read.
+    let mut conn = world.pool.acquire().await.expect("a connection");
+    let sellers = [shop.handle.clone()];
+    let lifetime = listings::seller_hours_by_buyer(&mut conn, &sellers)
+        .await
+        .expect("hours");
+    assert_eq!(lifetime[&shop.handle][0].1, 240 * 60);
+    let by_day = listings::hours_by_buyer_settled_in(&mut conn, None, None)
+        .await
+        .expect("hours");
+    assert_eq!(by_day[&shop.handle][0].1, 240 * 60);
+
+    // The last minute ends it, weeks before its last day.
+    world.run(engine::ENDED_JOB, &sale.capture_ref).await;
+    assert_eq!(world.application(&id).await, "ended");
+    let ended = world.events(&topic, engine::SLOT_ENDED).await;
+    assert_eq!(ended.len(), 1, "{ended:?}");
+    valid("time.slot_ended", 2, &ended[0]);
+
+    // The fee is sent like any trial's, once its guard has passed.
+    world.earlier(&sale, Duration::days(4)).await;
+    world.run(engine::TRANSFER_JOB, &sale.capture_ref).await;
+    let sent: Option<String> =
+        sqlx::query_scalar("SELECT transfer_key FROM p_auction.slot WHERE id = $1")
+            .bind(&sale.id)
+            .fetch_one(&world.pool)
+            .await
+            .expect("the sale");
+    assert!(sent.is_some(), "the fee was not sent");
+
+    let (bought, _) = world.bought(&shop.handle, &buyer).await;
+    let hours = world.usage(&bought, &buyer).await;
+    assert_eq!(hours["trial"], false, "{hours}");
+    assert_eq!(hours["money_back"]["state"], "available", "{hours}");
+    let paid = world
+        .accepted(&shop, &day(&shop, &bought, "2027-01-06", 120))
+        .await;
+    assert_eq!(paid["slices"][0]["amount_minor"], 5_800, "{paid}");
+}
+
+/// Spec 040 SC-005: what is left of a trial on its last day expires, and nobody is paid for it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn what_is_left_of_a_trial_expires_without_a_payment() {
+    let Some(world) = world().await else { return };
+    let shop = world.shop().await;
+    let (_, buyer) = world.person("ana").await;
+    let id = world.approved_trial(&shop, &buyer).await;
+    let sale = world.paid_trial(&shop, &buyer, &id).await;
+    world
+        .accepted(&shop, &day(&shop, &sale, "2027-01-04", 60))
+        .await;
+    world.earlier(&sale, Duration::days(31)).await;
+    let (_, late) = world
+        .report(&shop, &day(&shop, &sale, "2027-01-05", 60))
+        .await;
+    assert_eq!(code(&late), "pool_expired", "{late}");
+    world.run(pool::EXPIRE_JOB, &sale.id).await;
+    assert_eq!(world.stands(&sale).await, (60, 0, 0, "expired".to_owned()));
+    let seller = format!("seller:{}", shop.handle);
+    assert_eq!(world.balance(&seller).await, -TRIAL_FEE);
+}
+
+/// Spec 040 FR-016: the seller can call a trial off until it starts or its first minute is used, and
+/// the whole fee goes back.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_trial_of_hours_is_cancelled_only_while_none_is_used() {
+    let Some(world) = world().await else { return };
+    let shop = world.shop().await;
+    let (_, buyer) = world.person("ana").await;
+    let id = world.approved_trial(&shop, &buyer).await;
+    let sale = world.paid_trial(&shop, &buyer, &id).await;
+    world.earlier(&sale, -Duration::days(2)).await;
+    // Until it starts, the fee is the seller's and is not theirs to take out yet.
+    let mut conn = world.pool.acquire().await.expect("a connection");
+    let now = OffsetDateTime::now_utc();
+    let waiting = listings::trials_starting_after(&mut conn, &shop.handle, now)
+        .await
+        .expect("trials");
+    assert_eq!(waiting.len(), 1, "{waiting:?}");
+    assert_eq!(waiting[0].fee.minor(), TRIAL_FEE);
+
+    let first = day(&shop, &sale, "2027-01-04", 60);
+    world.accepted(&shop, &first).await;
+    let (status, refused) = world.decide_trial(&shop, &id, "cancel", json!({})).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+    assert_eq!(code(&refused), "not_cancellable");
+
+    world.accepted(&shop, &corrected(&first, 0)).await;
+    let (status, body) = world.decide_trial(&shop, &id, "cancel", json!({})).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(world.stands(&sale).await, (0, 0, 0, "refunded".to_owned()));
+    let read = world.usage(&sale, &buyer).await;
+    assert_eq!(read["remaining_minutes"], 0, "{read}");
+    let seller = format!("seller:{}", shop.handle);
+    assert_eq!(world.balance(&seller).await, 0);
+    let (_, late) = world.report(&shop, &corrected(&first, 60)).await;
+    assert_ne!(late["status"], "accepted", "{late}");
+}
+
+/// An applicant gets what the seller approved, whatever the seller sells by the time it is paid for:
+/// hours stay hours, and one block stays one block.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_trial_keeps_the_shape_it_was_approved_in() {
+    let Some(world) = world().await else { return };
+    let shop = world.shop().await;
+    let hours = pool::Settlement::Pool { validity_days: 90 };
+    let (_, ana) = world.person("ana").await;
+    let id = world.approved_trial(&shop, &ana).await;
+    world.list(&shop.handle, pool::Settlement::Block).await;
+    let sale = world.paid_trial(&shop, &ana, &id).await;
+    assert_eq!(sale.end_at - sale.start_at, Duration::days(30));
+
+    let (_, lee) = world.person("lee").await;
+    let id = world.approved_trial(&shop, &lee).await;
+    world.list(&shop.handle, hours).await;
+    let sale = world.paid_trial(&shop, &lee, &id).await;
+    assert_eq!(sale.end_at - sale.start_at, Duration::hours(4));
 }

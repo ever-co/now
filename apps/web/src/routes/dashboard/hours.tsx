@@ -92,7 +92,7 @@ function MoneyBackPanel(props: { usage: PurchaseUsage }) {
     <Show when={line()}>
       {(said) => (
         <section class="dash-panel" data-money-back={props.usage.money_back.state}>
-          <h2>Unused hours</h2>
+          <h2>{props.usage.trial ? "The fee" : "Unused hours"}</h2>
           <p class="dash-note">
             {said()}
             <Show when={props.usage.money_back.state === "available"}>
@@ -186,7 +186,9 @@ function Hours(props: { usage: PurchaseUsage; buyer: string }) {
   const state = () => boughtState(props.usage, new Date());
   return (
     <>
-      <h1>Your hours with {props.usage.seller}</h1>
+      <h1>
+        Your {props.usage.trial ? "trial" : "hours"} with {props.usage.seller}
+      </h1>
       <p class="dash-sub hours-links">
         <a href={viewHref("purchases")}>All your purchases</a>
         <a href={profilePath(props.usage.seller)}>See their page</a>

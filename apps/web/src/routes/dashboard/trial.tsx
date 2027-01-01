@@ -15,7 +15,7 @@ import { For, Show } from "solid-js";
 import { moneyMinor, utcStamp } from "~/market/view";
 import { profilePath } from "~/site-origin";
 import {
-  hoursText,
+  lengthText,
   requestHref,
   TRIAL_FIELDS,
   TRIAL_LIMITS,
@@ -70,7 +70,7 @@ function Terms(props: { terms: TrialTerms }) {
     <dl class="dash-facts" data-testid="trial-terms">
       <div class="fact">
         <dt>Length</dt>
-        <dd>{hoursText(props.terms.hours)}</dd>
+        <dd>{lengthText(props.terms)}</dd>
       </div>
       <div class="fact">
         <dt>Starts</dt>

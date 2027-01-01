@@ -33,7 +33,9 @@ use ever_now_checkout::{CheckoutDeps, LEGAL_VERSIONS, notifications};
 use ever_now_core::{Currency, Money};
 use ever_now_db::{PgPool, apply as apply_migrations, connect, core_migration_set};
 use ever_now_payments_api::{NotificationAudience, PaymentRail, RailOutcomes};
-use ever_now_plugin_auction::{engine, fixed, operator::StartRule, service, store as listings};
+use ever_now_plugin_auction::{
+    engine, fixed, operator::StartRule, pool, service, store as listings,
+};
 use ever_now_plugin_host::MoneyScope;
 use ever_now_plugin_payments_fake::{
     FAKE_SIGNATURE_HEADER, FAKE_SIGNATURE_VALID, FakeRail, FakeSettlement,
@@ -906,6 +908,33 @@ async fn a8_a_seller_who_cancels_gives_back_exactly_the_fee() {
         world.balance(&format!("seller:{}", running.handle)).await,
         -FEE
     );
+}
+
+/// Hours that are used over time need somebody to report them. A seller no workspace owns any more has
+/// nobody, and is told so before the applicant is asked to pay.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_trial_of_hours_nobody_would_report_is_not_approved() {
+    let Some(world) = world().await else { return };
+    let (seller, handle) = world.seller(StartRule::Queue).await;
+    let mut conn = world.pool.acquire().await.expect("a connection");
+    let hours = pool::Settlement::Pool { validity_days: 90 };
+    listings::set_settlement(&mut conn, &handle, hours)
+        .await
+        .expect("a settlement");
+    let buyer = world.person("ana").await;
+    let id = world.applied(&buyer, &handle).await;
+    let path = format!("/v1/sellers/{handle}/trial-applications/{id}/decision");
+    let approve = Some(json!({ "decision": "approve" }));
+    let (status, body) = world.send("POST", &path, Some(&seller), approve).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(code(&body), "hours_not_reported", "{body}");
+
+    // Blocks need no reports: the same application goes through.
+    listings::set_settlement(&mut conn, &handle, pool::Settlement::Block)
+        .await
+        .expect("a settlement");
+    world.decide(&seller, &handle, &id, "approve").await;
+    assert_eq!(world.status(&id).await, "approved");
 }
 
 // ── the time itself ──────────────────────────────────────────────────────────

@@ -85,8 +85,9 @@ pub const LEGAL_VERSIONS: LegalVersions = LegalVersions {
     // automatic refund that are not built (D112 binding constraint 5). Sections 8 and 9 state that
     // there is no warranty and what the limit of liability is. Sections 2 and 3 state what a trial
     // costs and that its fee is not refundable (spec 040 FR-021). Section 3 states hours that are used
-    // over weeks: how they are paid out, and the 30 days in which unused ones go back (D123).
-    tos: "2027-01-02",
+    // over weeks: how they are paid out, and the 30 days in which unused ones go back (D123), and how
+    // long a trial of such hours can be used.
+    tos: "2027-01-03",
     // The privacy policy says what the OTHER PARTY to a sale is given (D86: the buyer email, at
     // settlement), as the checkout disclosure beside it does; it lists the published profile and
     // its picture, and says the moderation screen reads text and never the picture (D109; D112
@@ -96,8 +97,9 @@ pub const LEGAL_VERSIONS: LegalVersions = LegalVersions {
     // sentence, and D35's no-quality-warranty sentence on the time-purchase SKU — the one thing the
     // ruling's own copy says must be shown "every time, not once", so it is on the surface a buyer
     // passes through on the way to paying, not only on `/pricing` and the manifesto. A trial has its
-    // own set (`for_trial`), and so has a purchase of hours that expire (`for_pool`).
-    disclosures: "2027-01-02",
+    // own set (`for_trial`, `for_trial_hours`), and so has a purchase of hours that expire
+    // (`for_pool`).
+    disclosures: "2027-01-03",
 };
 
 /// The job kind that releases a refused or abandoned hold at the rail.

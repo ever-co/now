@@ -2036,6 +2036,50 @@ async fn hours_bought_for_weeks_are_told_in_hours() {
     }
 }
 
+/// A trial whose hours are used over time is told as those hours (spec 040 FR-020): how many, until
+/// when, and that nothing is paid for them beyond the fee.
+#[tokio::test]
+async fn a_trial_of_hours_says_how_many_and_until_when() {
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+
+    let buyer_email = format!("{}@example.test", unique("hourstrier"));
+    let seller_email = format!("{}@example.test", unique("hoursgiver"));
+    let seller = unique("trialhours");
+    let buyer = insert_account(&mut conn, &buyer_email, None).await;
+    insert_account(&mut conn, &seller_email, Some(&seller)).await;
+    let fact = serde_json::json!({
+        "sale": unique("trial-capture"),
+        "slot_id": "01JTRIALHOURS",
+        "trial_application_id": "01JTRIAL",
+        "seller": seller,
+        "buyer": buyer,
+        "amount_minor": 900,
+        "charged_minor": 900,
+        "currency": "USD",
+        "escrow": false,
+        "pool_minutes": 240,
+        "slot": { "start": "2026-09-01T15:00:00Z", "end": "2026-10-01T15:00:00Z" },
+    });
+    let event = insert_event(&mut conn, "time.slot_won", fact).await;
+    drain_until_done(&mut conn, &event).await;
+
+    let (subject, body) = one_mail(&mut conn, &buyer_email).await;
+    assert_eq!(
+        subject,
+        format!("Your trial with {seller} is booked: 4 hours")
+    );
+    assert!(body.contains("2026-10-01 15:00 UTC"), "{body}");
+    assert!(body.contains("then expire"), "{body}");
+    assert!(
+        !body.contains("refundable within"),
+        "a trial has no money-back: {body}"
+    );
+    let (subject, body) = one_mail(&mut conn, &seller_email).await;
+    assert_eq!(subject, "Your trial of 4 hours is paid");
+    assert!(body.contains("all you are paid for these hours"), "{body}");
+}
+
 /// A trial application tells the one who has to act (spec 040): the seller about a request, the
 /// applicant about the answer, each once however often the event is carried.
 #[tokio::test]
@@ -2057,6 +2101,7 @@ async fn a_trial_application_tells_whoever_has_to_act_next() {
             "work_email": applicant,
             "what_they_want_to_do": "Port our worker.",
             "hours": 4,
+            "valid_days": 30,
             "fee": { "amount_minor": 900, "currency": "USD" },
             "pay_by": "2026-09-03T15:00:00.123456Z",
             "reason": "We are full this month.",
@@ -2099,6 +2144,10 @@ async fn a_trial_application_tells_whoever_has_to_act_next() {
     let (subject, body) = &to_applicant[0];
     assert!(subject.contains("2026-09-03 15:00 UTC"), "{subject}");
     assert!(body.contains("$9.00"), "{body}");
+    assert!(
+        body.contains("4 hours, to use within 30 days of its start"),
+        "{body}"
+    );
     assert!(
         body.contains(&format!("http://web.test/pay/trial?application={first}")),
         "{body}"

@@ -103,6 +103,12 @@ impl TrialPolicy {
         })
     }
 
+    /// [`Self::validity`] in days, as an approval writes it down.
+    #[must_use]
+    pub fn valid_days(&self) -> i16 {
+        i16::try_from(self.validity.whole_days()).unwrap_or(i16::MAX)
+    }
+
     /// Why a listing priced in `currency` cannot offer a trial of `hours`, or `None` when it can.
     #[must_use]
     pub fn refuses_offer(&self, hours: i16, currency: Currency) -> Option<String> {

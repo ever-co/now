@@ -796,7 +796,8 @@ pub struct Sale<'a> {
     /// The application a trial was sold for (spec 040); `None` on every other sale.
     pub trial: Option<&'a str>,
     /// Whether the sale is a pool (spec 039): paid out as its hours are used, so nothing of it is
-    /// settled yet, and it takes no more of the seller's queue than its start.
+    /// settled yet, and it takes no more of the seller's queue than its start. A trial's pool is
+    /// settled: its fee is the whole money, and it was paid with the sale.
     pub pool: bool,
 }
 
@@ -967,7 +968,8 @@ pub async fn record_windowed_trial(conn: &mut PgConnection, sale: &Sale<'_>) -> 
 /// standing on that lane, or to the block's own start when none stands. A block in the middle of
 /// the queue is left as it is: the queue only appends, and moving the blocks after it would move
 /// times already promised to their buyers. With no block standing on the lane, the tail goes back
-/// to no later than now. Under the listing's row lock (the lock a sale takes), so a sale landing
+/// to no later than now. Hours sold as a pool took the queue to their start and no further
+/// ([`Sale::pool`]), so that is the tail they give back. Under the listing's row lock (the lock a sale takes), so a sale landing
 /// meanwhile is either seen as the new tail or waits.
 ///
 /// Returns whether the tail moved.
@@ -976,7 +978,9 @@ pub async fn record_windowed_trial(conn: &mut PgConnection, sale: &Sale<'_>) -> 
 /// [`EverNowError::Upstream`] on storage failure.
 pub async fn give_back_queue_time(conn: &mut PgConnection, slot_id: &str) -> Result<bool> {
     let row = sqlx::query(
-        "SELECT seller, COALESCE(lane, 0)::SMALLINT AS lane, start_at, end_at
+        "SELECT seller, COALESCE(lane, 0)::SMALLINT AS lane, start_at,
+                CASE WHEN EXISTS (SELECT 1 FROM p_auction.pool p WHERE p.slot_id = slot.id)
+                     THEN start_at ELSE end_at END AS end_at
            FROM p_auction.slot WHERE id = $1",
     )
     .bind(slot_id)
@@ -1069,7 +1073,8 @@ async fn insert_slot(conn: &mut PgConnection, sale: &Sale<'_>, lane: Option<i16>
         // `settled_at` is stamped here, in the same statement as the sale, for the IMMEDIATE lane
         // only: a non-escrow sale settles at close, which is this instant and is also when
         // `ever_now_ledger` credits `seller:{handle}`. The escrow lane leaves it NULL and earns it
-        // later, in `set_release_state`. A pool earns it with its first reported minutes. `status` stays `'scheduled'` — it describes delivery, and
+        // later, in `set_release_state`. A pool earns it with its first reported minutes, unless it
+        // is a trial's, whose fee settles at once. `status` stays `'scheduled'` — it describes delivery, and
         // nothing on Ever Now observes delivery yet.
         "INSERT INTO p_auction.slot
              (id, seller, round_id, buyer, amount_minor, currency, start_at, end_at, status,
@@ -1097,7 +1102,7 @@ async fn insert_slot(conn: &mut PgConnection, sale: &Sale<'_>, lane: Option<i16>
     .bind(money.release_at)
     .bind(lane)
     .bind(trial)
-    .bind(pool)
+    .bind(pool && trial.is_none())
     .execute(&mut *conn)
     .await
     .map_err(upstream)?;

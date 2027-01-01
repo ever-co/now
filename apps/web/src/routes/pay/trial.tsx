@@ -110,6 +110,15 @@ export default function PayTrialPage() {
                       application().fee?.currency ?? "USD",
                     )}{" "}
                     fee. {startText(application())}
+                    <Show when={application().valid_days}>
+                      {(days) => (
+                        <>
+                          {" "}
+                          You can use the hours for {days()} days from then. Hours not used by then
+                          expire.
+                        </>
+                      )}
+                    </Show>
                   </p>
                   <Show
                     when={state().element}

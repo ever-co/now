@@ -61,11 +61,18 @@ pub static MANIFEST: PluginManifest = PluginManifest {
 };
 
 /// The migration set this plugin owns (D70).
-pub const MIGRATIONS: &[Migration] = &[Migration {
-    version: 20_261_210_110_000,
-    name: "trials_schema",
-    sql: include_str!("../migrations/20261210110000_trials_schema.sql"),
-}];
+pub const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 20_261_210_110_000,
+        name: "trials_schema",
+        sql: include_str!("../migrations/20261210110000_trials_schema.sql"),
+    },
+    Migration {
+        version: 20_270_101_120_000,
+        name: "trial_validity",
+        sql: include_str!("../migrations/20270101120000_trial_validity.sql"),
+    },
+];
 
 /// Somebody applied.
 pub const TRIAL_APPLIED: &str = "trial.applied";
@@ -480,8 +487,18 @@ impl Start {
     }
 }
 
-/// Approves an application [`refuse_approval`] allowed: the start, the fee in force and the payment
-/// deadline are written down with the decision (FR-009).
+/// What an approval gives: where the trial starts, and how its hours are used from there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Grant {
+    /// The start.
+    pub start: Start,
+    /// Whether the seller sells hours that are used over time (D123): the trial is then hours too,
+    /// usable for as long as the deployment's terms say. Otherwise it is one block from its start.
+    pub over_time: bool,
+}
+
+/// Approves an application [`refuse_approval`] allowed: the start, the fee in force, how long its
+/// hours can be used and the payment deadline are written down with the decision (FR-009).
 ///
 /// # Errors
 /// [`EverNowError::Conflict`] when the row was decided in between, which the locks make impossible
@@ -490,16 +507,17 @@ pub async fn approve(
     conn: &mut PgConnection,
     application: &Application,
     seller: &Seller,
-    start: Start,
+    grant: Grant,
     by: DecidedBy,
     policy: &TrialPolicy,
     now: OffsetDateTime,
 ) -> Result<Recorded> {
-    let pay_by = start.pay_by(policy, now)?;
+    let pay_by = grant.start.pay_by(policy, now)?;
     let approval = store::Approval {
         seller,
-        start,
+        start: grant.start,
         fee: policy.fee,
+        valid_days: grant.over_time.then(|| policy.valid_days()),
         pay_by,
         by,
         override_free_mail: application.free_mail,
@@ -756,6 +774,7 @@ fn event(event_type: &str, application: &Application) -> Result<PendingEvent> {
             "proposed_start": wire(application.proposed_start)?,
             "scheduled_start": wire(application.scheduled_start)?,
             "hours": application.hours,
+            "valid_days": application.valid_days,
             "fee": fee,
             "pay_by": wire(application.pay_by)?,
             "decided_by": application.decided_by,

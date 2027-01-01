@@ -2,6 +2,7 @@
 import { createAsync, query } from "@solidjs/router";
 import { For, Show } from "solid-js";
 
+import { hoursHref } from "~/pools/hours";
 import { profilePath } from "~/site-origin";
 import { applicantWords, canPay, hoursText, payHref } from "./application";
 
@@ -43,6 +44,14 @@ export function SentTrials() {
                   </p>
                   <p class="dash-note" data-trial-detail>
                     {words().detail}
+                    <Show when={application.pool}>
+                      {(pool) => (
+                        <>
+                          {" "}
+                          <a href={hoursHref(pool().slot_id)}>See each day's hours</a>
+                        </>
+                      )}
+                    </Show>
                   </p>
                   <Show when={canPay(application, now)}>
                     <p>
