@@ -206,6 +206,8 @@ pub enum Status {
     Expired,
     /// Every minute was drawn.
     Closed,
+    /// Its payment was declined, so there was no sale. Read from the sale, never stored here.
+    Void,
 }
 
 impl Status {
@@ -218,6 +220,7 @@ impl Status {
             Self::Refunded => "refunded",
             Self::Expired => "expired",
             Self::Closed => "closed",
+            Self::Void => "void",
         }
     }
 
@@ -286,6 +289,8 @@ pub struct Pool {
     pub status: Status,
     /// Whether its buyer has refused the sale and nobody has answered yet: nothing moves until then.
     pub disputed: bool,
+    /// Whether the payment of its sale was declined: nobody has bought these hours.
+    pub unpaid: bool,
     /// When it first closed.
     pub closed_at: Option<OffsetDateTime>,
 }
@@ -324,6 +329,7 @@ impl Pool {
     #[must_use]
     pub const fn standing(&self) -> Status {
         match self.status {
+            _ if self.unpaid => Status::Void,
             Status::Active if self.disputed => Status::Frozen,
             status => status,
         }
@@ -467,7 +473,8 @@ macro_rules! select_pool {
                     p.refunded_minutes, p.refunded_price_minor, p.refunded_fee_minor, p.created_at,
                     p.first_purchase, p.money_back_asked_at, p.money_back_due_at,
                     p.closed_at, s.release_state = 'disputed' AS disputed,
-                    s.trial_application_id IS NOT NULL AS trial
+                    s.trial_application_id IS NOT NULL AS trial,
+                    s.release_state = 'void' AS unpaid
                FROM p_auction.pool p JOIN p_auction.slot s ON s.id = p.slot_id ",
             $rest
         )
@@ -518,6 +525,7 @@ fn pool_from(row: &sqlx::postgres::PgRow) -> Result<Pool> {
         status: Status::parse(&status)
             .ok_or_else(|| EverNowError::internal(format!("a pool is `{status}`")))?,
         disputed: row.try_get("disputed").map_err(upstream)?,
+        unpaid: row.try_get("unpaid").map_err(upstream)?,
         closed_at: row.try_get("closed_at").map_err(upstream)?,
     })
 }
@@ -1307,7 +1315,7 @@ async fn admits(
         );
     }
     match pool.status {
-        Status::Refunded => {
+        Status::Refunded | Status::Void => {
             return refuse(
                 "pool_refunded",
                 format!("the unused hours of `{slot}` went back to its buyer, so none can be used"),
@@ -2206,6 +2214,7 @@ mod tests {
             expires_at: datetime!(2027-04-04 09:00 UTC),
             status: Status::Active,
             disputed: false,
+            unpaid: false,
             closed_at: None,
         }
     }

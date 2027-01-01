@@ -4140,7 +4140,7 @@ function PurchaseRow(props: { accountId: string; slot: PurchaseSummary }) {
       */}
       <p class="dash-note" data-purchase-detail>
         {state().detail}
-        <Show when={props.slot.pool}>
+        <Show when={props.slot.pool && props.slot.release_state !== "void"}>
           {" "}
           <a href={hoursHref(props.slot.id)}>See each day's hours</a>
         </Show>

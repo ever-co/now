@@ -65,7 +65,8 @@ describe("the hours of a trial", () => {
       trial({ used_minutes: 0, remaining_minutes: 240 }),
       trial({ status: "expired" }),
       trial({ status: "closed", used_minutes: 240, remaining_minutes: 0 }),
-      trial({ status: "refunded", used_minutes: 0, remaining_minutes: 240 }),
+      trial({ status: "refunded", used_minutes: 0, remaining_minutes: 0 }),
+      trial({ status: "void", used_minutes: 0, remaining_minutes: 0 }),
     ];
     const words = states.map((state) => boughtState(state, BEFORE));
     expect(words.map((state) => state.label)).toEqual([
@@ -74,10 +75,12 @@ describe("the hours of a trial", () => {
       "Ended",
       "Used up",
       "Cancelled",
+      "Not paid",
     ]);
     for (const { detail } of words) expect(detail).not.toContain("paid to the seller");
     expect(words[0]?.detail).toContain("3 h of 4 h of this trial left");
     expect(words[2]?.detail).toContain("have expired");
+    expect(words[5]?.detail).toContain("Nothing was charged");
     // The control: what a purchase leaves unused is paid to the seller.
     expect(boughtState(held({ status: "expired" }), DURING).detail).toContain("paid to the seller");
   });
@@ -91,6 +94,7 @@ describe("the hours of a trial", () => {
   it("says what becomes of its fee, once, and nothing when it went back", () => {
     expect(moneyBackLine(trial())).toContain("not refundable, unless the seller cancels");
     expect(moneyBackLine(trial({ status: "refunded" }))).toBeNull();
+    expect(moneyBackLine(trial({ status: "void" }))).toBeNull();
     expect(hoursFacts(trial())[0]).toEqual({ label: "Trial", value: "4 h" });
   });
 
@@ -140,6 +144,13 @@ describe("hours as a person counts them", () => {
     ]);
     const labels = hoursFacts(held({ status: "expired" })).map((fact) => fact.label);
     expect(labels).toEqual(["Bought", "Used", "Not used"]);
+  });
+
+  it("says nothing was charged when the payment was declined", () => {
+    const declined = held({ status: "void", used_minutes: 0, remaining_minutes: 0 });
+    expect(boughtState(declined, DURING).label).toBe("Not paid");
+    expect(boughtState(declined, DURING).detail).toContain("Nothing was charged");
+    expect(hoursFacts(declined).map((fact) => fact.label)).toEqual(["Bought", "Used"]);
   });
 });
 
