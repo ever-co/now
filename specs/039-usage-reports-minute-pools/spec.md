@@ -5,11 +5,11 @@ minutes **settle to the seller** at expiry (OP-039-3), amending D89 and the D3 /
 hosted Ever Ops's payee. The D89 CI gate (`tools/check-feature024-d89.mjs`) gains its counted exemption in the
 change that builds this feature (FR-028), never before.
 
-**Built so far**: phases A and B of [plan.md](plan.md): pool listings, the pool of a sale, usage reports, their slices
+**Built**: all three phases of [plan.md](plan.md): pool listings, the pool of a sale, usage reports, their slices
 and payouts, corrections, expiry, the hours on the boards and `usage.accepted` (FR-001 to FR-019, FR-024a, FR-026), then
-the 30-day money-back, cancellation, staff resolution of a pool's dispute and the read-backs (FR-020 to FR-024, and the
-data of FR-025). The buyer's view, the console's setting and the policy texts (phase C) are not built, so `settlement:
-pool` is offered by the API only. What the build adds to the text below:
+the 30-day money-back, cancellation, staff resolution of a pool's dispute and the read-backs (FR-020 to FR-024), then the
+buyer's page `/dashboard/hours`, the setting in the workspace console, the checkout's sentences and the policy texts
+(FR-025, FR-027, FR-029). What the build adds to the text below:
 
 - A pool is sold on a **fixed-price** listing only. An auction's winner is charged by a hold on one block of time, and a
   listing that names `pool` with an auction is refused in words.
