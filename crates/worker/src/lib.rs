@@ -29,7 +29,7 @@ use ever_now_checkout::{CheckoutDeps, VOID_JOB, sweep, transfers, voids};
 use ever_now_notifier_api::MailDelivery;
 use ever_now_payments_api::{PaymentRail, RailOutcomes};
 use ever_now_plugin_auction::engine::TRANSFER_JOB;
-use ever_now_plugin_auction::{MANIFEST as AUCTION, service};
+use ever_now_plugin_auction::{MANIFEST as AUCTION, pool, service};
 use ever_now_plugin_feedback::MANIFEST as FEEDBACK;
 use ever_now_plugin_host::MoneyScope;
 use ever_now_plugin_mail_resend::{DRAIN_BATCH, DrainReport, PROVIDER_HOLD, drain_pass};
@@ -222,6 +222,8 @@ async fn run_job(
         "escrow.release" => release_escrow(&mut tx, scope, payload).await?,
         "feedback.reveal" => announce_feedback(&mut tx, scope, payload).await?,
         EXPIRE_JOB => expire_trial(&mut tx, scope, payload).await?,
+        pool::TRANSFER_JOB => pay_slice(&mut tx, scope, payload).await?,
+        pool::EXPIRE_JOB => expire_pool(&mut tx, scope, payload).await?,
         other => {
             return Err(JobFailure::Park(format!(
                 "no handler for job kind `{other}`"
@@ -303,6 +305,48 @@ async fn close_auction(
         .await
         .map_err(retry)?;
     info!(seller, outcome = %placed.response["outcome"], "auction closed");
+    Ok(None)
+}
+
+/// The `pool.transfer` job: one part of a pool goes to its seller (spec 039 FR-016). It may run with no
+/// network call in the middle: the transfer it books is the rail's own job.
+async fn pay_slice(
+    tx: &mut sqlx::PgConnection,
+    scope: &MoneyScope,
+    payload: &serde_json::Value,
+) -> Timed {
+    let text = |name: &str| payload.get(name).and_then(serde_json::Value::as_str);
+    let (Some(slice), Some(seller)) = (text("slice"), text("seller")) else {
+        return Err(JobFailure::Park(
+            "pool.transfer payload names no slice and seller".to_owned(),
+        ));
+    };
+    ever_now_checkout::transfers::run_slice_transfer(tx, scope, slice, seller)
+        .await
+        .map_err(retry)
+}
+
+/// The `pool.expire` job: a pool's last day has passed, and what nobody used of it is its seller's
+/// (spec 039 FR-019).
+async fn expire_pool(
+    tx: &mut sqlx::PgConnection,
+    scope: &MoneyScope,
+    payload: &serde_json::Value,
+) -> Timed {
+    let Some(slot) = payload.get("slot").and_then(|v| v.as_str()) else {
+        return Err(JobFailure::Park(
+            "pool.expire payload names no slot".to_owned(),
+        ));
+    };
+    let effects = match pool::expire(tx, slot).await.map_err(retry)? {
+        pool::Expiry::Due(effects) => effects,
+        pool::Expiry::Later(at) => return Ok(Some(at)),
+        pool::Expiry::Never => return Ok(None),
+    };
+    ever_now_plugin_host::apply(tx, AUCTION.id, AUCTION.capabilities, scope, &effects)
+        .await
+        .map_err(retry)?;
+    info!(slot, "pool expired");
     Ok(None)
 }
 
