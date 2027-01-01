@@ -20,6 +20,7 @@ import {
   payHref,
   requestHref,
   sellerWords,
+  standing,
   TRIAL_FIELDS,
   TRIAL_OFFER_FIELDS,
   type TrialApplication,
@@ -155,9 +156,14 @@ describe("an application in words", () => {
     expect(applicantWords(running, BEFORE).detail).toBe(
       "2 h 30 min of 4 h left, to use until 2026-12-03 09:00 UTC. Hours not used by then expire.",
     );
-    const ended = { ...running, status: "ended" } as const;
+    const over = { ...pool, status: "expired" } as const;
+    const ended = { ...running, status: "ended", pool: over } as const;
     expect(applicantWords(ended, BEFORE).detail).toContain("You used 1 h 30 min of 4 h");
     expect(sellerWords(ended, BEFORE).detail).toBe("Its 4 hours were used or have expired.");
+    // All were used, and then the seller corrected a day down.
+    const reopened = { ...running, status: "ended" } as const;
+    expect(applicantWords(reopened, BEFORE)).toEqual(applicantWords(running, BEFORE));
+    expect(standing(reopened, at("2026-12-03T09:00:00Z"))).toBe("ended");
   });
 
   it("lets the seller cancel a paid one until it starts, and nothing else", () => {

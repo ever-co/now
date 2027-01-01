@@ -128,14 +128,21 @@ function past(instant: string | null, now: Date): boolean {
   return instant !== null && Date.parse(instant) <= now.getTime();
 }
 
+function hasHoursLeft({ pool }: TrialApplication, now: Date): boolean {
+  if (!pool || past(pool.expires_at, now)) return false;
+  return pool.status === "active" && pool.remaining_minutes > 0;
+}
+
 /**
  * Where the application stands now. A deadline that has passed is over at once, although the job
- * that writes `expired` runs a moment later.
+ * that writes `expired` runs a moment later. A trial whose hours were all used is `ended`; when its
+ * seller corrects a day down, the hours that come back can be used again.
  */
 export function standing(application: TrialApplication, now: Date): TrialStatus {
   const { status } = application;
   if (status === "applied" && past(application.decide_by, now)) return "expired";
   if (status === "approved" && past(application.pay_by, now)) return "expired";
+  if (status === "ended" && hasHoursLeft(application, now)) return "started";
   return status;
 }
 
