@@ -1082,6 +1082,37 @@ async fn hours_that_cannot_be_used_do_not_come_first() {
     assert_eq!(world.stands(&first).await.0, 0);
 }
 
+/// A seller who needs half an hour's notice sells hours that start in half an hour, so the next buyer's
+/// would start in an hour. When the first buyer calls theirs off, that half hour goes back to the queue.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn hours_called_off_before_they_start_give_their_place_back() {
+    let Some(world) = world().await else { return };
+    let shop = world.shop().await;
+    let (_, buyer) = world.person("ana").await;
+    sqlx::query("UPDATE p_auction.listing SET lead_offset_nanos = $2 WHERE seller = $1")
+        .bind(&shop.handle)
+        .bind(i64::try_from(Duration::minutes(30).whole_nanoseconds()).expect("half an hour"))
+        .execute(&world.pool)
+        .await
+        .expect("half an hour's notice");
+    let tail = async || -> OffsetDateTime {
+        sqlx::query_scalar("SELECT queue_until FROM p_auction.listing WHERE seller = $1")
+            .bind(&shop.handle)
+            .fetch_one(&world.pool)
+            .await
+            .expect("the listing")
+    };
+    let (sale, _) = world.bought(&shop.handle, &buyer).await;
+    assert!(sale.start_at > OffsetDateTime::now_utc() + Duration::minutes(25));
+    assert_eq!(tail().await, sale.start_at);
+
+    let path = format!("/v1/slots/{}/cancel", sale.id);
+    let session = Some(("x-ever-now-session", buyer.clone()));
+    let (status, answer) = world.send("POST", &path, session, Some(json!({}))).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert!(tail().await <= OffsetDateTime::now_utc());
+}
+
 /// Two accounts of one workspace sell to one buyer at the same moment: the second sale waits for the
 /// first, and only one of them is the buyer's first purchase.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
