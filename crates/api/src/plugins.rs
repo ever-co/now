@@ -81,6 +81,8 @@ pub fn build() -> PluginResult<Composition> {
     // honest. Activation is also what runs its schema —
     // migrations are discovered through the host, so an unregistered plugin has no tables.
     host.add(Arc::new(ever_now_plugin_feedback::FeedbackPlugin::new()))?;
+    // Trial applications (spec 040, D124).
+    host.add(Arc::new(ever_now_plugin_trials::TrialsPlugin::new()))?;
     // Registered for its schema and manifest only: the API never sends mail. The worker builds the
     // provider itself from the environment, the way it builds the payment rail.
     host.add(Arc::new(
@@ -251,6 +253,10 @@ pub fn migration_sets() -> Vec<ever_now_plugin_api::MigrationSet> {
         ever_now_plugin_api::MigrationSet {
             schema: "p_feedback",
             migrations: ever_now_plugin_feedback::MIGRATIONS,
+        },
+        ever_now_plugin_api::MigrationSet {
+            schema: "p_trials",
+            migrations: ever_now_plugin_trials::MIGRATIONS,
         },
         ever_now_plugin_api::MigrationSet {
             schema: "p_webhooks",

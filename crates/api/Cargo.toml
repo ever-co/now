@@ -54,6 +54,7 @@ ever-now-plugin-share = { workspace = true }
 ever-now-plugin-webhooks = { workspace = true }
 ever-now-plugin-tags = { workspace = true }
 ever-now-plugin-feedback = { workspace = true }
+ever-now-plugin-trials = { workspace = true }
 ever-now-plugin-notify = { workspace = true }
 ever-now-plugin-assistant = { workspace = true, optional = true }
 ever-now-model-gateway-api = { workspace = true }
