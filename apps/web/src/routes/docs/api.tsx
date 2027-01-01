@@ -1177,14 +1177,14 @@ const EVENT_CATALOGUE: readonly CatalogueRow[] = [
     type: "escrow.disputed",
     version: 2,
     topic: "seller/{handle}",
-    what: "The buyer refused release: the slot, the sale, the buyer and the charge. The seller is not paid while it stands.",
+    what: "The buyer refused release: the slot with its start and end (slot_window), the sale, the buyer and the charge. The seller is not paid while it stands.",
     public: "nothing",
   },
   {
     type: "escrow.resolved",
     version: 2,
     topic: "seller/{handle}",
-    what: "A dispute was resolved: released to the seller, or refunded to the buyer.",
+    what: "A dispute was resolved: released to the seller, or refunded to the buyer. Carries the slot with its start and end (slot_window).",
     public: "nothing",
   },
   {

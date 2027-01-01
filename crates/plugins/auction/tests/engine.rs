@@ -720,6 +720,8 @@ fn an_upheld_dispute_refunds_the_full_charge() {
         amount: usd(6_000),
         charged: usd(6_300),
         capture_ref: "k1:capture".to_owned(),
+        start_at: datetime!(2026-09-01 15:00 UTC),
+        end_at: datetime!(2026-09-01 16:00 UTC),
     };
     let effects = ever_now_plugin_auction::engine::decide_resolution(&pending, true);
     let money: Vec<_> = effects
@@ -746,6 +748,8 @@ fn pending_release() -> ever_now_plugin_auction::engine::PendingRelease {
         amount: usd(6_000),
         charged: usd(6_300),
         capture_ref: "k1:capture".to_owned(),
+        start_at: datetime!(2026-09-01 15:00 UTC),
+        end_at: datetime!(2026-09-01 16:00 UTC),
     }
 }
 
@@ -782,6 +786,39 @@ fn a_resolution_names_the_buyer_so_their_half_of_n20_can_fire() {
             "the mail states the CHARGE the buyer paid, fee included: {data}"
         );
         assert_eq!(data["currency"], "USD", "{data}");
+    }
+}
+
+/// The refusal and every way it is ruled say which hours they are about. The mails are written from
+/// these events alone, and without the window they could only print the slot's id.
+#[test]
+fn a_refusal_and_its_ruling_say_which_block_they_are_about() {
+    use ever_now_plugin_auction::engine::{decide_dismissal_after_sale_settle, decide_dispute};
+    let events = |effects: ever_now_plugin_api::Effects| -> Vec<serde_json::Value> {
+        effects
+            .as_slice()
+            .iter()
+            .filter_map(|effect| match effect {
+                Effect::Event(event) if event.event_type.starts_with("escrow.") => {
+                    Some(event.data.clone())
+                }
+                _ => None,
+            })
+            .filter(|data| data.get("outcome").is_some() || data.get("sale").is_some())
+            .collect()
+    };
+    let mut told = events(decide_dispute(&pending_release()));
+    told.extend(events(decide_dismissal_after_sale_settle(
+        &pending_release(),
+    )));
+    told.extend([resolved_payload(true), resolved_payload(false)]);
+    assert_eq!(told.len(), 4, "{told:?}");
+    for data in told {
+        assert_eq!(
+            data["slot_window"],
+            serde_json::json!({ "start": "2026-09-01T15:00:00Z", "end": "2026-09-01T16:00:00Z" }),
+            "{data}"
+        );
     }
 }
 

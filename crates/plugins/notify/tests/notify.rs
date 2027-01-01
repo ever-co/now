@@ -15,6 +15,12 @@ use ever_now_plugin_notify::{MIGRATIONS, notify_pass};
 use sqlx::{PgConnection, PgPool, Row};
 use ulid::Ulid;
 
+/// The hour the relay tests' booking is for.
+const BLOCK: (time::OffsetDateTime, time::OffsetDateTime) = (
+    time::macros::datetime!(2026-09-01 15:00 UTC),
+    time::macros::datetime!(2026-09-01 16:00 UTC),
+);
+
 async fn pool() -> Option<PgPool> {
     let Ok(url) = std::env::var("DATABASE_URL") else {
         assert!(
@@ -1076,18 +1082,24 @@ async fn an_appeal_tells_the_seller_it_opened_and_both_sides_how_it_was_ruled() 
     let buyer_id = insert_account(&mut conn, &buyer_email, None).await;
     let slot_id = unique("appeal-slot");
 
+    let window =
+        serde_json::json!({ "start": "2026-09-01T15:00:00Z", "end": "2026-09-01T16:00:00Z" });
+    let hours = "2026-09-01 15:00–16:00 UTC";
+
     let opened = insert_event(
         &mut conn,
         "escrow.disputed",
-        serde_json::json!({ "slot": slot_id, "seller": seller_handle, "buyer": buyer_id }),
+        serde_json::json!({
+            "slot": slot_id, "seller": seller_handle, "buyer": buyer_id, "slot_window": window,
+        }),
     )
     .await;
     drain_until_done(&mut conn, &opened).await;
     let (subject, body) = one_mail(&mut conn, &seller_email).await;
     assert!(subject.contains("refused"), "{subject}");
     assert!(
-        body.contains(&slot_id),
-        "the mail names the booking: {body}"
+        subject.contains(hours) && body.contains(hours) && !body.contains(&slot_id),
+        "the mail names the booking by its hours: {subject} / {body}"
     );
     // D86's naming constraint, in the copy: never "the window", because D25's settlement window
     // and D79's refusal window are the same number on opposite sides of the slot.
@@ -1126,6 +1138,7 @@ async fn an_appeal_tells_the_seller_it_opened_and_both_sides_how_it_was_ruled() 
             "charged_minor": 7_350,
             "currency": "USD",
             "outcome": "refunded",
+            "slot_window": window,
         }),
     )
     .await;
@@ -1141,7 +1154,11 @@ async fn an_appeal_tells_the_seller_it_opened_and_both_sides_how_it_was_ruled() 
         1,
         "the buyer is told the ruling only — they are the one who opened it"
     );
-    let (_, buyer_body) = one_mail(&mut conn, &buyer_email).await;
+    let (ruled_subject, buyer_body) = one_mail(&mut conn, &buyer_email).await;
+    assert!(
+        ruled_subject.contains(hours) && buyer_body.contains(hours),
+        "{ruled_subject} / {buyer_body}"
+    );
     // 🛑 The rule, not a phrase: this ruling carried no `movement_key`, so the rail has been asked
     // nothing and the mail may claim NOTHING about where the money is. The words are the ones
     // `MoneyPosition::line` and `counterparty_refund_line` use for an arrival, so this assertion
@@ -1239,6 +1256,7 @@ async fn a_dismissed_ruling_claims_no_movement_on_either_side() {
     let seller_email = format!("{}@example.test", unique("kept-seller"));
     let buyer_email = format!("{}@example.test", unique("kept-buyer"));
     let seller_handle = unique("keptseller");
+    let slot_id = unique("kept-slot");
     insert_account(&mut conn, &seller_email, Some(&seller_handle)).await;
     let buyer_id = insert_account(&mut conn, &buyer_email, None).await;
 
@@ -1246,7 +1264,7 @@ async fn a_dismissed_ruling_claims_no_movement_on_either_side() {
         &mut conn,
         "escrow.resolved",
         serde_json::json!({
-            "slot": unique("kept-slot"),
+            "slot": slot_id,
             "seller": seller_handle,
             "buyer": buyer_id,
             "charged_minor": 7_350,
@@ -1272,6 +1290,8 @@ async fn a_dismissed_ruling_claims_no_movement_on_either_side() {
             "the sum that was paid is named: {body}"
         );
         assert!(body.contains("did not stand"), "{body}");
+        // An event queued before its payload carried the hours still names the booking.
+        assert!(body.contains(&slot_id), "{body}");
     }
     assert!(
         seller_body.contains("Nothing is refunded to the buyer"),
@@ -1302,6 +1322,7 @@ async fn a_relay_message_reaches_the_counterparty_and_its_text_stays_out_of_the_
         side: Side::Seller,
         counterparty: Some(buyer_id),
         settled: true,
+        window: BLOCK,
     };
     let secret = "the video link for our hour is in my calendar invite";
     let sent = relay::send(&mut conn, &party, secret, time::OffsetDateTime::now_utc())
@@ -1333,6 +1354,10 @@ async fn a_relay_message_reaches_the_counterparty_and_its_text_stays_out_of_the_
 
     let (subject, body) = one_mail(&mut conn, &buyer_email).await;
     assert!(subject.contains("Message from the seller"), "{subject}");
+    assert!(
+        subject.contains("2026-09-01 15:00–16:00 UTC") && !body.contains(&party.slot_id),
+        "the booking is named by its hours: {subject} / {body}"
+    );
     // **The control for the outbox assertion.** `LIKE '%secret%'` returning 0 would also be true
     // if the send had written nothing at all, or if the words never existed. The mail proves the
     // text exists and was fetched from the ROW — the only path by which it could reach a reader.
@@ -1373,6 +1398,7 @@ async fn a_relay_refuses_an_unsettled_sale_and_says_why() {
         side: Side::Seller,
         counterparty: Some(buyer_id),
         settled: false,
+        window: BLOCK,
     };
 
     let refused = relay::send(&mut conn, &party, "hello?", time::OffsetDateTime::now_utc())
@@ -1437,6 +1463,7 @@ async fn a_relay_sender_past_the_hourly_limit_is_refused_and_writes_nothing() {
         side: Side::Seller,
         counterparty: Some(buyer_id),
         settled: true,
+        window: BLOCK,
     };
 
     // 🛑 The NUMBER, not only the mechanism. Everything below drives its loop and its count from
