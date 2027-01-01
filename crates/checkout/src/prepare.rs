@@ -19,6 +19,7 @@ use ever_now_plugin_activation::ActivationPolicy;
 use ever_now_plugin_auction::engine::AuctionPolicy;
 use ever_now_plugin_auction::fixed::Offer;
 use ever_now_plugin_ranks::{ClaimRequest, RankPolicy};
+use ever_now_plugin_trials::store::Application;
 use rand::TryRngCore as _;
 use sqlx::{Acquire as _, PgPool};
 use time::{Duration, OffsetDateTime};
@@ -295,11 +296,6 @@ pub async fn prepare(
 ///
 /// # Errors
 /// [`EverNowError::Upstream`] on storage failure; [`EverNowError::Money`] on arithmetic failure.
-#[expect(
-    clippy::too_many_lines,
-    reason = "one linear path: validate, quote, resolve the payer, prepare at the rail, write \
-              the row — with the ordering constraints stated inline where they bite"
-)]
 pub async fn prepare_offer(
     pool: &PgPool,
     deps: &CheckoutDeps,
@@ -307,11 +303,72 @@ pub async fn prepare_offer(
     offer: Option<Offer>,
     now: OffsetDateTime,
 ) -> Result<std::result::Result<Prepared, PrepareRefusal>> {
+    prepare_named(pool, deps, request, offer.map(Named::Offer), now).await
+}
+
+/// Prepares the checkout of an approved trial's fee (spec 040 FR-011).
+///
+/// The caller read `application` without a lock, so what is decided from it here is decided again
+/// when the payment books: an approval can run out while the applicant types a card number.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure; [`EverNowError::Internal`] for an approved
+/// application with no fee, which its table cannot hold.
+pub async fn prepare_trial(
+    pool: &PgPool,
+    deps: &CheckoutDeps,
+    request: &PrepareRequest,
+    application: &Application,
+    now: OffsetDateTime,
+) -> Result<std::result::Result<Prepared, PrepareRefusal>> {
+    let named = Some(Named::Trial(application));
+    prepare_named(pool, deps, request, named, now).await
+}
+
+/// What a checkout buys by name, where its request's own fields do not say.
+#[derive(Debug, Clone, Copy)]
+enum Named<'a> {
+    /// A purchase's offer.
+    Offer(Offer),
+    /// The application a trial's fee is paid for.
+    Trial(&'a Application),
+}
+
+impl Named<'_> {
+    /// The fingerprint of the request that names it.
+    fn fingerprint(self, request: &PrepareRequest, email: &str) -> String {
+        match self {
+            Self::Offer(offer) => purchase_fingerprint(request, offer, email),
+            Self::Trial(application) => trial_fingerprint(request, application, email),
+        }
+    }
+
+    /// What the payment's own record at the rail calls it.
+    fn metadata(self) -> (&'static str, String) {
+        match self {
+            Self::Offer(offer) => ("offer", offer.token()),
+            Self::Trial(application) => ("trial_application_id", application.id.clone()),
+        }
+    }
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "one linear path: validate, quote, resolve the payer, prepare at the rail, write \
+              the row — with the ordering constraints stated inline where they bite"
+)]
+async fn prepare_named(
+    pool: &PgPool,
+    deps: &CheckoutDeps,
+    request: &PrepareRequest,
+    named: Option<Named<'_>>,
+    now: OffsetDateTime,
+) -> Result<std::result::Result<Prepared, PrepareRefusal>> {
     let email = match validate(request) {
         Ok(email) => email,
         Err(refusal) => return Ok(Err(refusal)),
     };
-    if let Err(refusal) = validate_offer(request, offer) {
+    if let Err(refusal) = validate_named(request, named) {
         return Ok(Err(refusal));
     }
     let mut conn = pool.acquire().await.map_err(upstream)?;
@@ -332,12 +389,13 @@ pub async fn prepare_offer(
     //
     // A purchase's replay is answered from its ROW, before anything is quoted: the quote was frozen
     // there (FR-010), and a discount edited since — or an offer withdrawn — must neither re-price
-    // the same request nor refuse it.
-    let purchase_print = offer.map(|offer| purchase_fingerprint(request, offer, &email));
-    if let Some(print) = purchase_print.as_deref()
+    // the same request nor refuse it. A trial's likewise: once paid, its application has no fee left
+    // to quote.
+    let named_print = named.map(|named| named.fingerprint(request, &email));
+    if let Some(print) = named_print.as_deref()
         && let Some(existing) = store::by_key(&mut conn, &request.idempotency_key).await?
     {
-        let quote = stored_quote(&existing);
+        let quote = stored_quote(&existing, named);
         return Ok(match check_replay(&existing.request_fingerprint, print) {
             Ok(()) => Ok(replay(deps, existing, &quote)),
             Err(conflict) => Err(PrepareRefusal::Conflict(format!(
@@ -346,9 +404,15 @@ pub async fn prepare_offer(
             ))),
         });
     }
-    let (quote, claim_seller, purchase_quote) = match offer {
-        Some(offer) => match purchase_quote_for(&mut conn, request, offer, now).await? {
-            Ok((quote, frozen)) => (quote, None, Some(frozen)),
+    let (quote, claim_seller, purchase_quote) = match named {
+        Some(Named::Offer(offer)) => {
+            match purchase_quote_for(&mut conn, request, offer, now).await? {
+                Ok((quote, frozen)) => (quote, None, Some(frozen)),
+                Err(refusal) => return Ok(Err(refusal)),
+            }
+        }
+        Some(Named::Trial(application)) => match trial_quote(application, now)? {
+            Ok(quote) => (quote, None, None),
             Err(refusal) => return Ok(Err(refusal)),
         },
         None => match quote_for(&mut conn, request, &email, now).await? {
@@ -356,7 +420,7 @@ pub async fn prepare_offer(
             Err(refusal) => return Ok(Err(refusal)),
         },
     };
-    let print = purchase_print.unwrap_or_else(|| fingerprint(request, &email, quote.amount));
+    let print = named_print.unwrap_or_else(|| fingerprint(request, &email, quote.amount));
 
     // Replay: the same request under the same key answers with the stored preparation — the same
     // payment, the same browser credential. A different request under the key is refused.
@@ -423,8 +487,8 @@ pub async fn prepare_offer(
                     &deps.scope.platform_entity,
                     claim_seller.as_deref(),
                 );
-                if let Some(offer) = offer {
-                    metadata.insert("offer".to_owned(), offer.token());
+                if let Some((name, value)) = named.map(Named::metadata) {
+                    metadata.insert(name.to_owned(), value);
                 }
                 metadata
             },
@@ -474,6 +538,10 @@ pub async fn prepare_offer(
         disclosures_version: LEGAL_VERSIONS.disclosures.to_owned(),
         client_ip: request.client_ip.clone(),
         purchase_quote,
+        trial_application_id: match named {
+            Some(Named::Trial(application)) => Some(application.id.clone()),
+            _ => None,
+        },
         // Checked in `validate`, and part of the fingerprint: a replay under the key carries the
         // same `ref`, or it is refused as a different request.
         engagement_ref: engagement_ref(request.engagement_ref.as_deref())
@@ -577,6 +645,8 @@ async fn hold_operator_window(
 
 /// The refusal for a purchase that names no offer.
 const NAME_THE_OFFER: &str = "a purchase names the offer it takes: `block` or `hours:<n>`";
+/// The refusal for a trial's checkout that names no application.
+const NAME_THE_APPLICATION: &str = "a trial names the approved application it pays for";
 
 /// Holds the operator window a purchase checkout's start is in (spec 034 FR-040, spec 037 FR-016),
 /// under the purchase's idempotency key, which the booking re-presents: the window of the start on
@@ -623,12 +693,18 @@ async fn hold_purchase_window(
 
 /// A purchase's refusals of its own shape, before anything is read: it names a seller and an
 /// offer, and never an amount — the price is the seller's, not the buyer's (FR-011). Every other
-/// kind refuses an offer it cannot use.
-fn validate_offer(
+/// kind refuses an offer it cannot use. A trial's are [`validate_trial`]'s.
+fn validate_named(
     request: &PrepareRequest,
-    offer: Option<Offer>,
+    named: Option<Named<'_>>,
 ) -> std::result::Result<(), PrepareRefusal> {
+    let offer = match named {
+        Some(Named::Trial(application)) => return validate_trial(request, application),
+        Some(Named::Offer(offer)) => Some(offer),
+        None => None,
+    };
     match (request.kind, offer) {
+        (Kind::Trial, None) => Err(PrepareRefusal::Invalid(NAME_THE_APPLICATION.to_owned())),
         (Kind::Purchase, None) => Err(PrepareRefusal::Invalid(NAME_THE_OFFER.to_owned())),
         (Kind::Purchase, Some(_)) if request.amount.is_some() => Err(PrepareRefusal::Invalid(
             "a purchase is priced by the seller: leave `amount_minor` out and name the offer"
@@ -642,6 +718,80 @@ fn validate_offer(
             "only a purchase names an offer".to_owned(),
         )),
     }
+}
+
+/// A trial's fee is paid by the applicant, signed in, at the price its approval froze (spec 040
+/// FR-011). Somebody else's application is answered as one that does not exist.
+fn validate_trial(
+    request: &PrepareRequest,
+    application: &Application,
+) -> std::result::Result<(), PrepareRefusal> {
+    if request.kind != Kind::Trial {
+        return Err(PrepareRefusal::Invalid(
+            "only a trial names an application".to_owned(),
+        ));
+    }
+    if request.amount.is_some() {
+        return Err(PrepareRefusal::Invalid(
+            "a trial's fee was set when it was approved: leave `amount_minor` out".to_owned(),
+        ));
+    }
+    let payer = request.session.as_ref().map(|account| account.id.as_str());
+    let named_seller = request.seller.as_deref();
+    if payer != Some(application.buyer_account.as_str())
+        || named_seller != Some(application.seller_handle.as_str())
+    {
+        return Err(PrepareRefusal::NotFound(
+            "no such trial application".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+/// The canonical fingerprint of a trial's checkout: the application and the payer's address. The fee
+/// is the approval's, so it is not part of what was asked for.
+fn trial_fingerprint(request: &PrepareRequest, application: &Application, email: &str) -> String {
+    let print = RequestFingerprint::new("checkout.trial", FINGERPRINT_VERSION)
+        .field(&application.id)
+        .field(email);
+    with_handoff(print, request)
+}
+
+/// How long the trial of `application` lasts.
+fn trial_length(application: &Application) -> Duration {
+    Duration::hours(i64::from(application.hours))
+}
+
+/// A trial's quote: the fee its approval froze, with no buyer fee on it (FR-011, D124).
+///
+/// Always on the hold lane, whatever the trial's length: a payment that lands after the approval ran
+/// out is then released, and nothing was ever taken.
+fn trial_quote(
+    application: &Application,
+    now: OffsetDateTime,
+) -> Result<std::result::Result<Quote, PrepareRefusal>> {
+    if let Some(refusal) = ever_now_plugin_trials::refuse_payment(application, now) {
+        return Ok(Err(PrepareRefusal::Conflict(format!(
+            "{}: {}",
+            refusal.code(),
+            refusal.sentence()
+        ))));
+    }
+    let fee = application.fee.ok_or_else(|| {
+        EverNowError::internal(format!(
+            "the approved application `{}` has no fee",
+            application.id
+        ))
+    })?;
+    Ok(Ok(Quote {
+        amount: fee,
+        fee: Money::zero(fee.currency()),
+        fee_basis_minor: None,
+        charged: fee,
+        lane: Lane::Hold,
+        block: Some(trial_length(application)),
+        minimum_next_bid: None,
+    }))
 }
 
 /// The canonical fingerprint of a purchase checkout: the seller, the offer, the buyer's address and
@@ -704,20 +854,24 @@ async fn purchase_quote_for(
     )
 }
 
-/// A stored purchase checkout's quote, for answering its replay: the amounts on its row and the
-/// length its frozen quote names.
-fn stored_quote(row: &CheckoutRow) -> Quote {
+/// A stored checkout's quote, for answering its replay: the amounts on its row and the length its
+/// frozen quote, or its trial's application, names.
+fn stored_quote(row: &CheckoutRow, named: Option<Named<'_>>) -> Quote {
+    let block = match named {
+        Some(Named::Trial(application)) => Some(trial_length(application)),
+        _ => row
+            .purchase_quote
+            .as_ref()
+            .and_then(|quote| quote["block_minutes"].as_i64())
+            .map(Duration::minutes),
+    };
     Quote {
         amount: row.amount,
         fee: row.fee,
         fee_basis_minor: None,
         charged: row.charged,
         lane: row.lane,
-        block: row
-            .purchase_quote
-            .as_ref()
-            .and_then(|quote| quote["block_minutes"].as_i64())
-            .map(Duration::minutes),
+        block,
         minimum_next_bid: None,
     }
 }
@@ -761,8 +915,12 @@ async fn quote_for(
             )
         }
         Kind::Claim => claim_quote(conn, request, email, now).await,
-        // Quoted by `purchase_quote_for`: `validate_offer` refuses a purchase with no offer.
+        // Quoted by `purchase_quote_for` and `trial_quote`: `validate_named` refuses either without
+        // what it names.
         Kind::Purchase => Ok(Err(PrepareRefusal::Invalid(NAME_THE_OFFER.to_owned()))),
+        Kind::Trial => Ok(Err(PrepareRefusal::Invalid(
+            NAME_THE_APPLICATION.to_owned(),
+        ))),
         Kind::Activation => {
             let activated = match &request.session {
                 Some(account) => ever_now_auth::activated_at(conn, &account.id)

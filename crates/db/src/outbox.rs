@@ -209,6 +209,11 @@ pub const CORE_MIGRATIONS: &[ever_now_plugin_api::Migration] = &[
         name: "checkout_intent_return_to",
         sql: include_str!("../migrations/20261208160000_checkout_intent_return_to.sql"),
     },
+    ever_now_plugin_api::Migration {
+        version: 20_261_211_110_000,
+        name: "checkout_trial",
+        sql: include_str!("../migrations/20261211110000_checkout_trial.sql"),
+    },
 ];
 
 // A migration file that is not listed above does not exist as far as the database is concerned.
