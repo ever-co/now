@@ -210,6 +210,11 @@ pub const CORE_MIGRATIONS: &[ever_now_plugin_api::Migration] = &[
         sql: include_str!("../migrations/20261208160000_checkout_intent_return_to.sql"),
     },
     ever_now_plugin_api::Migration {
+        version: 20_261_209_100_000,
+        name: "outbox_written_by",
+        sql: include_str!("../migrations/20261209100000_outbox_written_by.sql"),
+    },
+    ever_now_plugin_api::Migration {
         version: 20_261_209_110_000,
         name: "totp_replacement",
         sql: include_str!("../migrations/20261209110000_totp_replacement.sql"),

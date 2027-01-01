@@ -77,6 +77,11 @@ pub static MIGRATIONS: &[Migration] = &[
         name: "delivery_schema_version",
         sql: include_str!("../migrations/20261031170000_delivery_schema_version.sql"),
     },
+    Migration {
+        version: 20_261_209_100_000,
+        name: "endpoint_seen",
+        sql: include_str!("../migrations/20261209100000_endpoint_seen.sql"),
+    },
 ];
 
 /// The webhooks plugin.
