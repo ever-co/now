@@ -227,7 +227,7 @@ export default function Desk() {
               </Suspense>
 
               <h2>What this session holds</h2>
-              <div class="table-wrap">
+              <section class="table-wrap" aria-label="What this session holds" tabindex="0">
                 <table>
                   <thead>
                     <tr>
@@ -255,7 +255,7 @@ export default function Desk() {
                     </For>
                   </tbody>
                 </table>
-              </div>
+              </section>
               <p class="reason">
                 Session opened {instant(who().session.created_at)} · ends{" "}
                 {instant(who().session.expires_at)}. The staff limit is twelve hours and does not
