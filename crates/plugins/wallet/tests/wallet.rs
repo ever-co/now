@@ -22,7 +22,7 @@ use ever_now_ledger::{NewEntry, Posting, ensure_account, post};
 use ever_now_plugin_api::MigrationSet;
 use ever_now_plugin_wallet::MIGRATIONS;
 use ever_now_plugin_wallet::store::{
-    Refusal, TrialFee, set_tier, wallet, wallet_with, wallet_with_refusals,
+    GuardedLater, Refusal, set_tier, wallet, wallet_with, wallet_with_refusals,
 };
 use sqlx::{Acquire, PgPool, Row};
 use time::{Duration, OffsetDateTime};
@@ -300,6 +300,7 @@ async fn a_payout_reduces_the_balance_but_never_what_was_earned() {
 /// One refused sale, settled `ago` before `now`.
 fn refusal(net_minor: i64, now: OffsetDateTime, ago: Duration) -> Refusal {
     Refusal {
+        slot_id: format!("slot-{net_minor}"),
         net_minor,
         settled_at: now - ago,
     }
@@ -571,10 +572,10 @@ async fn a_trial_fee_is_held_until_the_guard_after_the_trial_starts() {
         credit_trial_fee(&pool, &handle, 900).await;
         set_tier(&mut conn, &handle, tier, now).await.expect("tier");
         let start = now + Duration::days(10);
-        let trial = TrialFee {
+        let trial = GuardedLater {
             amount_minor: 900,
             settled_at: now,
-            start_at: start,
+            guard_from: start,
         };
         let guard = Duration::hours(guard);
         for (at, held) in [

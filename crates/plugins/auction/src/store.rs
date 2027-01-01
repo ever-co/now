@@ -2371,7 +2371,8 @@ pub struct FrozenSale {
     pub capture_ref: Option<String>,
 }
 
-/// The sales of `seller` whose money is in their wallet and whose buyer has refused them.
+/// The sales of `seller` whose money is in their wallet and whose buyer has refused them. Hours paid
+/// out as they are used are not here: they reach the wallet part by part ([`crate::pool::unpaid`]).
 ///
 /// **Settled only.** A refusal on the escrow lane arrives before the settle, so the seller was
 /// never credited and the wallet has nothing to freeze — showing a figure there would invent one.
@@ -2423,6 +2424,7 @@ pub async fn frozen_by_refusal(conn: &mut PgConnection, seller: &str) -> Result<
         "SELECT id, amount_minor, currency, settled_at, capture_ref
          FROM p_auction.slot
          WHERE seller = $1 AND release_state = 'disputed' AND settled_at IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM p_auction.pool p WHERE p.slot_id = slot.id)
          ORDER BY settled_at",
     )
     .bind(seller)
