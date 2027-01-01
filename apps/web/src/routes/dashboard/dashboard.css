@@ -883,7 +883,8 @@ p.dash-quiet {
   border-top: 1px solid var(--line);
 }
 /* Approving is the answer the page leads with; declining keeps an outline beside it. */
-.trial-decide .dash-inline-form + .dash-inline-form button {
+.trial-decide .dash-inline-form + .dash-inline-form button,
+.hours-report button {
   color: var(--fg);
   background: transparent;
   border-color: var(--line-control);
@@ -914,4 +915,28 @@ p.dash-quiet {
 .trial-request .dash-links {
   width: min(100%, 34rem);
   margin: 0;
+}
+
+/* A purchase of hours (`/dashboard/hours`): its figures line up, and a day never breaks in two. */
+.hours-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+.hours-report {
+  display: grid;
+  justify-items: start;
+}
+.hours-report .field {
+  display: grid;
+  width: min(100%, 34rem);
+}
+.hours-fact,
+.hours-day,
+.hours-used {
+  font-variant-numeric: tabular-nums;
+}
+.hours-day,
+.hours-used {
+  white-space: nowrap;
 }
