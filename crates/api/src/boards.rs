@@ -1200,16 +1200,20 @@ pub async fn stats(
            (SELECT COUNT(*) FROM p_auction.listing)::bigint                          AS sellers,
            (SELECT COUNT(*) FROM p_auction.slot
              WHERE settled_at IS NOT NULL AND release_state <> 'refunded')::bigint   AS slots_delivered,
-           (SELECT COALESCE(SUM(EXTRACT(EPOCH FROM (end_at - start_at))), 0)::bigint
-              FROM p_auction.slot
-             WHERE settled_at IS NOT NULL AND release_state <> 'refunded')           AS seconds_delivered,
+           -- Of hours paid out as they are used, what was used (spec 039 FR-026), here and in the
+           -- money below.
+           (SELECT COALESCE(SUM(COALESCE(p.drawn_minutes * 60,
+                                         EXTRACT(EPOCH FROM (s.end_at - s.start_at)))), 0)::bigint
+              FROM p_auction.slot s LEFT JOIN p_auction.pool p ON p.slot_id = s.id
+             WHERE s.settled_at IS NOT NULL AND s.release_state <> 'refunded')       AS seconds_delivered,
            (SELECT COUNT(DISTINCT buyer) FROM p_auction.slot
              WHERE settled_at IS NOT NULL AND release_state <> 'refunded')::bigint   AS buyers,
-           (SELECT COALESCE(SUM(COALESCE(charged_minor, amount_minor)), 0)::bigint
-              FROM p_auction.slot
-             WHERE settled_at IS NOT NULL AND release_state <> 'refunded'
-               AND trial_application_id IS NULL
-               AND currency = 'USD')                                                 AS time_gmv_minor,
+           (SELECT COALESCE(SUM(COALESCE(p.settled_price_minor + p.settled_fee_minor,
+                                         s.charged_minor, s.amount_minor)), 0)::bigint
+              FROM p_auction.slot s LEFT JOIN p_auction.pool p ON p.slot_id = s.id
+             WHERE s.settled_at IS NOT NULL AND s.release_state <> 'refunded'
+               AND s.trial_application_id IS NULL
+               AND s.currency = 'USD')                                               AS time_gmv_minor,
            (SELECT COUNT(*) FROM p_ranks.claim WHERE day = CURRENT_DATE)::bigint     AS claims_today,
            (SELECT COUNT(DISTINCT tag) FROM p_ranks.claim WHERE day = CURRENT_DATE)::bigint
                                                                                      AS tags_today,

@@ -1971,6 +1971,16 @@ pub struct SellerStats {
     /// the board and the profile cannot disagree about whether somebody is selling.
     pub paused: bool,
 }
+/// The seconds a sale counts for in its seller's record: a block's length, and of a pool the minutes
+/// its buyer has used (spec 039 FR-026), never the weeks they can be used in. For a query that reads
+/// the slot as `s` and its pool, left-joined, as `p`.
+macro_rules! time_used {
+    () => {
+        "CASE WHEN p.id IS NULL THEN EXTRACT(EPOCH FROM (s.end_at - s.start_at))
+              ELSE p.drawn_minutes * 60 END"
+    };
+}
+
 /// Each seller's delivered seconds, split by BUYER — the input D10's counted-hours cap needs.
 ///
 /// # Why this is a separate read from `seller_stats`
@@ -2013,16 +2023,16 @@ pub async fn seller_hours_by_buyer(
     if sellers.is_empty() {
         return Ok(HashMap::new());
     }
-    let rows = sqlx::query(
-        "SELECT s.seller,
-                s.buyer,
-                SUM(EXTRACT(EPOCH FROM (s.end_at - s.start_at)))::bigint AS seconds
-           FROM p_auction.slot s
-          WHERE s.seller = ANY($1)
-            AND s.settled_at IS NOT NULL
-            AND s.release_state <> 'refunded'
-          GROUP BY s.seller, s.buyer",
-    )
+    let rows = sqlx::query(concat!(
+        "SELECT s.seller, s.buyer, SUM(",
+        time_used!(),
+        ")::bigint AS seconds
+               FROM p_auction.slot s LEFT JOIN p_auction.pool p ON p.slot_id = s.id
+              WHERE s.seller = ANY($1)
+                AND s.settled_at IS NOT NULL
+                AND s.release_state <> 'refunded'
+              GROUP BY s.seller, s.buyer"
+    ))
     .bind(sellers)
     .fetch_all(&mut *conn)
     .await
@@ -2050,6 +2060,9 @@ pub async fn seller_hours_by_buyer(
 /// of sales, and a slot settling is what moves both.
 ///
 /// Dated by the stamp, never by `start_at`: a block bought today for next week is time SOLD today.
+/// A pool's hours are dated one report at a time, each by its own settlement, and a correction by its
+/// own day, as the ledger dates their money (spec 039 FR-026): a span can therefore come out negative
+/// for a buyer whose hours were only corrected in it.
 /// The bounds are written as `COALESCE` ranges rather than `$1 IS NULL OR …`, so a generic plan can
 /// still walk `slot_settled` for a bounded span instead of scanning every slot ever sold.
 ///
@@ -2061,15 +2074,36 @@ pub async fn hours_by_buyer_settled_in(
     until: Option<OffsetDateTime>,
 ) -> Result<HashMap<String, Vec<(String, i64)>>> {
     let rows = sqlx::query(
-        "SELECT s.seller,
-                s.buyer,
-                SUM(EXTRACT(EPOCH FROM (s.end_at - s.start_at)))::bigint AS seconds
-           FROM p_auction.slot s
-          WHERE s.settled_at IS NOT NULL
-            AND s.settled_at >= COALESCE($1::timestamptz, '-infinity'::timestamptz)
-            AND s.settled_at <  COALESCE($2::timestamptz, 'infinity'::timestamptz)
-            AND s.release_state <> 'refunded'
-          GROUP BY s.seller, s.buyer",
+        "WITH span AS (
+             SELECT COALESCE($1::timestamptz, '-infinity'::timestamptz) AS since,
+                    COALESCE($2::timestamptz, 'infinity'::timestamptz) AS until)
+         SELECT seller, buyer, SUM(seconds)::bigint AS seconds FROM (
+             SELECT s.seller, s.buyer, EXTRACT(EPOCH FROM (s.end_at - s.start_at)) AS seconds
+               FROM p_auction.slot s
+              WHERE s.settled_at IS NOT NULL
+                AND s.settled_at >= (SELECT since FROM span)
+                AND s.settled_at <  (SELECT until FROM span)
+                AND s.release_state <> 'refunded'
+                AND NOT EXISTS (SELECT 1 FROM p_auction.pool p WHERE p.slot_id = s.id)
+             UNION ALL
+             SELECT s.seller, s.buyer, x.minutes * 60
+               FROM p_auction.pool_slice x
+               JOIN p_auction.pool p ON p.id = x.pool_id
+               JOIN p_auction.slot s ON s.id = p.slot_id
+              WHERE x.version_id IS NOT NULL
+                AND x.settled_at >= (SELECT since FROM span)
+                AND x.settled_at <  (SELECT until FROM span)
+                AND s.release_state <> 'refunded'
+             UNION ALL
+             SELECT s.seller, s.buyer, -r.minutes * 60
+               FROM p_auction.pool_reversal r
+               JOIN p_auction.pool_slice x ON x.id = r.slice_id
+               JOIN p_auction.pool p ON p.id = x.pool_id
+               JOIN p_auction.slot s ON s.id = p.slot_id
+              WHERE r.reversed_at >= (SELECT since FROM span)
+                AND r.reversed_at <  (SELECT until FROM span)
+                AND s.release_state <> 'refunded') sold
+          GROUP BY seller, buyer",
     )
     .bind(since)
     .bind(until)
@@ -2089,31 +2123,31 @@ pub async fn hours_by_buyer_settled_in(
     Ok(by_seller)
 }
 
-/// Each of `sellers`' billing modes (spec 037 FR-018), for the badge on their board rows (FR-021).
-/// A seller with no listing, or a listing with no billing mode, is absent from the map.
+/// Each of `sellers`' billing modes (spec 037 FR-018) and whether their sales are pools, for the badge
+/// on their board rows (FR-021). A seller with no listing, or a listing with no billing mode, is absent from the map.
 ///
 /// # Errors
 /// [`EverNowError::Upstream`] on storage failure.
 pub async fn billing_modes(
     conn: &mut PgConnection,
     sellers: &[String],
-) -> Result<std::collections::HashMap<String, BillingMode>> {
+) -> Result<HashMap<String, (BillingMode, bool)>> {
     let rows = sqlx::query(
-        "SELECT seller, billing_mode FROM p_auction.listing
+        "SELECT seller, billing_mode, settlement = 'pool' AS is_pool FROM p_auction.listing
           WHERE seller = ANY($1) AND billing_mode IS NOT NULL",
     )
     .bind(sellers)
     .fetch_all(&mut *conn)
     .await
     .map_err(upstream)?;
-    let mut modes = std::collections::HashMap::with_capacity(rows.len());
+    let mut modes = HashMap::with_capacity(rows.len());
     for row in rows {
         let seller: String = row.try_get("seller").map_err(upstream)?;
         let token: String = row.try_get("billing_mode").map_err(upstream)?;
         // The column's CHECK admits only the two tokens; one that does not parse is skipped rather
         // than shown as a badge nobody defined.
         if let Some(mode) = BillingMode::parse(&token) {
-            modes.insert(seller, mode);
+            modes.insert(seller, (mode, row.try_get("is_pool").map_err(upstream)?));
         }
     }
     Ok(modes)
@@ -2130,10 +2164,12 @@ pub async fn seller_stats(conn: &mut PgConnection, sellers: &[String]) -> Result
     if sellers.is_empty() {
         return Ok(Vec::new());
     }
-    let rows = sqlx::query(
+    let rows = sqlx::query(concat!(
         "SELECT l.seller,
-                COALESCE((SELECT SUM(EXTRACT(EPOCH FROM (s.end_at - s.start_at)))::bigint
-                          FROM p_auction.slot s
+                COALESCE((SELECT SUM(",
+        time_used!(),
+        ")::bigint
+                          FROM p_auction.slot s LEFT JOIN p_auction.pool p ON p.slot_id = s.id
                           WHERE s.seller = l.seller
                             AND s.settled_at IS NOT NULL
                             AND s.release_state <> 'refunded'), 0) AS seconds_sold,
@@ -2151,8 +2187,8 @@ pub async fn seller_stats(conn: &mut PgConnection, sellers: &[String]) -> Result
                 -- the board and the profile answer from one field.
                 l.paused
          FROM p_auction.listing l
-         WHERE l.seller = ANY($1)",
-    )
+         WHERE l.seller = ANY($1)"
+    ))
     .bind(sellers)
     .fetch_all(&mut *conn)
     .await
@@ -2251,17 +2287,24 @@ pub async fn seller_track(conn: &mut PgConnection, seller: &str) -> Result<Optio
         // function away, from the ledger — is four figures. See the
         // `20260905120000_slot_settled_at` migration for why the column exists and why the writers
         // do not set `done` instead.
-        "SELECT l.created_at AS listed_since,
+        //
+        // A pool counts as one sale, its time is what was used of it, and what it says of how recent
+        // this seller is, is its last report.
+        concat!(
+            "SELECT l.created_at AS listed_since,
                 COALESCE((SELECT COUNT(*)::bigint FROM p_auction.slot s
                           WHERE s.seller = l.seller
                             AND s.settled_at IS NOT NULL
                             AND s.release_state <> 'refunded'), 0) AS blocks_done,
-                COALESCE((SELECT SUM(EXTRACT(EPOCH FROM (s.end_at - s.start_at)))::bigint
-                          FROM p_auction.slot s
+                COALESCE((SELECT SUM(",
+            time_used!(),
+            ")::bigint
+                          FROM p_auction.slot s LEFT JOIN p_auction.pool p ON p.slot_id = s.id
                           WHERE s.seller = l.seller
                             AND s.settled_at IS NOT NULL
                             AND s.release_state <> 'refunded'), 0) AS seconds_done,
-                (SELECT MAX(s.end_at) FROM p_auction.slot s
+                (SELECT MAX(CASE WHEN p.id IS NULL THEN s.end_at ELSE p.last_report_at END)
+                   FROM p_auction.slot s LEFT JOIN p_auction.pool p ON p.slot_id = s.id
                   WHERE s.seller = l.seller
                     AND s.settled_at IS NOT NULL
                     AND s.release_state <> 'refunded') AS last_delivered_at,
@@ -2274,7 +2317,8 @@ pub async fn seller_track(conn: &mut PgConnection, seller: &str) -> Result<Optio
                             AND s.settled_at IS NOT NULL
                             AND s.release_state <> 'refunded'), 0) AS distinct_buyers
          FROM p_auction.listing l
-         WHERE l.seller = $1",
+         WHERE l.seller = $1"
+        ),
     )
     .bind(seller)
     .fetch_optional(&mut *conn)

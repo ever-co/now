@@ -585,20 +585,22 @@ pub async fn share_kit(
 /// One query behind two surfaces: the moment card is drawn from it, and the share kit asks it
 /// whether that card exists. `amount_minor` is the bid — never `charged_minor`, which carries the
 /// buyer's fee — so a card advertising a seller's price does not quietly include the platform's
-/// cut. A trial's fee is no price of time (D124), so a trial is never the sale a card shows.
+/// cut. A trial's fee is no price of time (D124), so a trial is never the sale a card shows. Of hours
+/// paid out as they are used, the seconds are the hours the amount bought, whatever was used so far.
 async fn latest_settled_sale(
     conn: &mut sqlx::PgConnection,
     handle: &str,
 ) -> Result<Option<(i64, String, i64)>, sqlx::Error> {
     let row = sqlx::query(
-        "SELECT amount_minor, currency,
-                EXTRACT(EPOCH FROM (end_at - start_at))::bigint AS seconds
-           FROM p_auction.slot
-          WHERE seller = $1
-            AND settled_at IS NOT NULL
-            AND release_state <> 'refunded'
-            AND trial_application_id IS NULL
-          ORDER BY settled_at DESC
+        "SELECT s.amount_minor, s.currency,
+                COALESCE(p.minutes_total * 60, EXTRACT(EPOCH FROM (s.end_at - s.start_at)))::bigint
+                    AS seconds
+           FROM p_auction.slot s LEFT JOIN p_auction.pool p ON p.slot_id = s.id
+          WHERE s.seller = $1
+            AND s.settled_at IS NOT NULL
+            AND s.release_state <> 'refunded'
+            AND s.trial_application_id IS NULL
+          ORDER BY s.settled_at DESC
           LIMIT 1",
     )
     .bind(handle)
