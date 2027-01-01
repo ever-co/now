@@ -69,7 +69,7 @@ type Call = {
   readonly code?: string;
 };
 
-async function call<T>(path: string, options: Call = {}): Promise<Outcome<T>> {
+export async function call<T>(path: string, options: Call = {}): Promise<Outcome<T>> {
   const token = sessionToken();
   if (!token) return { ok: false, error: "your session has ended: sign in again" };
   const headers: Record<string, string> = {
