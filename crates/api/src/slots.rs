@@ -16,8 +16,8 @@
 //! the slot's buyer holds this gate" check mean anything.
 //!
 //! There is no fallback to the body's `buyer` when no credential is presented, because that
-//! would be a hole rather than a lane: `GET /v1/slots/{id}` names the buyer without a credential,
-//! so anyone could read the name off a slot and post it back to freeze it. D77 closes the guest
+//! would be a hole rather than a lane: an account id is not a secret (a seller's events carry their
+//! buyer's), so anyone who had seen it could post it back and freeze the slot. D77 closes the guest
 //! bid lane too. Answering a gate is even stricter: it asserts you ARE an existing party
 //! on a call that moves that party's money, and an assertion is not a credential. See
 //! `answering_buyer`.
@@ -71,8 +71,8 @@ fn service_unavailable<E: core::fmt::Display>(error: E) -> (StatusCode, String) 
 ///
 /// Ending in `None => Ok(claimed)` — with no credential and `require_auth` false — would make the
 /// `buyer` field in the request body the identity. The engine's check
-/// (`only the slot's buyer holds this gate`) does not save it: `GET /v1/slots/{id}` takes no
-/// credential and names the buyer, so an attacker reads the buyer off the slot and posts it back.
+/// (`only the slot's buyer holds this gate`) does not save it: an account id is not a secret, so an
+/// attacker who has seen the buyer's posts it back.
 ///
 /// That would freeze a stranger's slot — a denial of service against a seller's money. Under the
 /// ruled escrow policy the same call REFUNDS, irreversibly and with no human in the loop.

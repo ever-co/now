@@ -958,7 +958,7 @@ const GROUPS: readonly Group[] = [
         path: "/v1/slots/{id}/confirm",
         what: "The buyer's yes: it releases the money now.",
         body: "buyer, note (optional)",
-        auth: "session required, ALWAYS: this lane does not consult EVER_NOW_REQUIRE_AUTH at all. The session pins the answering buyer to that account and the body's buyer is ignored; a dead session and a credential-free caller get the same 401, deliberately, so a prober cannot learn which slots have live sessions behind them. Taking the body's buyer at its word was a hole rather than a lane: GET /v1/slots/{id} names the buyer without a credential, so anyone could read a name off a slot and post it back to freeze it. Note the boundary that leaves: a slot bought anonymously before the gate closed carries a guest string as its buyer that no account can ever match, so such a slot's gate is unanswerable in either direction.",
+        auth: "session required, ALWAYS: this lane does not consult EVER_NOW_REQUIRE_AUTH at all. The session pins the answering buyer to that account and the body's buyer is ignored; a dead session and a credential-free caller get the same 401, deliberately, so a prober cannot learn which slots have live sessions behind them. Taking the body's buyer at its word was a hole rather than a lane: an account id is not a secret, so anyone who had seen the buyer's could post it back to freeze it. Note the boundary that leaves: a slot bought anonymously before the gate closed carries a guest string as its buyer that no account can ever match, so such a slot's gate is unanswerable in either direction.",
       },
       {
         method: "POST",

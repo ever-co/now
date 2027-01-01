@@ -4,19 +4,18 @@
  *
  * If `answering_buyer` ended `None => Ok(claimed)`, then with no credential and `require_auth`
  * false the `buyer` field in the request body would be the identity. The engine's own check
- * ("only the slot's buyer holds this gate") would not save it, because **`GET /v1/slots/{id}` takes
- * no credential and names the buyer**. So the attack is two requests: read the name off the slot,
- * post it back.
+ * ("only the slot's buyer holds this gate") would not save it, because **an account id is not a
+ * secret**: a seller's own events carry their buyer's. So the attack is one request: post it back.
  *
  * Three of four adversarial reviewers found this independently, and one placed it correctly as
  * pre-existing rather than introduced. Today it freezes a stranger's slot — a denial of service
  * against a seller's money. Under the ruled escrow policy the same call refunds, irreversibly.
  *
- * # The oracle is asserted here too, not assumed
+ * # The public read does not help the attacker
  *
- * The first test proves the unauthenticated read really does hand out the buyer. Without that, a
- * later change could close the read and leave this file testing an attack that no longer has a
- * first step — passing for a reason that has nothing to do with the fix.
+ * `GET /v1/slots/{id}` takes no credential, so it must not name the buyer (D86 consequence 1). The
+ * first test reads it as a stranger. The refusals after it hand the attacker the buyer's real id
+ * all the same, so they hold however that id was learned.
  *
  * # Why "401" alone would be a weak assertion
  *
@@ -48,7 +47,7 @@ async function putEscrowListing(handle: string, token: string): Promise<void> {
   }
 }
 
-type SlotState = { release_state?: string; buyer?: string };
+type SlotState = { release_state?: string };
 
 async function readSlot(id: string): Promise<{ status: number; body: SlotState }> {
   const response = await fetch(`${API}/v1/slots/${encodeURIComponent(id)}`);
@@ -90,28 +89,36 @@ async function gate(
   return { status: response.status, text: await response.text() };
 }
 
-test("the slot read hands out the buyer without a credential — the attack's first step", async () => {
-  const handle = uniqueHandle("gate-oracle");
+/** The account id behind a session, which the attacker is simply given. */
+async function accountOf(token: string): Promise<string> {
+  const response = await fetch(`${API}/v1/me`, { headers: { "x-ever-now-session": token } });
+  return ((await response.json()) as { id: string }).id;
+}
+
+test("the public slot read does not name the buyer", async () => {
+  const handle = uniqueHandle("gate-read");
   await putEscrowListing(handle, await sellerSession(handle));
-  const id = await buyEscrowSlot(handle, await apiSession(`gate-oracle-buyer-${handle}@e2e.test`));
+  const buyerToken = await apiSession(`gate-read-buyer-${handle}@e2e.test`);
+  const id = await buyEscrowSlot(handle, buyerToken);
 
   const seen = await readSlot(id);
   expect(seen.status).toBe(200);
-  // If this ever stops naming the buyer, the tests below are still correct but are no longer
-  // testing the attack that motivated them — and this assertion is what will say so.
-  expect(typeof seen.body.buyer).toBe("string");
-  expect(seen.body.buyer?.length).toBeGreaterThan(0);
+  // What a stranger may know stays there, or an empty answer would pass.
+  expect(seen.body).toMatchObject({ slot_id: id, seller: handle });
+  const buyer = await accountOf(buyerToken);
+  expect(buyer).not.toBe("");
+  expect(JSON.stringify(seen.body)).not.toContain(buyer);
 });
 
 for (const action of ["confirm", "dispute"] as const) {
   test(`a credential-free caller cannot ${action} a slot, even naming its real buyer`, async () => {
     const handle = uniqueHandle(`gate-${action.slice(0, 3)}`);
     await putEscrowListing(handle, await sellerSession(handle));
-    const id = await buyEscrowSlot(handle, await apiSession(`gate-${action}-${handle}@e2e.test`));
+    const buyerToken = await apiSession(`gate-${action}-${handle}@e2e.test`);
+    const id = await buyEscrowSlot(handle, buyerToken);
 
     const before = await readSlot(id);
-    // The attacker's whole trick: the buyer is not a secret.
-    const stolen = before.body.buyer ?? "";
+    const stolen = await accountOf(buyerToken);
     expect(stolen).not.toBe("");
 
     const refused = await gate(id, action, {}, stolen);

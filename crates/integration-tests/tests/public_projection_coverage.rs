@@ -99,8 +99,8 @@ fn every_published_event_type_is_classified_for_the_public_stream() {
 
 /// The escrow gate publishes NOTHING to the public stream, and that is load-bearing.
 ///
-/// Its events carry a slot ULID, and `GET /v1/slots/{id}` is unauthenticated and names the buyer —
-/// so a public escrow payload is a join key to an account. Beyond that, a release reason states
+/// Its events carry a slot ULID, and `GET /v1/slots/{id}` answers anyone who has one — so a public
+/// escrow payload opens what one buyer paid and what became of it. Beyond that, a release reason states
 /// whether a named seller's buyer refused to confirm, which is that buyer's private conduct.
 #[test]
 fn the_escrow_gate_publishes_nothing_public() {

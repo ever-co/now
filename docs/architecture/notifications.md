@@ -271,7 +271,7 @@ payment that never happened.
 D86 records this as a **naming constraint, not a suggestion**: they must carry distinct names in
 code and in copy. Never "the window".
 
-### 6.3 The ULID is off the dashboard and the mail — and NOT yet off every endpoint
+### 6.3 The ULID is off the dashboard, the mail and the public slot read
 
 D86 consequence 1: an internal identifier shown to a user is a leak *whatever else is displayed
 beside it*. The sales payload is therefore projected into a shape that **has no buyer id**
@@ -286,14 +286,11 @@ D86 consequence 6: an absent handle is the **common** case — the schema leaves
 an account first lists, because a buyer needs no handle — and must render as a real state, never an
 empty link and never a fallback to the id.
 
-> 🛑 **The ruling is not closed, and this section is not a claim that it is.** D86 consequence 1
-> says the raw ULID must stop being user-visible *"under every reading of this ruling"*. The
-> surfaces above are closed. **`GET /v1/slots/{id}` still returns `buyer` as a raw account ULID to
-> an unauthenticated caller** (`crates/api/src/slots.rs`, via `service::slot_view`), and
-> `apps/web/e2e/gate-identity.spec.ts` pins that as current behaviour. It predates this work and is
-> not changed by it; it is recorded here so the heading above cannot be read as a product-wide
-> guarantee. Closing it is its own change — the endpoint feeds the release gate, so it needs a
-> projection and a caller audit, not a field deletion.
+**`GET /v1/slots/{id}` names no buyer either.** It takes no credential, so whatever it says is public.
+It keeps the seller's handle, the amount and the release gate (`service::slot_state`), and
+`apps/web/e2e/gate-identity.spec.ts` reads it as a stranger and looks for the buyer's id. A seller's own
+events still carry their buyer's account id (`contracts/events`), behind the seller's credential, which is
+why no route may take an account id in a body as proof of who is asking.
 
 ### 6.4 The relay (D86 §2)
 
