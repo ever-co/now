@@ -1355,7 +1355,7 @@ async fn out_of_order(
     for change in changes.iter().filter(|change| change.delta > 0) {
         let drawn = &change.pool;
         let others: Vec<(String, String, i32)> = sqlx::query_as(
-            "SELECT p.slot_id, s.capture_ref, p.minutes_total - p.drawn_minutes
+            "SELECT p.slot_id, s.capture_ref, p.minutes_total - p.drawn_minutes - p.refunded_minutes
                FROM p_auction.pool p JOIN p_auction.slot s ON s.id = p.slot_id
               WHERE s.seller = $1 AND s.buyer = $2 AND p.workspace_id = $3 AND p.status = 'active'
                 AND p.expires_at < $4 AND p.expires_at > $5 AND p.starts_at <= $5

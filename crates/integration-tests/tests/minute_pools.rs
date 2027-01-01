@@ -1697,6 +1697,34 @@ async fn a5_a_day_that_is_not_closed_keeps_its_minutes_for_two_days() {
     world.adds_up(&open).await;
 }
 
+/// Minutes that went back are not left to use: a day that takes the rest of a purchase goes on with the
+/// next one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a5_minutes_that_went_back_are_not_drawn_first() {
+    let Some(world) = world().await else { return };
+    let shop = world.shop().await;
+    let (_, buyer) = world.person("ana").await;
+    let (first, _) = world.bought(&shop.handle, &buyer).await;
+    world.earlier(&first, Duration::hours(2)).await;
+    let mut early = day(&shop, &first, "2027-01-05", 120);
+    early["status"] = json!("provisional");
+    world.accepted(&shop, &early).await;
+    assert_eq!(world.ask(&first, &buyer).await.0, StatusCode::ACCEPTED);
+    world.waited(&first, Duration::hours(1)).await;
+    assert_eq!(world.run(pool::MONEY_BACK_JOB, &first.id).await, 1);
+
+    let (second, _) = world.bought(&shop.handle, &buyer).await;
+    world.earlier(&second, Duration::hours(1)).await;
+    let mut report = day(&shop, &first, "2027-01-05", 180);
+    report["drawn_from"] = json!([
+        { "slot_id": first.id, "minutes": 120 },
+        { "slot_id": second.id, "minutes": 60 },
+    ]);
+    world.accepted(&shop, &report).await;
+    assert_eq!(world.stands(&first).await.0, 120);
+    assert_eq!(world.stands(&second).await.0, 60);
+}
+
 /// What the money-back does not cover, each refused in words with nothing changed, and a purchase nobody
 /// has used yet, which is cancelled whole instead (FR-021).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
