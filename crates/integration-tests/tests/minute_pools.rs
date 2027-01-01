@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! **Hours paid out as they are used** (spec 039 phase A: A1–A4 and A6–A10), over HTTP, on the
-//! fake rail, with the worker's own jobs.
+//! **Hours paid out as they are used** (spec 039: A1–A10), over HTTP, on the fake rail, with the
+//! worker's own jobs.
 //!
 //! A buyer pays for ten hours at once. The seller's workspace reports each day's minutes, and each
 //! report pays out its part: the parts add up to the payment to the cent, a correction takes back
-//! exactly what it corrects, and what nobody used by the last day is the seller's.
+//! exactly what it corrects, and what nobody used by the last day is the seller's, unless its buyer
+//! asked for it back in time.
 //!
 //! Requires Postgres; skips without `DATABASE_URL`, like every integration test here.
 
@@ -298,10 +299,12 @@ impl World {
         let pricing = Pricing {
             mode: ListingMode::FixedPrice,
             list_price: Some(usd(HOUR)),
-            offers: vec![HourOffer {
-                hours: 10,
-                discount_bps: 0,
-            }],
+            offers: [10, 20]
+                .map(|hours| HourOffer {
+                    hours,
+                    discount_bps: 0,
+                })
+                .to_vec(),
             billing_mode: None,
         };
         listings::set_pricing(&mut tx, handle, &pricing)
@@ -315,6 +318,10 @@ impl World {
 
     /// Ten hours bought through the checkout and paid for: the sale, and what the buyer was shown.
     async fn bought(&self, handle: &str, buyer: &str) -> (Sale, Value) {
+        self.bought_hours(handle, buyer, 10).await
+    }
+
+    async fn bought_hours(&self, handle: &str, buyer: &str, hours: u32) -> (Sale, Value) {
         let (status, body) = self
             .send(
                 "POST",
@@ -323,7 +330,7 @@ impl World {
                 Some(json!({
                     "kind": "purchase",
                     "seller": handle,
-                    "offer": "hours:10",
+                    "offer": format!("hours:{hours}"),
                     "idempotency_key": unique("pay"),
                     "accept": { "tos": LEGAL_VERSIONS.tos, "privacy": LEGAL_VERSIONS.privacy },
                 })),
@@ -562,6 +569,101 @@ impl World {
         .execute(&self.pool)
         .await
         .expect("time passes");
+    }
+
+    /// The buyer asks for the hours nobody used.
+    async fn ask(&self, sale: &Sale, buyer: &str) -> (StatusCode, Value) {
+        self.send(
+            "POST",
+            &format!("/v1/my/purchases/{}/money-back", sale.id),
+            Some(("x-ever-now-session", buyer.to_owned())),
+            None,
+        )
+        .await
+    }
+
+    /// What the buyer reads of their hours.
+    async fn usage(&self, sale: &Sale, buyer: &str) -> Value {
+        let (status, body) = self
+            .send(
+                "GET",
+                &format!("/v1/my/purchases/{}/usage", sale.id),
+                Some(("x-ever-now-session", buyer.to_owned())),
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body
+    }
+
+    /// The buyer's request is one that was made `ago` earlier.
+    async fn waited(&self, sale: &Sale, ago: Duration) {
+        sqlx::query(
+            "UPDATE p_auction.pool
+                SET money_back_asked_at = money_back_asked_at - make_interval(secs => $2),
+                    money_back_due_at = money_back_due_at - make_interval(secs => $2)
+              WHERE slot_id = $1",
+        )
+        .bind(&sale.id)
+        .bind(ago.as_seconds_f64())
+        .execute(&self.pool)
+        .await
+        .expect("time passes");
+    }
+
+    /// How many answers to a request are due now.
+    async fn answers_due(&self, sale: &Sale) -> i64 {
+        sqlx::query_scalar(
+            "SELECT count(*) FROM ever_now_job
+              WHERE kind = $1 AND completed_at IS NULL AND (run_at IS NULL OR run_at <= now())
+                AND payload->>'slot' = $2",
+        )
+        .bind(pool::MONEY_BACK_JOB)
+        .bind(&sale.id)
+        .fetch_one(&self.pool)
+        .await
+        .expect("the queue")
+    }
+
+    /// FR-023: what was paid out, less what came back of it, plus what went back to the buyer is the
+    /// payment, and no cent of it waits anywhere.
+    async fn adds_up(&self, sale: &Sale) {
+        let (price, paid_price, fee, paid_fee): (i64, i64, i64, i64) = sqlx::query_as(
+            "SELECT p.price_minor, (s.price - r.price + b.price)::bigint,
+                    p.buyer_fee_minor, (s.fee - r.fee + b.fee)::bigint
+               FROM p_auction.pool p,
+                    LATERAL (SELECT COALESCE(sum(price_minor), 0) AS price,
+                                    COALESCE(sum(buyer_fee_minor), 0) AS fee
+                               FROM p_auction.pool_slice WHERE pool_id = p.id) s,
+                    LATERAL (SELECT COALESCE(sum(v.price_minor), 0) AS price,
+                                    COALESCE(sum(v.buyer_fee_minor), 0) AS fee
+                               FROM p_auction.pool_reversal v
+                               JOIN p_auction.pool_slice x ON x.id = v.slice_id
+                              WHERE x.pool_id = p.id) r,
+                    LATERAL (SELECT COALESCE(sum(price_minor), 0) AS price,
+                                    COALESCE(sum(buyer_fee_minor), 0) AS fee
+                               FROM p_auction.pool_refund WHERE pool_id = p.id) b
+              WHERE p.slot_id = $1",
+        )
+        .bind(&sale.id)
+        .fetch_one(&self.pool)
+        .await
+        .expect("the pool");
+        assert_eq!((paid_price, paid_fee), (price, fee));
+        let booked = self.booked(&sale.capture_ref).await;
+        for (account, sum) in &booked {
+            assert!(!account.starts_with("payable:") || *sum == 0, "{booked:?}");
+        }
+    }
+
+    /// What the seller was told of the refunds of their sales, oldest first.
+    async fn refunds_told(&self, shop: &Shop) -> Vec<Value> {
+        let topic = format!("seller/{}", shop.handle);
+        let told = self.events(&topic, "money.refund_started").await;
+        for body in &told {
+            valid("money.refund_started", 2, body);
+        }
+        told
     }
 }
 
@@ -1160,8 +1262,8 @@ async fn a9_a_reported_problem_stops_reports_payouts_and_the_expiry() {
     );
 }
 
-/// A9, its second half: a problem staff dismiss lets the hours go on, one they uphold on hours nobody
-/// used returns the whole payment, and one on hours already paid out is refused with nothing changed.
+/// A9, its second half: a problem staff dismiss lets the hours go on, and one they uphold on hours nobody
+/// used returns the whole payment.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a9_staff_decide_a_reported_problem() {
     let Some(world) = world().await else { return };
@@ -1172,11 +1274,6 @@ async fn a9_staff_decide_a_reported_problem() {
     world.accepted(&shop, &first).await;
 
     world.disputed(&used).await;
-    let refused = world.decided(&used, true).await.expect_err("a refusal");
-    assert!(
-        refused.contains("paid out as its hours were used"),
-        "{refused}"
-    );
     world.decided(&used, false).await.expect("a dismissal");
     world
         .accepted(&shop, &day(&shop, &used, "2027-01-05", 480))
@@ -1194,6 +1291,443 @@ async fn a9_staff_decide_a_reported_problem() {
         .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{late}");
     assert_eq!(code(&late), "pool_refunded");
+}
+
+/// A9 on hours that were used in part (FR-022): what the seller was sent stays sent, what was credited and
+/// not sent comes back, and with the unused hours that is the buyer's refund. A buyer can report the
+/// problem while the hours run, and not before they start.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a9_an_upheld_problem_returns_everything_that_was_not_sent() {
+    let Some(world) = world().await else { return };
+    let shop = world.shop().await;
+    let (_, buyer) = world.person("ana").await;
+    let (sale, _) = world.bought(&shop.handle, &buyer).await;
+    let report_problem = async || {
+        world
+            .send(
+                "POST",
+                &format!("/v1/slots/{}/dispute", sale.id),
+                Some(("x-ever-now-session", buyer.clone())),
+                Some(json!({ "buyer": "me", "note": "Nobody has worked since Tuesday." })),
+            )
+            .await
+    };
+    world.earlier(&sale, Duration::hours(-5)).await;
+    let (status, early) = report_problem().await;
+    assert!(status.is_client_error(), "{status} {early}");
+    world.earlier(&sale, Duration::hours(6)).await;
+
+    world
+        .accepted(&shop, &day(&shop, &sale, "2027-01-04", 120))
+        .await;
+    world
+        .later(&sale, Duration::hours(24 + 72) + Duration::minutes(1))
+        .await;
+    assert_eq!(world.run(pool::TRANSFER_JOB, &sale.capture_ref).await, 1);
+    world.dispatch_money(&sale.capture_ref).await;
+    assert_eq!(world.balance(&format!("seller:{}", shop.handle)).await, 0);
+    world
+        .accepted(&shop, &day(&shop, &sale, "2027-01-05", 180))
+        .await;
+
+    let (status, body) = report_problem().await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(world.usage(&sale, &buyer).await["status"], "frozen");
+    world.decided(&sale, true).await.expect("a refund");
+    world.dispatch_money(&sale.capture_ref).await;
+
+    assert_eq!(
+        world.stands(&sale).await,
+        (120, 5_800, 290, "refunded".to_owned())
+    );
+    world.adds_up(&sale).await;
+    assert_eq!(world.balance(&format!("seller:{}", shop.handle)).await, 0);
+    let back = PRICE - 5_800 + BUYER_FEE - 290;
+    let told = world.refunds_told(&shop).await;
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!(told[0]["amount_minor"], back);
+    assert_eq!(told[0]["reason"], "dispute_upheld");
+    assert_eq!(told[0]["minutes_refunded"], 480);
+    let topic = format!("seller/{}", shop.handle);
+    let resolved = world.events(&topic, "escrow.resolved").await;
+    assert_eq!(resolved.len(), 1, "{resolved:?}");
+    valid("escrow.resolved", 2, &resolved[0]);
+    assert_eq!(resolved[0]["refunded_minor"], back);
+    assert_eq!(resolved[0]["charged_minor"], PRICE + BUYER_FEE);
+
+    // Once every hour was used and sent there is nothing left to return, and it says so.
+    let (spent, _) = world.bought(&shop.handle, &buyer).await;
+    world
+        .accepted(&shop, &day(&shop, &spent, "2027-01-06", 600))
+        .await;
+    world
+        .later(&spent, Duration::hours(24 + 72) + Duration::minutes(1))
+        .await;
+    assert_eq!(world.run(pool::TRANSFER_JOB, &spent.capture_ref).await, 1);
+    world.disputed(&spent).await;
+    let refused = world.decided(&spent, true).await.expect_err("a refusal");
+    assert!(refused.contains("sent to the seller already"), "{refused}");
+    world.adds_up(&spent).await;
+}
+
+// ── the money-back ───────────────────────────────────────────────────────────
+
+/// A5 and SC-004: a buyer's first purchase is twenty hours, eleven were used, and they ask for the rest.
+/// An hour later nine hours and their share of the fee go back, to the cent, and the purchase ends. The
+/// control is their second purchase, which the money-back does not cover.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a5_the_unused_hours_of_a_first_purchase_go_back() {
+    let Some(world) = world().await else { return };
+    let shop = world.shop().await;
+    let (_, buyer) = world.person("ana").await;
+    let (sale, _) = world.bought_hours(&shop.handle, &buyer, 20).await;
+    world.earlier(&sale, Duration::hours(2)).await;
+    for (date, minutes) in [("2027-01-04", 360), ("2027-01-05", 300)] {
+        world
+            .accepted(&shop, &day(&shop, &sale, date, minutes))
+            .await;
+    }
+    let before = world.usage(&sale, &buyer).await;
+    assert_eq!(before["money_back"]["state"], "available", "{before}");
+    assert_eq!(before["remaining_minutes"], 540);
+
+    let (status, asked) = world.ask(&sale, &buyer).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{asked}");
+    assert_eq!(asked["unused_minutes"], 540);
+    assert_eq!(world.ask(&sale, &buyer).await.1, asked, "asked once");
+    // The seller's last report has an hour to arrive.
+    assert_eq!(world.run(pool::MONEY_BACK_JOB, &sale.id).await, 0);
+    let waiting = world.usage(&sale, &buyer).await;
+    assert_eq!(waiting["money_back"]["state"], "asked", "{waiting}");
+    assert_eq!(waiting["money_back"]["decided_by"], asked["decided_by"]);
+    world.waited(&sale, Duration::hours(1)).await;
+    assert_eq!(world.run(pool::MONEY_BACK_JOB, &sale.id).await, 1);
+    world.dispatch_money(&sale.capture_ref).await;
+
+    assert_eq!(
+        world.stands(&sale).await,
+        (660, 31_900, 1_595, "refunded".to_owned())
+    );
+    world.adds_up(&sale).await;
+    let told = world.refunds_told(&shop).await;
+    assert_eq!(told.len(), 1, "{told:?}");
+    assert_eq!(told[0]["amount_minor"], 26_100 + 1_305);
+    assert_eq!(told[0]["reason"], "money_back");
+    assert_eq!(told[0]["minutes_refunded"], 540);
+    let after = world.usage(&sale, &buyer).await;
+    assert_eq!(after["remaining_minutes"], 0, "{after}");
+    assert_eq!(after["refunded_minutes"], 540);
+    assert_eq!(after["refunded_minor"], 26_100 + 1_305);
+    assert_eq!(after["money_back"]["state"], "returned");
+    assert_eq!(after["days"][0]["billing_day"], "2027-01-05");
+    assert_eq!(after["days"][0]["minutes"], 300);
+    assert_eq!(
+        after["days"][1]["work_summary"],
+        "Moved the billing worker to the new queue."
+    );
+
+    // The sale is over: its end is announced, nothing more is drawn from it or given back, and its last
+    // day finds nothing to pay.
+    assert_eq!(world.run(engine::ENDED_JOB, &sale.capture_ref).await, 1);
+    let topic = format!("seller/{}", shop.handle);
+    assert_eq!(world.events(&topic, engine::SLOT_ENDED).await.len(), 1);
+    let (status, late) = world
+        .report(&shop, &day(&shop, &sale, "2027-01-06", 60))
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{late}");
+    assert_eq!(code(&late), "pool_refunded");
+    assert_eq!(code(&world.ask(&sale, &buyer).await.1), "pool_refunded");
+    world.past_its_last_day(&sale).await;
+    assert_eq!(world.run(pool::EXPIRE_JOB, &sale.id).await, 1);
+    world.adds_up(&sale).await;
+
+    let (second, _) = world.bought(&shop.handle, &buyer).await;
+    world.earlier(&second, Duration::hours(2)).await;
+    let (status, refused) = world.ask(&second, &buyer).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+    assert_eq!(code(&refused), "not_covered");
+    assert!(refused.to_string().contains(pool::MONEY_BACK_RULE));
+}
+
+/// A report that names the purchase answers the request at once: it is what the hour was waited for. The
+/// hours it reports are used, and the rest goes back.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a5_the_next_report_answers_a_request_at_once() {
+    let Some(world) = world().await else { return };
+    let shop = world.shop().await;
+    let (_, buyer) = world.person("ana").await;
+    let (sale, _) = world.bought(&shop.handle, &buyer).await;
+    world.earlier(&sale, Duration::hours(2)).await;
+    world
+        .accepted(&shop, &day(&shop, &sale, "2027-01-04", 120))
+        .await;
+    assert_eq!(world.ask(&sale, &buyer).await.0, StatusCode::ACCEPTED);
+    assert_eq!(world.answers_due(&sale).await, 0);
+    world
+        .accepted(&shop, &day(&shop, &sale, "2027-01-05", 60))
+        .await;
+    assert_eq!(world.answers_due(&sale).await, 1);
+    assert_eq!(world.run(pool::MONEY_BACK_JOB, &sale.id).await, 1);
+    world.dispatch_money(&sale.capture_ref).await;
+    assert_eq!(
+        world.stands(&sale).await,
+        (180, 8_700, 435, "refunded".to_owned())
+    );
+    assert_eq!(world.refunds_told(&shop).await[0]["minutes_refunded"], 420);
+    world.adds_up(&sale).await;
+}
+
+/// Minutes of a day the seller has not closed are neither used nor unused: they stay when the rest goes
+/// back. The day's final report takes what it used, and what it leaves goes back too; a day that is never
+/// closed goes back whole two days later.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a5_a_day_that_is_not_closed_keeps_its_minutes_for_two_days() {
+    let Some(world) = world().await else { return };
+    let shop = world.shop().await;
+    let open_day = |sale: &Sale| {
+        let mut report = day(&shop, sale, "2027-01-05", 120);
+        report["status"] = json!("provisional");
+        report
+    };
+
+    let (_, ana) = world.person("ana").await;
+    let (closed, _) = world.bought(&shop.handle, &ana).await;
+    world.earlier(&closed, Duration::hours(2)).await;
+    world
+        .accepted(&shop, &day(&shop, &closed, "2027-01-04", 120))
+        .await;
+    world.accepted(&shop, &open_day(&closed)).await;
+    assert_eq!(world.ask(&closed, &ana).await.0, StatusCode::ACCEPTED);
+    world.waited(&closed, Duration::hours(1)).await;
+    assert_eq!(world.run(pool::MONEY_BACK_JOB, &closed.id).await, 1);
+    let partly = world.usage(&closed, &ana).await;
+    assert_eq!(partly["refunded_minutes"], 360, "{partly}");
+    assert_eq!(partly["remaining_minutes"], 120);
+    assert_eq!(partly["status"], "active");
+    assert!(partly["money_back"]["kept_until"].is_string(), "{partly}");
+    // Its last day waits for the answer too.
+    world.past_its_last_day(&closed).await;
+    assert_eq!(world.run(pool::EXPIRE_JOB, &closed.id).await, 0);
+    world.earlier(&closed, Duration::days(-91)).await;
+    world
+        .accepted(&shop, &day(&shop, &closed, "2027-01-05", 90))
+        .await;
+    assert_eq!(world.run(pool::MONEY_BACK_JOB, &closed.id).await, 1);
+    world.dispatch_money(&closed.capture_ref).await;
+    assert_eq!(
+        world.stands(&closed).await,
+        (210, 10_150, 507, "refunded".to_owned())
+    );
+    world.adds_up(&closed).await;
+    let told = world.refunds_told(&shop).await;
+    let minutes: Vec<i64> = told
+        .iter()
+        .map(|body| body["minutes_refunded"].as_i64().unwrap())
+        .collect();
+    assert_eq!(minutes, [360, 30], "{told:?}");
+
+    let (_, ben) = world.person("ben").await;
+    let (open, _) = world.bought(&shop.handle, &ben).await;
+    world.earlier(&open, Duration::hours(2)).await;
+    let mut report = open_day(&open);
+    report["engagement_ref"] = json!(unique("engagement"));
+    world.accepted(&shop, &report).await;
+    assert_eq!(world.ask(&open, &ben).await.0, StatusCode::ACCEPTED);
+    world.waited(&open, Duration::hours(1)).await;
+    assert_eq!(world.run(pool::MONEY_BACK_JOB, &open.id).await, 1);
+    assert_eq!(world.usage(&open, &ben).await["refunded_minutes"], 480);
+    assert_eq!(world.run(pool::MONEY_BACK_JOB, &open.id).await, 0);
+    world.waited(&open, Duration::days(2)).await;
+    assert_eq!(world.run(pool::MONEY_BACK_JOB, &open.id).await, 1);
+    world.dispatch_money(&open.capture_ref).await;
+    assert_eq!(world.stands(&open).await, (0, 0, 0, "refunded".to_owned()));
+    world.adds_up(&open).await;
+}
+
+/// What the money-back does not cover, each refused in words with nothing changed, and a purchase nobody
+/// has used yet, which is cancelled whole instead (FR-021).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a5_what_the_money_back_does_not_cover() {
+    let Some(world) = world().await else { return };
+    let shop = world.shop().await;
+    let (_, ana) = world.person("ana").await;
+    let (_, ben) = world.person("ben").await;
+    let (sale, _) = world.bought(&shop.handle, &ana).await;
+
+    // Somebody else's purchase answers as one that does not exist does.
+    let (status, theirs) = world.ask(&sale, &ben).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{theirs}");
+    let nowhere = Sale {
+        id: "01K0NOSUCHSALE".to_owned(),
+        ..sale.clone()
+    };
+    assert_eq!(world.ask(&nowhere, &ben).await, (status, theirs));
+
+    let refused = async |sale: &Sale, buyer: &str| -> String {
+        let (status, body) = world.ask(sale, buyer).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        code(&body).to_owned()
+    };
+    world.earlier(&sale, Duration::hours(-5)).await;
+    assert_eq!(refused(&sale, &ana).await, "cancel_instead");
+    let (status, body) = world
+        .send(
+            "POST",
+            &format!("/v1/slots/{}/cancel", sale.id),
+            Some(("x-ever-now-session", ana.clone())),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    world.dispatch_money(&sale.capture_ref).await;
+    world.adds_up(&sale).await;
+    let told = world.refunds_told(&shop).await;
+    assert_eq!(told[0]["reason"], "cancellation");
+    assert_eq!(told[0]["minutes_refunded"], 600);
+    assert_eq!(told[0]["amount_minor"], PRICE + BUYER_FEE);
+    assert_eq!(refused(&sale, &ana).await, "pool_refunded");
+
+    // FR-006: a refunded purchase was the first one all the same.
+    let (second, _) = world.bought(&shop.handle, &ana).await;
+    world.earlier(&second, Duration::hours(2)).await;
+    assert_eq!(refused(&second, &ana).await, "not_covered");
+
+    // Somebody else's first purchase is covered until its thirtieth day.
+    let (next, _) = world.bought(&shop.handle, &ben).await;
+    world.earlier(&next, Duration::hours(2)).await;
+    world.disputed(&next).await;
+    assert_eq!(refused(&next, &ben).await, "pool_frozen");
+    world.decided(&next, false).await.expect("a dismissal");
+    let usage = world.usage(&next, &ben).await;
+    assert_eq!(usage["money_back"]["state"], "available", "{usage}");
+    sqlx::query(
+        "UPDATE p_auction.pool SET created_at = created_at - INTERVAL '31 days' WHERE slot_id = $1",
+    )
+    .bind(&next.id)
+    .execute(&world.pool)
+    .await
+    .expect("a month passes");
+    assert_eq!(refused(&next, &ben).await, "not_covered");
+    world
+        .accepted(&shop, &day(&shop, &next, "2027-01-04", 600))
+        .await;
+    assert_eq!(refused(&next, &ben).await, "nothing_unused");
+
+    world.list(&shop.handle, pool::Settlement::Block).await;
+    let (block, _) = world.bought(&shop.handle, &ana).await;
+    assert_eq!(refused(&block, &ana).await, "not_a_pool");
+    assert_eq!(world.refunds_told(&shop).await.len(), 1);
+}
+
+/// A request decided while reports arrive counts every minute once: whatever order they land in, what was
+/// used and what went back are the purchase.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a5_a_report_and_the_answer_at_the_same_moment_share_no_minute() {
+    let Some(world) = world().await else { return };
+    let shop = world.shop().await;
+    let (_, buyer) = world.person("ana").await;
+    let (sale, _) = world.bought(&shop.handle, &buyer).await;
+    world.earlier(&sale, Duration::hours(2)).await;
+    assert_eq!(world.ask(&sale, &buyer).await.0, StatusCode::ACCEPTED);
+    world.waited(&sale, Duration::hours(1)).await;
+    let reports: Vec<Value> = ["2027-01-04", "2027-01-05", "2027-01-06"]
+        .map(|date| day(&shop, &sale, date, 120))
+        .to_vec();
+    let (first, second, third, _) = tokio::join!(
+        world.report(&shop, &reports[0]),
+        world.report(&shop, &reports[1]),
+        world.report(&shop, &reports[2]),
+        world.run(pool::MONEY_BACK_JOB, &sale.id),
+    );
+    let used: i32 = [first, second, third]
+        .iter()
+        .map(|(status, body)| {
+            if *status == StatusCode::ACCEPTED {
+                120
+            } else {
+                assert_eq!(code(body), "pool_refunded", "{body}");
+                0
+            }
+        })
+        .sum();
+    let (drawn, _, _, status) = world.stands(&sale).await;
+    assert_eq!((drawn, status.as_str()), (used, "refunded"));
+    world.dispatch_money(&sale.capture_ref).await;
+    world.adds_up(&sale).await;
+}
+
+/// FR-024: the workspace reads a sale's whole story, and every version it sent in the order it was taken,
+/// a page at a time.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_workspace_reads_back_its_pool_and_its_reports() {
+    let Some(world) = world().await else { return };
+    let shop = world.shop().await;
+    let (_, buyer) = world.person("ana").await;
+    let (sale, _) = world.bought(&shop.handle, &buyer).await;
+    world.earlier(&sale, Duration::hours(2)).await;
+    let first = day(&shop, &sale, "2027-01-04", 120);
+    world.accepted(&shop, &first).await;
+    world.accepted(&shop, &corrected(&first, 90)).await;
+    world
+        .accepted(&shop, &day(&shop, &sale, "2027-01-05", 60))
+        .await;
+    assert_eq!(world.ask(&sale, &buyer).await.0, StatusCode::ACCEPTED);
+    world.waited(&sale, Duration::hours(1)).await;
+    world.run(pool::MONEY_BACK_JOB, &sale.id).await;
+
+    let read = async |path: String| -> Value {
+        let (status, body) = world
+            .send(
+                "GET",
+                &path,
+                Some(("authorization", format!("Bearer {}", shop.token))),
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        body
+    };
+    let body = read(format!("/v1/seller-workspace/slots/{}", sale.id)).await;
+    let pool = &body["slot"]["pool"];
+    let pool = if pool.is_null() { &body["pool"] } else { pool };
+    assert_eq!(pool["used_minutes"], 150, "{body}");
+    assert_eq!(pool["refunded_minutes"], 450);
+    let rows = |name: &str| pool[name].as_array().expect(name).len();
+    assert_eq!(rows("reports"), 3);
+    assert_eq!(rows("slices"), 2);
+    assert_eq!(rows("reversals"), 1);
+    assert_eq!(pool["reversals"][0]["minutes"], 30);
+    assert_eq!(pool["refunds"][0]["reason"], "money_back");
+
+    let mut since = String::new();
+    let mut seen = Vec::new();
+    loop {
+        let page = read(format!(
+            "/v1/seller-workspace/usage-reports?limit=2&since={since}"
+        ))
+        .await;
+        let reports = page["usage_reports"].as_array().expect("a page").clone();
+        seen.extend(reports.iter().map(|report| {
+            (
+                report["billing_day"].as_str().unwrap().to_owned(),
+                report["version"].as_i64().unwrap(),
+                report["drawn_from"][0]["minutes"].as_i64().unwrap(),
+            )
+        }));
+        let Some(next) = page["next_since"].as_str() else {
+            break;
+        };
+        next.clone_into(&mut since);
+    }
+    let expected = [
+        ("2027-01-04", 1, 120),
+        ("2027-01-04", 2, 90),
+        ("2027-01-05", 1, 60),
+    ];
+    assert_eq!(
+        seen,
+        expected.map(|(date, version, minutes)| (date.to_owned(), version, minutes))
+    );
 }
 
 /// A7 and FR-026: the seller's hours are the hours used, never the ninety days they can be used in.
