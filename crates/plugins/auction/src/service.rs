@@ -909,6 +909,46 @@ pub async fn purchase_start(
     )
 }
 
+/// The next start a listing's public facts state (spec 042 FR-003).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StatedStart {
+    /// The start a buyer is committed to now, or `None` when no operator window is free (FR-042).
+    pub start: Option<OffsetDateTime>,
+    /// The listing's lead, when nothing is ahead of the next buyer and the start is that long after
+    /// whatever moment it is read. Such a start moves with the clock, so it is stated as a wait.
+    pub within: Option<time::Duration>,
+}
+
+/// The start the market read commits to for `listing` now, read from the functions it reads it
+/// from: the earliest lane of a fixed price, and [`crate::matching::next_starts`] for an auction.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn stated_start(
+    conn: &mut PgConnection,
+    listing: &store::ListingRow,
+    now: OffsetDateTime,
+    concurrency: i32,
+) -> Result<StatedStart> {
+    let start = if listing.is_fixed_price() {
+        purchase_start(conn, listing, now, concurrency, None, false)
+            .await?
+            .ok()
+            .map(|start| start.start)
+    } else {
+        let seller = std::slice::from_ref(&listing.seller);
+        crate::matching::next_starts(conn, seller, now)
+            .await?
+            .get(&listing.seller)
+            .and_then(|next| next.start)
+    };
+    let moves_with_the_clock = start == Some(now + listing.lead_offset);
+    Ok(StatedStart {
+        start,
+        within: moves_with_the_clock.then_some(listing.lead_offset),
+    })
+}
+
 /// Prices `offer` on `listing` as it stands, or says why it cannot be bought.
 ///
 /// # Errors
