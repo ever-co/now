@@ -35,7 +35,8 @@
  */
 
 import { utcStamp } from "../market/view";
-import type { SlotSummary } from "../server/my";
+import { boughtState } from "../pools/hours";
+import type { PurchaseSummary, SlotSummary } from "../server/my";
 import { refusalState } from "./refusal";
 
 /**
@@ -184,10 +185,13 @@ function trialState(slot: SlotSummary, side: Side, now: Date): SlotState | null 
  * is the whole answer regardless of the clock, an open gate outranks the phase (a buyer may
  * confirm an escrowed slot before it has even run), and only then does the wall clock decide.
  */
-export function purchaseState(slot: SlotSummary, now: Date): SlotState {
+export function purchaseState(slot: PurchaseSummary, now: Date): SlotState {
   const trial = trialState(slot, "buyer", now);
   if (trial) return trial;
   const base = { status: slot.status, releaseState: slot.release_state } as const;
+  // Hours used over weeks have a state of their own; a payment that was declined has none.
+  if (slot.pool && slot.release_state !== "void")
+    return { ...base, ...boughtState(slot.pool, now) };
   switch (slot.release_state) {
     case "released":
       return {

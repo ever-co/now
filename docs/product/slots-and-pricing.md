@@ -49,10 +49,28 @@ listing time, never at bid time (D47, spec 003 US1.3).
   part of it is used; unused time is not refunded, nothing is billed per minute, and there is no
   `pricing_mode` field. A per-minute rate is only a way of quoting the block's price. Checkout
   says before payment that unused time is not refunded (D89 consequence 4). A pool listing is the
-  one listing that sells prepaid minutes, drawn down by usage reports (D123).
+  one listing that sells prepaid minutes, drawn down by usage reports (D123): see
+  [Hours used over weeks](#hours-used-over-weeks-d123).
 - The displayed profile price is the **last won bid** ("current rate"), with the floor shown as
   "book now from $Y"; the D9 ratchet governs how floors move (see
   [auction-mechanics.md](auction-mechanics.md)).
+
+## Hours used over weeks (D123)
+
+A seller account of a workspace can sell its time as a **pool**: 10 hours for $290, used as the buyer needs them
+until a last day. The workspace chooses it in its console under "What a buyer gets", with 30 to 365 days to use the
+hours in, 90 when it says nothing.
+
+- It is offered on a fixed price that is paid at the sale. A listing that sells by bids, or that is paid after the
+  work, sells blocks.
+- The workspace reports the minutes of each day. Time counts in steps of 6 minutes, rounded to the nearest.
+- The checkout names the last day and says what becomes of unused hours before the buyer pays. The purchase page,
+  `/dashboard/hours?purchase=<id>`, shows the hours bought, used, returned and left, and each day's hours with the
+  seller's own words about the work.
+- How much of a purchase was used is private to its buyer and its seller. The boards count the hours used, never the
+  weeks they can be used in.
+- The buyer can cancel until the first hour is used or the start has come. After that, the unused hours of a first
+  purchase go back within 30 days: see [money-and-fees.md](money-and-fees.md).
 
 ## A minimum bid beside the standard price (D129)
 

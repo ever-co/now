@@ -15,7 +15,12 @@ import { receiptPath } from "~/checkout/receipt";
 import { ContactAddress } from "~/contact-address";
 import { type AttentionItem, attentionItems } from "~/dashboard/attention";
 import { bidViews } from "~/dashboard/bids";
-import { CANCEL_LABEL, CANCEL_NOTE, cancelState } from "~/dashboard/cancellation";
+import {
+  CANCEL_HOURS_NOTE,
+  CANCEL_LABEL,
+  CANCEL_NOTE,
+  cancelState,
+} from "~/dashboard/cancellation";
 import { feedbackClosesAt, feedbackState } from "~/dashboard/feedback";
 import { keyUsage } from "~/dashboard/key-usage";
 import { awaitsSettlement, purchaseState, type SlotState, saleState } from "~/dashboard/lifecycle";
@@ -81,6 +86,7 @@ import {
 import { isFixedPrice } from "~/market/fixed";
 import { moneyMinor, slotRange, utcStamp } from "~/market/view";
 import { chargedMinor, minorToDollars, parseDollarsToMinor } from "~/money-input";
+import { hoursHref } from "~/pools/hours";
 import { KIND_BADGE, parseKind } from "~/profile/kind";
 import { MAX_MEMBERS } from "~/profile/members";
 import { DEFAULT_NEXT, safeNext } from "~/safe-next";
@@ -94,6 +100,7 @@ import type {
   MyProfile,
   Overview,
   Position,
+  PurchaseSummary,
   RankPolicyView,
   RegisteredWebhook,
   SlotSummary,
@@ -4016,7 +4023,7 @@ function WalletPanel() {
  * pre-empted by a form this page hides on a guess. That is the honest trade at this size: the
  * control always works, and the refusal is legible.
  */
-function FeedbackBlock(props: { slot: SlotSummary; counterparty: string }) {
+function FeedbackBlock(props: { slot: PurchaseSummary; counterparty: string }) {
   const submitting = useSubmission(
     leaveFeedbackAction,
     ([form]) => form.get("slot") === props.slot.id,
@@ -4027,8 +4034,9 @@ function FeedbackBlock(props: { slot: SlotSummary; counterparty: string }) {
     <div class="dash-feedback" data-feedback={state()}>
       <Show when={state() === "early"}>
         <p class="dash-quiet" data-feedback-early>
-          When this block is over you and {props.counterparty} can review each other. Neither of you
-          sees the other's review until you have both written one.
+          {props.slot.pool ? "When your hours have ended" : "When this block is over"} you and{" "}
+          {props.counterparty} can review each other. Neither of you sees the other's review until
+          you have both written one.
         </p>
       </Show>
       <Show when={state() === "open"}>
@@ -4079,7 +4087,7 @@ function FeedbackBlock(props: { slot: SlotSummary; counterparty: string }) {
   );
 }
 
-function PurchaseRow(props: { accountId: string; slot: SlotSummary }) {
+function PurchaseRow(props: { accountId: string; slot: PurchaseSummary }) {
   const confirming = useSubmission(
     confirmSlotAction,
     ([form]) => form.get("slot") === props.slot.id,
@@ -4141,7 +4149,7 @@ function PurchaseRow(props: { accountId: string; slot: SlotSummary }) {
         </Show>
       </p>
       {/* The live meter, summarised on the buyer's side (Ever Pay spec 008 US3). */}
-      <Show when={slotIsRunning(props.slot, new Date())}>
+      <Show when={!props.slot.pool && slotIsRunning(props.slot, new Date())}>
         <SlotMeter slot={props.slot.id} side="buyer" />
       </Show>
       {/*
@@ -4151,6 +4159,10 @@ function PurchaseRow(props: { accountId: string; slot: SlotSummary }) {
       */}
       <p class="dash-note" data-purchase-detail>
         {state().detail}
+        <Show when={props.slot.pool}>
+          {" "}
+          <a href={hoursHref(props.slot.id)}>See each day's hours</a>
+        </Show>
       </p>
       {/*
         The message channel opens at settlement, and before then the buyer sees no relay box at
@@ -4192,7 +4204,7 @@ function PurchaseRow(props: { accountId: string; slot: SlotSummary }) {
               {cancelling.pending ? "Cancelling…" : CANCEL_LABEL}
             </button>
           </form>
-          <p class="dash-quiet">{CANCEL_NOTE}</p>
+          <p class="dash-quiet">{props.slot.pool ? CANCEL_HOURS_NOTE : CANCEL_NOTE}</p>
           {/*
             The API's refusal, verbatim. Its three shapes — the block has started, the sale is
             already answered, the sale paid the seller at the moment of sale — are three different
@@ -4310,7 +4322,7 @@ function PurchaseRow(props: { accountId: string; slot: SlotSummary }) {
 
 function PurchasesPanel(props: {
   accountId: string;
-  purchases: readonly SlotSummary[];
+  purchases: readonly PurchaseSummary[];
   panel: PanelPage | undefined;
   resumed: boolean;
 }) {

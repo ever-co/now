@@ -135,6 +135,10 @@ export type WorkspaceListing = {
   readonly escrow: boolean;
   readonly paused: boolean;
   readonly start_rule: "queue" | "operator_slots";
+  readonly mode: "auction" | "fixed_price";
+  /** Whether a sale is one block of time, or hours used over weeks (spec 039). */
+  readonly settlement: "block" | "pool";
+  readonly pool_validity_days: number | null;
   readonly version: string;
 };
 

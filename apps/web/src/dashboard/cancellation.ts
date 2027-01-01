@@ -26,7 +26,8 @@
  * hour after the block began.
  */
 
-import type { SlotSummary } from "~/server/my";
+import type { PurchaseSummary } from "~/server/my";
+import { canCallOff } from "../pools/hours";
 
 /** Why the control is not offered, when it is not. */
 export type CancelState =
@@ -42,7 +43,7 @@ export type CancelState =
  * them mean "do not offer", because the cost of wrongly hiding the control is that the buyer waits
  * and uses the refusal window, and the cost of wrongly showing it is a button that refuses.
  */
-export function cancelState(slot: SlotSummary, now: Date): CancelState {
+export function cancelState(slot: PurchaseSummary, now: Date): CancelState {
   // 1. Strictly before the start. Equality is expired — the same rule the API applies (FR-007),
   //    so the two cannot disagree about the instant itself.
   const starts = Date.parse(slot.start_at);
@@ -52,7 +53,11 @@ export function cancelState(slot: SlotSummary, now: Date): CancelState {
   //    are still open; anything else — released, disputed, refunded — is a decided sale.
   if (slot.release_state !== "none" && slot.release_state !== "pending") return "closed";
 
-  // 3. The escrow lane only. `release_at` is written exactly where the settle was DEFERRED to the
+  // 3. Hours used over weeks are credited to the seller as they are used, so until the first one is,
+  //    the whole payment can go back.
+  if (slot.pool) return canCallOff(slot.pool, now) ? "open" : "closed";
+
+  // 4. The escrow lane only. `release_at` is written exactly where the settle was DEFERRED to the
   //    gate, so its absence means the seller was credited at the moment of sale and cancelling
   //    would need a credit reversal that does not exist yet. The API refuses this and says so;
   //    offering the control anyway would just move where the buyer hears it.
@@ -69,6 +74,10 @@ export function cancelState(slot: SlotSummary, now: Date): CancelState {
  * whether calling off a booking costs them.
  */
 export const CANCEL_LABEL = "Cancel this booking";
+
+/** The same for hours used over weeks, which have no block to start. */
+export const CANCEL_HOURS_NOTE =
+  "Free until your hours start: you get the whole charge back, the fee included.";
 
 /** The sentence beside it. D74 §2.10 is "free before slot start, none after". */
 export const CANCEL_NOTE =

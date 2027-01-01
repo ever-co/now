@@ -67,7 +67,7 @@ export default function RefundsPage() {
 
       <h1>Refund Policy</h1>
       <p class="version-line" id="v1">
-        Version 1 (draft), 2027-01-01 · applies to now.ever.co and its subdomains
+        Version 1 (draft), 2027-01-02 · applies to now.ever.co and its subdomains
       </p>
 
       <H2 s={S.scope}>1. What this policy covers</H2>
@@ -97,7 +97,8 @@ export default function RefundsPage() {
       </p>
       <p>
         Today the control is offered on a booking bought with the paid-after-work option, whether or
-        not the seller still offers it. On any other booking, calling it off is not offered yet.
+        not the seller still offers it, and on hours to use over weeks until the first of them is
+        used. On any other booking, calling it off is not offered yet.
       </p>
 
       <H2 s={S.window}>4. The window to refuse a slot</H2>
@@ -150,6 +151,17 @@ export default function RefundsPage() {
         once you have paid, the fee is not refundable. Sections 3 to 5 do not apply to it. There is
         one exception: if the seller cancels before the trial starts, you get all of it back. A
         request that is declined, or an approval you do not pay in time, charges nothing.
+      </p>
+
+      <p>
+        <strong>
+          Hours to use over weeks are different, for your first purchase from a seller.
+        </strong>{" "}
+        Within 30 days of buying them you can have the unused ones back, with their share of the
+        buyer fee. Ask for it on the purchase in your dashboard, under <em>See each day's hours</em>
+        . The seller's last reports are waited for, an hour at most, and the hours already worked
+        stay paid. After those 30 days, or on a later purchase from the same seller, unused hours
+        are not refunded: they are paid to the seller on their last day.
       </p>
 
       <H2 s={S.costs}>7. What a refund costs you</H2>

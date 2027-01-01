@@ -182,7 +182,8 @@ async fn refunds(conn: &mut PgConnection, pool: &Pool) -> Result<Value> {
 }
 
 /// The pool of a purchase as its buyer reads it: hours bought, used, returned and left, what was done
-/// each day, and whether the unused ones can go back. `None` for a block.
+/// each day, whether the unused ones can go back, and whether a problem can be reported while they are
+/// used. `None` for a block.
 ///
 /// # Errors
 /// [`ever_now_core::EverNowError::Upstream`] on storage failure.
@@ -196,8 +197,21 @@ pub async fn for_buyer(
     };
     let mut view = held(&pool, now)?;
     view["slot_id"] = pool.slot_id.clone().into();
+    view["seller"] = pool.seller.clone().into();
     view["days"] = days(conn, &pool).await?;
+    view["can_report"] = (pool.in_use(now) && is_unanswered(conn, &pool).await?).into();
     Ok(Some(view))
+}
+
+/// Whether the buyer has said nothing yet on whether the time was given, which they can say once.
+async fn is_unanswered(conn: &mut PgConnection, pool: &Pool) -> Result<bool> {
+    sqlx::query_scalar(
+        "SELECT release_state IN ('none', 'pending') FROM p_auction.slot WHERE id = $1",
+    )
+    .bind(&pool.slot_id)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(upstream)
 }
 
 /// [`for_buyer`] without the days, for a list of purchases.

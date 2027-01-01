@@ -33,6 +33,7 @@
  */
 
 import { moneyMinor, slotRange } from "../market/view";
+import type { BoughtHours } from "../pools/hours";
 import { HANDLE } from "../reserved";
 import type { ListingView, Overview, SlotSummary } from "../server/my";
 import { profilePath, siteHost } from "../site-origin";
@@ -197,7 +198,11 @@ export function paidFor(slot: Pick<SlotSummary, "release_state">): boolean {
   return slot.release_state !== "void";
 }
 
-export function slotSeconds(slot: Pick<SlotSummary, "start_at" | "end_at">): number {
+export function slotSeconds(
+  slot: Pick<SlotSummary, "start_at" | "end_at"> & { readonly pool?: BoughtHours | null },
+): number {
+  // Hours used over weeks are the hours bought, never the weeks they can be used in.
+  if (slot.pool) return slot.pool.minutes_total * 60;
   const start = Date.parse(slot.start_at);
   const end = Date.parse(slot.end_at);
   if (Number.isNaN(start) || Number.isNaN(end) || end <= start) return 0;

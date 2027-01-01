@@ -123,6 +123,43 @@ test("a workspace opened in the console shows its accounts, and a console edit i
   expect(pulled.status).toBe(200);
   expect(((await pulled.json()) as { paused: boolean }).paused).toBe(true);
 
+  // What a buyer gets is asked about on a fixed price only, and this listing sells by bids.
+  await expect(page.getByTestId("workspace-settlement")).toHaveCount(0);
+  const fixed = await listing({
+    paused: true,
+    mode: "fixed_price",
+    list_price_minor: 6_500,
+    offers: [{ hours: 10, discount_bps: 500 }],
+  });
+  expect(fixed.ok, await fixed.clone().text()).toBe(true);
+  await page.reload();
+  await expect(editor).toContainText("sold as 60-minute blocks");
+  const choice = page.getByTestId("workspace-settlement");
+  await expect(choice.getByLabel("One block of time")).toBeChecked();
+  await choice.getByLabel("Hours to use over weeks").check();
+  await choice.getByLabel("Days the hours can be used").fill("20");
+  await choice.getByRole("button", { name: "Save what a buyer gets" }).click();
+  await expect(choice.getByRole("alert")).toContainText("from 30 to 365");
+  await choice.getByLabel("Hours to use over weeks").check();
+  await choice.getByLabel("Days the hours can be used").fill("60");
+  await choice.getByRole("button", { name: "Save what a buyer gets" }).click();
+  await expect(editor).toContainText("sold as hours to use within 60 days");
+  const sold = await fetch(`${API}/v1/seller-workspace/accounts/${account.id}/listing`, {
+    headers: { "x-ever-now-session": token, "ever-now-workspace": workspaceId ?? "" },
+  });
+  // The rest of the listing is as the API wrote it: the console changed the one thing it asked about.
+  const terms = await sold.json();
+  expect(terms.offers).toContainEqual(expect.objectContaining({ hours: 10, discount_bps: 500 }));
+  expect(terms).toMatchObject({
+    settlement: "pool",
+    pool_validity_days: 60,
+    block_minutes: 60,
+    floor_minor: 6_000,
+    mode: "fixed_price",
+    list_price_minor: 6_500,
+    paused: true,
+  });
+
   // Optional protection leaves the owner free to issue a credential on this stack.
   const credentials = page.getByTestId("workspace-credentials");
   await credentials.getByLabel("Name").fill("ever-ops");

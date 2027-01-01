@@ -84,6 +84,11 @@ import { siteUrl } from "~/site-origin";
  *
  * §3 states the one sale with no window to refuse it in and no fee to Ever Now (§2), in the words
  * `for_trial` (`crates/checkout/src/disclosures.rs`) shows before the payment.
+ *
+ * # Hours used over weeks (spec 039 FR-029)
+ *
+ * §3 states what `for_pool` shows before the payment: unused hours go back within 30 days of a first
+ * purchase, and are paid to the seller on their last day.
  */
 
 /** The page's addressable sections — the contract a table of contents reads (`~/sections`). */
@@ -104,7 +109,7 @@ export default function TermsPage() {
 
       <h1>Terms of Service</h1>
       <p class="version-line" id="v1">
-        Version 1 (draft), 2027-01-01
+        Version 1 (draft), 2027-01-02
       </p>
 
       <H2 s={S["what-ever-now-is"]}>1. What Ever Now is</H2>
@@ -161,6 +166,14 @@ export default function TermsPage() {
         the seller receives all of it. That fee is not refundable and a trial has no window to
         refuse it in, unless the seller cancels before the trial starts: then you get all of it
         back.
+      </p>
+      <p>
+        Some sellers sell hours to use over weeks. You pay for all of them once, and they can be
+        used until the day shown at the payment step. The seller reports the time worked on each
+        day, rounded to six minutes, and is paid for it part by part. Hours nobody has used by the
+        last day are paid to the seller. The unused hours of your first purchase from a seller are
+        refundable within 30 days, with their share of the buyer fee. If you report a problem while
+        you are using the hours, the seller is paid nothing more until it is settled.
       </p>
 
       <H2 s={S.disputes}>4. Disputes</H2>

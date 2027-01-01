@@ -726,7 +726,10 @@ async fn a_sale_of_hours_is_paid_once_and_pays_nobody_yet() {
 
     assert_eq!(sale.end_at - sale.start_at, Duration::days(90));
     let last_day = sale.end_at.date();
-    let line = format!("Unused hours expire on {last_day} and are paid to the seller.");
+    let line = format!(
+        "Unused hours of your first block are refundable within 30 days. Unused hours expire on \
+         {last_day} and are paid to the seller."
+    );
     assert!(shown.to_string().contains(&line), "{shown}");
     assert!(
         !shown.to_string().contains("No refunds for unused time"),
@@ -1332,7 +1335,9 @@ async fn a9_an_upheld_problem_returns_everything_that_was_not_sent() {
 
     let (status, body) = report_problem().await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(world.usage(&sale, &buyer).await["status"], "frozen");
+    let frozen = world.usage(&sale, &buyer).await;
+    assert_eq!(frozen["status"], "frozen");
+    assert_eq!(frozen["can_report"], false, "one answer is asked for once");
     world.decided(&sale, true).await.expect("a refund");
     world.dispatch_money(&sale.capture_ref).await;
 
@@ -1390,6 +1395,8 @@ async fn a5_the_unused_hours_of_a_first_purchase_go_back() {
     let before = world.usage(&sale, &buyer).await;
     assert_eq!(before["money_back"]["state"], "available", "{before}");
     assert_eq!(before["remaining_minutes"], 540);
+    assert_eq!(before["seller"], shop.handle.as_str());
+    assert_eq!(before["can_report"], true, "while the hours are used");
 
     let (status, asked) = world.ask(&sale, &buyer).await;
     assert_eq!(status, StatusCode::ACCEPTED, "{asked}");
@@ -1419,6 +1426,7 @@ async fn a5_the_unused_hours_of_a_first_purchase_go_back() {
     assert_eq!(after["refunded_minutes"], 540);
     assert_eq!(after["refunded_minor"], 26_100 + 1_305);
     assert_eq!(after["money_back"]["state"], "returned");
+    assert_eq!(after["can_report"], false, "the purchase has ended");
     assert_eq!(after["days"][0]["billing_day"], "2027-01-05");
     assert_eq!(after["days"][0]["minutes"], 300);
     assert_eq!(

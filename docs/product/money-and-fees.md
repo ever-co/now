@@ -60,6 +60,14 @@ slot, held by the processor on a fixed disbursement schedule (D1, D2).
   outbid triggers an immediate full refund, with Ever Now absorbing the processor's non-returnable
   cost. A week is paid out after the week ends; a month is paid out in weekly parts. There is no
   year block (D15).
+- **Hours used over weeks (D123, spec 039):** the buyer pays for the whole pool at the sale and nothing is
+  credited to the seller then. Each accepted usage report settles the minutes of its day, and that part is sent 24
+  hours later plus the tier's guard. The parts add up to the payment to the cent, and the seller's fee is worked out
+  per part from their month. Minutes unused at the expiry are settled to the seller. While a problem is open,
+  nothing more is settled or sent.
+- **The 30-day money-back (D123):** the unused minutes of a buyer's first pool purchase from a seller, or from the
+  seller's workspace, go back with the same share of the buyer fee. Worked minutes are never refunded by it. The
+  request waits for the last usage reports, 60 minutes at most (`EVER_NOW_REFUND_REPORT_WAIT`).
 - ⚖️ **Open (D112, open point 1):** D1's weekly parts of a month block and D89's rule against
   partial refunds do not fit together when a seller fails part way. No ruling decides which gives
   way, so this doc does not pick.

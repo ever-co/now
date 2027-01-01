@@ -478,7 +478,8 @@ mod tests {
         assert_eq!(quote["settlement"], "pool");
         assert_eq!(
             quote["block_is_what_you_bought"],
-            "Unused hours expire on 2027-04-04 and are paid to the seller."
+            "Unused hours of your first block are refundable within 30 days. Unused hours expire on \
+             2027-04-04 and are paid to the seller."
         );
         let read = frozen_purchase(Some(&quote), price, fee).unwrap();
         assert_eq!(read.settlement, sold);

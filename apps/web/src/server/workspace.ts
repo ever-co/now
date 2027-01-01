@@ -18,7 +18,7 @@
  */
 
 import { getCookie } from "@solidjs/start/http";
-
+import type { SettlementTerms } from "~/dashboard/settlement";
 import type {
   AuditRow,
   CredentialRow,
@@ -67,6 +67,8 @@ type Call = {
   readonly workspace?: string;
   readonly body?: unknown;
   readonly code?: string;
+  /** The version the write is based on: the API refuses it when somebody changed it meanwhile. */
+  readonly version?: string;
 };
 
 export async function call<T>(path: string, options: Call = {}): Promise<Outcome<T>> {
@@ -78,6 +80,7 @@ export async function call<T>(path: string, options: Call = {}): Promise<Outcome
   };
   if (options.workspace) headers["ever-now-workspace"] = options.workspace;
   if (options.code) headers["ever-now-second-factor"] = options.code;
+  if (options.version) headers["if-match"] = `"${options.version}"`;
   if (options.body !== undefined) headers["content-type"] = "application/json";
   const init: RequestInit = { method: options.method ?? "GET", headers };
   if (options.body !== undefined) init.body = JSON.stringify(options.body);
@@ -456,6 +459,27 @@ export function detachPayee(
     method: "POST",
     workspace,
     code,
+  });
+}
+
+/**
+ * Changes what a buyer of this account gets (spec 039), and nothing else of its listing: the terms the
+ * API asks for in every write are sent as they are read now, under the version they were read at.
+ */
+export async function setSettlement(
+  workspace: string,
+  account: string,
+  terms: SettlementTerms,
+): Promise<Outcome<unknown>> {
+  const path = `/v1/seller-workspace/accounts/${encodeURIComponent(account)}/listing`;
+  const listing = await call<WorkspaceListing>(path, { workspace });
+  if (!listing.ok) return listing;
+  const { block_minutes, floor_minor, currency, lead_minutes, escrow, version } = listing.value;
+  return call(path, {
+    method: "PUT",
+    workspace,
+    version,
+    body: { block_minutes, floor_minor, currency, lead_minutes, escrow, ...terms },
   });
 }
 

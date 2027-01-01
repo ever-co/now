@@ -25,6 +25,7 @@
 
 use ever_now_core::Money;
 use ever_now_plugin_auction::engine::{REFUSAL_REFUND_IS_AUTOMATIC, release_window};
+use ever_now_plugin_auction::pool;
 use time::Duration;
 
 use crate::LEGAL_VERSIONS;
@@ -256,6 +257,36 @@ pub fn for_purchase(
     disclosures
 }
 
+/// The disclosures for hours that are used as they are needed (spec 039 FR-027): a purchase's, but for
+/// what differs because the seller is paid as the hours are used. A problem can be reported from the
+/// first day, a report returns what the seller has not been sent, and `unused` says which of the
+/// unused hours come back and when the others expire.
+#[must_use]
+pub fn for_pool(
+    seller: &str,
+    length: Duration,
+    lane: Lane,
+    charged: Money,
+    unused: &str,
+) -> Disclosures {
+    let mut disclosures = for_purchase(seller, length, lane, charged, Some(unused));
+    // Its time runs for weeks, so it has the window of the longest blocks.
+    let hours = release_window(Duration::days(i64::from(*pool::VALIDITY_DAYS.start()))).whole_hours();
+    disclosures.refusal_window = Some(RefusalWindow {
+        hours,
+        text: format!(
+            "You can tell us the time was not given from the day your hours start, and up to \
+             {hours} hours after the last of them is used or expires. The seller is paid nothing \
+             more until that is answered."
+        ),
+    });
+    "The seller is paid for each day's hours after they are reported. If you tell us the time was \
+     not given and that stands, everything the seller has not been sent yet is owed back to you, \
+     with its part of the fee. What was already sent for hours worked is not refunded."
+        .clone_into(&mut disclosures.refundability);
+    disclosures
+}
+
 /// The disclosures for a trial's fee (spec 040 FR-011): `length` of `seller`'s time, charged
 /// `charged`.
 ///
@@ -350,8 +381,8 @@ pub fn for_activation(charged: Money) -> Disclosures {
     }
 }
 
-/// The disclosures for a checkout of `kind`, from what its row records. `unused` is what a purchase's
-/// frozen quote says of time nobody uses.
+/// The disclosures for a checkout of `kind`, from what its row records. `frozen` is the quote a purchase
+/// was shown: it says how the sale reaches the seller and what becomes of time nobody uses.
 #[must_use]
 pub fn for_kind(
     kind: Kind,
@@ -360,7 +391,7 @@ pub fn for_kind(
     block: Option<Duration>,
     lane: Lane,
     charged: Money,
-    unused: Option<&str>,
+    frozen: Option<&serde_json::Value>,
 ) -> Disclosures {
     match kind {
         Kind::Bid => for_bid(
@@ -371,13 +402,16 @@ pub fn for_kind(
         ),
         Kind::Claim => for_claim(tag, charged),
         Kind::Activation => for_activation(charged),
-        Kind::Purchase => for_purchase(
-            seller.unwrap_or("the seller"),
-            block.unwrap_or(Duration::hours(1)),
-            lane,
-            charged,
-            unused,
-        ),
+        Kind::Purchase => {
+            let seller = seller.unwrap_or("the seller");
+            let length = block.unwrap_or(Duration::hours(1));
+            let unused = frozen.and_then(|quote| quote["block_is_what_you_bought"].as_str());
+            let is_pool = frozen.is_some_and(|quote| quote["settlement"] == "pool");
+            match unused {
+                Some(unused) if is_pool => for_pool(seller, length, lane, charged, unused),
+                _ => for_purchase(seller, length, lane, charged, unused),
+            }
+        }
         Kind::Trial => for_trial(
             seller.unwrap_or("the seller"),
             block.unwrap_or(Duration::hours(1)),
@@ -584,32 +618,51 @@ mod tests {
         assert!(!nameless.authorisation.contains("the this"));
     }
 
-    /// `for_kind` passes the row's `tag` through untouched — the seam the defect actually lived
-    /// in. `for_claim` could be correct on its own while `for_kind` went on substituting a word
-    /// that does not fit the sentence, and this is the only test that would notice.
-    /// D89's line is the block's. Hours that expire say when, and who is paid for them, in its place.
+    /// A block and hours used over weeks are different promises: what of the unused time comes back,
+    /// when a problem can be reported, and what a report returns.
     #[test]
     fn a_purchase_says_what_becomes_of_time_nobody_uses() {
-        let charged = Money::from_minor(30_450, Currency::Usd);
-        let bought = |unused| {
+        let bought = |frozen: Option<serde_json::Value>| {
             for_kind(
                 Kind::Purchase,
                 Some("northwind"),
                 None,
                 Some(Duration::hours(10)),
                 Lane::Capture,
-                charged,
-                unused,
+                Money::from_minor(30_450, Currency::Usd),
+                frozen.as_ref(),
             )
-            .block_is_the_unit
-            .unwrap()
         };
-        let expires = "Unused hours expire on 2027-04-04 and are paid to the seller.";
-        assert!(bought(Some(expires)).ends_with(expires));
-        assert!(!bought(Some(expires)).contains("No refunds"));
-        assert!(bought(None).contains("No refunds for unused time"));
+        let line = "Unused hours of your first block are refundable within 30 days. Unused hours \
+                    expire on 2027-04-04 and are paid to the seller.";
+        let hours = bought(Some(serde_json::json!({
+            "settlement": "pool", "block_is_what_you_bought": line,
+        })));
+        assert_eq!(
+            hours.block_is_the_unit.unwrap(),
+            format!("You are buying the whole 10-hour block. {line}")
+        );
+        let window = hours.refusal_window.unwrap();
+        assert_eq!(window.hours, 24);
+        assert!(window.text.contains("from the day your hours start"));
+        assert!(!window.text.contains("cannot be used"), "{}", window.text);
+        assert!(hours.refundability.contains("has not been sent yet"));
+        assert!(!hours.refundability.contains("did not use is not refunded"));
+
+        let block = bought(Some(serde_json::json!({
+            "settlement": "block", "block_is_what_you_bought": "No refunds for unused time.",
+        })));
+        for block in [block, bought(None)] {
+            let unit = block.block_is_the_unit.unwrap();
+            assert!(unit.contains("No refunds for unused time"), "{unit}");
+            assert!(block.refusal_window.unwrap().text.contains("cannot be used"));
+            assert!(block.refundability.contains("did not use is not refunded"));
+        }
     }
 
+    /// `for_kind` passes the row's `tag` through untouched — the seam the defect actually lived
+    /// in. `for_claim` could be correct on its own while `for_kind` went on substituting a word
+    /// that does not fit the sentence, and this is the only test that would notice.
     #[test]
     fn for_kind_hands_a_claim_its_tag_or_nothing_at_all() {
         let charged = Money::from_minor(500, Currency::Usd);

@@ -85,6 +85,9 @@
   flex-basis: 100%;
   margin: 0;
 }
+.workspace .dash-links > .dash-check + .dash-check {
+  margin-top: var(--space-3);
+}
 .workspace-scopes label {
   display: flex;
   align-items: baseline;
