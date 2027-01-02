@@ -216,6 +216,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -469,6 +470,9 @@ describe("US2.3: an empty Teams board is never a blank", () => {
   });
 
   it("on a day of the archive, says no team ranked that day", async () => {
+    // The label drops the year while it is the current one, so the clock is set beside the day.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-10-20T12:00:00Z"));
     globals = { [`${DAY}:human`]: 2 };
     const { html, status } = await daily(`/daily/${DAY}?market=teams`);
     expect(status).toBe(200);
