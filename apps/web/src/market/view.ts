@@ -692,6 +692,8 @@ export type MarketRenderOptions = {
    * little, which is the only safe direction for a disclosure.
    */
   readonly discloseKind?: boolean;
+  /** Markup printed under the handle when no identity card above the panel carries it. */
+  readonly underHeading?: string;
   /**
    * Whether a session stands behind this request. Only the boolean reaches the markup: with it,
    * `market.js` asks `GET /v1/my/fees` for the buyer's own month and re-prices "You'll be charged"
@@ -846,6 +848,7 @@ export function renderMarket(
     <header class="market-head">
       ${heading}
       <p class="market-mode">${isFixedPrice(market) ? FIXED_MODE_LABEL[market.mode] : MODE_LABEL[market.mode]}${kindBadge}</p>
+      ${options.pageHeading === false ? "" : (options.underHeading ?? "")}
     </header>
     <div class="market-live">${sections.join("\n")}
     </div>

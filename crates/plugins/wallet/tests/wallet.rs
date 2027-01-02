@@ -21,7 +21,9 @@ use ever_now_db::{apply as apply_migrations, connect, core_migration_set};
 use ever_now_ledger::{NewEntry, Posting, ensure_account, post};
 use ever_now_plugin_api::MigrationSet;
 use ever_now_plugin_wallet::MIGRATIONS;
-use ever_now_plugin_wallet::store::{Refusal, set_tier, wallet, wallet_with_refusals};
+use ever_now_plugin_wallet::store::{
+    GuardedLater, Refusal, set_tier, wallet, wallet_with, wallet_with_refusals,
+};
 use sqlx::{Acquire, PgPool, Row};
 use time::{Duration, OffsetDateTime};
 
@@ -298,6 +300,7 @@ async fn a_payout_reduces_the_balance_but_never_what_was_earned() {
 /// One refused sale, settled `ago` before `now`.
 fn refusal(net_minor: i64, now: OffsetDateTime, ago: Duration) -> Refusal {
     Refusal {
+        slot_id: format!("slot-{net_minor}"),
         net_minor,
         settled_at: now - ago,
     }
@@ -496,6 +499,98 @@ fn the_wallet_and_the_ledger_agree_on_what_earned_means() {
         "the wallet's earned kinds have drifted from the ledger's — the public board and the \
          seller's own statement would now disagree about the same figure"
     );
+}
+
+/// The same pairing for a trial's fee: a kind the ledger books and the wallet does not know would be
+/// money a seller is owed and cannot see, and its payout would make their balance negative.
+#[test]
+fn the_wallet_and_the_ledger_agree_on_what_a_trial_fee_is() {
+    assert_eq!(
+        ever_now_plugin_wallet::store::TRIAL_FEE_ENTRY_KINDS,
+        ever_now_ledger::PASS_THROUGH_ENTRY_KINDS,
+    );
+}
+
+/// Credits `handle` with a trial's fee, whole, as the applier books it.
+async fn credit_trial_fee(pool: &PgPool, handle: &str, minor: i64) -> i64 {
+    let mut conn = pool.acquire().await.expect("connection");
+    let mut tx = conn.begin().await.expect("begin");
+    let seller = format!("seller:{handle}");
+    let payable = format!("payable:buyer-{handle}");
+    let amount = Money::from_minor(minor, USD);
+    for account in [&payable, &seller] {
+        ensure_account(&mut tx, account, "liability", USD.code())
+            .await
+            .expect("account");
+    }
+    let entry = NewEntry::new(
+        "money.settled_pass_through",
+        entity(),
+        vec![
+            Posting::debit(&payable, amount),
+            Posting::credit(&seller, amount).expect("negatable"),
+        ],
+    )
+    .with_reference(unique("test:trial"));
+    let posted = post(&mut tx, &entry).await.expect("post");
+    tx.commit().await.expect("commit");
+    posted.id
+}
+
+/// D124: the fee of a trial is the seller's whole, and is no price of time. It is in the balance and
+/// not in "earned", and paying it out brings the balance back to zero and no lower.
+#[tokio::test]
+async fn a_trial_fee_is_owed_to_the_seller_and_is_not_earned() {
+    let Some(pool) = pool().await else { return };
+    let handle = unique("trialfee");
+    credit_trial_fee(&pool, &handle, 900).await;
+
+    let mut conn = pool.acquire().await.expect("connection");
+    let now = OffsetDateTime::now_utc();
+    let view = wallet(&mut conn, &handle, now).await.expect("wallet");
+    assert_eq!(view.earned_minor, 0, "no board may count a trial's fee");
+    assert_eq!(view.trial_fees_minor, 900);
+    assert_eq!(view.balance_minor, 900);
+    assert_eq!(view.held_minor, 900, "credited just now, inside the guard");
+    assert_eq!(view.available_minor, 0);
+
+    transfer_returning(&pool, &handle, 900).await;
+    let paid = wallet(&mut conn, &handle, now).await.expect("wallet");
+    assert_eq!(paid.paid_out_minor, 900);
+    assert_eq!(paid.balance_minor, 0);
+}
+
+/// The fee moves counting from the trial's start (spec 040 FR-015), so a fee paid long ago for a
+/// trial still to come is not available yet, whatever the seller's tier.
+#[tokio::test]
+async fn a_trial_fee_is_held_until_the_guard_after_the_trial_starts() {
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+    let now = OffsetDateTime::now_utc();
+    for (tier, guard) in [(0_i16, 72_i64), (1, 24), (2, 0)] {
+        let handle = unique("trialheld");
+        credit_trial_fee(&pool, &handle, 900).await;
+        set_tier(&mut conn, &handle, tier, now).await.expect("tier");
+        let start = now + Duration::days(10);
+        let trial = GuardedLater {
+            amount_minor: 900,
+            settled_at: now,
+            guard_from: start,
+        };
+        let guard = Duration::hours(guard);
+        for (at, held) in [
+            (now, 900),
+            (now + Duration::days(5), 900),
+            (start + guard - Duration::minutes(1), 900),
+            (start + guard + Duration::minutes(1), 0),
+        ] {
+            let view = wallet_with(&mut conn, &handle, at, &[], &[trial])
+                .await
+                .expect("wallet");
+            assert_eq!(view.held_minor, held, "tier {tier} at {at}");
+            assert_eq!(view.available_minor, 900 - held, "tier {tier} at {at}");
+        }
+    }
 }
 
 /// A settlement, returning the entry id so it can be reversed.

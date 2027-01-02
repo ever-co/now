@@ -74,7 +74,7 @@ export default function DocsIndexPage() {
       <H2 s={S.agents} />
       <p>
         The MCP server reads the market and cannot spend your money: <code>POST /mcp</code> on the
-        same origin as the API, no credential, six tools over the same handlers the public REST
+        same origin as the API, no credential, seven tools over the same handlers the public REST
         routes call. There is no write tool on it: anything that spends goes through the HTTP API
         with an operator-issued key whose per-purchase and rolling-window caps are set before the
         key is issued. Beside it an agent can read the markdown projection of any seller's page and{" "}

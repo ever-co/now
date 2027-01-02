@@ -298,10 +298,7 @@ impl OpenRouterGateway {
         // No request to read a deadline from, so the screening deadline it has always had.
         let response = self.send(&body, REQUEST_TIMEOUT).await?;
         let status = response.status();
-        let text = response
-            .text()
-            .await
-            .map_err(|error| GatewayError::Parse(error.to_string()))?;
+        let text = read_body(response).await?;
         let parsed: serde_json::Value =
             serde_json::from_str(&text).unwrap_or_else(|_| serde_json::json!({ "raw": text }));
         Ok(serde_json::json!({ "status": status.as_u16(), "body": parsed }))
@@ -328,10 +325,7 @@ impl OpenRouterGateway {
         let body = Self::body_for(request);
         let response = self.send(&body, effective_timeout(request.timeout)).await?;
         let status = response.status();
-        let text = response
-            .text()
-            .await
-            .map_err(|error| GatewayError::Parse(error.to_string()))?;
+        let text = read_body(response).await?;
         let parsed: serde_json::Value =
             serde_json::from_str(&text).unwrap_or_else(|_| serde_json::json!({ "raw": text }));
         Ok(serde_json::json!({ "status": status.as_u16(), "body": parsed }))
@@ -360,13 +354,22 @@ impl OpenRouterGateway {
             .json(body)
             .send()
             .await
-            .map_err(|error| classify_send(&error))
+            .map_err(|error| classify_transport(&error))
     }
+}
+
+/// Reads the whole answer. One that stops part way was not unreadable: the deadline passed or the
+/// connection went, and [`GatewayError::Parse`] is kept for an answer that arrived.
+async fn read_body(response: reqwest::Response) -> Result<String, GatewayError> {
+    response
+        .text()
+        .await
+        .map_err(|error| classify_transport(&error))
 }
 
 /// Maps a transport failure onto a class. A timeout and a refused connection are different
 /// operational facts, and the alert says which.
-fn classify_send(error: &reqwest::Error) -> GatewayError {
+fn classify_transport(error: &reqwest::Error) -> GatewayError {
     if error.is_timeout() {
         GatewayError::Timeout
     } else {
@@ -563,10 +566,7 @@ impl ModelGateway for OpenRouterGateway {
             warn_refused(request.purpose, status);
             return Err(error);
         }
-        let text = response
-            .text()
-            .await
-            .map_err(|error| GatewayError::Parse(error.to_string()))?;
+        let text = read_body(response).await?;
         let parsed: serde_json::Value =
             serde_json::from_str(&text).map_err(|error| GatewayError::Parse(error.to_string()))?;
         // A 200 does not mean the model answered: OpenRouter tunnels an upstream failure as a 200

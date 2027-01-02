@@ -20,6 +20,7 @@ use ever_now_core::{Currency, Money};
 use ever_now_plugin_auction::engine::{AuctionPolicy, BidRequest};
 use ever_now_plugin_auction::fixed::{BillingMode, HourOffer, ListingMode, Offer, Pricing};
 use ever_now_plugin_auction::listing::Source;
+use ever_now_plugin_auction::pool::{self, Settlement};
 use ever_now_plugin_auction::{MANIFEST, floor, service, store};
 use serde::Deserialize;
 use sqlx::Acquire as _;
@@ -78,9 +79,24 @@ pub struct ListingBody {
     #[serde(default)]
     pub offers: Option<Vec<OfferBody>>,
     /// `team_rate` (the list price is the team's rate) or `per_member` (each member's own rate —
-    /// refused until pool settlement exists, FR-020). Absent or `null` is none.
+    /// refused until reports can be paid by member, FR-020). Absent or `null` is none.
     #[serde(default)]
     pub billing_mode: Option<String>,
+    /// Whether the listing offers a trial (spec 040). Absent keeps what is stored; `true` needs
+    /// `trial_hours` beside it.
+    #[serde(default)]
+    pub trial_offered: Option<bool>,
+    /// How many whole hours the trial lasts, 1–4.
+    #[serde(default)]
+    pub trial_hours: Option<i16>,
+    /// `block` (the seller is paid the whole sale) or `pool` (paid as the hours are used and
+    /// reported, spec 039). A pool needs a workspace, a fixed price and no escrow. Absent keeps what
+    /// is stored.
+    #[serde(default)]
+    pub settlement: Option<String>,
+    /// How many days a pool's hours can be used, 30–365; 90 when `settlement: pool` names none.
+    #[serde(default)]
+    pub pool_validity_days: Option<i32>,
 }
 
 /// One hour-block offer, as a seller writes it (spec 037 FR-006).
@@ -214,6 +230,11 @@ pub async fn market(
         // declaration, or the segment of the first board they bought onto. A machine reader
         // deciding whether to trust a species is entitled to know which.
         value["kind_source"] = serde_json::json!(resolved.source);
+    }
+    // The trial they offer (spec 040 FR-019). Absent when they offer none, so a reader that has
+    // never heard of trials reads the payload it always did.
+    if let Some(trial) = crate::trials::offered(&mut conn, &seller, &state.trial_policy).await? {
+        value["trial"] = trial;
     }
 
     Ok(Json(value))
@@ -655,6 +676,14 @@ pub async fn upsert_listing(
         .await
         .map_err(service_unavailable)?;
     upsert_listing_for(&mut tx, &seller, &body).await?;
+    crate::trials::write_offer(
+        &mut tx,
+        &seller,
+        body.trial_offered,
+        body.trial_hours,
+        &state.trial_policy,
+    )
+    .await?;
     publish_listing_change(&mut tx, &seller, before.as_ref(), Source::Console).await?;
     tx.commit().await.map_err(service_unavailable)?;
     Ok(StatusCode::NO_CONTENT)
@@ -749,9 +778,27 @@ pub(crate) async fn upsert_listing_for(
         refuse_unpriceable(stored, block, currency)?;
     }
 
+    let mode = pricing
+        .as_ref()
+        .or(existing.as_ref().map(|listing| &listing.pricing))
+        .map_or(ListingMode::Auction, |pricing| pricing.mode);
+    let settlement = settlement_of(&mut *tx, seller, body, existing.as_ref(), mode).await?;
+    // A listing that stops being a pool may become an escrow one in the same save, and the stored row
+    // is never both, not even between two statements.
+    if settlement == Settlement::Block && existing.is_some() {
+        store::set_settlement(&mut *tx, seller, settlement)
+            .await
+            .map_err(service_unavailable)?;
+    }
+
     store::upsert_listing(&mut *tx, seller, block, floor, lead, body.escrow)
         .await
         .map_err(service_unavailable)?;
+    if settlement != Settlement::Block {
+        store::set_settlement(&mut *tx, seller, settlement)
+            .await
+            .map_err(service_unavailable)?;
+    }
     if let Some(pricing) = &pricing {
         store::set_pricing(&mut *tx, seller, pricing)
             .await
@@ -770,6 +817,49 @@ pub(crate) async fn upsert_listing_for(
             .map_err(service_unavailable)?;
     }
     Ok(())
+}
+
+/// How the listing pays its seller after this write (spec 039 FR-001, FR-002): what the body says, or
+/// what is stored. A stored pool is judged again, because the same write may have turned its listing
+/// into an auction or an escrow one.
+///
+/// # Errors
+/// `422` for a settlement the listing cannot have; `503` on storage failure.
+async fn settlement_of(
+    conn: &mut sqlx::PgConnection,
+    seller: &str,
+    body: &ListingBody,
+    existing: Option<&store::ListingRow>,
+    mode: ListingMode,
+) -> Result<Settlement, (StatusCode, String)> {
+    let unprocessable = |message: &str| (StatusCode::UNPROCESSABLE_ENTITY, message.to_owned());
+    let stored = existing.map_or(Settlement::Block, |listing| listing.settlement);
+    let settlement = match body.settlement.as_deref() {
+        Some(token) => pool::parse_settlement(token.trim(), body.pool_validity_days)
+            .map_err(|refusal| unprocessable(&refusal))?,
+        None if body.pool_validity_days.is_some() => {
+            return Err(unprocessable(
+                "send `pool_validity_days` with `settlement: pool`: the two are written together",
+            ));
+        }
+        None => stored,
+    };
+    if settlement == Settlement::Block {
+        return Ok(settlement);
+    }
+    if mode != ListingMode::FixedPrice {
+        return Err(unprocessable(pool::FIXED_PRICE_ONLY));
+    }
+    if body.escrow {
+        return Err(unprocessable(pool::NOT_WITH_ESCROW));
+    }
+    let workspace = ever_now_auth::workspace::workspace_of_account(conn, seller)
+        .await
+        .map_err(service_unavailable)?;
+    if workspace.is_none() {
+        return Err(unprocessable(pool::NEEDS_WORKSPACE));
+    }
+    Ok(settlement)
 }
 
 /// The pricing a listing body writes (spec 037 FR-023): `None` when the body names no mode, which
@@ -862,8 +952,8 @@ fn refuse_unpriceable(
 }
 
 /// The billing mode, judged against the team's PUBLISHED members' rates and the settlement it
-/// needs (FR-020) — never against anybody's kind (D50 §1). "Billed per member" is refused until
-/// pool settlement exists (Feature 039), in US4.2's words.
+/// needs (FR-020) — never against anybody's kind (D50 §1). "Billed per member" is refused, in
+/// US4.2's words, until a usage report can say which member each minute was.
 ///
 /// # Errors
 /// `422` with the refusal; `503` on storage failure.
@@ -963,6 +1053,9 @@ pub async fn place_purchase(
     let concurrency = ever_now_plugin_profiles::store::concurrency(&mut conn, &seller)
         .await
         .map_err(service_unavailable)?;
+    let workspace = ever_now_auth::workspace::workspace_of_account(&mut conn, &seller)
+        .await
+        .map_err(service_unavailable)?;
 
     let mut tx = conn.begin().await.map_err(service_unavailable)?;
     // The caps (D4, D96 §2) on the price the engine will charge: the listing is locked first, so a
@@ -1004,7 +1097,10 @@ pub async fn place_purchase(
         },
         OffsetDateTime::now_utc(),
         &AuctionPolicy::defaults(),
-        concurrency,
+        service::SellerFacts {
+            concurrency,
+            workspace: workspace.as_deref(),
+        },
     )
     .await
     .map_err(|error| match error {

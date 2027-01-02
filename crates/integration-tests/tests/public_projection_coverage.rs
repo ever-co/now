@@ -32,19 +32,13 @@ use ever_now_plugin_gauzy::writer::NEEDS_CREDENTIALS as GAUZY_NEEDS_CREDENTIALS;
 use ever_now_plugin_host::EARNINGS_SETTLED;
 use ever_now_plugin_notify::relay::RELAY_MESSAGE;
 use ever_now_plugin_ranks::RANK_CLAIMED;
+use ever_now_plugin_trials::{TRIAL_APPLIED, TRIAL_APPROVED, TRIAL_DECLINED, TRIAL_EXPIRED};
 use ever_now_realtime::PublicProjection;
 use ever_now_worker::payout_events::PAYOUT_PAID;
 use ever_now_worker::refund_events::{REFUND_FAILED, REFUND_SETTLED, REFUND_STARTED};
 
-/// The trial events (spec 033 FR-017): catalogued and classified ahead of spec 040, which writes them,
-/// so there is no publisher's constant to import yet — the catalogue's own entries name them.
-fn trial_types() -> Vec<&'static str> {
-    ever_now_plugin_webhooks::catalogue::CATALOGUE
-        .iter()
-        .filter(|entry| entry.pending.is_some())
-        .map(|entry| entry.event_type)
-        .collect()
-}
+/// The trial events (spec 040): each carries an applicant's address and answers.
+const TRIAL_TYPES: [&str; 4] = [TRIAL_APPLIED, TRIAL_APPROVED, TRIAL_DECLINED, TRIAL_EXPIRED];
 
 #[test]
 fn every_published_event_type_is_classified_for_the_public_stream() {
@@ -80,7 +74,7 @@ fn every_published_event_type_is_classified_for_the_public_stream() {
         PAYOUT_PAID,
     ]
     .into_iter()
-    .chain(trial_types())
+    .chain(TRIAL_TYPES)
     {
         assert!(
             projection.classifies(event_type),
@@ -99,8 +93,8 @@ fn every_published_event_type_is_classified_for_the_public_stream() {
 
 /// The escrow gate publishes NOTHING to the public stream, and that is load-bearing.
 ///
-/// Its events carry a slot ULID, and `GET /v1/slots/{id}` is unauthenticated and names the buyer —
-/// so a public escrow payload is a join key to an account. Beyond that, a release reason states
+/// Its events carry a slot ULID, and `GET /v1/slots/{id}` answers anyone who has one — so a public
+/// escrow payload opens what one buyer paid and what became of it. Beyond that, a release reason states
 /// whether a named seller's buyer refused to confirm, which is that buyer's private conduct.
 #[test]
 fn the_escrow_gate_publishes_nothing_public() {
@@ -263,11 +257,9 @@ fn a_sale_s_version_2_additions_stay_off_the_public_stream_but_three() {
 #[test]
 fn phase_b_s_types_publish_what_fr_021_allows_and_nothing_else() {
     let projection = PublicProjection::ever_now_defaults();
-    let trials = trial_types();
-    assert_eq!(trials.len(), 4, "{trials:?}");
     for event_type in [REFUND_STARTED, REFUND_SETTLED, REFUND_FAILED, PAYOUT_PAID]
         .into_iter()
-        .chain(trials)
+        .chain(TRIAL_TYPES)
     {
         assert!(projection.classifies(event_type), "`{event_type}`");
         assert!(

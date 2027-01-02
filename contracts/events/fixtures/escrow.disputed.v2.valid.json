@@ -6,5 +6,9 @@
   "schema_version": 2,
   "seller": "cteam914245000x1",
   "slot": "01M67GCNZTJFHM4KGQ4H106ZWX",
-  "slot_id": "01M67GCNZTJFHM4KGQ4H106ZWX"
+  "slot_id": "01M67GCNZTJFHM4KGQ4H106ZWX",
+  "slot_window": {
+    "end": "2026-09-01T16:00:00Z",
+    "start": "2026-09-01T15:00:00Z"
+  }
 }

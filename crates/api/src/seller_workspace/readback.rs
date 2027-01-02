@@ -32,7 +32,7 @@ use crate::AppState;
 /// The largest page either read-back returns.
 pub const READBACK_MAX: i64 = 200;
 
-/// Paging for `GET /slots` and `GET /payouts`.
+/// Paging for `GET /slots`, `GET /payouts` and `GET /usage-reports`.
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SinceQuery {
@@ -294,6 +294,10 @@ pub async fn slot(
         None
     };
     sale["buyer_contact"] = contact.unwrap_or(serde_json::Value::Null);
+    sale["pool"] = ever_now_plugin_auction::pool::for_workspace(&mut conn, &slot_id)
+        .await
+        .map_err(service_unavailable)?
+        .unwrap_or(serde_json::Value::Null);
     Ok(Json(sale))
 }
 
@@ -327,7 +331,7 @@ pub async fn payouts(
     let mut conn = pool.acquire().await.map_err(service_unavailable)?;
     let limit = query.limit.unwrap_or(100).clamp(1, READBACK_MAX);
     let rows = sqlx::query(
-        "SELECT e.id AS entry_id, e.occurred_at, acc.id AS account_id, acc.handle,
+        "SELECT e.id AS entry_id, e.occurred_at, e.reference, acc.id AS account_id, acc.handle,
                 p.amount_minor AS net_minor, p.currency,
                 s.id AS slot_id, s.capture_ref, s.amount_minor AS gross_minor,
                 rc.state AS rail_state
@@ -356,18 +360,18 @@ pub async fn payouts(
         let account_id: String = row.try_get("account_id").map_err(service_unavailable)?;
         let net: i64 = row.try_get("net_minor").map_err(service_unavailable)?;
         let gross: Option<i64> = row.try_get("gross_minor").map_err(service_unavailable)?;
-        let line = match row
-            .try_get::<Option<String>, _>("slot_id")
-            .map_err(service_unavailable)?
-        {
-            Some(slot_id) => serde_json::json!({
+        let whole_sale: Option<String> = row.try_get("slot_id").map_err(service_unavailable)?;
+        let lines = if let Some(slot_id) = whole_sale {
+            vec![serde_json::json!({
                 "slot_id": slot_id,
                 "sale": row.try_get::<Option<String>, _>("capture_ref").map_err(service_unavailable)?,
                 "gross_minor": gross,
                 "seller_fee_minor": gross.map(|gross| gross - net),
                 "net_minor": net,
-            }),
-            None => serde_json::json!({ "slot_id": null, "net_minor": net }),
+            })]
+        } else {
+            let reference: String = row.try_get("reference").map_err(service_unavailable)?;
+            used_hours_lines(&mut conn, &reference, net).await?
         };
         transfers.push(serde_json::json!({
             "id": row.try_get::<i64, _>("entry_id").map_err(service_unavailable)?.to_string(),
@@ -390,7 +394,7 @@ pub async fn payouts(
                 .try_get::<Option<String>, _>("rail_state")
                 .map_err(service_unavailable)?
                 .unwrap_or_else(|| "pending".to_owned()),
-            "lines": [line],
+            "lines": lines,
         }));
     }
     let next = transfers
@@ -401,4 +405,43 @@ pub async fn payouts(
         "next_since": next,
         "limit": limit,
     })))
+}
+
+/// The lines of a transfer no whole sale explains: the used hours it pays for, less what it kept back
+/// for minutes a later report corrected (spec 039 FR-017). One line with no sale when it is neither.
+async fn used_hours_lines(
+    conn: &mut sqlx::PgConnection,
+    reference: &str,
+    net: i64,
+) -> Result<Vec<serde_json::Value>, Refusal> {
+    let unexplained = vec![serde_json::json!({ "slot_id": null, "net_minor": net })];
+    let Some(key) = ever_now_plugin_auction::pool::transfer_key_in(reference) else {
+        return Ok(unexplained);
+    };
+    let paid = ever_now_plugin_auction::pool::paid_by(conn, key)
+        .await
+        .map_err(service_unavailable)?;
+    let Some(paid) = paid else {
+        return Ok(unexplained);
+    };
+    let kept_back: i64 = paid.kept_back.iter().map(|kept| kept.amount_minor).sum();
+    let used = net + kept_back;
+    let mut lines = vec![serde_json::json!({
+        "slot_id": paid.slot_id,
+        "sale": paid.capture_ref,
+        "report_id": paid.report_id,
+        "minutes": paid.minutes,
+        "gross_minor": paid.price_minor,
+        "seller_fee_minor": paid.price_minor - used,
+        "net_minor": used,
+    })];
+    lines.extend(paid.kept_back.iter().map(|kept| {
+        serde_json::json!({
+            "slot_id": kept.slot_id,
+            "sale": kept.capture_ref,
+            "report_id": kept.report_id,
+            "net_minor": -kept.amount_minor,
+        })
+    }));
+    Ok(lines)
 }

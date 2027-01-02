@@ -74,6 +74,7 @@ async fn pool() -> Option<PgPool> {
         ("p_notify", ever_now_plugin_notify::MIGRATIONS),
         ("p_profiles", ever_now_plugin_profiles::MIGRATIONS),
         ("p_ranks", ever_now_plugin_ranks::MIGRATIONS),
+        ("p_trials", ever_now_plugin_trials::MIGRATIONS),
     ] {
         apply_migrations(&pool, &MigrationSet { schema, migrations })
             .await
@@ -337,6 +338,13 @@ async fn one_accounts_overview_never_carries_another_accounts_slots() {
         slot_ids(&buyer_view, "purchases").contains(&slot),
         "the buyer's own purchase is missing from their purchases panel"
     );
+    // Placed straight on the API: no checkout, so the buyer's row says there is no receipt, and the
+    // seller's says nothing about one.
+    assert_eq!(
+        buyer_view["purchases"][0].get("receipt"),
+        Some(&Value::Null)
+    );
+    assert_eq!(seller_view["sales"][0].get("receipt"), None);
     assert!(
         !slot_ids(&buyer_view, "sales").contains(&slot),
         "the buyer was shown the seller's side of the sale"
@@ -571,7 +579,7 @@ async fn the_overview_stamps_its_own_shape_and_the_moment_it_was_assembled() {
     let after = OffsetDateTime::now_utc();
 
     assert_eq!(
-        first["schema_version"], 5,
+        first["schema_version"], 6,
         "the payload does not declare its shape: {first}"
     );
     let stamp = first["as_of"].as_str().expect("as_of is a string");

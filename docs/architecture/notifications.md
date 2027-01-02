@@ -123,15 +123,17 @@ listed here instead.
 | N8 | a refund's lifecycle | payer | `money.refund_started` / `_settled` / `_failed` | **built** |
 | N9 | contact exchange (D86) | both parties | `slot.contact_exchange_ready` | **built** |
 | N10 | the block ended — the buyer's refusal window opens | both parties | `time.slot_ended` | **built** |
+| N11 | a purchased block will not happen: the buyer cancelled it, its payment was declined, or the seller cancelled a paid trial (spec 040) | both parties | `time.slot_cancelled` (`why` picks the sentence, `slot_window` names the hour) | **built**. A seller has no way to cancel a sold block that is not a trial |
 | N19 | a buyer refused a slot (D78) | seller | `escrow.disputed` | **built**, with the appeal surface stated as absent |
 | N20 | the refusal was ruled | both parties | `escrow.resolved` | **built**, both halves |
 | — | relay message (D86 §2) | the other party | `slot.relay_message` | **built** |
 | — | the Gauzy connector needs a new token (spec 041 FR-011) | the workspace's owner and admins, or the seller who connected | `gauzy.needs_credentials` (topic `gauzy/{connection}`) | **built** |
+| — | a trial was asked for (spec 040) | seller | `trial.applied` | **built** |
+| — | a trial was approved, with the time left to pay, or declined (spec 040) | applicant | `trial.approved` / `trial.declined` | **built** |
 | N1 | account created by payment | the account | `account.created_by_payment` | waiting on the event |
 | N21 | rank claim displaced | seller | `rank.*` | waiting on the event |
 | N3 | buy-now won | buyer | `slot.buy_now_won` | served by N7 here — one close event names both |
 | N6 | your bid leads | bidder | `auction.bid_leading` | not enabled: noise on every bid |
-| N11 | slot cancelled | both parties | `slot.cancelled_by_seller` | waiting on the event |
 | N12 | wallet top-up | account holder | `wallet.topup_completed` | **not a feature: Ever Now holds no stored value (D2)** |
 | N13, N15 | withdrawal initiated / payout failed | seller | `payout.*` | waiting on the events |
 | N14 | KYC state changed | seller | `kyc.state_changed` | waiting on Connect |
@@ -149,9 +151,9 @@ distinguished by `audience_role`.
 ### 5.1 The dedupe key is the FACT, chosen per event type
 
 `source_key` is whatever identifies the domain fact: the **sale** for a close, the **movement key**
-for a displacement or a refund, the **slot** for a contact exchange or a case, the **message id**
-for a relay message. Deliberately not the outbox id, and deliberately not a hash of the payload — a
-payload gains fields over time, and a hash would re-notify everybody the day one did.
+for a displacement or a refund, the **slot** for a contact exchange, a cancellation or a case, the
+**message id** for a relay message. Deliberately not the outbox id, and deliberately not a hash of
+the payload — a payload gains fields over time, and a hash would re-notify everybody the day one did.
 
 > 🛑 **Why both emit sites publish `sale`.** A source key that only one emit site sets fails
 > silently on the other: a buy-now sale with no stable identifier resolves no source key, returns
@@ -200,7 +202,8 @@ A deadline pointed at a control that does not exist is the same defect as an inp
 refuses, with a clock on it. So the mail states the ruled right, states plainly that the surface and
 the staff role for it are not built, says the 72 hours will not be held against a form that does not
 exist, and steers the seller to the one channel that IS built and IS the record a review would read
-— the relay (D86 c.5). It says "links to evidence", D87's wording, not "attach".
+— the relay (D86 c.5). It asks for links, and never to
+"attach" anything.
 
 > **D109: evidence files are allowed. Ruled, not built.** D109 lifts D87's upload ban on four
 > surfaces and only those: voice messages and file attachments in the assistant chat, dispute
@@ -214,26 +217,10 @@ exist, and steers the seller to the one channel that IS built and IS the record 
 > no staff, and no ruling defines a buyer evidence step or a no-show claim. What "resolution" means
 > for the 180 days is also open.
 >
-> **🟠 Two sentences of N19's copy are stale.** This mail is product copy, and a docs change does
-> not rewrite it. `appeal_opened` in `crates/plugins/notify/src/templates.rs` sends:
->
-> - *"Ever Now's rules give you 72 hours to contest a refusal, with links to evidence …"* followed by
->   *"Links only"*. That states as **Ever Now's rule** a links-only limit D109 does not have. The rule
->   allows evidence files beside links. What is missing is the control, not the right.
-> - *"Ever Now accepts no uploads."* That is **false**, about the product as a whole: `PUT
->   /v1/my/avatar` is mounted in `crates/api/src/lib.rs` and accepts a profile picture (D109 item 5),
->   and D109 withdrew the rule the sentence restates (D87's *"No upload surface exists anywhere in
->   the product at launch"*).
->
-> What the mail can still say truthfully is narrower: nothing files an appeal today, and no
-> evidence-file control exists. The correction is a copy change that rewrites N19 against D109. At
-> the latest it must land in the same change that ships **the next upload
-> surface of any kind**, not only an evidence-file control: chat attachments (spec 021 FR119–FR121),
-> voice (Feature 028), evidence files (spec 027) or another profile-image route. Each of those makes
-> the sentence false a second way. The template's own doc comment (*"evidence is **links**, never an
-> upload"*), the notify test that holds `!body.contains("attach")`, and that test's comment citing
-> D25 §4 as a product-wide upload ban are revised in that change, not switched off (D109 binding
-> constraint 4).
+> **N19's copy follows it.** The mail names the right and its evidence without a limit to links, says
+> there is no place to send an evidence file yet, and asks for links meanwhile. It makes no claim
+> about uploads elsewhere in the product, where a profile picture is one. The change that ships an
+> evidence-file control changes that sentence and its test in `crates/plugins/notify`.
 >
 > **Two surfaces D109 did not open stay closed.** The buyer's bid note keeps D25 §4: text and links,
 > no files. The relay (§6.4) stays text and links until it is decided.
@@ -271,7 +258,7 @@ payment that never happened.
 D86 records this as a **naming constraint, not a suggestion**: they must carry distinct names in
 code and in copy. Never "the window".
 
-### 6.3 The ULID is off the dashboard and the mail — and NOT yet off every endpoint
+### 6.3 The ULID is off the dashboard, the mail and the public slot read
 
 D86 consequence 1: an internal identifier shown to a user is a leak *whatever else is displayed
 beside it*. The sales payload is therefore projected into a shape that **has no buyer id**
@@ -286,14 +273,11 @@ D86 consequence 6: an absent handle is the **common** case — the schema leaves
 an account first lists, because a buyer needs no handle — and must render as a real state, never an
 empty link and never a fallback to the id.
 
-> 🛑 **The ruling is not closed, and this section is not a claim that it is.** D86 consequence 1
-> says the raw ULID must stop being user-visible *"under every reading of this ruling"*. The
-> surfaces above are closed. **`GET /v1/slots/{id}` still returns `buyer` as a raw account ULID to
-> an unauthenticated caller** (`crates/api/src/slots.rs`, via `service::slot_view`), and
-> `apps/web/e2e/gate-identity.spec.ts` pins that as current behaviour. It predates this work and is
-> not changed by it; it is recorded here so the heading above cannot be read as a product-wide
-> guarantee. Closing it is its own change — the endpoint feeds the release gate, so it needs a
-> projection and a caller audit, not a field deletion.
+**`GET /v1/slots/{id}` names no buyer either.** It takes no credential, so whatever it says is public.
+It keeps the seller's handle, the amount and the release gate (`service::slot_state`), and
+`apps/web/e2e/gate-identity.spec.ts` reads it as a stranger and looks for the buyer's id. A seller's own
+events still carry their buyer's account id (`contracts/events`), behind the seller's credential, which is
+why no route may take an account id in a body as proof of who is asking.
 
 ### 6.4 The relay (D86 §2)
 

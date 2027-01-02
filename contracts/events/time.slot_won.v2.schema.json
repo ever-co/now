@@ -157,7 +157,7 @@
     },
     "settlement": {
       "enum": ["block", "pool"],
-      "description": "`block` today; `pool` once minute pools exist (spec 039)."
+      "description": "How the seller is paid: `block`, when the hours sold are over; `pool`, as their use is reported (spec 039). On a trial (`trial_application_id` is set) its fee is all the seller is paid, whichever this says."
     },
     "block_hours": {
       "type": ["number", "null"],
@@ -166,21 +166,21 @@
     },
     "pool_id": {
       "type": ["string", "null"],
-      "description": "Null until minute pools (spec 039)."
+      "description": "The pool of hours this sale became, or null for a block."
     },
     "pool_minutes": {
       "type": ["integer", "null"],
       "minimum": 0,
-      "description": "Null until minute pools (spec 039)."
+      "description": "How many minutes the pool holds, or null for a block."
     },
     "expires_at": {
       "type": ["string", "null"],
       "format": "date-time",
-      "description": "Null on a block sale."
+      "description": "The pool's last day: hours unused by then are paid to the seller, except on a trial, whose unused hours expire. Null for a block."
     },
     "first_purchase": {
       "type": ["boolean", "null"],
-      "description": "Whether this is the buyer's first purchase from any account of the seller's workspace; null without a workspace."
+      "description": "Whether this is the buyer's first purchase from any account of the seller's workspace, a trial counted as one; null without a workspace."
     },
     "managed_by": {
       "type": ["string", "null"],
@@ -248,7 +248,7 @@
     },
     "trial_application_id": {
       "type": ["string", "null"],
-      "description": "Null until trial slots (spec 040)."
+      "description": "The application this sale is a trial for (spec 040); null for every other sale."
     },
     "risk": {
       "type": ["object", "null"],

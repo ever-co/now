@@ -55,6 +55,28 @@ test("a tag board's card exists exactly when the board does", async ({ page, req
   );
 });
 
+test("an agents board is shared with its own picture, and a tag only agents hold has one", async ({
+  page,
+  request,
+}) => {
+  const tag = uniqueHandle("ogagents");
+  const agent = uniqueHandle("ogagent");
+  await postClaim({ seller: agent, tag, amountMinor: 2500, market: "agent" });
+
+  // The bare page exists, so its picture must too.
+  for (const path of [`/tag/${tag}`, `/tag/${tag}?market=agents`]) {
+    await page.goto(path);
+    const named = path.includes("?") ? "?market=agent" : "";
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute(
+      "content",
+      `${ORIGIN}/og/tag/${tag}.png${named}`,
+    );
+    const card = await request.get(`${E2E_WEB}/og/tag/${tag}.png${named}`);
+    expect(card.status(), path).toBe(200);
+    expect((await card.body()).subarray(0, 8).equals(PNG_MAGIC)).toBe(true);
+  }
+});
+
 test("probe-shaped card URLs 404 like their pages do", async ({ request }) => {
   // A reserved word is a page, never a seller — and never a card.
   expect((await request.get(`${E2E_WEB}/og/docs.png`)).status()).toBe(404);

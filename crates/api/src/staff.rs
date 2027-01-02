@@ -697,7 +697,8 @@ pub async fn verify(
 
 /// POST `/v1/staff/2fa/enrol` — mint a seed and ten recovery codes, shown **once**.
 ///
-/// Nothing is effective yet: `enrolled_at` stays NULL until [`enrol_confirm`].
+/// Nothing is effective yet: `enrolled_at` stays NULL until [`enrol_confirm`]. Over a live factor the
+/// new one waits beside it, and the live one stays in force until then.
 ///
 /// # Errors
 /// `409` when a factor is already enrolled and this session has not presented it; `403` without a
@@ -746,7 +747,7 @@ pub struct ConfirmBody {
 /// POST `/v1/staff/2fa/enrol/confirm` — complete enrolment; every held grant becomes effective.
 ///
 /// The session is stamped verified from the code it just checked, rather than from whatever
-/// verification it happened to be carrying: [`begin_enrolment`] cleared those on purpose, and
+/// verification it happened to be carrying: writing the new seed cleared those on purpose, and
 /// re-inheriting one would authorise a session against a seed it has never seen.
 ///
 /// # Errors

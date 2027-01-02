@@ -18,7 +18,7 @@
 //! on real Postgres through the same calls the API and the worker make — buy-now, a bidding war, an
 //! extension, the worker's close, a lapse, the start and end jobs, a refusal and its upheld
 //! resolution, a cancellation, a confirmation, the contact exchange, a feedback reveal, a rank claim,
-//! an activation and the refund lifecycle — and validates every row it wrote against the schema the
+//! an activation, the refund lifecycle, three trial applications and a usage report — and validates every row it wrote against the schema the
 //! catalogue says is current, in STRICT mode: a field the schema does not declare fails. Then it
 //! asks the completeness check (`catalogue::unregistered`) about the same rows, and plants a type
 //! nobody catalogued to prove the check can say so.
@@ -48,11 +48,16 @@ use ever_now_db::{OutboxWriter, PgPool, apply as apply_migrations, connect, core
 use ever_now_plugin_activation::{ACCOUNT_ACTIVATED, ACTIVATED_SCHEMA_VERSION};
 use ever_now_plugin_auction::engine::{self, MARKET_SCHEMA_VERSION, SALE_SCHEMA_VERSION};
 use ever_now_plugin_auction::listing::{LISTING_SCHEMA_VERSION, LISTING_UPDATED};
+use ever_now_plugin_auction::pool::{self as pools, USAGE_ACCEPTED, USAGE_SCHEMA_VERSION};
 use ever_now_plugin_auction::{MANIFEST as AUCTION, service, settlement, store};
 use ever_now_plugin_feedback::{FEEDBACK_REVEALED, REVEALED_SCHEMA_VERSION};
 use ever_now_plugin_host::MoneyScope;
 use ever_now_plugin_payments_fake::FakeRail;
 use ever_now_plugin_ranks::{CLAIMED_SCHEMA_VERSION, RANK_CLAIMED};
+use ever_now_plugin_trials::{
+    self as trials, TRIAL_APPLIED, TRIAL_APPROVED, TRIAL_DECLINED, TRIAL_EXPIRED,
+    TRIAL_SCHEMA_VERSION,
+};
 use ever_now_plugin_webhooks::catalogue::{self, CATALOGUE};
 use ever_now_realtime::PublicProjection;
 use ever_now_test_utils::event_schema;
@@ -91,11 +96,16 @@ fn published() -> Vec<(&'static str, u32)> {
         (REFUND_FAILED, REFUND_SCHEMA_VERSION),
         (LISTING_UPDATED, LISTING_SCHEMA_VERSION),
         (PAYOUT_PAID, PAYOUT_SCHEMA_VERSION),
+        (TRIAL_APPLIED, TRIAL_SCHEMA_VERSION),
+        (TRIAL_APPROVED, TRIAL_SCHEMA_VERSION),
+        (TRIAL_DECLINED, TRIAL_SCHEMA_VERSION),
+        (TRIAL_EXPIRED, TRIAL_SCHEMA_VERSION),
+        (USAGE_ACCEPTED, USAGE_SCHEMA_VERSION),
     ]
 }
 
-/// The catalogued types nobody writes yet — their schemas are published ahead of their emitter
-/// (spec 033 FR-017: the trial events are spec 040's).
+/// The catalogued types nobody writes yet: their schemas are published ahead of their emitter
+/// (spec 033 FR-017). None today.
 fn pending() -> BTreeSet<&'static str> {
     CATALOGUE
         .iter()
@@ -135,13 +145,8 @@ fn the_catalogue_is_every_published_type_at_the_version_its_publisher_writes() {
     );
     assert_eq!(
         pending,
-        BTreeSet::from([
-            "trial.applied",
-            "trial.approved",
-            "trial.declined",
-            "trial.expired"
-        ]),
-        "only the trial events are published ahead of their emitter"
+        BTreeSet::new(),
+        "every catalogued type has its emitter"
     );
 }
 
@@ -959,6 +964,141 @@ async fn a_claim_and_an_activation(pool: &PgPool, cast: &Cast) -> String {
     fresh
 }
 
+/// Three applications to the team: one approved and never paid, one declined, one nobody decided.
+/// Filled and applied as the API's routes and the worker's timer do.
+async fn three_trials(pool: &PgPool, cast: &Cast) {
+    let now = OffsetDateTime::now_utc();
+    let policy = trials::TrialPolicy::defaults();
+    let mut conn = pool.acquire().await.expect("connection");
+    let mut tx = conn.begin().await.expect("begin");
+    let seller = trials::Seller {
+        handle: cast.team.clone(),
+        workspace_id: Some(cast.workspace.clone()),
+    };
+    let mut sent = Vec::new();
+    for buyer in [&cast.buyer, &cast.rival, &cast.third] {
+        let new = trials::NewApplication {
+            seller: seller.clone(),
+            buyer_account: buyer.clone(),
+            work_email: format!("ana@{}.example", handle("acme")),
+            answers: trials::Answers {
+                company: Some("Acme".to_owned()),
+                website: Some("https://acme.example.test".to_owned()),
+                repo_urls: vec!["https://code.example.test/app".to_owned()],
+                tools: vec!["rust".to_owned()],
+                what_they_want_to_do: "Port our billing worker.".to_owned(),
+                requested_members: None,
+            },
+            hours: 4,
+            proposed_start: Some(now),
+        };
+        let applied = trials::apply(&mut tx, &new, &policy, now)
+            .await
+            .expect("storage")
+            .expect("accepted");
+        apply_trial(&mut tx, applied.effects).await;
+        sent.push(applied.application);
+    }
+    let approved = trials::approve(
+        &mut tx,
+        &sent[0],
+        &seller,
+        trials::Grant {
+            start: trials::Start::Queue { at: now },
+            over_time: false,
+        },
+        trials::DecidedBy::WorkspaceApi,
+        &policy,
+        now,
+    )
+    .await
+    .expect("approved");
+    apply_trial(&mut tx, approved.effects).await;
+    let declined = trials::decline(
+        &mut tx,
+        &sent[1],
+        Some("We are fully booked this month."),
+        trials::DecidedBy::Console,
+        now,
+    )
+    .await
+    .expect("storage")
+    .expect("declined");
+    apply_trial(&mut tx, declined.effects).await;
+    sqlx::query(
+        "UPDATE p_trials.application
+            SET decide_by = $2, pay_by = CASE WHEN pay_by IS NULL THEN NULL ELSE $2 END
+          WHERE id = ANY($1)",
+    )
+    .bind(vec![sent[0].id.clone(), sent[2].id.clone()])
+    .bind(now - Duration::minutes(1))
+    .execute(&mut *tx)
+    .await
+    .expect("both deadlines passed");
+    for application in [&sent[0], &sent[2]] {
+        let trials::Expiry::Due(expired) = trials::expire_due(&mut tx, &application.id)
+            .await
+            .expect("storage")
+        else {
+            panic!("the deadline has passed");
+        };
+        apply_trial(&mut tx, expired.effects).await;
+    }
+    tx.commit().await.expect("commit");
+}
+
+async fn apply_trial(tx: &mut sqlx::PgConnection, effects: ever_now_plugin_api::Effects) {
+    let effects = ever_now_checkout::sale_facts::fill(tx, effects)
+        .await
+        .expect("the seller's facts");
+    ever_now_plugin_host::apply(
+        tx,
+        trials::MANIFEST.id,
+        trials::MANIFEST.capabilities,
+        &MoneyScope::launch_defaults(),
+        &effects,
+    )
+    .await
+    .expect("apply the trial's effects");
+}
+
+/// An hour the team worked beyond anything it had sold: accepted, announced, and paid nothing.
+async fn a_usage_report(pool: &PgPool, cast: &Cast) {
+    let instance = pools::Share {
+        by: pools::By::Instance,
+        name: "instance-1".to_owned(),
+        minutes: 60,
+    };
+    let report = pools::Report {
+        idempotency_key: handle("report"),
+        fingerprint: "a-body".to_owned(),
+        engagement_ref: handle("engagement"),
+        profile_handle: cast.team.clone(),
+        billing_day: time::macros::date!(2027 - 01 - 04),
+        billing_tz: "UTC".to_owned(),
+        finality: pools::Finality::Final,
+        version: 1,
+        previous_minutes: 0,
+        minutes: 60,
+        unit: pools::Unit::Instance,
+        by_instance: vec![instance],
+        by_member: Vec::new(),
+        drawn_from: Vec::new(),
+        trial_minutes: 0,
+        overage_minutes: 60,
+        work_summary: Some("Ported the billing worker.".to_owned()),
+    };
+    let mut conn = pool.acquire().await.expect("connection");
+    let mut tx = conn.begin().await.expect("begin");
+    let handles = [cast.team.clone()];
+    let taken = pools::take_report(&mut tx, &cast.workspace, &handles, &report)
+        .await
+        .expect("storage")
+        .expect("accepted");
+    apply(&mut tx, &taken.effects).await;
+    tx.commit().await.expect("commit");
+}
+
 /// Every row validates against its catalogued schema in strict mode and carries its version.
 fn validate_every_row(rows: &[(String, String, Value)]) -> BTreeMap<String, Value> {
     let mut first: BTreeMap<String, Value> = BTreeMap::new();
@@ -1025,6 +1165,8 @@ async fn every_event_the_sale_lifecycle_writes_is_catalogued_and_in_its_schema()
     let cancelled = the_agent_s_cancelled_block(&pool, &cast).await;
     let confirmed = the_confirmed_block(&pool, &cast).await;
     let fresh = a_claim_and_an_activation(&pool, &cast).await;
+    three_trials(&pool, &cast).await;
+    a_usage_report(&pool, &cast).await;
 
     let topics: Vec<String> = vec![
         format!("seller/{}", cast.team),
@@ -1040,7 +1182,7 @@ async fn every_event_the_sale_lifecycle_writes_is_catalogued_and_in_its_schema()
     record(&first);
 
     // The run reached every catalogued type it can — or the validation above proved less than it
-    // says. The types pending their emitter (the trial events) cannot be written yet.
+    // says. A type pending its emitter cannot be written yet.
     let seen: BTreeSet<&str> = first.keys().map(String::as_str).collect();
     let all: BTreeSet<&str> = CATALOGUE
         .iter()
@@ -1060,7 +1202,41 @@ async fn every_event_the_sale_lifecycle_writes_is_catalogued_and_in_its_schema()
         &cancelled,
         &confirmed,
     );
+    assert_the_trials(&written, &cast);
     assert_complete(&pool, &start, &topics, &cast).await;
+}
+
+/// The trial events name the seller with the same facts a sale does, and an expiry says why.
+fn assert_the_trials(written: &[(String, String, Value)], cast: &Cast) {
+    let of = |event_type: &str| -> Vec<&Value> {
+        written
+            .iter()
+            .filter(|(_, kind, _)| kind == event_type)
+            .map(|(_, _, data)| data)
+            .collect()
+    };
+    let applied = of(TRIAL_APPLIED);
+    assert_eq!(applied.len(), 3, "{applied:?}");
+    assert_eq!(applied[0]["workspace_id"], json!(cast.workspace));
+    assert_eq!(applied[0]["kind"], "team");
+    assert_eq!(applied[0]["provider_ref"], "provider-ref-1");
+    assert_eq!(applied[0]["ever_ops_link"]["ref"], "team-ref-1");
+    assert_eq!(applied[0]["fee"], Value::Null, "nothing is frozen yet");
+    let approved = of(TRIAL_APPROVED);
+    assert_eq!(approved.len(), 1, "{approved:?}");
+    assert_eq!(approved[0]["fee"]["amount_minor"], 900);
+    assert_eq!(approved[0]["decided_by"], "workspace_api");
+    let declined = of(TRIAL_DECLINED);
+    assert_eq!(declined.len(), 1, "{declined:?}");
+    assert_eq!(declined[0]["reason"], "We are fully booked this month.");
+    let reasons: BTreeSet<&str> = of(TRIAL_EXPIRED)
+        .iter()
+        .filter_map(|data| data["reason"].as_str())
+        .collect();
+    assert_eq!(
+        reasons,
+        BTreeSet::from(["not decided in time", "not paid in time"])
+    );
 }
 
 /// A2 for the auction lane and the composed facts on both lanes; FR-012's control.

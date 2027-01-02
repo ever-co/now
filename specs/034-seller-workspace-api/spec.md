@@ -393,7 +393,7 @@ the control that succeeds — or, for the buy side, by an ordinary buyer session
   most 1,000 accounts per workspace; other writes 600 per minute; `429` with `Retry-After`.
 - **FR-022** Every action exists once in the action layer and is exposed on the console (session) and the
   API (credential). MCP today carries public read tools only (`get_profile`, `get_tag_ranking`,
-  `search_tags`, `get_current_auction`, `get_platform_stats`, `get_share_kit` in `crates/api/src/mcp.rs`)
+  `search_tags`, `get_current_auction`, `get_platform_stats`, `get_share_kit`, `get_sellers` in `crates/api/src/mcp.rs`)
   and no seller write; this feature adds no MCP write tool and leaves MCP exposure of workspace actions to
   spec 011's action authority (constitution IX, OP-034-11). The assistant performs none of them (D108's
   closed list does not include them).

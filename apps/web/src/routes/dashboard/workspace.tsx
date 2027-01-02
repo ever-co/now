@@ -19,6 +19,14 @@ import { waitingPageHref, waitingPageOf } from "~/dashboard/gauzy";
 import { GauzyPanel } from "~/dashboard/gauzy-panel";
 import { PAYOUT_COUNTRIES } from "~/dashboard/payout-countries";
 import {
+  canSellHours,
+  parseSettlement,
+  SETTLEMENT_CHOICES,
+  SETTLEMENT_FIELDS,
+  settlementLine,
+  VALIDITY_DAYS,
+} from "~/dashboard/settlement";
+import {
   isTakeover,
   parseWindows,
   pausedAccounts,
@@ -33,6 +41,7 @@ import {
 } from "~/dashboard/workspace";
 import { WorkspaceAccounts } from "~/dashboard/workspace-accounts";
 import { WorkspaceTable } from "~/dashboard/workspace-table";
+import { TrialRequests } from "~/trials/received";
 import "./dashboard.css";
 import "./workspace.css";
 
@@ -213,6 +222,17 @@ const routeAction = action(async (form: FormData) => {
   return routeAccount(field(form, "w"), field(form, "account"), field(form, "payee"));
 }, "workspace-route");
 
+const settlementAction = action(async (form: FormData) => {
+  "use server";
+  const { setSettlement } = await import("~/server/workspace");
+  const parsed = parseSettlement(
+    field(form, SETTLEMENT_FIELDS.settlement),
+    field(form, SETTLEMENT_FIELDS.days),
+  );
+  if (!parsed.ok) return parsed;
+  return setSettlement(field(form, "w"), field(form, "account"), parsed.terms);
+}, "workspace-settlement");
+
 const stateAction = action(async (form: FormData) => {
   "use server";
   const { setAccountState } = await import("~/server/workspace");
@@ -265,6 +285,15 @@ export default function DashboardWorkspace() {
    * Owners and admins act on the Gauzy feed; a member reads it (FR-003). A suspended workspace's
    * feed is read, not changed — the API refuses the write either way, with its own sentence.
    */
+  const trialsBefore = () => {
+    const before = params.trials_before;
+    return typeof before === "string" ? before : undefined;
+  };
+  const trialsPageHref = (before: string | null) => {
+    const query = new URLSearchParams({ w: chosen() ?? "" });
+    if (before) query.set("trials_before", before);
+    return `?${query}#trial-requests`;
+  };
   const canWrite = () => {
     const overview = desk()?.overview;
     const role = overview?.caller.role;
@@ -350,6 +379,7 @@ export default function DashboardWorkspace() {
   const attached = useSubmission(attachAction);
   const detached = useSubmission(detachAction);
   const routed = useSubmission(routeAction);
+  const settled = useSubmission(settlementAction);
   const stated = useSubmission(stateAction);
   const pushed = useSubmission(windowsAction);
 
@@ -633,7 +663,7 @@ export default function DashboardWorkspace() {
                   <Show when={account()?.listing}>
                     {(listing) => (
                       <p class="dash-note">
-                        {listing().block_minutes}-minute blocks · starts{" "}
+                        {settlementLine(listing())} · starts{" "}
                         {listing().start_rule === "operator_slots"
                           ? "in your operator windows"
                           : "after the slots already sold"}
@@ -692,6 +722,58 @@ export default function DashboardWorkspace() {
                         </button>
                         <Refusal result={stated.result} />
                       </form>
+                    </Show>
+                    <Show when={account()?.listing}>
+                      {(listing) => (
+                        <Show when={canSellHours(listing())}>
+                          <form
+                            action={settlementAction}
+                            method="post"
+                            class="dash-form"
+                            data-testid="workspace-settlement"
+                          >
+                            <input type="hidden" name="w" value={chosen() ?? ""} />
+                            <input type="hidden" name="account" value={row().id} />
+                            <fieldset class="dash-links">
+                              <legend>What a buyer gets</legend>
+                              <For each={SETTLEMENT_CHOICES}>
+                                {(choice) => (
+                                  <label class="dash-check">
+                                    <input
+                                      type="radio"
+                                      name={SETTLEMENT_FIELDS.settlement}
+                                      value={choice.value}
+                                      checked={listing().settlement === choice.value}
+                                    />
+                                    <span class="dash-check-text">
+                                      {choice.label}
+                                      <small class="field-hint">{choice.sentence}</small>
+                                    </span>
+                                  </label>
+                                )}
+                              </For>
+                            </fieldset>
+                            <label>
+                              Days the hours can be used, from {VALIDITY_DAYS.shortest} to{" "}
+                              {VALIDITY_DAYS.longest}
+                              <input
+                                class="input"
+                                name={SETTLEMENT_FIELDS.days}
+                                inputmode="numeric"
+                                autocomplete="off"
+                                value={listing().pool_validity_days ?? VALIDITY_DAYS.usual}
+                              />
+                            </label>
+                            <p class="dash-note">
+                              A change holds for the next sale. Hours already sold keep their terms.
+                            </p>
+                            <button type="submit" disabled={settled.pending}>
+                              Save what a buyer gets
+                            </button>
+                            <Refusal result={settled.result} />
+                          </form>
+                        </Show>
+                      )}
                     </Show>
                     <Show
                       when={account()?.windows}
@@ -971,6 +1053,19 @@ export default function DashboardWorkspace() {
                 </form>
               </Show>
             </section>
+
+            {/* Applications carry people's addresses, so the API shows them to owners and admins. */}
+            <Show when={canReadManagement() && chosen()}>
+              {(workspace) => (
+                <TrialRequests
+                  desk={{ kind: "workspace", id: workspace() }}
+                  offered={false}
+                  canWrite={canWrite()}
+                  before={trialsBefore()}
+                  pageHref={trialsPageHref}
+                />
+              )}
+            </Show>
 
             <section class="dash-panel" data-testid="workspace-sales">
               <h2>Sales</h2>

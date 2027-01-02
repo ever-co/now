@@ -721,6 +721,9 @@ pub struct PurchaseTerms {
     pub operator_start: bool,
     /// How a team's list price is meant, for the sale event (FR-013).
     pub billing_mode: Option<crate::fixed::BillingMode>,
+    /// The pool the sale becomes, on a listing paid out as its hours are used (spec 039; D123).
+    /// `None` is a block: settled whole, as below.
+    pub pool: Option<crate::pool::Terms>,
 }
 
 /// A purchase of one offer, as the service hands it to [`decide_purchase`].
@@ -748,10 +751,24 @@ fn purchase_key(idempotency_key: &str, purpose: &str) -> String {
     format!("purchase:{idempotency_key}:{purpose}")
 }
 
+/// The caller's idempotency key a fixed-price sale's capture was minted from — the inverse of
+/// [`purchase_key`], as [`bid_key_of`] is [`caller_key`]'s.
+#[must_use]
+pub fn purchase_key_of(money_ref: &str) -> Option<&str> {
+    let key = money_ref
+        .strip_prefix("purchase:")?
+        .strip_suffix(":capture")?;
+    (!key.is_empty()).then_some(key)
+}
+
 /// Decides a fixed-price purchase (spec 037 FR-013, FR-014): ONE capture of the quoted total and
 /// ONE block sale, settled and transferred exactly as a buy-now is (D01, D40, D92) — no new money
 /// command. Unlike [`decide_buy_now`] it opens no next round (FR-005) and schedules no close job:
 /// a fixed-price listing has no auction to close.
+///
+/// On a pool listing (D123) the capture is the same and nothing is settled here: usage reports do it
+/// part by part, and the pool's expiry does the rest. The slot then runs to the last day the hours can
+/// be used.
 ///
 /// # Errors
 /// [`EverNowError::Money`] on arithmetic overflow or a frozen fee outside the schedule — never on a
@@ -773,9 +790,13 @@ pub fn decide_purchase(
     }
     let charged = policy.charged_with(price, request.buyer_fee)?;
     let length = request.offer.length;
+    let valid_for = terms
+        .pool
+        .as_ref()
+        .map_or(length, |pool| Duration::days(i64::from(pool.validity_days)));
     let slot = SlotCommitment {
         start: terms.start,
-        end: terms.start + length,
+        end: terms.start + valid_for,
     };
 
     let capture_key = purchase_key(&request.idempotency_key, "capture");
@@ -788,7 +809,9 @@ pub fn decide_purchase(
     });
     // The refusal window is sized by what was bought: ten hours is a day-sized block (D79).
     let window_close = slot.end + release_window(length);
-    let release_at = if terms.escrow {
+    let release_at = if terms.pool.is_some() {
+        None
+    } else if terms.escrow {
         Some(window_close)
     } else {
         effects = effects
@@ -820,6 +843,9 @@ pub fn decide_purchase(
         },
     });
     fixed_price_facts(&mut data, &request.offer, terms.billing_mode);
+    if let Some(pool) = &terms.pool {
+        pool_facts(&mut data, pool, length, slot.end);
+    }
     effects = effects
         .event(PendingEvent::new(
             format!("seller/{}", terms.seller),
@@ -846,6 +872,19 @@ pub fn decide_purchase(
     })
 }
 
+/// `time.slot_won` version 2's pool fields (spec 033 FR-005, filled by spec 039 FR-003).
+pub(crate) fn pool_facts(
+    data: &mut serde_json::Value,
+    pool: &crate::pool::Terms,
+    length: Duration,
+    expires_at: OffsetDateTime,
+) {
+    data["settlement"] = serde_json::json!("pool");
+    data["pool_id"] = serde_json::json!(pool.id);
+    data["pool_minutes"] = serde_json::json!(length.whole_minutes());
+    data["expires_at"] = serde_json::json!(wire(expires_at));
+}
+
 /// `time.slot_won` version 2's fixed-price fields (spec 033 FR-005, filled by spec 037 FR-013):
 /// the list price and discount the price came from, the hours bought and the billing mode. An
 /// auction sale leaves all four `null`.
@@ -862,7 +901,7 @@ fn fixed_price_facts(
 
 /// A length in hours as a JSON number: an integer for whole hours, else to four decimals — a
 /// duration, not money, carried at the precision a rate is quoted to.
-fn block_hours(length: Duration) -> serde_json::Value {
+pub(crate) fn block_hours(length: Duration) -> serde_json::Value {
     let minutes = length.whole_minutes();
     if minutes % 60 == 0 {
         return serde_json::json!(minutes / 60);
@@ -1243,6 +1282,18 @@ pub struct PendingRelease {
     pub charged: Money,
     /// The capture the deferred settle or the refund names.
     pub capture_ref: String,
+    /// When the sold block starts.
+    pub start_at: OffsetDateTime,
+    /// When it ends.
+    pub end_at: OffsetDateTime,
+}
+
+impl PendingRelease {
+    /// The sold block as the events about it carry it. A mail names the block by this: the slot's id
+    /// says nothing to the two people it is about.
+    pub(crate) fn window(&self) -> serde_json::Value {
+        serde_json::json!({ "start": wire(self.start_at), "end": wire(self.end_at) })
+    }
 }
 
 /// The transfer job for one sale, due no earlier than the refusal window's close.
@@ -1255,7 +1306,7 @@ pub struct PendingRelease {
 /// Addressed by capture reference, like the release and transfer jobs: it is the sale's identity,
 /// it survives a replayed purchase as the SAME sale, and it is what the notification fan-out
 /// dedupes on. A payload naming the slot id would need a second lookup to find the same row.
-fn ended_job(capture_ref: &str, ends: OffsetDateTime) -> JobSpec {
+pub(crate) fn ended_job(capture_ref: &str, ends: OffsetDateTime) -> JobSpec {
     JobSpec::at(
         ENDED_JOB,
         serde_json::json!({ "capture_ref": capture_ref }),
@@ -1296,7 +1347,7 @@ fn close_sale_event(
 }
 
 /// The job that announces a block's start, due at the start itself — [`ended_job`]'s twin.
-fn started_job(capture_ref: &str, starts: OffsetDateTime) -> JobSpec {
+pub(crate) fn started_job(capture_ref: &str, starts: OffsetDateTime) -> JobSpec {
     JobSpec::at(
         STARTED_JOB,
         serde_json::json!({ "capture_ref": capture_ref }),
@@ -1306,17 +1357,17 @@ fn started_job(capture_ref: &str, starts: OffsetDateTime) -> JobSpec {
 
 /// One sale, as [`slot_won_data`] publishes it — grouped because half of these are money and two
 /// transposed amounts would still compile.
-struct SoldFacts<'a> {
-    sale: &'a str,
-    auction: Option<&'a str>,
-    seller: &'a str,
-    buyer: &'a str,
-    amount: Money,
-    charged: Money,
-    escrow: bool,
-    slot: SlotCommitment,
-    sale_type: &'static str,
-    starts_kind: &'static str,
+pub(crate) struct SoldFacts<'a> {
+    pub(crate) sale: &'a str,
+    pub(crate) auction: Option<&'a str>,
+    pub(crate) seller: &'a str,
+    pub(crate) buyer: &'a str,
+    pub(crate) amount: Money,
+    pub(crate) charged: Money,
+    pub(crate) escrow: bool,
+    pub(crate) slot: SlotCommitment,
+    pub(crate) sale_type: &'static str,
+    pub(crate) starts_kind: &'static str,
 }
 
 /// The `time.slot_won` payload this plugin owns, schema version 2 (spec 033 FR-005).
@@ -1346,7 +1397,7 @@ struct SoldFacts<'a> {
 /// is composed — so both are `null` at sale on both lanes, and the settlement and payout lines carry
 /// them. The rest are fields whose owners are not built yet: present and `null`,
 /// so a consumer can write its handler against the whole shape today.
-fn slot_won_data(facts: &SoldFacts<'_>) -> serde_json::Value {
+pub(crate) fn slot_won_data(facts: &SoldFacts<'_>) -> serde_json::Value {
     let mut data = serde_json::json!({
         "schema_version": SALE_SCHEMA_VERSION,
         "sale": facts.sale,
@@ -1438,6 +1489,7 @@ pub fn decide_dispute(pending: &PendingRelease) -> Effects {
             "sale": pending.capture_ref,
             "charged_minor": pending.charged.minor(),
             "currency": pending.charged.currency().code(),
+            "slot_window": pending.window(),
         }),
     ))
 }
@@ -1490,6 +1542,29 @@ pub fn decide_slot_ended(
             "refusal_closes": wire(refusal_closes),
         }),
     ))
+}
+
+/// Says on the end of a sale how many minutes it held: those of bought hours ran over weeks, so its
+/// window is not the time that was given (spec 039).
+#[must_use]
+pub(crate) fn with_pool_minutes(effects: &Effects, minutes: i32) -> Effects {
+    with_fact(effects, "pool_minutes", &serde_json::json!(minutes))
+}
+
+/// The same effects, with `key` on the body of each event among them.
+pub(crate) fn with_fact(effects: &Effects, key: &str, value: &serde_json::Value) -> Effects {
+    effects
+        .as_slice()
+        .iter()
+        .cloned()
+        .map(|effect| match effect {
+            ever_now_plugin_api::Effect::Event(mut event) => {
+                event.data[key] = value.clone();
+                ever_now_plugin_api::Effect::Event(event)
+            }
+            other => other,
+        })
+        .collect()
 }
 
 fn transfer_job(seller: &str, capture_ref: &str, window_close: OffsetDateTime) -> JobSpec {
@@ -1554,13 +1629,18 @@ fn resolution_refund_key(pending: &PendingRelease) -> String {
 const DISPUTE_REFUND: &str = ":dispute-refund";
 /// What [`cancellation_refund_key`] appends to the slot id.
 const CANCEL_REFUND: &str = ":buyer-cancel-refund";
+/// What a money-back's key appends to the slot id.
+const MONEY_BACK_REFUND: &str = ":money-back-refund";
+/// What [`seller_cancellation_refund_key`] appends to the slot id.
+const SELLER_CANCEL_REFUND: &str = ":seller-cancel-refund";
 
 /// Why a refund returns the money of a SOLD slot — the refunds a seller is told of (spec 033
 /// FR-013). A refund of money that never bought a slot (a displaced leader's charge, a refused
 /// prepaid payment) has no reason here, because it has no seller to tell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SaleRefund {
-    /// The buyer cancelled before the block started (D74 §2.10).
+    /// The sale was called off before it started: by the buyer (D74 §2.10), or a trial by its
+    /// seller (spec 040 FR-016).
     Cancellation,
     /// The buyer's refusal refunded the charge by itself (D76). Not built: a refusal today
     /// freezes the gate and its resolution books the refund as [`Self::DisputeUpheld`] — see
@@ -1569,7 +1649,7 @@ pub enum SaleRefund {
     Refusal,
     /// The buyer's refusal was upheld and the whole charge refunded.
     DisputeUpheld,
-    /// A pool's unused minutes returned (Feature 039). Not built.
+    /// A pool's unused minutes returned to the buyer who asked for them in time (spec 039 FR-020).
     MoneyBack,
 }
 
@@ -1597,18 +1677,48 @@ impl SaleRefund {
 /// the slot row is the fact.
 #[must_use]
 pub fn sale_refund(idempotency_key: &str) -> Option<(&str, SaleRefund)> {
+    let key = without_count(idempotency_key);
     [
         (CANCEL_REFUND, SaleRefund::Cancellation),
+        (SELLER_CANCEL_REFUND, SaleRefund::Cancellation),
         (DISPUTE_REFUND, SaleRefund::DisputeUpheld),
+        (MONEY_BACK_REFUND, SaleRefund::MoneyBack),
     ]
     .into_iter()
     .find_map(|(suffix, reason)| {
-        idempotency_key
-            .strip_suffix(suffix)
+        key.strip_suffix(suffix)
             // A slot id is a ULID: never empty, never a `:`. Every bid-derived key starts `bid:`.
             .filter(|slot| !slot.is_empty() && !slot.contains(':'))
             .map(|slot| (slot, reason))
     })
+}
+
+/// The key a pool's refund is booked under: what [`sale_refund`] reads back. `times` is how many returns
+/// of the same kind came before it, which only a money-back can have: a day its seller had not closed
+/// yet is answered after the rest.
+pub(crate) fn refund_key(slot_id: &str, reason: SaleRefund, times: i64) -> String {
+    let suffix = match reason {
+        SaleRefund::Cancellation => CANCEL_REFUND,
+        SaleRefund::Refusal | SaleRefund::DisputeUpheld => DISPUTE_REFUND,
+        SaleRefund::MoneyBack => MONEY_BACK_REFUND,
+    };
+    if times == 0 {
+        format!("{slot_id}{suffix}")
+    } else {
+        format!("{slot_id}{suffix}-{}", times + 1)
+    }
+}
+
+/// The key of the first money-back behind the key of a later one; any other key as it is.
+fn without_count(key: &str) -> &str {
+    match key.rsplit_once('-') {
+        Some((first, count))
+            if first.ends_with(MONEY_BACK_REFUND) && count.parse::<u32>().is_ok() =>
+        {
+            first
+        }
+        _ => key,
+    }
 }
 
 /// The key the buyer's pre-start cancellation refunds under.
@@ -1626,6 +1736,12 @@ pub fn sale_refund(idempotency_key: &str) -> Option<(&str, SaleRefund)> {
 /// so there is no instant at which both are admissible for the same slot.
 fn cancellation_refund_key(pending: &PendingRelease) -> String {
     format!("{}{CANCEL_REFUND}", pending.slot_id)
+}
+
+/// The key a seller's cancellation of a trial refunds under: another cause, so another key, for the
+/// reason [`cancellation_refund_key`] gives.
+pub(crate) fn seller_cancellation_refund_key(pending: &PendingRelease) -> String {
+    format!("{}{SELLER_CANCEL_REFUND}", pending.slot_id)
 }
 
 /// Where that refund's movement will be found, for a surface that wants to say where the money is.
@@ -1661,9 +1777,14 @@ pub fn cancellation_refund_money(pending: &PendingRelease) -> DisplacedMoney {
 /// Both parties need it, so it names both, and it carries `movement_key` for the same reason the
 /// upheld branch does: the fan-out reads where the refund actually is from the movement, because
 /// the ruling is a decision about the record and where the money stands belongs to the rail
-/// (D97 §2, D76 c.3).
+/// (D97 §2, D76 c.3). `slot_window` names the hour that will not happen, for the mail to both sides
+/// (catalogue N11): a slot id tells a person nothing.
 #[must_use]
-pub fn decide_buyer_cancellation(pending: &PendingRelease) -> Effects {
+pub fn decide_buyer_cancellation(
+    pending: &PendingRelease,
+    started: OffsetDateTime,
+    ended: OffsetDateTime,
+) -> Effects {
     Effects::none()
         .money(MoneyCommand::Refund {
             capture_id: pending.capture_ref.clone(),
@@ -1685,6 +1806,7 @@ pub fn decide_buyer_cancellation(pending: &PendingRelease) -> Effects {
                 "outcome": "cancelled",
                 "why": "buyer_cancelled",
                 "movement_key": cancellation_refund_money(pending).movement_key(),
+                "slot_window": { "start": wire(started), "end": wire(ended) },
             }),
         ))
 }
@@ -1701,7 +1823,11 @@ pub fn decide_buyer_cancellation(pending: &PendingRelease) -> Effects {
 /// names its refund: the movement whose position says where the money is, which here is "it never
 /// left the buyer" (`failed`).
 #[must_use]
-pub fn decide_capture_declined(pending: &PendingRelease) -> Effects {
+pub fn decide_capture_declined(
+    pending: &PendingRelease,
+    started: OffsetDateTime,
+    ended: OffsetDateTime,
+) -> Effects {
     Effects::none().event(PendingEvent::new(
         format!("seller/{}", pending.seller),
         SLOT_CANCELLED,
@@ -1716,6 +1842,7 @@ pub fn decide_capture_declined(pending: &PendingRelease) -> Effects {
             "outcome": "cancelled",
             "why": "capture_declined",
             "movement_key": capture_movement_key(&pending.capture_ref),
+            "slot_window": { "start": wire(started), "end": wire(ended) },
         }),
     ))
 }
@@ -1749,6 +1876,7 @@ pub fn decide_dismissal_after_sale_settle(pending: &PendingRelease) -> Effects {
                 "charged_minor": pending.charged.minor(),
                 "currency": pending.charged.currency().code(),
                 "outcome": "released",
+                "slot_window": pending.window(),
             }),
         ))
 }
@@ -1773,22 +1901,7 @@ pub fn decide_dismissal_after_sale_settle(pending: &PendingRelease) -> Effects {
 /// movement's position from.
 #[must_use]
 pub fn decide_resolution(pending: &PendingRelease, upheld: bool) -> Effects {
-    let mut resolved = serde_json::json!({
-        "schema_version": SALE_SCHEMA_VERSION,
-        "slot": pending.slot_id,
-        "slot_id": pending.slot_id,
-        "seller": pending.seller,
-        "buyer": pending.buyer,
-        "charged_minor": pending.charged.minor(),
-        "currency": pending.charged.currency().code(),
-        "outcome": if upheld { "refunded" } else { "released" },
-    });
     if upheld {
-        // Only the upheld branch returns money to the buyer, so only it has a movement to point
-        // at. The dismissed branch deliberately carries none: a key that found no row would render
-        // as "the refund has not been sent yet" about a refund nobody owes.
-        resolved["movement_key"] =
-            serde_json::Value::String(resolution_refund_money(pending).movement_key());
         Effects::none()
             .money(MoneyCommand::Refund {
                 capture_id: pending.capture_ref.clone(),
@@ -1796,12 +1909,19 @@ pub fn decide_resolution(pending: &PendingRelease, upheld: bool) -> Effects {
                 amount: pending.charged,
                 idempotency_key: resolution_refund_key(pending),
             })
-            .event(PendingEvent::new(
-                format!("seller/{}", pending.seller),
-                ESCROW_RESOLVED,
-                resolved,
-            ))
+            .event(upheld_event(pending, pending.charged))
     } else {
+        let resolved = serde_json::json!({
+            "schema_version": SALE_SCHEMA_VERSION,
+            "slot": pending.slot_id,
+            "slot_id": pending.slot_id,
+            "seller": pending.seller,
+            "buyer": pending.buyer,
+            "charged_minor": pending.charged.minor(),
+            "currency": pending.charged.currency().code(),
+            "outcome": "released",
+            "slot_window": pending.window(),
+        });
         // A dismissed dispute is a release with its own audit trail.
         decide_release(pending, "dispute dismissed").with(ever_now_plugin_api::Effect::Event(
             PendingEvent::new(
@@ -1811,6 +1931,33 @@ pub fn decide_resolution(pending: &PendingRelease, upheld: bool) -> Effects {
             ),
         ))
     }
+}
+
+/// `escrow.resolved` for a refusal that stood, with what of the charge goes back: all of it for a
+/// block, and for a pool what its seller had not been sent.
+///
+/// Only an upheld refusal returns money, so only this one has a movement to point at. A dismissed one
+/// carries none: a key that found no row would render as "the refund has not been sent yet" about a
+/// refund nobody owes.
+#[must_use]
+pub fn upheld_event(pending: &PendingRelease, refunded: Money) -> PendingEvent {
+    PendingEvent::new(
+        format!("seller/{}", pending.seller),
+        ESCROW_RESOLVED,
+        serde_json::json!({
+            "schema_version": SALE_SCHEMA_VERSION,
+            "slot": pending.slot_id,
+            "slot_id": pending.slot_id,
+            "seller": pending.seller,
+            "buyer": pending.buyer,
+            "charged_minor": pending.charged.minor(),
+            "refunded_minor": refunded.minor(),
+            "currency": pending.charged.currency().code(),
+            "outcome": "refunded",
+            "slot_window": pending.window(),
+            "movement_key": resolution_refund_money(pending).movement_key(),
+        }),
+    )
 }
 
 /// The money keys a refused prepaid bid was booked under, so the caller can find the refund's
@@ -1886,10 +2033,11 @@ fn reject(reason: impl Into<String>) -> Decision {
 #[cfg(test)]
 mod tests {
     use ever_now_core::{Currency, Money, MoneyCommand};
+    use time::macros::datetime;
 
     use super::{
         PendingRelease, SaleRefund, bid_key_of, caller_key, decide_buyer_cancellation,
-        decide_resolution, refuse_prepaid, sale_refund,
+        decide_resolution, purchase_key, purchase_key_of, refuse_prepaid, sale_refund,
     };
 
     fn refund_key(effects: &ever_now_plugin_api::Effects) -> String {
@@ -1919,8 +2067,12 @@ mod tests {
             amount: usd(6_000),
             charged: usd(6_300),
             capture_ref: "bid:k1:capture".to_owned(),
+            start_at: datetime!(2026-09-01 15:00 UTC),
+            end_at: datetime!(2026-09-01 16:00 UTC),
         };
-        let cancelled = refund_key(&decide_buyer_cancellation(&pending));
+        let start = time::macros::datetime!(2026-09-20 14:00 UTC);
+        let end = start + time::Duration::hours(1);
+        let cancelled = refund_key(&decide_buyer_cancellation(&pending, start, end));
         assert_eq!(
             sale_refund(&cancelled),
             Some((pending.slot_id.as_str(), SaleRefund::Cancellation))
@@ -1941,6 +2093,22 @@ mod tests {
         assert_eq!(sale_refund(":dispute-refund"), None);
     }
 
+    /// A money-back is returned in two goes when a day was still being counted, so its key may carry a
+    /// count; the key of any other refund is used once.
+    #[test]
+    fn a_later_part_of_a_money_back_names_its_slot_too() {
+        let slot = "01JSLOT0000000000000000000";
+        for earlier in [0, 1, 11] {
+            let key = super::refund_key(slot, SaleRefund::MoneyBack, earlier);
+            assert_eq!(
+                sale_refund(&key),
+                Some((slot, SaleRefund::MoneyBack)),
+                "{key}"
+            );
+        }
+        assert_eq!(sale_refund(&format!("{slot}:dispute-refund-2")), None);
+    }
+
     /// The close finds the winning request's key again from the
     /// references a bid stands on, and from nothing else.
     #[test]
@@ -1956,5 +2124,16 @@ mod tests {
         assert_eq!(bid_key_of(&caller_key("k-1", "prepaid-capture")), None);
         assert_eq!(bid_key_of("bid::capture"), None);
         assert_eq!(bid_key_of("bid:capture"), None);
+    }
+
+    #[test]
+    fn a_fixed_price_capture_names_the_key_it_was_minted_from() {
+        for key in ["k-1", "a:b"] {
+            assert_eq!(purchase_key_of(&purchase_key(key, "capture")), Some(key));
+        }
+        // The controls: a bid's capture, another purpose and no key at all.
+        assert_eq!(purchase_key_of(&caller_key("k-1", "capture")), None);
+        assert_eq!(purchase_key_of(&purchase_key("k-1", "refund")), None);
+        assert_eq!(purchase_key_of(&purchase_key("", "capture")), None);
     }
 }

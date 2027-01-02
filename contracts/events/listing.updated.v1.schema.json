@@ -111,6 +111,25 @@
         "billing_mode": {
           "enum": ["per_member", "team_rate", null],
           "description": "How a team's list price is meant (fixed price only); null for an auction."
+        },
+        "trial_offered": {
+          "type": "boolean",
+          "description": "Whether the listing offers a trial. Absent on events written before trials existed."
+        },
+        "trial_hours": {
+          "type": ["integer", "null"],
+          "minimum": 1,
+          "description": "How many hours a trial lasts, or null when none is offered."
+        },
+        "settlement": {
+          "enum": ["block", "pool"],
+          "description": "How a sale is paid out: `block`, when the hours sold are over; `pool`, as their use is reported (spec 039). Absent on events written before pools existed."
+        },
+        "pool_validity_days": {
+          "type": ["integer", "null"],
+          "minimum": 30,
+          "maximum": 365,
+          "description": "How many days a pool's hours can be used for, from the sale's start; null for a listing paid by the block."
         }
       }
     },
@@ -132,7 +151,11 @@
           "mode",
           "list_price_minor",
           "offers",
-          "billing_mode"
+          "billing_mode",
+          "trial_offered",
+          "trial_hours",
+          "settlement",
+          "pool_validity_days"
         ]
       }
     },

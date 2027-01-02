@@ -13,7 +13,8 @@
  * idempotency claims).
  */
 
-import { type BrowserContext, type Page, type TestInfo, test } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { type BrowserContext, expect, type Page, type TestInfo, test } from "@playwright/test";
 import pg from "pg";
 import { untilTheDayIsClear } from "./day";
 import { E2E_API, E2E_DB, E2E_WEB } from "./global-setup";
@@ -567,4 +568,51 @@ export async function postClaim(claim: {
     throw new Error(`claim on ${claim.tag} failed: ${response.status} ${await response.text()}`);
   }
   return (await response.json()) as Record<string, unknown>;
+}
+
+/**
+ * Waits for a mail whose subject contains `wanted` to reach `address`, and returns every subject
+ * that mailbox holds.
+ *
+ * Keyed on the SUBJECT rather than on a row count, because the mailbox is not empty to begin
+ * with: signing the account in mails it a link, so "at least one row" is already true before the
+ * sale happens and a count-based wait returns instantly with the wrong mail. That is exactly how
+ * this helper first failed, and the count version would have gone on passing if the notification
+ * lane had written nothing at all.
+ */
+export async function mailTo(address: string, wanted: string): Promise<string[]> {
+  // Polled rather than slept: the pass runs on the worker's own loop, and a fixed sleep either
+  // flakes under load or wastes the difference on every run.
+  const deadline = Date.now() + 30_000;
+  let subjects: string[] = [];
+  while (Date.now() < deadline) {
+    const rows = await sql<{ subject: string }>(
+      "SELECT subject FROM mail_outbox WHERE to_email = $1 ORDER BY id",
+      [address],
+    );
+    subjects = rows.map((row) => row.subject);
+    if (subjects.some((subject) => subject.includes(wanted))) return subjects;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  return subjects;
+}
+
+/**
+ * The page as it stands has no WCAG 2.2 AA violation (D74 §2.18), wide and at a phone's width. Assert
+ * that what is being scanned is on screen first: axe finds nothing wrong with what is not there.
+ */
+export async function expectAccessible(page: Page): Promise<void> {
+  const before = page.viewportSize();
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 375, height: 812 },
+  ]) {
+    await page.setViewportSize(size);
+    const results = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+      .analyze();
+    const found = results.violations.map((rule) => `${rule.id}: ${rule.help}`);
+    expect(found, `${page.url()} at ${size.width}px`).toEqual([]);
+  }
+  if (before) await page.setViewportSize(before);
 }

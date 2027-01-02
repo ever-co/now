@@ -24,10 +24,12 @@ pub mod floor;
 pub mod listing;
 pub mod matching;
 pub mod operator;
+pub mod pool;
 pub mod service;
 pub mod settings;
 pub mod settlement;
 pub mod store;
+pub mod trial;
 
 use ever_now_plugin_api::{
     Capability, Migration, MigrationSet, Plugin, PluginContext, PluginManifest, PluginResult,
@@ -127,6 +129,30 @@ pub const MIGRATIONS: &[Migration] = &[
         version: 20_261_101_100_000,
         name: "fixed_price_listings",
         sql: include_str!("../migrations/20261101100000_fixed_price_listings.sql"),
+    },
+    // The trial offer and the window an approved application holds (spec 040; D124).
+    Migration {
+        version: 20_261_210_100_000,
+        name: "trial_offer",
+        sql: include_str!("../migrations/20261210100000_trial_offer.sql"),
+    },
+    // The sale a paid trial is, and the queue an open round keeps beside it (spec 040; D124).
+    Migration {
+        version: 20_261_211_100_000,
+        name: "trial_sale",
+        sql: include_str!("../migrations/20261211100000_trial_sale.sql"),
+    },
+    // Hours paid out to the seller as they are used (spec 039; D123).
+    Migration {
+        version: 20_270_101_100_000,
+        name: "minute_pools",
+        sql: include_str!("../migrations/20270101100000_minute_pools.sql"),
+    },
+    // What goes back to a pool's buyer: the 30-day money-back and an upheld refusal (spec 039).
+    Migration {
+        version: 20_270_101_110_000,
+        name: "pool_money_back",
+        sql: include_str!("../migrations/20270101110000_pool_money_back.sql"),
     },
 ];
 

@@ -197,6 +197,12 @@ test on balances, and a control.
   silently; `crates/plugin-host/tests/money_kinds_are_classified.rs` reads every `money.*` kind in
   `apply.rs` and fails by name on one the table does not classify. `balance = earned − paid_out`
   stays right even when both halves are wrong, so the tests assert each half.
+- **A trial's fee is passed through whole.** `MoneyCommand::SettlePassThrough` books the charge to the
+  seller and posts to no fee account, under its own kinds (`money.settled_pass_through`,
+  `money.settle_pass_through_reversed`), which are in `PASS_THROUGH_ENTRY_KINDS` and not in
+  `EARNED_ENTRY_KINDS`: the seller is owed the money, and it is no price of time. The command names its
+  purpose, and the applier refuses one that is not in `PASS_THROUGH_PURPOSES`, so a plugin cannot settle
+  an ordinary sale without its fees. The wallet's balance is earned plus trial fees less paid out.
 - **The wallet's hold is clamped at zero** (`clamp(0, owed)`). The hold is a net over a window, and
   a sale settled before the window and unwound inside it drives it negative; Rust's `clamp` with
   crossed bounds panics, and the state that causes it is in an append-only ledger.

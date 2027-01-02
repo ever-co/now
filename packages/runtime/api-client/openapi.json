@@ -285,6 +285,10 @@
             "minLength": 3,
             "type": "string"
           },
+          "datetime": {
+            "format": "date-time",
+            "type": "string"
+          },
           "handle": {
             "description": "A seller's public handle.",
             "minLength": 1,
@@ -294,6 +298,22 @@
             "description": "An amount in the currency's minor units (cents).",
             "minimum": 0,
             "type": "integer"
+          },
+          "window": {
+            "description": "A purchased block: when it starts and when it ends.",
+            "properties": {
+              "end": {
+                "$ref": "#/$defs/datetime"
+              },
+              "start": {
+                "$ref": "#/$defs/datetime"
+              }
+            },
+            "required": [
+              "start",
+              "end"
+            ],
+            "type": "object"
           }
         },
         "$id": "urn:ever-now:events:escrow.disputed:v2",
@@ -308,6 +328,11 @@
           },
           "currency": {
             "$ref": "#/$defs/currency"
+          },
+          "pool_minutes": {
+            "description": "How many minutes were bought, when they can be used over weeks (spec 039): `slot_window` is then the time they can be used in. Absent for a block.",
+            "minimum": 1,
+            "type": "integer"
           },
           "sale": {
             "description": "The sale's identity — the capture reference. Stable across re-deliveries.",
@@ -330,6 +355,10 @@
             "description": "The sold slot's id (p_auction.slot.id). Private: it joins to the buyer.",
             "minLength": 1,
             "type": "string"
+          },
+          "slot_window": {
+            "$ref": "#/$defs/window",
+            "description": "The sold block. Added within version 2, so a body written before it has none."
           }
         },
         "required": [
@@ -539,6 +568,10 @@
             "minLength": 3,
             "type": "string"
           },
+          "datetime": {
+            "format": "date-time",
+            "type": "string"
+          },
           "handle": {
             "description": "A seller's public handle.",
             "minLength": 1,
@@ -548,6 +581,22 @@
             "description": "An amount in the currency's minor units (cents).",
             "minimum": 0,
             "type": "integer"
+          },
+          "window": {
+            "description": "A purchased block: when it starts and when it ends.",
+            "properties": {
+              "end": {
+                "$ref": "#/$defs/datetime"
+              },
+              "start": {
+                "$ref": "#/$defs/datetime"
+              }
+            },
+            "required": [
+              "start",
+              "end"
+            ],
+            "type": "object"
           }
         },
         "$id": "urn:ever-now:events:escrow.resolved:v2",
@@ -574,6 +623,15 @@
               "refunded"
             ]
           },
+          "pool_minutes": {
+            "description": "How many minutes were bought, when they can be used over weeks (spec 039): `slot_window` is then the time they can be used in. Absent for a block.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "refunded_minor": {
+            "$ref": "#/$defs/minor",
+            "description": "On an upheld dispute, what of the charge goes back: all of it for a block; for hours paid out as they are used, what had not been sent to the seller. Absent from bodies written before it existed, where it is the whole charge."
+          },
           "schema_version": {
             "description": "The version of the shape this body was written at — at least 2, so a body written at a later version (a strict superset) still validates against this one. Always present from version 2 on.",
             "minimum": 2,
@@ -590,6 +648,10 @@
             "description": "The sold slot's id (p_auction.slot.id). Private: it joins to the buyer.",
             "minLength": 1,
             "type": "string"
+          },
+          "slot_window": {
+            "$ref": "#/$defs/window",
+            "description": "The sold block. Added within version 2, so a body written before it has none."
           }
         },
         "required": [
@@ -759,7 +821,11 @@
                 "mode",
                 "list_price_minor",
                 "offers",
-                "billing_mode"
+                "billing_mode",
+                "trial_offered",
+                "trial_hours",
+                "settlement",
+                "pool_validity_days"
               ]
             },
             "minItems": 1,
@@ -848,12 +914,40 @@
                   "null"
                 ]
               },
+              "pool_validity_days": {
+                "description": "How many days a pool's hours can be used for, from the sale's start; null for a listing paid by the block.",
+                "maximum": 365,
+                "minimum": 30,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "settlement": {
+                "description": "How a sale is paid out: `block`, when the hours sold are over; `pool`, as their use is reported (spec 039). Absent on events written before pools existed.",
+                "enum": [
+                  "block",
+                  "pool"
+                ]
+              },
               "start_rule": {
                 "description": "When a sold block starts: after the queue, or at the first free operator window.",
                 "enum": [
                   "queue",
                   "operator_slots"
                 ]
+              },
+              "trial_hours": {
+                "description": "How many hours a trial lasts, or null when none is offered.",
+                "minimum": 1,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "trial_offered": {
+                "description": "Whether the listing offers a trial. Absent on events written before trials existed.",
+                "type": "boolean"
               }
             },
             "required": [
@@ -1030,7 +1124,7 @@
             "$ref": "#/$defs/currency"
           },
           "minutes_refunded": {
-            "description": "The minutes of a pool this returns (not used yet); null for a block, which is returned whole.",
+            "description": "The minutes of a pool this returns; null for a block, which is returned whole.",
             "minimum": 0,
             "type": [
               "integer",
@@ -1046,7 +1140,7 @@
             "$ref": "#/$defs/account"
           },
           "reason": {
-            "description": "Why the sale's money comes back: cancellation, the buyer cancelled before the start; dispute_upheld, the buyer's refusal was upheld; refusal, a refusal that refunded by itself (not used yet); money_back, a pool's unused minutes (not used yet). Null with slot_id.",
+            "description": "Why the sale's money comes back: cancellation, the buyer cancelled before the start; dispute_upheld, the buyer's refusal was upheld; refusal, a refusal that refunded by itself (not used yet); money_back, the unused hours of a pool its buyer asked for in time. Null with slot_id.",
             "enum": [
               "cancellation",
               "refusal",
@@ -1225,7 +1319,7 @@
             "$ref": "#/$defs/currency"
           },
           "minutes_refunded": {
-            "description": "The minutes of a pool this returns (not used yet); null for a block, which is returned whole.",
+            "description": "The minutes of a pool this returns; null for a block, which is returned whole.",
             "minimum": 0,
             "type": [
               "integer",
@@ -1241,7 +1335,7 @@
             "$ref": "#/$defs/account"
           },
           "reason": {
-            "description": "Why the sale's money comes back: cancellation, the buyer cancelled before the start; dispute_upheld, the buyer's refusal was upheld; refusal, a refusal that refunded by itself (not used yet); money_back, a pool's unused minutes (not used yet). Null with slot_id.",
+            "description": "Why the sale's money comes back: cancellation, the buyer cancelled before the start; dispute_upheld, the buyer's refusal was upheld; refusal, a refusal that refunded by itself (not used yet); money_back, the unused hours of a pool its buyer asked for in time. Null with slot_id.",
             "enum": [
               "cancellation",
               "refusal",
@@ -1420,7 +1514,7 @@
             "$ref": "#/$defs/currency"
           },
           "minutes_refunded": {
-            "description": "The minutes of a pool this returns (not used yet); null for a block, which is returned whole.",
+            "description": "The minutes of a pool this returns; null for a block, which is returned whole.",
             "minimum": 0,
             "type": [
               "integer",
@@ -1436,7 +1530,7 @@
             "$ref": "#/$defs/account"
           },
           "reason": {
-            "description": "Why the sale's money comes back: cancellation, the buyer cancelled before the start; dispute_upheld, the buyer's refusal was upheld; refusal, a refusal that refunded by itself (not used yet); money_back, a pool's unused minutes (not used yet). Null with slot_id.",
+            "description": "Why the sale's money comes back: cancellation, the buyer cancelled before the start; dispute_upheld, the buyer's refusal was upheld; refusal, a refusal that refunded by itself (not used yet); money_back, the unused hours of a pool its buyer asked for in time. Null with slot_id.",
             "enum": [
               "cancellation",
               "refusal",
@@ -1534,7 +1628,7 @@
             "$ref": "#/$defs/currency"
           },
           "lines": {
-            "description": "What the amount paid for, one line per slot today; they sum to amount_minor, so there is always at least one.",
+            "description": "What the amount paid for; they sum to amount_minor, so there is always at least one.",
             "items": {
               "properties": {
                 "amount_minor": {
@@ -1542,7 +1636,7 @@
                   "type": "integer"
                 },
                 "kind": {
-                  "description": "sale, a sold block's net; trial_fee, a trial's verification fee; usage, a pool's reported minutes; adjustment and refund_clawback, corrections. Only sale and adjustment are written today.",
+                  "description": "sale, a sold block's net; trial_fee, a trial's verification fee; usage, minutes of a pool: one accepted report's, or what was left when the pool expired; adjustment and refund_clawback, corrections, an adjustment with a report_id being minutes a later report took back. trial_fee and refund_clawback are not written today.",
                   "enum": [
                     "sale",
                     "trial_fee",
@@ -1556,6 +1650,13 @@
                   "minimum": 0,
                   "type": [
                     "integer",
+                    "null"
+                  ]
+                },
+                "report_id": {
+                  "description": "The usage report a usage line pays for or an adjustment corrects, as its acknowledgement names it. Null for a line no report caused, such as the minutes nobody used before the pool expired. Absent on events written before pools existed.",
+                  "type": [
+                    "string",
                     "null"
                   ]
                 },
@@ -1872,6 +1973,11 @@
           "escrow": {
             "type": "boolean"
           },
+          "pool_minutes": {
+            "description": "How many minutes were bought, when they can be used over weeks (spec 039): `slot_window` is then the time they can be used in. Absent for a block.",
+            "minimum": 1,
+            "type": "integer"
+          },
           "schema_version": {
             "description": "The version of the shape this body was written at — at least 2, so a body written at a later version (a strict superset) still validates against this one. Always present from version 2 on.",
             "minimum": 2,
@@ -1989,6 +2095,10 @@
             "minLength": 3,
             "type": "string"
           },
+          "datetime": {
+            "format": "date-time",
+            "type": "string"
+          },
           "handle": {
             "description": "A seller's public handle.",
             "minLength": 1,
@@ -1998,6 +2108,22 @@
             "description": "An amount in the currency's minor units (cents).",
             "minimum": 0,
             "type": "integer"
+          },
+          "window": {
+            "description": "A purchased block: when it starts and when it ends.",
+            "properties": {
+              "end": {
+                "$ref": "#/$defs/datetime"
+              },
+              "start": {
+                "$ref": "#/$defs/datetime"
+              }
+            },
+            "required": [
+              "start",
+              "end"
+            ],
+            "type": "object"
           }
         },
         "$id": "urn:ever-now:events:time.slot_cancelled:v2",
@@ -2014,12 +2140,17 @@
             "$ref": "#/$defs/currency"
           },
           "movement_key": {
-            "description": "The movement whose position says where the money is: the refund (why buyer_cancelled), or the capture that failed (why capture_declined).",
+            "description": "The movement whose position says where the money is: the refund (why buyer_cancelled or seller_cancelled), or the capture that failed (why capture_declined).",
             "minLength": 1,
             "type": "string"
           },
           "outcome": {
             "const": "cancelled"
+          },
+          "pool_minutes": {
+            "description": "How many minutes were bought, when they can be used over weeks (spec 039): `slot_window` is then the time they can be used in. Absent for a block.",
+            "minimum": 1,
+            "type": "integer"
           },
           "schema_version": {
             "description": "The version of the shape this body was written at — at least 2, so a body written at a later version (a strict superset) still validates against this one. Always present from version 2 on.",
@@ -2039,10 +2170,21 @@
             "minLength": 1,
             "type": "string"
           },
+          "slot_window": {
+            "$ref": "#/$defs/window"
+          },
+          "trial_application_id": {
+            "description": "The application this slot was a trial for (spec 040). Absent when the slot was no trial.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "why": {
-            "description": "buyer_cancelled: the buyer called the block off before its start, and the whole charge is refunded. capture_declined: the payment's capture was declined or failed for good, so the block was never paid for and no money moved (a capture whose outcome is unknown is not cancelled until it is known). Absent from a body written before it existed, which is a buyer's cancellation. outcome stays cancelled for both, so a consumer of version 1 reads either unchanged.",
+            "description": "buyer_cancelled: the buyer called the block off before its start, and the whole charge is refunded. seller_cancelled: the seller called a paid trial off before its start, and the whole fee is refunded. capture_declined: the payment's capture was declined or failed for good, so the block was never paid for and no money moved (a capture whose outcome is unknown is not cancelled until it is known). Absent from a body written before it existed, which is a buyer's cancellation. outcome stays cancelled for every one, so a consumer of version 1 reads either unchanged.",
             "enum": [
               "buyer_cancelled",
+              "seller_cancelled",
               "capture_declined"
             ]
           }
@@ -2210,6 +2352,11 @@
           "escrow": {
             "type": "boolean"
           },
+          "pool_minutes": {
+            "description": "How many minutes were bought, when they could be used over weeks (spec 039): the slot is then the time they could be used in. Absent for a block.",
+            "minimum": 1,
+            "type": "integer"
+          },
           "refusal_closes": {
             "$ref": "#/$defs/datetime",
             "description": "When the buyer's right to say the time was not given closes."
@@ -2234,6 +2381,13 @@
             "description": "The sold slot's id (p_auction.slot.id). Private: it joins to the buyer.",
             "minLength": 1,
             "type": "string"
+          },
+          "trial_application_id": {
+            "description": "The application this slot was a trial for (spec 040). Absent when the slot was no trial.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -2323,6 +2477,13 @@
             "description": "The sold slot's id (p_auction.slot.id). Private: it joins to the buyer.",
             "minLength": 1,
             "type": "string"
+          },
+          "trial_application_id": {
+            "description": "The application this slot was a trial for (spec 040). Absent when the slot was no trial.",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "workspace_id": {
             "type": [
@@ -2575,7 +2736,7 @@
             ]
           },
           "expires_at": {
-            "description": "Null on a block sale.",
+            "description": "The pool's last day: hours unused by then are paid to the seller, except on a trial, whose unused hours expire. Null for a block.",
             "format": "date-time",
             "type": [
               "string",
@@ -2583,7 +2744,7 @@
             ]
           },
           "first_purchase": {
-            "description": "Whether this is the buyer's first purchase from any account of the seller's workspace; null without a workspace.",
+            "description": "Whether this is the buyer's first purchase from any account of the seller's workspace, a trial counted as one; null without a workspace.",
             "type": [
               "boolean",
               "null"
@@ -2645,14 +2806,14 @@
             "type": "array"
           },
           "pool_id": {
-            "description": "Null until minute pools (spec 039).",
+            "description": "The pool of hours this sale became, or null for a block.",
             "type": [
               "string",
               "null"
             ]
           },
           "pool_minutes": {
-            "description": "Null until minute pools (spec 039).",
+            "description": "How many minutes the pool holds, or null for a block.",
             "minimum": 0,
             "type": [
               "integer",
@@ -2790,7 +2951,7 @@
             "description": "The seller's handle — the same value as `seller`."
           },
           "settlement": {
-            "description": "`block` today; `pool` once minute pools exist (spec 039).",
+            "description": "How the seller is paid: `block`, when the hours sold are over; `pool`, as their use is reported (spec 039). On a trial (`trial_application_id` is set) its fee is all the seller is paid, whichever this says.",
             "enum": [
               "block",
               "pool"
@@ -2821,7 +2982,7 @@
             ]
           },
           "trial_application_id": {
-            "description": "Null until trial slots (spec 040).",
+            "description": "The application this sale is a trial for (spec 040); null for every other sale.",
             "type": [
               "string",
               "null"
@@ -2898,7 +3059,7 @@
         },
         "$id": "urn:ever-now:events:trial.applied:v1",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "Somebody applied for a trial of the seller's profile. The applicant gave their work e-mail, company and answers to the seller by applying, and was told so on the form; the application is private and is never on a public surface. Schema only: emitted once trials are built (spec 040).",
+        "description": "Somebody applied for a trial of the seller's profile. The applicant gave their work e-mail, company and answers to the seller by applying, and was told so on the form; the application is private and is never on a public surface.",
         "properties": {
           "application_id": {
             "description": "The application.",
@@ -3113,6 +3274,14 @@
             },
             "type": "array"
           },
+          "valid_days": {
+            "description": "For how many days from its start the hours can be used, once approved, when the seller's hours are used over time (spec 039). Null before an approval, and for a trial that is one block of time.",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "website": {
             "maxLength": 300,
             "type": [
@@ -3194,7 +3363,7 @@
         },
         "$id": "urn:ever-now:events:trial.approved:v1",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "The seller approved a trial application: the scheduled start is held, the fee is frozen, and the applicant has until pay_by to pay it. Schema only: emitted once trials are built (spec 040).",
+        "description": "The seller approved a trial application: the scheduled start is held, the fee is frozen, and the applicant has until pay_by to pay it.",
         "properties": {
           "application_id": {
             "description": "The application.",
@@ -3399,6 +3568,14 @@
             },
             "type": "array"
           },
+          "valid_days": {
+            "description": "For how many days from its start the hours can be used, once approved, when the seller's hours are used over time (spec 039). Null before an approval, and for a trial that is one block of time.",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "website": {
             "maxLength": 300,
             "type": [
@@ -3480,7 +3657,7 @@
         },
         "$id": "urn:ever-now:events:trial.declined:v1",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "The seller declined a trial application, with the reason the seller gave, if any. Schema only: emitted once trials are built (spec 040).",
+        "description": "The seller declined a trial application, with the reason the seller gave, if any.",
         "properties": {
           "application_id": {
             "description": "The application.",
@@ -3694,6 +3871,14 @@
             },
             "type": "array"
           },
+          "valid_days": {
+            "description": "For how many days from its start the hours can be used, once approved, when the seller's hours are used over time (spec 039). Null before an approval, and for a trial that is one block of time.",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "website": {
             "maxLength": 300,
             "type": [
@@ -3775,7 +3960,7 @@
         },
         "$id": "urn:ever-now:events:trial.expired:v1",
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "description": "A trial application expired: undecided past the seller's deadline, or approved and unpaid at pay_by. Any held start is released and nothing is charged. Schema only: emitted once trials are built (spec 040).",
+        "description": "A trial application expired: undecided past the seller's deadline, or approved and unpaid at pay_by. Any held start is released and nothing is charged.",
         "properties": {
           "application_id": {
             "description": "The application.",
@@ -3990,6 +4175,14 @@
             },
             "type": "array"
           },
+          "valid_days": {
+            "description": "For how many days from its start the hours can be used, once approved, when the seller's hours are used over time (spec 039). Null before an approval, and for a trial that is one block of time.",
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "website": {
             "maxLength": 300,
             "type": [
@@ -4043,6 +4236,180 @@
           "created_at"
         ],
         "title": "trial.expired v1",
+        "type": "object"
+      },
+      "usage.accepted.v1": {
+        "$defs": {
+          "handle": {
+            "description": "A seller's public handle.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "minutes": {
+            "description": "Whole minutes.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "$id": "urn:ever-now:events:usage.accepted:v1",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "description": "A workspace's usage report was accepted: the final minutes of one engagement for one billing day, and the sales they were drawn from. Published once per accepted final version, in the transaction that settles it; a provisional report publishes nothing. A later version replaces the one before it, and previous_minutes says what that one held. It names no buyer and no amount.",
+        "properties": {
+          "billing_day": {
+            "description": "The day worked.",
+            "format": "date",
+            "type": "string"
+          },
+          "billing_tz": {
+            "description": "The IANA time zone that day is counted in.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "by_instance": {
+            "description": "Which instances worked them; empty when the report named none.",
+            "items": {
+              "properties": {
+                "instance_ref": {
+                  "description": "The workspace's own name for the instance.",
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "minutes": {
+                  "$ref": "#/$defs/minutes"
+                }
+              },
+              "required": [
+                "instance_ref",
+                "minutes"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "by_member": {
+            "description": "Which members worked them, each named by member_handle or by position; empty when the report named none.",
+            "items": {
+              "properties": {
+                "member_handle": {
+                  "description": "The member's handle.",
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "minutes": {
+                  "$ref": "#/$defs/minutes"
+                },
+                "position": {
+                  "description": "The member's position in the team.",
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "minutes"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "drawn_from": {
+            "description": "The sales the day's minutes are drawn from, the one that expires first ahead.",
+            "items": {
+              "properties": {
+                "minutes": {
+                  "$ref": "#/$defs/minutes"
+                },
+                "slot_id": {
+                  "description": "The sale (time.slot_won's slot_id).",
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "slot_id",
+                "minutes"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "engagement_ref": {
+            "description": "The engagement, in the workspace's own words.",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "minutes": {
+            "description": "The day's minutes now.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "overage_minutes": {
+            "description": "Those of the minutes no sale had room for: written down, never paid.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "previous_minutes": {
+            "description": "The minutes of the version before this one; 0 for the first.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "report_id": {
+            "description": "The accepted version, as the report's acknowledgement names it. Each version has its own.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "schema_version": {
+            "description": "The version of the shape this body was written at — at least 1, so a body written at a later version (a strict superset) still validates against this one.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "seller_handle": {
+            "$ref": "#/$defs/handle"
+          },
+          "unit": {
+            "description": "Whose minutes they are.",
+            "enum": [
+              "instance_minutes",
+              "team_minutes",
+              "member_minutes",
+              "human_minutes"
+            ]
+          },
+          "version": {
+            "description": "1 for the day's first final version, then one more for each correction.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "work_summary": {
+            "description": "The workspace's line about the work, or null. Private to the seller and the buyer.",
+            "maxLength": 200,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "schema_version",
+          "report_id",
+          "seller_handle",
+          "version",
+          "previous_minutes",
+          "minutes",
+          "unit",
+          "billing_day",
+          "billing_tz",
+          "engagement_ref",
+          "by_instance",
+          "by_member",
+          "drawn_from",
+          "overage_minutes",
+          "work_summary"
+        ],
+        "title": "usage.accepted v1",
         "type": "object"
       }
     }
@@ -4415,7 +4782,7 @@
             "description": "See /docs/api; bodies are not described here yet."
           }
         },
-        "summary": "Prepares a payment for a bid, a rank claim or a fixed-price purchase at the configured rail. A purchase or a bid on a seller may carry ref (the caller's own id for the request, at most 64 of [A-Za-z0-9-]) and return_to (an https address whose origin is exactly one of this deployment's return origins, where the buyer is offered the way back to); any other return_to is 422 return_not_allowed.",
+        "summary": "Prepares a payment for a bid, a rank claim, a fixed-price purchase or an approved trial's fee at the configured rail. A trial names its trial_application_id and is paid by the signed-in applicant alone. A purchase or a bid on a seller may carry ref (the caller's own id for the request, at most 64 of [A-Za-z0-9-]) and return_to (an https address whose origin is exactly one of this deployment's return origins, where the buyer is offered the way back to); any other return_to is 422 return_not_allowed.",
         "x-ever-now-auth": "session-or-key"
       }
     },
@@ -4745,6 +5112,28 @@
         "x-ever-now-auth": "session"
       }
     },
+    "/v1/my/purchases/{id}/money-back": {
+      "post": {
+        "responses": {
+          "default": {
+            "description": "See /docs/api; bodies are not described here yet."
+          }
+        },
+        "summary": "Asks for the unused hours of a first purchase back, within 30 days; answers 202 and is decided within the hour.",
+        "x-ever-now-auth": "session"
+      }
+    },
+    "/v1/my/purchases/{id}/usage": {
+      "get": {
+        "responses": {
+          "default": {
+            "description": "See /docs/api; bodies are not described here yet."
+          }
+        },
+        "summary": "The hours of a purchase you made: bought, used each day, returned and left, and whether the unused ones can go back.",
+        "x-ever-now-auth": "session-or-key"
+      }
+    },
     "/v1/my/second-factor/confirm": {
       "post": {
         "responses": {
@@ -4818,6 +5207,17 @@
         },
         "summary": "Sends one message on a block, to the other party only.",
         "x-ever-now-auth": "session-or-key"
+      }
+    },
+    "/v1/my/trial-applications": {
+      "get": {
+        "responses": {
+          "default": {
+            "description": "See /docs/api; bodies are not described here yet."
+          }
+        },
+        "summary": "The trial applications the signed-in person sent, newest first. pool holds the minutes used and left of a paid trial whose hours are used over time, and is null for one block.",
+        "x-ever-now-auth": "session"
       }
     },
     "/v1/my/wallet": {
@@ -4944,7 +5344,7 @@
             "description": "See /docs/api; bodies are not described here yet."
           }
         },
-        "summary": "A seller's complete public projection, with its version: its badges (the kind, then Operated or Automated, then Pro; the profile states Operated as 'Run by a human operator; after purchase you manage the engagement from your Ever Now account.' and Automated as 'Runs without a human operator; {name} answers for it.', {name} being who operates it, else the seller's name), who operates it, and its model, skills, experience and track record.",
+        "summary": "A seller's complete public projection, with its version: its badges (the kind, then Operated or Automated, then Pro; the profile states Operated as 'Run by a human operator; after purchase you manage the engagement from your Ever Now account.' and Automated as 'Runs without a human operator; {name} answers for it.', {name} being who operates it, else the seller's name), who operates it, and its model, skills, experience and track record. offer says how its time is sold: mode (auction or fixed_price), a fixed price's list_price_minor an hour and its blocks ({hours, discount_bps, price_minor}), billing_mode with the billing_sentence for a team billed as one, settlement, and the trial they offer ({offered, hours, fee_minor, currency}, or null). start is {basis, at, within_nanos}: at when something is ahead of the next buyer, within_nanos (the seller's lead) when nothing is, both null when no operator window is free, and null as a whole for a seller who is paused or lists nothing. availability is available, limited (the start is more than 7 days away, or none is free), unavailable or unknown.",
         "x-ever-now-auth": "none"
       }
     },
@@ -5370,6 +5770,59 @@
         "x-ever-now-auth": "session-or-workspace"
       }
     },
+    "/v1/seller-workspace/trial-applications": {
+      "get": {
+        "responses": {
+          "default": {
+            "description": "See /docs/api; bodies are not described here yet."
+          }
+        },
+        "summary": "The trial applications every account of the workspace received (scope trial.decide), each with the pool of a paid trial whose hours are used over time.",
+        "x-ever-now-auth": "session-or-workspace"
+      }
+    },
+    "/v1/seller-workspace/trial-applications/{id}/cancel": {
+      "post": {
+        "responses": {
+          "default": {
+            "description": "See /docs/api; bodies are not described here yet."
+          }
+        },
+        "summary": "Calls a paid trial off before it starts for one of the workspace's accounts (scope trial.decide); the applicant is refunded the whole fee.",
+        "x-ever-now-auth": "session-or-workspace"
+      }
+    },
+    "/v1/seller-workspace/trial-applications/{id}/decision": {
+      "post": {
+        "responses": {
+          "default": {
+            "description": "See /docs/api; bodies are not described here yet."
+          }
+        },
+        "summary": "Approves or declines a trial application for one of the workspace's accounts (scope trial.decide).",
+        "x-ever-now-auth": "session-or-workspace"
+      }
+    },
+    "/v1/seller-workspace/usage-reports": {
+      "get": {
+        "responses": {
+          "default": {
+            "description": "See /docs/api; bodies are not described here yet."
+          }
+        },
+        "summary": "Every accepted version of the workspace's usage reports, oldest first, a page at a time (scope usage.write or payouts.read).",
+        "x-ever-now-auth": "session-or-workspace"
+      },
+      "post": {
+        "responses": {
+          "default": {
+            "description": "See /docs/api; bodies are not described here yet."
+          }
+        },
+        "summary": "Reports the minutes an account worked on one day, which pays out its pools (scope usage.write).",
+        "x-ever-now-auth": "session-or-workspace"
+      }
+    },
     "/v1/seller-workspace/webhooks": {
       "get": {
         "responses": {
@@ -5507,6 +5960,59 @@
         },
         "summary": "Takes one offer of a fixed-price listing at the seller's price: one block or an hour block. Idempotent on the caller's key. An optional `max_total_minor` bounds the total charged: a purchase that would cost more is refused `409 price_changed` and nothing moves.",
         "x-ever-now-auth": "session-or-key"
+      }
+    },
+    "/v1/sellers/{seller}/trial": {
+      "get": {
+        "responses": {
+          "default": {
+            "description": "See /docs/api; bodies are not described here yet."
+          }
+        },
+        "summary": "The trial a seller offers: its length, fixed fee, deadlines and next start. valid_days says for how long its hours can be used, when the seller's hours are used over time, and is null for one block. 404 when they offer none.",
+        "x-ever-now-auth": "none"
+      }
+    },
+    "/v1/sellers/{seller}/trial-applications": {
+      "get": {
+        "responses": {
+          "default": {
+            "description": "See /docs/api; bodies are not described here yet."
+          }
+        },
+        "summary": "The trial applications this seller received, newest first. pool holds the minutes used and left of a paid trial whose hours are used over time, and is null for one block.",
+        "x-ever-now-auth": "session"
+      },
+      "post": {
+        "responses": {
+          "default": {
+            "description": "See /docs/api; bodies are not described here yet."
+          }
+        },
+        "summary": "Applies for a seller's trial. Nothing is paid by applying; the seller decides.",
+        "x-ever-now-auth": "session"
+      }
+    },
+    "/v1/sellers/{seller}/trial-applications/{id}/cancel": {
+      "post": {
+        "responses": {
+          "default": {
+            "description": "See /docs/api; bodies are not described here yet."
+          }
+        },
+        "summary": "Calls a paid trial off before it starts; the applicant is refunded the whole fee.",
+        "x-ever-now-auth": "session"
+      }
+    },
+    "/v1/sellers/{seller}/trial-applications/{id}/decision": {
+      "post": {
+        "responses": {
+          "default": {
+            "description": "See /docs/api; bodies are not described here yet."
+          }
+        },
+        "summary": "Approves or declines a trial application; an approval holds the start until it is paid or runs out.",
+        "x-ever-now-auth": "session"
       }
     },
     "/v1/share/qr": {
@@ -6539,7 +7045,7 @@
             "description": "Delivered. Any other answer is an attempt, and the ladder tries again."
           }
         },
-        "summary": "A purchased block will not happen: the buyer cancelled it before it started and the whole charge is refunded (why buyer_cancelled), or its payment's capture was declined and no money moved (why capture_declined).",
+        "summary": "A purchased block will not happen: the buyer cancelled it before it started and the whole charge is refunded (why buyer_cancelled), the seller called a paid trial off and its whole fee is refunded (why seller_cancelled), or its payment's capture was declined and no money moved (why capture_declined).",
         "x-ever-now-schema-version": 2,
         "x-ever-now-topics": [
           "seller/"
@@ -6727,7 +7233,7 @@
             "description": "Delivered. Any other answer is an attempt, and the ladder tries again."
           }
         },
-        "summary": "Somebody applied for a trial of the seller's profile. Published ahead of trials, which do not exist yet: nothing sends it today.",
+        "summary": "Somebody applied for a trial of the seller's profile.",
         "x-ever-now-schema-version": 1,
         "x-ever-now-topics": [
           "seller/",
@@ -6775,7 +7281,7 @@
             "description": "Delivered. Any other answer is an attempt, and the ladder tries again."
           }
         },
-        "summary": "The seller approved a trial: the held start, the frozen fee and the pay-by. Published ahead of trials, which do not exist yet: nothing sends it today.",
+        "summary": "The seller approved a trial: the held start, the frozen fee and the pay-by.",
         "x-ever-now-schema-version": 1,
         "x-ever-now-topics": [
           "seller/",
@@ -6823,7 +7329,7 @@
             "description": "Delivered. Any other answer is an attempt, and the ladder tries again."
           }
         },
-        "summary": "The seller declined a trial application. Published ahead of trials, which do not exist yet: nothing sends it today.",
+        "summary": "The seller declined a trial application.",
         "x-ever-now-schema-version": 1,
         "x-ever-now-topics": [
           "seller/",
@@ -6871,11 +7377,58 @@
             "description": "Delivered. Any other answer is an attempt, and the ladder tries again."
           }
         },
-        "summary": "A trial application expired, undecided or unpaid; any held start is released. Published ahead of trials, which do not exist yet: nothing sends it today.",
+        "summary": "A trial application expired, undecided or unpaid; any held start is released.",
         "x-ever-now-schema-version": 1,
         "x-ever-now-topics": [
           "seller/",
           "workspace/"
+        ]
+      }
+    },
+    "usage.accepted": {
+      "post": {
+        "description": "Signed to the Standard Webhooks specification: verify webhook-id, webhook-timestamp and webhook-signature with any off-the-shelf library before reading the body. The body's id is the event (dedupe on it); webhook-id is this delivery.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "data": {
+                    "$ref": "#/components/schemas/usage.accepted.v1"
+                  },
+                  "id": {
+                    "description": "The event's id (the outbox row's ULID): the same on every attempt, every endpoint and /v1/events.",
+                    "type": "string"
+                  },
+                  "timestamp": {
+                    "description": "When the event was committed, in Unix seconds.",
+                    "type": "integer"
+                  },
+                  "type": {
+                    "const": "usage.accepted"
+                  }
+                },
+                "required": [
+                  "id",
+                  "type",
+                  "timestamp",
+                  "data"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "2XX": {
+            "description": "Delivered. Any other answer is an attempt, and the ladder tries again."
+          }
+        },
+        "summary": "A usage report's final version was accepted: the day's minutes, the version it replaces and the sales they are drawn from. Once per version; a provisional report publishes nothing.",
+        "x-ever-now-schema-version": 1,
+        "x-ever-now-topics": [
+          "seller/"
         ]
       }
     }

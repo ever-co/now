@@ -4,7 +4,7 @@
 use ever_now_core::{EverNowError, Result};
 use serde::Serialize;
 use sqlx::{PgConnection, Row as _};
-use time::OffsetDateTime;
+use time::{Duration, OffsetDateTime};
 use ulid::Ulid;
 
 use crate::catalogue::CATALOGUE;
@@ -186,8 +186,9 @@ pub async fn register_pinned(
     sqlx::query(
         "INSERT INTO p_webhooks.endpoint
              (id, account_id, url, secret, event_types, since_outbox_id, workspace_id,
-              event_versions)
-         VALUES ($1, $2, $3, $4, $5, COALESCE((SELECT MAX(id) FROM ever_now_outbox), ''), $6, $7)",
+              event_versions, seen)
+         VALUES ($1, $2, $3, $4, $5, COALESCE((SELECT MAX(id) FROM ever_now_outbox), ''), $6, $7,
+                 pg_current_snapshot())",
     )
     .bind(&id)
     .bind(account_id)
@@ -385,6 +386,10 @@ pub struct FanOutReport {
 /// behaviour an operator expects from a subscription and the opposite of what a naive "all rows
 /// with no delivery" query would do.
 ///
+/// A row can appear below the mark: its id is minted when the event is written, and another topic's
+/// later event may commit first. So each endpoint also keeps the snapshot it was last addressed
+/// under, and a pass takes the rows that snapshot could not see.
+///
 /// # The tenancy boundary
 ///
 /// An endpoint is addressed only events on topics its account owns — see [`owned_topics`], which
@@ -407,7 +412,7 @@ pub async fn fan_out(conn: &mut PgConnection, batch: i64) -> Result<FanOutReport
     // (`sight`) in one order and cannot deadlock (spec 033).
     let endpoints = sqlx::query(
         "SELECT e.id, e.event_types, e.event_versions, e.since_outbox_id, e.account_id,
-                e.workspace_id, a.handle
+                e.workspace_id, e.seen::text AS seen, a.handle
            FROM p_webhooks.endpoint e
            LEFT JOIN account a ON a.id = e.account_id
           WHERE e.disabled_at IS NULL
@@ -437,9 +442,7 @@ pub async fn fan_out(conn: &mut PgConnection, batch: i64) -> Result<FanOutReport
         let endpoint_id: String = endpoint.try_get("id").map_err(upstream)?;
         let wanted: Vec<String> = endpoint.try_get("event_types").map_err(upstream)?;
         let since: String = endpoint.try_get("since_outbox_id").map_err(upstream)?;
-        let account_id: Option<String> = endpoint.try_get("account_id").map_err(upstream)?;
-        let workspace_id: Option<String> = endpoint.try_get("workspace_id").map_err(upstream)?;
-        let handle: Option<String> = endpoint.try_get("handle").map_err(upstream)?;
+        let seen: Option<String> = endpoint.try_get("seen").map_err(upstream)?;
         let pinned = pins::from_json(
             &endpoint
                 .try_get::<serde_json::Value, _>("event_versions")
@@ -449,20 +452,14 @@ pub async fn fan_out(conn: &mut PgConnection, batch: i64) -> Result<FanOutReport
         // afterwards reaches the same answer and is still wrong: the batch limit would be spent on
         // other people's rows, so a busy market would starve a quiet endpoint of its own events
         // while every pass reported itself hard at work.
-        //
-        // A workspace endpoint (spec 034) owns what its accounts own; the table's CHECK makes "both"
-        // and "neither" impossible, and "neither" would answer an empty topic list here.
-        let topics = match (account_id.as_deref(), workspace_id.as_deref()) {
-            (Some(account_id), _) => owned_topics(account_id, handle.as_deref()),
-            (None, Some(workspace_id)) => workspace_topics(&mut tx, workspace_id).await?,
-            (None, None) => Vec::new(),
-        };
+        let topics = topics_of(&mut tx, endpoint).await?;
 
         let rows = page(
             &mut tx,
             Watermark {
                 endpoint_id: &endpoint_id,
                 since: &since,
+                seen: seen.as_deref(),
             },
             batch,
             &topics,
@@ -477,6 +474,7 @@ pub async fn fan_out(conn: &mut PgConnection, batch: i64) -> Result<FanOutReport
             let event_type: String = row.try_get("event_type").map_err(upstream)?;
             let created_at: OffsetDateTime = row.try_get("created_at").map_err(upstream)?;
             let written = written_of(row)?;
+            let late: bool = row.try_get("late").map_err(upstream)?;
             report.handled += 1;
 
             // Empty means all — see `register`.
@@ -491,7 +489,7 @@ pub async fn fan_out(conn: &mut PgConnection, batch: i64) -> Result<FanOutReport
                 post_version(&mut tx, &pinned, &event_type, written, created_at).await?;
             if pins::withholds(&topic, &event_type, post_version) {
                 report.filtered += 1;
-                withheld = true;
+                withheld |= !late;
                 continue;
             }
             let claimed = sqlx::query(
@@ -515,6 +513,7 @@ pub async fn fan_out(conn: &mut PgConnection, batch: i64) -> Result<FanOutReport
         if withheld {
             pass_withheld(&mut tx, &endpoint_id, &rows).await?;
         }
+        remember_seen(&mut tx, &endpoint_id, &rows, batch).await?;
     }
 
     tx.commit().await.map_err(upstream)?;
@@ -529,14 +528,71 @@ pub async fn fan_out(conn: &mut PgConnection, batch: i64) -> Result<FanOutReport
     Ok(report)
 }
 
-/// Where an endpoint's next page starts: its id, and where it started listening.
+/// The topics an endpoint is addressed.
+///
+/// A workspace endpoint (spec 034) owns what its accounts own; the table's CHECK makes "both" and
+/// "neither" impossible, and "neither" would answer an empty topic list here.
+async fn topics_of(
+    conn: &mut PgConnection,
+    endpoint: &sqlx::postgres::PgRow,
+) -> Result<Vec<String>> {
+    let account_id: Option<String> = endpoint.try_get("account_id").map_err(upstream)?;
+    let workspace_id: Option<String> = endpoint.try_get("workspace_id").map_err(upstream)?;
+    let handle: Option<String> = endpoint.try_get("handle").map_err(upstream)?;
+    match (account_id.as_deref(), workspace_id.as_deref()) {
+        (Some(account_id), _) => Ok(owned_topics(account_id, handle.as_deref())),
+        (None, Some(workspace_id)) => workspace_topics(conn, workspace_id).await,
+        (None, None) => Ok(Vec::new()),
+    }
+}
+
+/// Where an endpoint's next page starts: its id, where it started listening, and the snapshot it was
+/// last addressed under.
 struct Watermark<'a> {
     endpoint_id: &'a str,
     since: &'a str,
+    seen: Option<&'a str>,
+}
+
+/// How far below an endpoint's mark a late row is looked for. Far longer than any transaction that
+/// writes an event, and short enough that a database restored from a dump, whose transactions are
+/// numbered from the start again, does not post its history a second time.
+const LATE_COMMIT: Duration = Duration::minutes(5);
+
+/// The lowest id a late row may have at `now`.
+fn late_from(now: OffsetDateTime) -> String {
+    let millis = (now - LATE_COMMIT).unix_timestamp_nanos() / 1_000_000;
+    Ulid::from_parts(u64::try_from(millis).unwrap_or(0), 0).to_string()
+}
+
+/// Keeps the snapshot a page was read under, once the endpoint has been handed everything it showed.
+///
+/// A full page leaves the older one in place: what it could not show yet is still to come, and the
+/// rows that were handled have their delivery.
+async fn remember_seen(
+    conn: &mut PgConnection,
+    endpoint_id: &str,
+    rows: &[sqlx::postgres::PgRow],
+    batch: i64,
+) -> Result<()> {
+    let Some(row) = rows.first() else {
+        return Ok(());
+    };
+    if i64::try_from(rows.len()).unwrap_or(i64::MAX) >= batch {
+        return Ok(());
+    }
+    let seen: String = row.try_get("seen").map_err(upstream)?;
+    sqlx::query("UPDATE p_webhooks.endpoint SET seen = $2::pg_snapshot WHERE id = $1")
+        .bind(endpoint_id)
+        .bind(seen)
+        .execute(&mut *conn)
+        .await
+        .map_err(upstream)?;
+    Ok(())
 }
 
 /// The endpoint's next page: up to `batch` rows on `topics` of the `wanted` types (empty: all),
-/// newer than its mark, oldest first.
+/// newer than its mark, oldest first, after the rows below it that committed late (`late`).
 ///
 /// The mark is the endpoint's own high-water mark: the newest row it has a delivery for, or where it
 /// started listening if it has none yet (or the end of a page that withheld a row — see
@@ -549,16 +605,21 @@ async fn page(
     wanted: &[String],
 ) -> Result<Vec<sqlx::postgres::PgRow>> {
     sqlx::query(
-        "SELECT o.id, o.topic, o.event_type, o.created_at,
-                o.data->'schema_version' AS written
-           FROM ever_now_outbox o
-          WHERE o.id > GREATEST(
-                  COALESCE((SELECT MAX(d.outbox_id) FROM p_webhooks.delivery d
-                             WHERE d.endpoint_id = $1), ''),
-                  $3)
-            AND o.topic = ANY($4)
+        "WITH mark AS (
+            SELECT GREATEST(COALESCE(MAX(d.outbox_id), ''), $3) AS id
+              FROM p_webhooks.delivery d WHERE d.endpoint_id = $1)
+         SELECT o.id, o.topic, o.event_type, o.created_at,
+                o.data->'schema_version' AS written, o.id <= mark.id AS late,
+                pg_current_snapshot()::text AS seen
+           FROM ever_now_outbox o, mark
+          WHERE o.topic = ANY($4)
             AND (cardinality($5::TEXT[]) = 0 OR o.event_type = ANY($5))
-          ORDER BY o.id
+            AND (o.id > mark.id
+                 OR (o.id > $6 AND NOT pg_visible_in_snapshot(o.written_by, $7::pg_snapshot)
+                     AND NOT EXISTS (
+                       SELECT 1 FROM p_webhooks.delivery d
+                        WHERE d.endpoint_id = $1 AND d.outbox_id = o.id)))
+          ORDER BY late DESC, o.id
           LIMIT $2",
     )
     .bind(mark.endpoint_id)
@@ -569,6 +630,8 @@ async fn page(
     // endpoint that wants one type stall for good behind a page of types it does not want: the
     // watermark only moves when a delivery is written, so every pass re-read the same page.
     .bind(wanted)
+    .bind(late_from(OffsetDateTime::now_utc()))
+    .bind(mark.seen)
     .fetch_all(&mut *conn)
     .await
     .map_err(upstream)
@@ -581,15 +644,18 @@ async fn page(
 /// would stall the endpoint for good, behind rows it will never be posted. Every row of the page
 /// was handled in this pass (posted, withheld, or claimed by another pass), and every row before
 /// its last that the endpoint could be posted is in it, so the endpoint's start moves to that row.
+/// The page's late rows are older than the mark and do not move it.
 async fn pass_withheld(
     conn: &mut PgConnection,
     endpoint_id: &str,
     rows: &[sqlx::postgres::PgRow],
 ) -> Result<()> {
-    let Some(last) = rows.last() else {
-        return Ok(());
-    };
-    let last: String = last.try_get("id").map_err(upstream)?;
+    let mut last = String::new();
+    for row in rows {
+        if !row.try_get::<bool, _>("late").map_err(upstream)? {
+            last = row.try_get("id").map_err(upstream)?;
+        }
+    }
     sqlx::query(
         "UPDATE p_webhooks.endpoint SET since_outbox_id = GREATEST(since_outbox_id, $2)
           WHERE id = $1",

@@ -35,7 +35,8 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use ever_now_auth::keys::{
-    self, ApiKeySummary, KeyCaps, SPEND_WINDOW, issue_api_key, list_api_keys, revoke_api_key,
+    self, ApiKeySummary, KeyCaps, KeySpend, SPEND_WINDOW, issue_api_key, list_api_keys,
+    revoke_api_key,
 };
 use serde::Deserialize;
 use sqlx::Acquire as _;
@@ -102,6 +103,16 @@ fn summary_json(summary: &ApiKeySummary) -> serde_json::Value {
     })
 }
 
+/// One key of the list, with what it has spent.
+fn listed_json(summary: &ApiKeySummary, spend: KeySpend) -> serde_json::Value {
+    let mut payload = summary_json(summary);
+    if let Some(object) = payload.as_object_mut() {
+        object.insert("spent_minor".to_owned(), spend.window_minor.into());
+        object.insert("spent_total_minor".to_owned(), spend.total_minor.into());
+    }
+    payload
+}
+
 /// GET `/v1/my/keys` — every key this account holds, newest first, revoked ones included.
 ///
 /// Revoked keys are listed rather than hidden: a key an operator turned off is history they read,
@@ -121,8 +132,16 @@ pub async fn list(
     let keys = list_api_keys(&mut conn, &actor.account.id)
         .await
         .map_err(service_unavailable)?;
+    let spends = keys::spend_by_key(&mut conn, &actor.account.id, OffsetDateTime::now_utc())
+        .await
+        .map_err(service_unavailable)?;
+    let spend_of = |key: &ApiKeySummary| spends.get(&key.id).copied().unwrap_or_default();
+    let listed: Vec<_> = keys
+        .iter()
+        .map(|key| listed_json(key, spend_of(key)))
+        .collect();
     Ok(Json(serde_json::json!({
-        "keys": keys.iter().map(summary_json).collect::<Vec<_>>(),
+        "keys": listed,
         // The console needs the prefix to explain what a key looks like before the operator has
         // one, and an agent author needs it to know what to look for in their own configuration.
         "prefix": keys::KEY_PREFIX,

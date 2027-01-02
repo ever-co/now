@@ -11,9 +11,9 @@
 //!
 //! # The slot source only, and what that means for the usage-shaped rows
 //!
-//! `usage.accepted` is Feature 039's and nothing emits it yet, so no test here feeds one
-//! through the outbox. A3, A5 and the non-zero half of A4 need records with versions and laid-out
-//! minutes, which are usage-shaped: they enter through `store::upsert_draft` — the call the intake
+//! `usage.accepted` is the auction plugin's (Feature 039), so no test here feeds one through the
+//! outbox; `crates/integration-tests/tests/minute_pools.rs` does, from a real report. A3, A5 and the
+//! non-zero half of A4 need records with versions and laid-out minutes, which are usage-shaped: they enter through `store::upsert_draft` — the call the intake
 //! makes for `usage.accepted` — from `record::usage_drafts`. What they hold is the writer, the
 //! version rule and the layout, which are the same code whichever source built the record.
 //!

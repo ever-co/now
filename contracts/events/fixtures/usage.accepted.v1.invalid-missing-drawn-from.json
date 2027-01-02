@@ -1,0 +1,25 @@
+{
+  "billing_day": "2027-01-04",
+  "billing_tz": "UTC",
+  "by_instance": [
+    {
+      "instance_ref": "instance-1",
+      "minutes": 90
+    },
+    {
+      "instance_ref": "instance-2",
+      "minutes": 48
+    }
+  ],
+  "by_member": [],
+  "engagement_ref": "engagement-1",
+  "minutes": 138,
+  "overage_minutes": 0,
+  "previous_minutes": 120,
+  "report_id": "01M6USAGEREPORT00000000002",
+  "schema_version": 1,
+  "seller_handle": "ana",
+  "unit": "instance_minutes",
+  "version": 2,
+  "work_summary": "Moved the billing worker to the new queue."
+}

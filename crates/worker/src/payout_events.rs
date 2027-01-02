@@ -22,8 +22,9 @@
 //! `money.transferred` entry that discharged `seller:{handle}` — and `payout_id` is that entry's id,
 //! which is also the `id` the workspace read-back (`GET /v1/seller-workspace/payouts`) lists the
 //! transfer under. Under block sales (D89) a transfer pays one sale, so there is one `sale` line for
-//! the whole amount; Features 039 and 040 add `usage`, `adjustment` and `trial_fee` lines, and the
-//! lines must still sum to the amount (SC-004).
+//! the whole amount, `trial_fee` when what was sold was a trial (spec 040 FR-015). A pool's transfer
+//! (spec 039 FR-017) pays one part of a sale: a `usage` line, and an `adjustment` line, negative, for
+//! each correction of an earlier part it keeps back. The lines always sum to the amount (SC-004).
 //!
 //! # Where it is published
 //!
@@ -39,9 +40,9 @@
 //! It names an account and money. `PublicProjection::ever_now_defaults` classifies it with an empty
 //! allowlist, so the credential-free stream carries the envelope and nothing else (FR-021).
 
-use ever_now_core::{MoneyCommand, PendingEvent, PlatformEntity};
+use ever_now_core::{Money, MoneyCommand, PendingEvent, PlatformEntity};
 use ever_now_db::outbox::OutboxWriter;
-use ever_now_plugin_auction::{MANIFEST as AUCTION, store};
+use ever_now_plugin_auction::{MANIFEST as AUCTION, pool, store};
 use sqlx::PgConnection;
 use time::OffsetDateTime;
 
@@ -59,7 +60,10 @@ pub struct PayoutLine {
     pub sale: Option<String>,
     /// `sale` | `trial_fee` | `usage` | `adjustment` | `refund_clawback`.
     pub kind: &'static str,
-    /// Minutes, for a `usage` line (Feature 039); `None` otherwise.
+    /// The usage report this line pays for or corrects (spec 039); `None` on every other line, and on
+    /// a `usage` line for hours that expired unused.
+    pub report_id: Option<String>,
+    /// Minutes, for a `usage` line (spec 039); `None` otherwise.
     pub minutes: Option<i64>,
     /// What this line pays, in the payout's currency's minor units.
     pub amount_minor: i64,
@@ -71,6 +75,7 @@ impl PayoutLine {
             "slot_id": self.slot_id,
             "sale": self.sale,
             "kind": self.kind,
+            "report_id": self.report_id,
             "minutes": self.minutes,
             "amount_minor": self.amount_minor,
         })
@@ -151,7 +156,7 @@ pub async fn transferred(
         payee,
         amount,
         source_capture,
-        ..
+        idempotency_key,
     } = command
     else {
         return Ok(None);
@@ -172,29 +177,7 @@ pub async fn transferred(
         None if by_id => (payee.clone(), None),
         None => return Ok(None),
     };
-    let slot_id = if plugin == AUCTION.id.as_str() {
-        store::slot_of_capture(conn, source_capture)
-            .await
-            .map_err(|error| sqlx::Error::Protocol(error.to_string()))?
-    } else {
-        None
-    };
-    let line = match slot_id {
-        Some(slot_id) => PayoutLine {
-            slot_id: Some(slot_id),
-            sale: Some(source_capture.clone()),
-            kind: "sale",
-            minutes: None,
-            amount_minor: amount.minor(),
-        },
-        None => PayoutLine {
-            slot_id: None,
-            sale: None,
-            kind: "adjustment",
-            minutes: None,
-            amount_minor: amount.minor(),
-        },
-    };
+    let lines = lines_of(conn, plugin, *amount, source_capture, idempotency_key).await?;
     let paid_at: OffsetDateTime = sqlx::query_scalar("SELECT now()")
         .fetch_one(&mut *conn)
         .await?;
@@ -206,8 +189,62 @@ pub async fn transferred(
         amount_minor: amount.minor(),
         currency: amount.currency().code(),
         paid_at,
-        lines: vec![line],
+        lines,
     }))
+}
+
+/// What a transfer of `amount` against `capture` paid for; the lines sum to it.
+async fn lines_of(
+    conn: &mut PgConnection,
+    plugin: &str,
+    amount: Money,
+    capture: &str,
+    key: &str,
+) -> Result<Vec<PayoutLine>, sqlx::Error> {
+    let stored = |error: ever_now_core::EverNowError| sqlx::Error::Protocol(error.to_string());
+    let whole = |slot_id: Option<String>, kind: &'static str| PayoutLine {
+        sale: slot_id.is_some().then(|| capture.to_owned()),
+        slot_id,
+        kind,
+        report_id: None,
+        minutes: None,
+        amount_minor: amount.minor(),
+    };
+    if plugin != AUCTION.id.as_str() {
+        return Ok(vec![whole(None, "adjustment")]);
+    }
+    if let Some(slice) = pool::paid_by(conn, key).await.map_err(stored)? {
+        let kept_back: i64 = slice.kept_back.iter().map(|kept| kept.amount_minor).sum();
+        let used = PayoutLine {
+            slot_id: Some(slice.slot_id),
+            sale: Some(capture.to_owned()),
+            kind: "usage",
+            report_id: slice.report_id,
+            minutes: Some(i64::from(slice.minutes)),
+            amount_minor: amount.minor() + kept_back,
+        };
+        let corrections = slice.kept_back.into_iter().map(|kept| PayoutLine {
+            slot_id: Some(kept.slot_id),
+            sale: Some(kept.capture_ref),
+            kind: "adjustment",
+            report_id: Some(kept.report_id),
+            minutes: None,
+            amount_minor: -kept.amount_minor,
+        });
+        return Ok(core::iter::once(used).chain(corrections).collect());
+    }
+    let slot_id = store::slot_of_capture(conn, capture)
+        .await
+        .map_err(stored)?;
+    let trial = store::trial_of_capture(conn, capture)
+        .await
+        .map_err(stored)?;
+    let kind = match (&slot_id, trial) {
+        (None, _) => "adjustment",
+        (Some(_), Some(_)) => "trial_fee",
+        (Some(_), None) => "sale",
+    };
+    Ok(vec![whole(slot_id, kind)])
 }
 
 /// Writes `payout.paid`, inside the caller's transaction.

@@ -85,7 +85,7 @@ and no transfer to a hosted Ever Ops payee before D120's entity exists (D120).
 | Phase | Scope | FRs | Proof |
 |---|---|---|---|
 | **A — pools, reports, slices** | migration; `SettleSlice` / `ReverseSlice` + rounding rule; pool listing write; pool at sale (no settle, no transfer job); report route, validation, versions, bounds, acknowledgement, rate limit; slices and their transfers; expiry; board hours; `usage.accepted`; `time.slot_won` pool fields; D89 counted exemption; OpenAPI + SDK | FR-001–FR-019, FR-024a, FR-026, FR-028 | A1–A4, A6–A8, A10; SC-001–SC-003, SC-006, SC-007 |
-| **B — money-back, cancellation, disputes, read-backs** | `POST /v1/my/purchases/{slot_id}/money-back` and its wait; free cancellation of an untouched pool; pool disputes; refund copies' fields; the pool on the read-backs and on `GET /v1/slots/{id}` | FR-020–FR-024, FR-025 (data) | A5, A9; SC-004, SC-005 |
+| **B — money-back, cancellation, disputes, read-backs** | `POST /v1/my/purchases/{slot_id}/money-back` and its wait; free cancellation of an untouched pool; pool disputes; refund copies' fields; the pool on the read-backs and on the buyer's own routes (never on `GET /v1/slots/{id}`, which takes no credential) | FR-020–FR-024, FR-025 (data) | A5, A9; SC-004, SC-005 |
 | **C — web and policy** | buyer's purchase view; the checkout line; the console's pool setting; Terms and Refunds drafts; product docs | FR-025, FR-027, FR-029 | US7; SSR tests JS off; e2e on the fake rail |
 
 ## Assumptions (recorded per "use defaults")

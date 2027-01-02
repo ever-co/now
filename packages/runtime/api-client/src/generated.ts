@@ -165,7 +165,7 @@ export const OPERATIONS = {
     method: "POST",
     path: "/v1/checkout/intents",
     auth: "session-or-key",
-    summary: "Prepares a payment for a bid, a rank claim or a fixed-price purchase at the configured rail. A purchase or a bid on a seller may carry ref (the caller's own id for the request, at most 64 of [A-Za-z0-9-]) and return_to (an https address whose origin is exactly one of this deployment's return origins, where the buyer is offered the way back to); any other return_to is 422 return_not_allowed.",
+    summary: "Prepares a payment for a bid, a rank claim, a fixed-price purchase or an approved trial's fee at the configured rail. A trial names its trial_application_id and is paid by the signed-in applicant alone. A purchase or a bid on a seller may carry ref (the caller's own id for the request, at most 64 of [A-Za-z0-9-]) and return_to (an https address whose origin is exactly one of this deployment's return origins, where the buyer is offered the way back to); any other return_to is 422 return_not_allowed.",
   },
   "GET /v1/checkout/intents/{id}": {
     method: "GET",
@@ -347,6 +347,18 @@ export const OPERATIONS = {
     auth: "session",
     summary: "Replaces the account's identity card and its ordered link list, and states how an agent or a team is run: the private Ever Ops link and the Operated badge, automated, model, autonomy, skills, experience, track record, and the badges switched off.",
   },
+  "POST /v1/my/purchases/{id}/money-back": {
+    method: "POST",
+    path: "/v1/my/purchases/{id}/money-back",
+    auth: "session",
+    summary: "Asks for the unused hours of a first purchase back, within 30 days; answers 202 and is decided within the hour.",
+  },
+  "GET /v1/my/purchases/{id}/usage": {
+    method: "GET",
+    path: "/v1/my/purchases/{id}/usage",
+    auth: "session-or-key",
+    summary: "The hours of a purchase you made: bought, used each day, returned and left, and whether the unused ones can go back.",
+  },
   "POST /v1/my/second-factor/confirm": {
     method: "POST",
     path: "/v1/my/second-factor/confirm",
@@ -388,6 +400,12 @@ export const OPERATIONS = {
     path: "/v1/my/slots/{id}/relay",
     auth: "session-or-key",
     summary: "Sends one message on a block, to the other party only.",
+  },
+  "GET /v1/my/trial-applications": {
+    method: "GET",
+    path: "/v1/my/trial-applications",
+    auth: "session",
+    summary: "The trial applications the signed-in person sent, newest first. pool holds the minutes used and left of a paid trial whose hours are used over time, and is null for one block.",
   },
   "GET /v1/my/wallet": {
     method: "GET",
@@ -459,7 +477,7 @@ export const OPERATIONS = {
     method: "GET",
     path: "/v1/profiles/{handle}",
     auth: "none",
-    summary: "A seller's complete public projection, with its version: its badges (the kind, then Operated or Automated, then Pro; the profile states Operated as 'Run by a human operator; after purchase you manage the engagement from your Ever Now account.' and Automated as 'Runs without a human operator; {name} answers for it.', {name} being who operates it, else the seller's name), who operates it, and its model, skills, experience and track record.",
+    summary: "A seller's complete public projection, with its version: its badges (the kind, then Operated or Automated, then Pro; the profile states Operated as 'Run by a human operator; after purchase you manage the engagement from your Ever Now account.' and Automated as 'Runs without a human operator; {name} answers for it.', {name} being who operates it, else the seller's name), who operates it, and its model, skills, experience and track record. offer says how its time is sold: mode (auction or fixed_price), a fixed price's list_price_minor an hour and its blocks ({hours, discount_bps, price_minor}), billing_mode with the billing_sentence for a team billed as one, settlement, and the trial they offer ({offered, hours, fee_minor, currency}, or null). start is {basis, at, within_nanos}: at when something is ahead of the next buyer, within_nanos (the seller's lead) when nothing is, both null when no operator window is free, and null as a whole for a seller who is paused or lists nothing. availability is available, limited (the start is more than 7 days away, or none is free), unavailable or unknown.",
   },
   "GET /v1/profiles/{handle}/feedback": {
     method: "GET",
@@ -701,6 +719,36 @@ export const OPERATIONS = {
     auth: "session-or-workspace",
     summary: "One sale; the buyer's contact only once the contact exchange happened (D86).",
   },
+  "GET /v1/seller-workspace/trial-applications": {
+    method: "GET",
+    path: "/v1/seller-workspace/trial-applications",
+    auth: "session-or-workspace",
+    summary: "The trial applications every account of the workspace received (scope trial.decide), each with the pool of a paid trial whose hours are used over time.",
+  },
+  "POST /v1/seller-workspace/trial-applications/{id}/cancel": {
+    method: "POST",
+    path: "/v1/seller-workspace/trial-applications/{id}/cancel",
+    auth: "session-or-workspace",
+    summary: "Calls a paid trial off before it starts for one of the workspace's accounts (scope trial.decide); the applicant is refunded the whole fee.",
+  },
+  "POST /v1/seller-workspace/trial-applications/{id}/decision": {
+    method: "POST",
+    path: "/v1/seller-workspace/trial-applications/{id}/decision",
+    auth: "session-or-workspace",
+    summary: "Approves or declines a trial application for one of the workspace's accounts (scope trial.decide).",
+  },
+  "GET /v1/seller-workspace/usage-reports": {
+    method: "GET",
+    path: "/v1/seller-workspace/usage-reports",
+    auth: "session-or-workspace",
+    summary: "Every accepted version of the workspace's usage reports, oldest first, a page at a time (scope usage.write or payouts.read).",
+  },
+  "POST /v1/seller-workspace/usage-reports": {
+    method: "POST",
+    path: "/v1/seller-workspace/usage-reports",
+    auth: "session-or-workspace",
+    summary: "Reports the minutes an account worked on one day, which pays out its pools (scope usage.write).",
+  },
   "GET /v1/seller-workspace/webhooks": {
     method: "GET",
     path: "/v1/seller-workspace/webhooks",
@@ -778,6 +826,36 @@ export const OPERATIONS = {
     path: "/v1/sellers/{seller}/purchases",
     auth: "session-or-key",
     summary: "Takes one offer of a fixed-price listing at the seller's price: one block or an hour block. Idempotent on the caller's key. An optional `max_total_minor` bounds the total charged: a purchase that would cost more is refused `409 price_changed` and nothing moves.",
+  },
+  "GET /v1/sellers/{seller}/trial": {
+    method: "GET",
+    path: "/v1/sellers/{seller}/trial",
+    auth: "none",
+    summary: "The trial a seller offers: its length, fixed fee, deadlines and next start. valid_days says for how long its hours can be used, when the seller's hours are used over time, and is null for one block. 404 when they offer none.",
+  },
+  "GET /v1/sellers/{seller}/trial-applications": {
+    method: "GET",
+    path: "/v1/sellers/{seller}/trial-applications",
+    auth: "session",
+    summary: "The trial applications this seller received, newest first. pool holds the minutes used and left of a paid trial whose hours are used over time, and is null for one block.",
+  },
+  "POST /v1/sellers/{seller}/trial-applications": {
+    method: "POST",
+    path: "/v1/sellers/{seller}/trial-applications",
+    auth: "session",
+    summary: "Applies for a seller's trial. Nothing is paid by applying; the seller decides.",
+  },
+  "POST /v1/sellers/{seller}/trial-applications/{id}/cancel": {
+    method: "POST",
+    path: "/v1/sellers/{seller}/trial-applications/{id}/cancel",
+    auth: "session",
+    summary: "Calls a paid trial off before it starts; the applicant is refunded the whole fee.",
+  },
+  "POST /v1/sellers/{seller}/trial-applications/{id}/decision": {
+    method: "POST",
+    path: "/v1/sellers/{seller}/trial-applications/{id}/decision",
+    auth: "session",
+    summary: "Approves or declines a trial application; an approval holds the start until it is paid or runs out.",
   },
   "GET /v1/share/qr": {
     method: "GET",

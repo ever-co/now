@@ -880,6 +880,7 @@ dependencies = [
  "ever-now-plugin-storage-fs",
  "ever-now-plugin-storage-s3",
  "ever-now-plugin-tags",
+ "ever-now-plugin-trials",
  "ever-now-plugin-wallet",
  "ever-now-plugin-webhooks",
  "ever-now-realtime",
@@ -945,6 +946,7 @@ dependencies = [
  "ever-now-plugin-payments-stripe",
  "ever-now-plugin-profiles",
  "ever-now-plugin-ranks",
+ "ever-now-plugin-trials",
  "ever-now-plugin-wallet",
  "rand 0.9.5",
  "serde",
@@ -1033,6 +1035,7 @@ dependencies = [
  "ever-now-plugin-payments-fake",
  "ever-now-plugin-profiles",
  "ever-now-plugin-ranks",
+ "ever-now-plugin-trials",
  "ever-now-plugin-wallet",
  "ever-now-plugin-webhooks",
  "ever-now-realtime",
@@ -1497,6 +1500,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "ever-now-plugin-trials"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "ever-now-core",
+ "ever-now-db",
+ "ever-now-plugin-api",
+ "serde_json",
+ "sqlx",
+ "time",
+ "tokio",
+ "ulid",
+]
+
+[[package]]
 name = "ever-now-plugin-wallet"
 version = "0.1.0"
 dependencies = [
@@ -1582,6 +1600,7 @@ dependencies = [
  "ever-now-plugin-notify",
  "ever-now-plugin-payments-fake",
  "ever-now-plugin-ranks",
+ "ever-now-plugin-trials",
  "ever-now-plugin-webhooks",
  "reqwest",
  "serde_json",

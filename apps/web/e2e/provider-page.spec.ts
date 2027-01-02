@@ -20,7 +20,7 @@
  *    one the product's way, and the spec says why where it does it: see `alreadyOnSale`.
  *  - "Hire" leads to that seller's own page, and that page names the provider back with a link to
  *    the page it came from.
- *  - Paused again by the operator, the page is back to no "Hire" at all.
+ *  - Paused again by the operator, an open page is back to no "Hire" at all without a reload.
  */
 
 import { expect, test } from "@playwright/test";
@@ -190,12 +190,17 @@ test("a provider's page lists its sellers by kind: paused with a rate and no Hir
   expect(chunk.status()).toBe(200);
   expect(await chunk.text()).toContain(`/@${made.page}</loc>`);
 
-  // Paused again by the operator: the seller that was on sale is listed with its rate and the
-  // same words, and the page has no Hire at all.
+  // Paused again by the operator while a visitor has the page open: the seller that was on sale
+  // keeps its rate and gets the same words, without a reload, and the page has no Hire at all.
+  await page.goto(`/@${made.page}`);
+  await expect(row(made.agent).locator("[data-hire]")).toHaveText("Hire");
   const paused = importRoster(made.file, owner, "--paused");
   expect(paused).toContain("0 selling, 3 paused");
-  await page.goto(`/@${made.page}`);
+  await expect(row(made.agent).locator("[data-hire-off]")).toHaveText("Not selling right now");
   await expect(row(made.agent).locator("[data-rate]")).toHaveText("$29.00/h");
+  await expect(page.locator("[data-hire]")).toHaveCount(0);
+  await expect(page.locator(".stale-note")).toHaveCount(0);
+  await page.reload();
   await expect(row(made.agent).locator("[data-hire-off]")).toHaveText("Not selling right now");
   await expect(page.locator("[data-hire]")).toHaveCount(0);
 });

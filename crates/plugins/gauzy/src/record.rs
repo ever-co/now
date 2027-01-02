@@ -10,8 +10,7 @@
 //!   slot has no record (FR-006).
 //! - **Usage** (pool sales, Feature 039): one record per accepted version's `by_member[]` or
 //!   `by_instance[]` entry, minutes as reported, the report's version and `work_summary`. Built
-//!   from `usage.accepted` — an event spec 039 publishes and that is not built yet. [`UsageAccepted::parse`] and [`usage_drafts`] are the plug: once spec 039 emits the event the
-//!   intake routes it here unchanged.
+//!   from `usage.accepted` by [`UsageAccepted::parse`] and [`usage_drafts`].
 //!
 //! # No buyer in any field
 //!
@@ -158,7 +157,7 @@ pub struct SlotFacts {
     /// The release gate: `none` | `pending` | `released` | `disputed` | `refunded` | `void`.
     pub release_state: String,
     /// Whether this is a pool sale (Feature 039): its minutes arrive as `usage.accepted`, so its
-    /// `time.slot_ended` builds nothing. Always false until spec 039's pools are built.
+    /// `time.slot_ended` builds nothing.
     pub pool: bool,
 }
 

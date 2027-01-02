@@ -33,6 +33,8 @@
 //! the two surfaces cannot word it differently, and neither can word it at all without reading
 //! the movement's `ever_now_rail_call` row.
 
+use std::collections::HashMap;
+
 use axum::{
     Json,
     extract::{Query, State},
@@ -42,7 +44,7 @@ use axum::{
 use ever_now_core::{Currency, Money};
 use ever_now_plugin_auction::engine::{AuctionPolicy, release_question, release_window};
 use ever_now_plugin_auction::store::{
-    BidSummary, SlotSummary, bids_for_bidder, slots_for_buyer, slots_for_seller,
+    BidSummary, SlotSummary, bids_for_bidder, sale_request_keys, slots_for_buyer, slots_for_seller,
 };
 use serde::Deserialize;
 use sqlx::PgConnection;
@@ -301,9 +303,12 @@ async fn buyer_panels(
     );
     // A loop rather than a `map`: the row now reads the seller's private access record, which
     // is a database read, and a `map` cannot await.
+    let receipts = receipts_of(conn, account_id, &purchase_rows).await?;
     let mut purchases = Vec::with_capacity(purchase_rows.len());
     for slot in &purchase_rows {
-        purchases.push(purchase_json(conn, slot).await?);
+        let mut row = purchase_json(conn, slot).await?;
+        row["receipt"] = receipts.get(&slot.id).cloned().unwrap_or_default();
+        purchases.push(row);
     }
     let purchases_total = ever_now_plugin_auction::store::count_slots_for_buyer(conn, account_id)
         .await
@@ -366,7 +371,7 @@ fn panel_json(rows: usize, total: i64, next: Option<String>) -> serde_json::Valu
 /// Sent so a reader — a browser that cached a page, an agent that stored a response — can tell a
 /// payload it understands from one it is guessing at. It is NOT a cache key and not a version to
 /// negotiate on: there is one shape at a time and the server decides it.
-const OVERVIEW_SCHEMA_VERSION: u32 = 5;
+const OVERVIEW_SCHEMA_VERSION: u32 = 6;
 
 /// When the buyer's right to refuse this sale closes (D79) — computed HERE, never on the client.
 ///
@@ -381,16 +386,54 @@ const OVERVIEW_SCHEMA_VERSION: u32 = 5;
 /// non-escrow slot (they carry no `release_at` because nothing was held back). The two agree by
 /// construction on the escrow lane.
 ///
-/// `None` only when a row's timestamps do not parse, which would mean the database wrote
+/// `None` when a row's timestamps do not parse, which would mean the database wrote
 /// something that is not RFC3339. A missing value renders as "no window we can vouch for", which
 /// is the right failure: it hides a control rather than offering one that would 409.
+///
+/// `None` for a trial too, whose fee is not refundable (spec 040): it has no such window, and a
+/// closing time would offer a refusal the API answers `409` to.
 fn refusal_closes_at(slot: &SlotSummary) -> Option<String> {
+    if slot.trial_application_id.is_some() {
+        return None;
+    }
     if let Some(stored) = slot.release_at.as_deref() {
         return Some(stored.to_owned());
     }
     let start = OffsetDateTime::parse(&slot.start_at, &Rfc3339).ok()?;
     let end = OffsetDateTime::parse(&slot.end_at, &Rfc3339).ok()?;
     (end + release_window(end - start)).format(&Rfc3339).ok()
+}
+
+/// What opens the receipt of each purchase that was paid for at the checkout, by slot id. The rest
+/// (a purchase placed straight on the API) has no receipt, and the row says `null`.
+async fn receipts_of(
+    conn: &mut PgConnection,
+    account_id: &str,
+    purchases: &[SlotSummary],
+) -> Result<HashMap<String, serde_json::Value>, (StatusCode, String)> {
+    let slots: Vec<String> = purchases.iter().map(|slot| slot.id.clone()).collect();
+    let bought_under: HashMap<String, String> = sale_request_keys(conn, &slots)
+        .await
+        .map_err(service_unavailable)?
+        .into_iter()
+        .collect();
+    let keys: Vec<String> = bought_under.values().cloned().collect();
+    let links = ever_now_checkout::store::receipt_links(conn, account_id, &keys)
+        .await
+        .map_err(service_unavailable)?;
+    let mut receipts = HashMap::new();
+    for slot in purchases {
+        let found = links.iter().find(|link| {
+            bought_under.get(&slot.id) == Some(&link.idempotency_key) && link.seller == slot.seller
+        });
+        if let Some(link) = found {
+            receipts.insert(
+                slot.id.clone(),
+                serde_json::json!({ "id": link.checkout_id, "token": link.token }),
+            );
+        }
+    }
+    Ok(receipts)
 }
 
 /// The shared half of a slot row: everything neither side has to be protected from.
@@ -416,6 +459,8 @@ fn slot_json(slot: &SlotSummary) -> serde_json::Value {
         // for anyone who wants to show it; `settled` is what every branch reads.
         "settled": slot.contact_exchanged_at.is_some(),
         "settled_at": slot.contact_exchanged_at,
+        // Names a trial, whose fee buys no right to refuse and takes no platform fee (spec 040).
+        "trial_application_id": slot.trial_application_id,
     })
 }
 
@@ -459,7 +504,10 @@ async fn purchase_json(
     slot: &SlotSummary,
 ) -> Result<serde_json::Value, (StatusCode, String)> {
     let mut row = slot_json(slot);
-    row["release_question"] = serde_json::Value::String(release_question(&slot.seller));
+    // A trial asks nothing: there is no answer that would return its fee.
+    if slot.trial_application_id.is_none() {
+        row["release_question"] = serde_json::Value::String(release_question(&slot.seller));
+    }
     // 🔒 **The agent handover**: what a buyer needs to USE the
     // time they bought from an agent, in place of the human contact card the seller row hands
     // the other way. Without it a buyer of an agent hour would receive a handle and a public
@@ -474,8 +522,7 @@ async fn purchase_json(
     // `buyer_contact` on the seller's row above — is released, and by exactly the same test.
     //
     // 🛑 Deliberately NOT on `GET /v1/slots/{id}`, which the audit proposed as a second home for
-    // it. That route takes no credential — this file's own module doc calls naming the buyer
-    // there a hole that D77 had to close — so "buyer-side only" is not a thing that route can
+    // it. That route takes no credential, so "buyer-side only" is not a thing that route can
     // express. An endpoint that may carry a bearer token cannot ride an unauthenticated read.
     let access = if slot.contact_exchanged_at.is_some() {
         ever_now_plugin_profiles::store::seller_access(conn, &slot.seller)
@@ -498,6 +545,12 @@ async fn purchase_json(
     // card but configured nothing answers `configured: false` instead — the page owes that
     // buyer a sentence, not a blank.
     row["seller_access"] = access.unwrap_or(serde_json::Value::Null);
+    // The hours of a purchase that is used over weeks (spec 039 FR-025); null for one block of time.
+    row["pool"] =
+        ever_now_plugin_auction::pool::held_by_buyer(conn, &slot.id, OffsetDateTime::now_utc())
+            .await
+            .map_err(service_unavailable)?
+            .unwrap_or(serde_json::Value::Null);
     Ok(row)
 }
 
@@ -557,6 +610,38 @@ async fn bid_json(
     }))
 }
 
+/// The seller's own market, as the public read states it: their lanes (spec 037 FR-017) and the
+/// trial they offer.
+async fn own_market(
+    conn: &mut PgConnection,
+    handle: &str,
+    policy: &AuctionPolicy,
+    trial_policy: &ever_now_plugin_trials::TrialPolicy,
+) -> Result<Option<serde_json::Value>, (StatusCode, String)> {
+    let concurrency = ever_now_plugin_profiles::store::concurrency(conn, handle)
+        .await
+        .map_err(service_unavailable)?;
+    let mut tx = sqlx::Acquire::begin(&mut *conn)
+        .await
+        .map_err(service_unavailable)?;
+    let mut market = ever_now_plugin_auction::service::market_state_with(
+        &mut tx,
+        handle,
+        OffsetDateTime::now_utc(),
+        policy,
+        concurrency,
+    )
+    .await
+    .map_err(service_unavailable)?;
+    tx.commit().await.map_err(service_unavailable)?;
+    if let Some(listing) = market.as_mut()
+        && let Some(trial) = crate::trials::offered(conn, handle, trial_policy).await?
+    {
+        listing["trial"] = trial;
+    }
+    Ok(market)
+}
+
 /// GET `/v1/my/overview` — the dashboard's one fetch: account, listing state, sales, purchases,
 /// bids.
 ///
@@ -591,23 +676,7 @@ pub async fn overview(
     // The seller side exists only once a handle does.
     let (listing, sales, profile, claims, board_hours) =
         if let Some(handle) = account.handle.as_deref() {
-            // The seller's own lanes, as the public market read counts them (spec 037 FR-017).
-            let concurrency = ever_now_plugin_profiles::store::concurrency(&mut conn, handle)
-                .await
-                .map_err(service_unavailable)?;
-            let mut tx = sqlx::Acquire::begin(&mut *conn)
-                .await
-                .map_err(service_unavailable)?;
-            let market = ever_now_plugin_auction::service::market_state_with(
-                &mut tx,
-                handle,
-                OffsetDateTime::now_utc(),
-                &policy,
-                concurrency,
-            )
-            .await
-            .map_err(service_unavailable)?;
-            tx.commit().await.map_err(service_unavailable)?;
+            let market = own_market(&mut conn, handle, &policy, &state.trial_policy).await?;
             let page = sales_panel(&mut conn, handle, query.sales_before.as_deref()).await?;
             let sales = page.rows;
             sales_total = page.total;
@@ -646,6 +715,14 @@ pub async fn overview(
         };
 
     let buyer = buyer_panels(&mut conn, &account.id, &policy, &query).await?;
+    let trials = ever_now_plugin_trials::store::waiting(
+        &mut conn,
+        &account.id,
+        account.handle.as_deref(),
+        OffsetDateTime::now_utc(),
+    )
+    .await
+    .map_err(service_unavailable)?;
 
     // The rank lane's two minima ride the payload rather than being restated in the dashboard.
     //
@@ -682,6 +759,9 @@ pub async fn overview(
         "schema_version": OVERVIEW_SCHEMA_VERSION,
         "as_of": as_of,
         "listing": listing,
+        // What the attention strip says about trials (spec 040): applications to answer as a
+        // seller, approved ones to pay for as an applicant.
+        "trials": { "to_decide": trials.to_decide, "to_pay": trials.to_pay },
         "sales": sales,
         "purchases": buyer.purchases,
         "bids": buyer.bids,

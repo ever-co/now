@@ -2497,8 +2497,8 @@ async fn beginning_an_enrolment_is_limited_and_a_repeat_writes_no_audit_row() {
         1
     );
 
-    // And a change IS recorded. Confirmed, the factor is live; replacing a live factor turns it
-    // off until the new one is confirmed, and that goes on the log.
+    // And a change IS recorded. Confirmed, the factor is live; beginning to replace it goes on the
+    // log, and the factor stays on meanwhile.
     let seed = seed_of(&state, &owner).await;
     let code = live_code(&state, &owner, &seed).await;
     let (status, _, text) = Call::new("POST", "/v1/my/second-factor/confirm")
@@ -2517,6 +2517,53 @@ async fn beginning_an_enrolment_is_limited_and_a_repeat_writes_no_audit_row() {
     assert_eq!(
         factor_rows(&state, &workspace_id, "second_factor.enrol").await,
         2
+    );
+    assert_eq!(
+        factor_of(&state, &session, &workspace_id).await["enrolled"],
+        json!(true)
+    );
+
+    // Beginning again over the replacement that waits needs the code of the factor in use, and is a
+    // repeat: no third row.
+    let code = live_code(&state, &owner, &seed).await;
+    let (status, _, text) = Call::new("POST", "/v1/my/second-factor/enrol")
+        .session(&session)
+        .header("ever-now-second-factor", code)
+        .send(&state)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    assert_eq!(
+        factor_rows(&state, &workspace_id, "second_factor.enrol").await,
+        2
+    );
+
+    // Its confirmation says that it replaced a factor.
+    let (cipher, nonce): (Vec<u8>, Vec<u8>) = sqlx::query_as(
+        "SELECT pending_cipher, pending_nonce FROM account_totp WHERE account_id = $1",
+    )
+    .bind(&owner.id)
+    .fetch_one(pool)
+    .await
+    .expect("a waiting replacement");
+    let waiting = seed_key().open(&owner.id, &cipher, &nonce).unwrap();
+    let code = live_code(&state, &owner, &waiting).await;
+    let (status, _, text) = Call::new("POST", "/v1/my/second-factor/confirm")
+        .session(&session)
+        .json(json!({"code": code, "codes_acknowledged": true}))
+        .send(&state)
+        .await;
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let details: Vec<Value> = sqlx::query_scalar(
+        "SELECT detail FROM workspace_audit
+          WHERE workspace_id = $1 AND action = 'second_factor.confirm' ORDER BY id",
+    )
+    .bind(&workspace_id)
+    .fetch_all(pool)
+    .await
+    .expect("the log");
+    assert_eq!(
+        details,
+        [json!({"replaced": false}), json!({"replaced": true})]
     );
 }
 

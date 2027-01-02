@@ -953,3 +953,382 @@ async fn a_settlement_signals_earnings_moved_and_a_capture_does_not() {
     assert_eq!(signals[0].0, ever_now_plugin_host::EARNINGS_TOPIC);
     assert_eq!(signals[0].1, json!({}), "the signal carries nothing");
 }
+
+/// Applies one money command in its own transaction and says why it was refused, if it was.
+async fn try_money(pool: &PgPool, command: MoneyCommand) -> ever_now_core::Result<()> {
+    let mut conn = pool.acquire().await.expect("connection");
+    let mut tx = conn.begin().await.expect("begin");
+    let applied = apply(
+        &mut tx,
+        AUCTION,
+        &[Capability::MoneyPropose],
+        &MoneyScope::launch_defaults(),
+        &Effects::none().money(command),
+    )
+    .await;
+    if applied.is_ok() {
+        tx.commit().await.expect("commit");
+    }
+    applied.map(|_| ())
+}
+
+/// A trial of `$9` between two parties nobody else uses: the capture, the fee-free settlement and
+/// its reversal.
+struct TrialFee {
+    buyer: String,
+    seller: String,
+    capture: String,
+}
+
+impl TrialFee {
+    fn new() -> Self {
+        let id = ulid::Ulid::new();
+        Self {
+            buyer: format!("buyer-{id}"),
+            seller: format!("seller-{id}"),
+            capture: format!("cap-{id}"),
+        }
+    }
+
+    fn capture(&self) -> MoneyCommand {
+        MoneyCommand::Capture {
+            hold_id: None,
+            payer: self.buyer.clone(),
+            amount: Money::from_minor(900, USD),
+            idempotency_key: self.capture.clone(),
+            rail_ref: None,
+        }
+    }
+
+    fn settle(&self, minor: i64, purpose: &str) -> MoneyCommand {
+        MoneyCommand::SettlePassThrough {
+            capture_id: self.capture.clone(),
+            payer: self.buyer.clone(),
+            payee: self.seller.clone(),
+            amount: Money::from_minor(minor, USD),
+            purpose: purpose.to_owned(),
+            idempotency_key: format!("{}-settle", self.capture),
+        }
+    }
+
+    fn reverse(&self, minor: i64) -> MoneyCommand {
+        MoneyCommand::ReversePassThrough {
+            capture_id: self.capture.clone(),
+            payer: self.buyer.clone(),
+            payee: self.seller.clone(),
+            amount: Money::from_minor(minor, USD),
+            settle_key: format!("{}-settle", self.capture),
+        }
+    }
+
+    async fn owed(&self, pool: &PgPool) -> (i64, i64) {
+        (
+            bal(pool, &format!("payable:{}", self.buyer)).await,
+            bal(pool, &format!("seller:{}", self.seller)).await,
+        )
+    }
+}
+
+/// **The whole of a trial's fee is the seller's (D124, spec 040 FR-012).** The buyer's obligation is
+/// discharged, the seller is owed every cent, and neither fee account nor the boards' signal hears
+/// of it. Booking it again posts nothing.
+#[tokio::test]
+async fn a_trial_fee_is_settled_whole_and_once() {
+    let _guard = GUARD.lock().await;
+    let Some(pool) = pool().await else { return };
+    let trial = TrialFee::new();
+    let fees = ["fees:ever_now:buyer", "fees:ever_now:seller"];
+    let mut before = Vec::new();
+    for account in fees {
+        before.push(bal(&pool, account).await);
+    }
+
+    money(&pool, trial.capture()).await;
+    assert_eq!(trial.owed(&pool).await, (-900, 0));
+    money(&pool, trial.settle(900, "trial-fee")).await;
+    assert_eq!(trial.owed(&pool).await, (0, -900));
+    money(&pool, trial.settle(900, "trial-fee")).await;
+    assert_eq!(
+        trial.owed(&pool).await,
+        (0, -900),
+        "one settlement, twice asked"
+    );
+
+    for (account, before) in fees.into_iter().zip(before) {
+        assert_eq!(bal(&pool, account).await, before, "{account}");
+    }
+
+    let other = TrialFee::new();
+    money(&pool, other.capture()).await;
+    let mut conn = pool.acquire().await.expect("connection");
+    let mut tx = conn.begin().await.expect("begin");
+    apply(
+        &mut tx,
+        AUCTION,
+        &[Capability::MoneyPropose],
+        &MoneyScope::launch_defaults(),
+        &Effects::none().money(other.settle(900, "trial-fee")),
+    )
+    .await
+    .expect("settle");
+    assert!(
+        earnings_signals_in_this_tx(&mut tx).await.is_empty(),
+        "a trial's fee moves no board"
+    );
+    tx.commit().await.expect("commit");
+}
+
+/// **Only the applier grants the exemption (A10).** A plugin that names any other purpose, or none,
+/// is refused and nothing moves; the same charge under `trial-fee` is the control.
+#[tokio::test]
+async fn a_fee_free_settlement_for_another_purpose_is_refused() {
+    let _guard = GUARD.lock().await;
+    let Some(pool) = pool().await else { return };
+    let trial = TrialFee::new();
+    money(&pool, trial.capture()).await;
+    for purpose in ["", "sale", "activation", "Trial-Fee", "trial-fee "] {
+        let refused = try_money(&pool, trial.settle(900, purpose)).await;
+        let why = refused.expect_err("refused").to_string();
+        assert!(why.contains("trial-fee"), "`{purpose}`: {why}");
+        assert_eq!(
+            trial.owed(&pool).await,
+            (-900, 0),
+            "`{purpose}` moved money"
+        );
+    }
+    assert!(
+        try_money(&pool, trial.settle(0, "trial-fee"))
+            .await
+            .is_err()
+    );
+    money(&pool, trial.settle(900, "trial-fee")).await;
+    assert_eq!(trial.owed(&pool).await, (0, -900));
+}
+
+/// **A cancelled trial takes back exactly what was credited, once (FR-016).** Another amount, another
+/// party, or a settlement nobody booked is refused before anything moves.
+#[tokio::test]
+async fn a_trial_fee_is_taken_back_exactly_and_once() {
+    let _guard = GUARD.lock().await;
+    let Some(pool) = pool().await else { return };
+    let trial = TrialFee::new();
+    money(&pool, trial.capture()).await;
+    assert!(
+        try_money(&pool, trial.reverse(900)).await.is_err(),
+        "there is no settlement to undo yet"
+    );
+    money(&pool, trial.settle(900, "trial-fee")).await;
+
+    assert!(try_money(&pool, trial.reverse(899)).await.is_err());
+    let stranger = TrialFee {
+        buyer: trial.buyer.clone(),
+        seller: TrialFee::new().seller,
+        capture: trial.capture.clone(),
+    };
+    assert!(try_money(&pool, stranger.reverse(900)).await.is_err());
+    assert_eq!(
+        trial.owed(&pool).await,
+        (0, -900),
+        "a refused undoing moved money"
+    );
+
+    money(&pool, trial.reverse(900)).await;
+    assert_eq!(trial.owed(&pool).await, (-900, 0));
+    money(&pool, trial.reverse(900)).await;
+    assert_eq!(
+        trial.owed(&pool).await,
+        (-900, 0),
+        "one undoing, twice asked"
+    );
+}
+
+/// A $290.00 sale with its $14.50 buyer fee, paid out in parts (spec 039), between two parties nobody
+/// else uses.
+struct PaidInParts {
+    parties: TrialFee,
+}
+
+impl PaidInParts {
+    const PRICE: i64 = 29_000;
+    const BUYER_FEE: i64 = 1_450;
+    const MINUTES: i64 = 600;
+
+    async fn captured(pool: &PgPool) -> Self {
+        let parties = TrialFee::new();
+        money(
+            pool,
+            MoneyCommand::Capture {
+                hold_id: None,
+                payer: parties.buyer.clone(),
+                amount: Money::from_minor(Self::PRICE + Self::BUYER_FEE, USD),
+                idempotency_key: parties.capture.clone(),
+                rail_ref: None,
+            },
+        )
+        .await;
+        Self { parties }
+    }
+
+    /// The slice that takes the sale from `before` used minutes to `after`.
+    fn slice(&self, key: &str, before: i64, after: i64) -> MoneyCommand {
+        let part = |whole: i64| {
+            let whole = Money::from_minor(whole, USD);
+            let to_date = whole.share_of(after, Self::MINUTES).expect("a share");
+            let earlier = whole.share_of(before, Self::MINUTES).expect("a share");
+            to_date.checked_sub(earlier).expect("a difference")
+        };
+        MoneyCommand::SettleSlice {
+            capture_id: self.parties.capture.clone(),
+            payer: self.parties.buyer.clone(),
+            payee: self.parties.seller.clone(),
+            price: part(Self::PRICE),
+            buyer_fee: part(Self::BUYER_FEE),
+            idempotency_key: key.to_owned(),
+        }
+    }
+
+    fn back(
+        &self,
+        key: &str,
+        slice: &str,
+        price: i64,
+        buyer_fee: i64,
+        before: i64,
+    ) -> MoneyCommand {
+        MoneyCommand::ReverseSlice {
+            capture_id: self.parties.capture.clone(),
+            payer: self.parties.buyer.clone(),
+            payee: self.parties.seller.clone(),
+            price: Money::from_minor(price, USD),
+            buyer_fee: Money::from_minor(buyer_fee, USD),
+            reversed_before: Money::from_minor(before, USD),
+            slice_key: slice.to_owned(),
+            idempotency_key: key.to_owned(),
+        }
+    }
+}
+
+/// **A sale paid out in parts is paid out whole (spec 039 FR-013, FR-014, SC-001).** The slices take
+/// the buyer's obligation to nothing, the seller is owed what one settlement of the same sale would
+/// have owed them, and each slice counts toward their month as it is settled.
+#[tokio::test]
+async fn slices_of_a_sale_add_up_to_it_and_settle_once_each() {
+    let _guard = GUARD.lock().await;
+    let Some(pool) = pool().await else { return };
+    let sale = PaidInParts::captured(&pool).await;
+    let fees = bal(&pool, "fees:ever_now:buyer").await;
+
+    // Uneven on purpose: no step divides the price evenly.
+    let steps = [0, 7, 127, 250, 599, 600];
+    for (index, pair) in steps.windows(2).enumerate() {
+        let slice = sale.slice(&format!("report:{index}"), pair[0], pair[1]);
+        money(&pool, slice.clone()).await;
+        money(&pool, slice).await;
+    }
+    let (payable, seller) = sale.parties.owed(&pool).await;
+    assert_eq!(payable, 0, "every cent of the capture has an owner");
+    let seller_fee = PaidInParts::PRICE + seller;
+    assert!(
+        (2_900..=2_904).contains(&seller_fee),
+        "10%, rounded up on each of five slices: {seller_fee}"
+    );
+    assert_eq!(
+        bal(&pool, "fees:ever_now:buyer").await,
+        fees - PaidInParts::BUYER_FEE
+    );
+
+    let mut conn = pool.acquire().await.expect("connection");
+    let volume = ever_now_plugin_host::fees::seller_month_volume(
+        &mut conn,
+        None,
+        &sale.parties.seller,
+        ever_now_core::month_start(time::OffsetDateTime::now_utc()),
+    )
+    .await
+    .expect("the month");
+    assert_eq!(
+        volume,
+        PaidInParts::PRICE,
+        "the month counts the price once"
+    );
+
+    let nothing = MoneyCommand::SettleSlice {
+        capture_id: sale.parties.capture.clone(),
+        payer: sale.parties.buyer.clone(),
+        payee: sale.parties.seller.clone(),
+        price: Money::zero(USD),
+        buyer_fee: Money::zero(USD),
+        idempotency_key: "nothing".to_owned(),
+    };
+    assert!(try_money(&pool, nothing).await.is_err());
+}
+
+/// **A correction takes back its share and no more (FR-015).** In two steps and then the rest, the
+/// seller's fee returns with the price, to the cent; a step past the slice, another seller's slice
+/// and a slice nobody settled are refused with nothing moved.
+#[tokio::test]
+async fn a_slice_is_taken_back_in_parts_with_the_fee_it_was_charged() {
+    let _guard = GUARD.lock().await;
+    let Some(pool) = pool().await else { return };
+    let sale = PaidInParts::captured(&pool).await;
+    let untouched = sale.parties.owed(&pool).await;
+    let fees = (
+        bal(&pool, "fees:ever_now:buyer").await,
+        bal(&pool, "fees:ever_now:seller").await,
+    );
+    // 126 minutes: $60.90 of the price, a $6.09 fee, $3.04 of the buyer fee.
+    money(&pool, sale.slice("day", 0, 126)).await;
+    let settled = sale.parties.owed(&pool).await;
+    assert_eq!(settled, (untouched.0 + 6_394, -5_481));
+
+    let refused = [
+        sale.back("x1", "another-day", 580, 29, 0),
+        sale.back("x2", "day", 6_091, 304, 0),
+        sale.back("x3", "day", 580, 305, 0),
+        sale.back("x4", "day", 580, 29, 5_511),
+        sale.back("x5", "day", 580, 29, -1),
+        sale.back("x6", "day", 0, 0, 0),
+    ];
+    for command in refused {
+        assert!(
+            try_money(&pool, command.clone()).await.is_err(),
+            "{command:?}"
+        );
+    }
+    let stranger = PaidInParts {
+        parties: TrialFee {
+            buyer: sale.parties.buyer.clone(),
+            seller: TrialFee::new().seller,
+            capture: sale.parties.capture.clone(),
+        },
+    };
+    assert!(
+        try_money(&pool, stranger.back("x7", "day", 580, 29, 0))
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        sale.parties.owed(&pool).await,
+        settled,
+        "a refusal moved money"
+    );
+
+    // $5.81 of it: the fee's share is 58.1 cents, which goes back as 59.
+    let first = sale.back("fix:1", "day", 581, 29, 0);
+    money(&pool, first.clone()).await;
+    money(&pool, first).await;
+    assert_eq!(
+        sale.parties.owed(&pool).await,
+        (settled.0 - 610, settled.1 + 522)
+    );
+    money(&pool, sale.back("fix:2", "day", 5_509, 275, 581)).await;
+    assert_eq!(sale.parties.owed(&pool).await, untouched);
+    assert_eq!(
+        (
+            bal(&pool, "fees:ever_now:buyer").await,
+            bal(&pool, "fees:ever_now:seller").await,
+        ),
+        fees,
+        "Ever Now keeps nothing of a slice that is gone"
+    );
+}

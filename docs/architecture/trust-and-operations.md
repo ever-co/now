@@ -208,6 +208,10 @@ CREATE TABLE account_totp (
     key_id         TEXT        NOT NULL,        -- which key encrypted it; makes rotation possible
     enrolled_at    TIMESTAMPTZ,                 -- NULL until the codes are acknowledged (D99)
     last_used_step BIGINT,                      -- replay defence: one acceptance per time step
+    pending_cipher BYTEA,                       -- a replacement waiting for its first code: seed,
+    pending_nonce  BYTEA,                       --   nonce, key and recovery-code set. All four are
+    pending_key_id TEXT,                        --   set or none is
+    pending_set_id TEXT,
     created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -277,6 +281,11 @@ D99: *"Enrolment must not complete until the codes have been shown and acknowled
 server can display twice is not a recovery code"*. Both are structural here: the raw codes exist in
 exactly one HTTP response, and `enrolled_at` — the flag `require_scope` reads — is written only by the
 confirm step.
+
+**Over a live factor the new one waits.** A re-enrolment (by a session that presented the live factor) stores
+the new seed and its code set in the `pending_*` columns. The live factor, its recovery codes and the sessions
+that presented it stay in force; confirming the new one swaps it in, ends the old codes and de-authenticates
+every session, in one transaction. One nobody confirms costs nothing, and a recovery drops it.
 
 **Where the codes go is off-system (D99 §1):** the staff member's password manager and paper. Ever Now stores only
 hashes; nothing here writes them to a secret store, to a log, or to the admin app's storage. The admin page
@@ -415,6 +424,7 @@ submit ──▶ canonicalise (existing: slug / handle rules)
         ├──▶ [outside any transaction]  screen_or_hold(gateway, request)
         │       policy prefix (byte-identical, cached) + the submitted content
         │       fixed model openai/gpt-5.6-luna, data collection denied, 6 s timeout
+        │       no credit left (402): the fixed free model z-ai/glm-5.3:free, in the same 6 s
         │       ▼
         │    Verdict ∈ { Pass, Fail{cats}, Unsure{cats}, Unavailable{class} }
         │
@@ -492,6 +502,26 @@ two are for machines and the third is for the one person who will actually notic
 priority}` and **never the content itself** — an outbox row fans out to the realtime hub, and held
 content is by definition content nobody has cleared for publication.
 
+### 4.5.1 After the outage: the screen is asked again
+
+A hold made because the screen could not answer was never judged, so it does not wait for a person by
+default. Each API process that has a database and a real screen runs `crates/api/src/recheck.rs`: it takes
+the oldest such hold, asks the screen outside any transaction, and acts on the answer in one.
+
+| The answer | What happens |
+|---|---|
+| `pass` | the same bytes are published through the same features an approval uses, and the review closes with `decided_by = automatic-screen`. A handle is not claimed for anybody: its owner claims it again and is not screened twice |
+| `fail`, `unsure` | it stays held for a person, now under that verdict, its categories and that tier's deadline (never a later one than it had), and `moderation.held` is emitted |
+| still no answer | nothing is written and nobody is alerted twice. The next question waits 2 minutes, then twice as long each time, up to 30 minutes |
+
+It never asks about bytes a model has judged, in this submission or an earlier one
+(`store::next_unjudged`), and it goes round the queue, so one text the screen cannot read does not stand in
+front of the others. Text replaced or decided while the question was open is left alone. It asks about one
+text at a time at the normal rate (D85 §4), and a person can still decide any of these holds first.
+
+The development door (`EVER_NOW_MODERATION_ALLOW_ALL`) does not start it: that would publish what an earlier
+run held.
+
 ### 4.6 The one place a hold cannot mean "hold" — the tag mint
 
 `POST /v1/tags/{slug}/claims` (`crates/api/src/claims.rs:84`) **mints the tag by paying for it**: the
@@ -537,14 +567,15 @@ than as a published number, because D85 §c deliberately softened everything out
 |---|---|---|
 | Endpoint | `POST https://openrouter.ai/api/v1/chat/completions` | |
 | Model | `openai/gpt-5.6-luna`, pinned, **no picker** | D85 §b |
+| Model without credit | `z-ai/glm-5.3:free`, pinned. Asked once, only after the first model is refused with a 402, with the same policy, schema and retention filters, in what is left of the 6 s. The screen row names the model that decided, and every such screen logs `reason = "out_of_credit"` under `ever_now.moderation`. Free calls are limited to 20 a minute and, for the whole account, 1,000 a day; past that, or with a negative balance, the call is refused and the content holds | D131 |
 | Auth | `Authorization: Bearer $OPENROUTER_API_KEY` | read from the environment — never echoed, never committed |
 | Attribution | `HTTP-Referer`, `X-Title` from the environment | OpenRouter's documented attribution headers |
 | Retention | `provider.data_collection = "deny"` + `provider.zdr = true`. **`require_parameters` is NOT sent** — see the live check below | D85 §2 |
 | Timeout | 6 s connect+read; a timeout is `Unavailable{Timeout}` and therefore a hold. The screen sends its `SCREEN_TIMEOUT` (6 s) as `ChatRequest::timeout` and the gateway honours the deadline each request carries, capped at `MAX_REQUEST_TIMEOUT` (120 s, a backstop for the assistant's longer calls) and never spending more than 6 s connecting | D85 §3 |
 | Log target | every gateway event about a screening call is logged under `ever_now.moderation`. The request's `Purpose::Moderation` selects it through a `match` whose arms each carry a constant target, because a `tracing` target is static; assistant calls log under `ever_now.assistant` and never reach the alert. Tests in both plugins capture the events and assert the literal: `crates/plugins/model-openrouter/tests/log_targets.rs` and `crates/plugins/moderation-ai/tests/alert_log_target.rs`. Each is the only test in its binary, because a thread-scoped capture that shares a process with tests reaching the same callsite loses events to a tracing-core interest race (86 failures in 150 runs as a unit test) | D85 §3 — a moved target disarms the alert silently |
-| Post-deploy smoke | after every model-gateway change reaches an environment, run `kubectl exec -n <namespace> deploy/ever-now-api -- ever-now-admin moderation-smoke` in the pod that serves the merged image. It screens a plainly clean bio with the deployment's own composed screen (one real call on its key) and requires `pass`, then sends the same screen with a key that is not a credential and requires `Unavailable`, an upstream answer, and the screen's alert line plus the gateway's line each logged once under the literal `ever_now.moderation`. Exit 1 names every reason. It captures its own events, so it proves this build's targets, not a log pipeline or an alert rule; it writes nothing and never runs in CI. Tested against a fake in `crates/cli/tests/moderation_smoke.rs`, with the moved-target cases in `crates/cli/src/moderation_smoke.rs` | spec 021 FR124 |
+| Post-deploy smoke | after every model-gateway change reaches an environment, run `kubectl exec -n <namespace> deploy/ever-now-api -- ever-now-admin moderation-smoke` in the pod that serves the merged image. It screens a plainly clean bio with the deployment's own composed screen (one real call on its key) and requires `pass`, then sends the same screen with a key that is not a credential and requires `Unavailable`, an upstream answer, and the screen's alert line plus the gateway's line each logged once under the literal `ever_now.moderation`. Exit 1 names every reason. While the account has no credit the first half stays `NOT PROVEN` even when the free model passes the bio, because that screen logs the `out_of_credit` alert: top the account up, then run it again. It captures its own events, so it proves this build's targets, not a log pipeline or an alert rule; it writes nothing and never runs in CI. Tested against a fake in `crates/cli/tests/moderation_smoke.rs`, with the moved-target cases in `crates/cli/src/moderation_smoke.rs` | spec 021 FR124 |
 | Plugins | **no `plugins` key is ever sent**, for either purpose: zero retention covers routing to endpoints, not OpenRouter's plugins | D85 §2, D107 |
-| Retries | **none inside the request path.** One screening call, then a verdict | a retry loop on a latency-sensitive pre-publication path turns one slow provider into a slow site; the hold is already the safe answer |
+| Retries | **none inside the request path.** One screening call, then a verdict; an account without credit is the one case with a second call, to the other model | a retry loop on a latency-sensitive pre-publication path turns one slow provider into a slow site; the hold is already the safe answer |
 | Client | `reqwest` with `rustls-tls`, `default-features = false` | `openssl` is banned by `deny.toml`; every transitive crate (`hyper`, `hyper-rustls`, `rustls`, `http`, `url`, `base64`) is already in `Cargo.lock` |
 
 ⚖️ **The live check — and this is the row D85 §2 exists to protect.** The live check is
@@ -570,7 +601,7 @@ the deadline holds clean content.
 **D85 §1's sub-processor disclosure.** The ruling is not optional: *"OpenRouter **and** the
 upstream provider are sub-processors of user-submitted content … Both must be named in the Privacy
 Policy and in the central sub-processor registry."* The served page,
-`apps/web/src/routes/privacy.tsx`, names both in §4: a screening gate makes *"nothing else is shared
+`apps/web/src/routes/privacy.tsx`, names OpenRouter and the provider behind each model in §4: a screening gate makes *"nothing else is shared
 with any third party"* false the moment `OPENROUTER_API_KEY` is set in an environment carrying real
 user content.
 
@@ -896,6 +927,7 @@ malformed JSON, and a hang).
 | Fail holds | held, queued, `moderation.held` emitted | a `pass` in the same test publishes |
 | Unsure holds | held (D85 §a: unsure is not a pass) | a `pass` publishes |
 | **Outage holds (D85 §3)** | with the fake server returning 500 / timing out / returning garbage, **nothing publishes** and `moderation.screen_unavailable` is emitted | 🔴 **the named control**: the same scenario evaluated with a deliberately weakened guard — `publishes_unless_fail(v) = !matches!(v, Verdict::Fail{..})` — **publishes**. The test asserts the weakened predicate publishes and the real `publishes()` does not. If the control ever stops publishing, the test has stopped testing anything |
+| An outage hold is judged later (§4.5.1) | filed during an outage, then a `pass` -> public; a second answer after a `fail` changes nothing | the same bytes, once failed, are never offered again |
 | An unconfigured gateway holds | `with_gateway(None)` -> every submission held | with a gateway, a benign submission publishes |
 | Every surface is screened | each `Surface` holds on `fail` | each publishes on `pass` — one assertion and one control per surface |
 | The tag mint moves no money on a hold (§4.6) | a held tag name -> `409`, `ledger_entry` count unchanged, no tag row | a clean name -> `200`, exactly one entry, the tag exists |
@@ -904,6 +936,7 @@ malformed JSON, and a hang).
 | The retention setting is sent (D85 §2) | the fake server records the deny-data-collection field on the request | a fixture with the field stripped fails the assertion — the checker's self-test |
 | Priority and SLA (D85 §c) | a §3.1/§3.2/§3.8/§3.9 category -> `priority 0`, `due_at = +24 h` | a §3.5 category -> `priority 1`, no 24 h due |
 | The model is fixed | the request body names `openai/gpt-5.6-luna` | a request naming another model fails the assertion |
+| Without credit the free model decides (D131) | a 402 for the first model, a `pass` from `z-ai/glm-5.3:free` -> published, and the screen row names the free model | a `fail` from the free model holds; any other failure of the first model never reaches it |
 | Approve publishes; reject does not | approve -> the content renders | reject -> still held, with the reason recorded |
 
 ### 8.4 End-to-end (constitution VII makes these mandatory for trust flows)

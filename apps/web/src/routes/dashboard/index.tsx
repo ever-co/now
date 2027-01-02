@@ -11,11 +11,18 @@ import {
 import { HttpStatusCode } from "@solidjs/start";
 import { createSignal, ErrorBoundary, For, Match, Show, Switch } from "solid-js";
 import { marketFrom, tagBoardHref } from "~/board-format";
+import { receiptPath } from "~/checkout/receipt";
 import { ContactAddress } from "~/contact-address";
 import { type AttentionItem, attentionItems } from "~/dashboard/attention";
 import { bidViews } from "~/dashboard/bids";
-import { CANCEL_LABEL, CANCEL_NOTE, cancelState } from "~/dashboard/cancellation";
+import {
+  CANCEL_HOURS_NOTE,
+  CANCEL_LABEL,
+  CANCEL_NOTE,
+  cancelState,
+} from "~/dashboard/cancellation";
 import { feedbackClosesAt, feedbackState } from "~/dashboard/feedback";
+import { keyUsage } from "~/dashboard/key-usage";
 import { awaitsSettlement, purchaseState, type SlotState, saleState } from "~/dashboard/lifecycle";
 import {
   BILLING_CHOICES,
@@ -54,6 +61,7 @@ import {
   type PanelPage,
   panelHref,
   panelNote,
+  trialRequestsHref,
 } from "~/dashboard/panels";
 import { gateOffer, refusalDeadlineAhead, refusalState } from "~/dashboard/refusal";
 import { relayAuthor } from "~/dashboard/relay";
@@ -78,6 +86,7 @@ import {
 import { isFixedPrice } from "~/market/fixed";
 import { moneyMinor, slotRange, utcStamp } from "~/market/view";
 import { chargedMinor, minorToDollars, parseDollarsToMinor } from "~/money-input";
+import { bookedText, hoursHref } from "~/pools/hours";
 import { KIND_BADGE, parseKind } from "~/profile/kind";
 import { MAX_MEMBERS } from "~/profile/members";
 import { DEFAULT_NEXT, safeNext } from "~/safe-next";
@@ -91,6 +100,7 @@ import type {
   MyProfile,
   Overview,
   Position,
+  PurchaseSummary,
   RankPolicyView,
   RegisteredWebhook,
   SlotSummary,
@@ -104,6 +114,9 @@ import "../profile.css";
 // ceiling; a component three routes render is not one the whole market carries.
 import "../figures.css";
 import { profilePath, siteHost } from "~/site-origin";
+import { hoursText, TRIAL_HOURS, TRIAL_OFFER_FIELDS, trialOfferFrom } from "~/trials/application";
+import { TrialRequests } from "~/trials/received";
+import { SentTrials } from "~/trials/sent";
 
 /**
  * The dashboard at `/dashboard`: the signed-in surface — identity, the listing you sell, the
@@ -309,6 +322,7 @@ const saveListingAction = action(async (form: FormData) => {
     currency: "USD",
     lead_minutes: Number.parseInt(leadRaw, 10),
     escrow: form.get("escrow") === "on",
+    ...trialOfferFrom(form),
     ...pricing,
   });
 }, "save-listing");
@@ -1212,6 +1226,36 @@ function ListingForm(props: { handle: string; listing: ListingView | null; profi
             </small>
           </span>
         </label>
+        <fieldset class="dash-links" data-listing-trial-editor>
+          <legend>Trial</legend>
+          <input type="hidden" name={TRIAL_OFFER_FIELDS.editor} value="1" />
+          <label class="dash-check">
+            <input
+              type="checkbox"
+              name={TRIAL_OFFER_FIELDS.offered}
+              checked={props.listing?.trial !== undefined}
+            />
+            <span class="dash-check-text">
+              Offer a trial
+              <small class="field-hint">
+                A company asks for it on your page and you approve or decline each request. Once
+                approved, they pay a small fee that is all yours. Each company gets one.
+              </small>
+            </span>
+          </label>
+          <span class="field">
+            <label for="listing-trial-hours">How long it lasts</label>
+            <select id="listing-trial-hours" name={TRIAL_OFFER_FIELDS.hours}>
+              <For each={TRIAL_HOURS}>
+                {(hours) => (
+                  <option value={hours} selected={hours === (props.listing?.trial?.hours ?? 4)}>
+                    {hoursText(hours)}
+                  </option>
+                )}
+              </For>
+            </select>
+          </span>
+        </fieldset>
         <button type="submit" disabled={saving.pending}>
           {props.listing ? "Save listing" : "Create listing"}
         </button>
@@ -2977,7 +3021,10 @@ function SaleRow(props: { slot: SlotSummary }) {
         direction and where the answer lives.
       */}
       <p class="dash-quiet" data-sale-net>
-        This is the sale price. Ever Now's seller fee comes out of it, and{" "}
+        {/* A trial's fee is passed on whole (D124), so the sentence about our fee would be false. */}
+        {props.slot.trial_application_id
+          ? "This is the trial's fee. All of it is yours, and "
+          : "This is the sale price. Ever Now's seller fee comes out of it, and "}
         <a href={viewHref("wallet")}>your wallet</a> shows what you earned and when it becomes
         payable.
       </p>
@@ -3643,6 +3690,13 @@ function DevelopersPanel() {
                           ? `last used ${utcStamp(key.last_used_at)}`
                           : "never used"}
                       </p>
+                      <Show when={keyUsage(key, keys().window_hours)}>
+                        {(usage) => (
+                          <p class="dash-note" data-key-usage>
+                            {usage()}
+                          </p>
+                        )}
+                      </Show>
                       <Show when={!key.revoked_at}>
                         <form action={revokeKeyAction} method="post" class="dash-inline-form">
                           <input type="hidden" name="id" value={key.id} />
@@ -3653,7 +3707,10 @@ function DevelopersPanel() {
                   )}
                 </For>
               </ul>
-              <p class="dash-note">A revoked key stays on this list with everything it spent.</p>
+              <p class="dash-note">
+                A bid or a purchase counts from the moment the key makes it, also when it is outbid
+                or never paid. A revoked key stays on this list with everything it spent.
+              </p>
             </Show>
             <Show when={revoked.result?.ok === false}>
               <p class="dash-error" role="alert">
@@ -3696,7 +3753,7 @@ function WalletPanel() {
             what the wait WILL be is the one useful thing this panel can tell a seller with no
             sales yet.
           */}
-          <Show when={wallet().earned_minor === 0}>
+          <Show when={wallet().earned_minor === 0 && wallet().trial_fees_minor === 0}>
             <p class="dash-note" data-wallet-empty>
               Nothing has been earned on this handle yet, so every figure below is zero. Your first
               sale starts in <a href={viewHref("sales")}>your sales</a>.
@@ -3709,6 +3766,24 @@ function WalletPanel() {
                 {moneyMinor(wallet().earned_minor, wallet().currency)}
               </dd>
             </div>
+            {/*
+              Apart from Earned, because a trial's fee is not a price of time and takes no part in
+              the boards. Shown only when there is one: most sellers never offer a trial.
+            */}
+            <Show when={wallet().trial_fees_minor > 0}>
+              <div class="fact">
+                <dt>Trial fees</dt>
+                <dd data-wallet-trial-fees>
+                  <span class="dash-amount">
+                    {moneyMinor(wallet().trial_fees_minor, wallet().currency)}
+                  </span>
+                  <span class="dash-quiet">
+                    {" "}
+                    · nothing taken out, and the wait starts with the trial
+                  </span>
+                </dd>
+              </div>
+            </Show>
             <div class="fact">
               <dt>Available now</dt>
               <dd class="dash-amount" data-wallet-available>
@@ -3790,7 +3865,9 @@ function WalletPanel() {
             the person whose money it is.
           */}
           <p class="dash-note" data-wallet-reconciliation>
-            Earned less paid out leaves{" "}
+            {wallet().trial_fees_minor > 0
+              ? "Earned and trial fees, less paid out, leave"
+              : "Earned less paid out leaves"}{" "}
             <b data-wallet-balance>{moneyMinor(wallet().balance_minor, wallet().currency)}</b> still
             owed to you.{" "}
             <Show
@@ -3946,7 +4023,7 @@ function WalletPanel() {
  * pre-empted by a form this page hides on a guess. That is the honest trade at this size: the
  * control always works, and the refusal is legible.
  */
-function FeedbackBlock(props: { slot: SlotSummary; counterparty: string }) {
+function FeedbackBlock(props: { slot: PurchaseSummary; counterparty: string }) {
   const submitting = useSubmission(
     leaveFeedbackAction,
     ([form]) => form.get("slot") === props.slot.id,
@@ -3957,8 +4034,9 @@ function FeedbackBlock(props: { slot: SlotSummary; counterparty: string }) {
     <div class="dash-feedback" data-feedback={state()}>
       <Show when={state() === "early"}>
         <p class="dash-quiet" data-feedback-early>
-          When this block is over you and {props.counterparty} can review each other. Neither of you
-          sees the other's review until you have both written one.
+          {props.slot.pool ? "When your hours have ended" : "When this block is over"} you and{" "}
+          {props.counterparty} can review each other. Neither of you sees the other's review until
+          you have both written one.
         </p>
       </Show>
       <Show when={state() === "open"}>
@@ -4009,7 +4087,7 @@ function FeedbackBlock(props: { slot: SlotSummary; counterparty: string }) {
   );
 }
 
-function PurchaseRow(props: { accountId: string; slot: SlotSummary }) {
+function PurchaseRow(props: { accountId: string; slot: PurchaseSummary }) {
   const confirming = useSubmission(
     confirmSlotAction,
     ([form]) => form.get("slot") === props.slot.id,
@@ -4038,9 +4116,7 @@ function PurchaseRow(props: { accountId: string; slot: SlotSummary }) {
     <li class="dash-purchase" data-purchase={props.slot.id}>
       <p class="dash-purchase-line">
         <a href={profilePath(props.slot.seller)}>{props.slot.seller}</a>
-        <span class="dash-when">
-          {slotRange({ start: props.slot.start_at, end: props.slot.end_at })}
-        </span>
+        <span class="dash-when">{bookedText(props.slot)}</span>
         <span class="dash-amount">{moneyMinor(props.slot.amount_minor, props.slot.currency)}</span>
         {/*
           What actually left the card, beside what was bid. `charged_minor` is the captured sum —
@@ -4062,9 +4138,16 @@ function PurchaseRow(props: { accountId: string; slot: SlotSummary }) {
           </span>
         </Show>
         <BookingState state={state()} />
+        <Show when={props.slot.receipt}>
+          {(receipt) => (
+            <a href={receiptPath(receipt())} data-purchase-receipt>
+              Receipt
+            </a>
+          )}
+        </Show>
       </p>
       {/* The live meter, summarised on the buyer's side (Ever Pay spec 008 US3). */}
-      <Show when={slotIsRunning(props.slot, new Date())}>
+      <Show when={!props.slot.pool && slotIsRunning(props.slot, new Date())}>
         <SlotMeter slot={props.slot.id} side="buyer" />
       </Show>
       {/*
@@ -4074,6 +4157,10 @@ function PurchaseRow(props: { accountId: string; slot: SlotSummary }) {
       */}
       <p class="dash-note" data-purchase-detail>
         {state().detail}
+        <Show when={props.slot.pool && props.slot.release_state !== "void"}>
+          {" "}
+          <a href={hoursHref(props.slot.id)}>See each day's hours</a>
+        </Show>
       </p>
       {/*
         The message channel opens at settlement, and before then the buyer sees no relay box at
@@ -4115,7 +4202,7 @@ function PurchaseRow(props: { accountId: string; slot: SlotSummary }) {
               {cancelling.pending ? "Cancelling…" : CANCEL_LABEL}
             </button>
           </form>
-          <p class="dash-quiet">{CANCEL_NOTE}</p>
+          <p class="dash-quiet">{props.slot.pool ? CANCEL_HOURS_NOTE : CANCEL_NOTE}</p>
           {/*
             The API's refusal, verbatim. Its three shapes — the block has started, the sale is
             already answered, the sale paid the seller at the moment of sale — are three different
@@ -4233,7 +4320,7 @@ function PurchaseRow(props: { accountId: string; slot: SlotSummary }) {
 
 function PurchasesPanel(props: {
   accountId: string;
-  purchases: readonly SlotSummary[];
+  purchases: readonly PurchaseSummary[];
   panel: PanelPage | undefined;
   resumed: boolean;
 }) {
@@ -4622,6 +4709,17 @@ export default function Dashboard() {
                 the empty array is the honest reading of "no sales to show".
               */}
               <Match when={view() === "sales"}>
+                <Show when={ov().account.handle}>
+                  {(handle) => (
+                    <TrialRequests
+                      desk={{ kind: "seller", id: handle() }}
+                      offered={ov().listing?.trial !== undefined}
+                      canWrite
+                      before={oneParam(location.query.trials_before)}
+                      pageHref={trialRequestsHref}
+                    />
+                  )}
+                </Show>
                 <SalesPanel
                   sales={ov().sales ?? []}
                   panel={ov().panels?.sales}
@@ -4650,6 +4748,7 @@ export default function Dashboard() {
                 </ErrorBoundary>
               </Match>
               <Match when={view() === "purchases"}>
+                <SentTrials />
                 <PurchasesPanel
                   accountId={ov().account.id}
                   purchases={ov().purchases}

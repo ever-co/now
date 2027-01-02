@@ -550,6 +550,14 @@ export default function PricingPage() {
           </p>
         </details>
         <details>
+          <summary>What does a trial cost?</summary>
+          <p>
+            A set fee, shown on the seller's page before you ask. Nothing is charged for asking: you
+            pay once the seller approves, and they receive all of it. It is not refundable, unless
+            the seller cancels before the trial starts.
+          </p>
+        </details>
+        <details>
           <summary>What does a $5 rank claim cost on the card?</summary>
           <p>
             $5. Rank carries no fee: the money goes to Ever Now either way, so nothing is added on

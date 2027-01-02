@@ -40,7 +40,7 @@ use crate::AppState;
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct IntentBody {
-    /// `bid`, `claim`, `activation` or `purchase`.
+    /// `bid`, `claim`, `activation`, `purchase` or `trial`.
     pub kind: String,
     /// The bid's seller.
     #[serde(default)]
@@ -64,6 +64,10 @@ pub struct IntentBody {
     /// A purchase's offer: `block` or `hours:<n>` (spec 037 FR-011). Only a purchase names one.
     #[serde(default)]
     pub offer: Option<String>,
+    /// The approved application a trial's fee is paid for (spec 040 FR-011). Only a trial names one,
+    /// and it names nothing else: the seller and the fee are the application's.
+    #[serde(default)]
+    pub trial_application_id: Option<String>,
     /// ISO-4217 code. Defaults to USD, the launch currency (D72 §2.4).
     #[serde(default)]
     pub currency: Option<String>,
@@ -273,6 +277,8 @@ fn prepared_body(state: &AppState, prepared: &Prepared) -> serde_json::Value {
         // A purchase's frozen quote (spec 037 FR-011): list price, hours or block, discount,
         // price, buyer fee, total and the start — shown before payment. `null` for other kinds.
         "quote": row.purchase_quote,
+        // The application a trial's fee is paid for (spec 040 FR-011); `null` for other kinds.
+        "trial_application_id": row.trial_application_id,
         "disclosures": prepared.disclosures,
         "terms": { "tos": row.tos_version, "privacy": row.privacy_version },
         "return_url": prepared.return_url,
@@ -283,6 +289,27 @@ fn prepared_body(state: &AppState, prepared: &Prepared) -> serde_json::Value {
         "return_label": return_label,
         "replayed": prepared.replayed,
     })
+}
+
+/// Who is buying, or `None` for somebody with no credential at all.
+///
+/// A presented-but-dead session is a `401`, exactly as the bid lane rules it: somebody who
+/// believes they are signed in must not be silently demoted to a new account — and under
+/// payment-creates-the-account that demotion would mint a SECOND account for them. A revoked
+/// API key takes the same branch, and must: an agent whose operator turned its key off would
+/// otherwise be handed the credential-free lane and mint a brand-new account to spend from.
+async fn live_actor(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Result<Option<crate::auth::Actor>, (StatusCode, String)> {
+    let actor = crate::auth::request_actor(state, headers).await?;
+    if actor.is_none() && crate::auth::presents_credential(headers) {
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            "your session has ended: sign in again".to_owned(),
+        ));
+    }
+    Ok(actor)
 }
 
 /// POST `/v1/checkout/intents` — quote, prepare the payment at the rail, write the row.
@@ -313,19 +340,7 @@ pub async fn intents(
         ));
     };
 
-    // A presented-but-dead session is a `401`, exactly as the bid lane rules it: somebody who
-    // believes they are signed in must not be silently demoted to a new account — and under
-    // payment-creates-the-account that demotion would mint a SECOND account for them. A revoked
-    // API key takes the same branch, and must: an agent whose operator turned its key off would
-    // otherwise be handed the credential-free lane and mint a brand-new account to spend from.
-    let actor = crate::auth::request_actor(&state, &headers).await?;
-    if actor.is_none() && crate::auth::presents_credential(&headers) {
-        return Err((
-            StatusCode::UNAUTHORIZED,
-            "your session has ended: sign in again".to_owned(),
-        ));
-    }
-
+    let actor = live_actor(&state, &headers).await?;
     let body = crate::auth::body_after_authority(body)?;
     let kind = Kind::parse(&body.kind)
         .map_err(|error| (StatusCode::UNPROCESSABLE_ENTITY, error.to_string()))?;
@@ -365,7 +380,12 @@ pub async fn intents(
     {
         refuse_purchase_over_cap(pool, actor, offer, seller).await?;
     }
-    crate::seller_workspace::refuse_closed_seller_named(&state, body.seller.as_deref()).await?;
+    let trial = trial_of(pool, actor.as_ref(), kind, &body).await?;
+    let seller = match &trial {
+        Some(application) => Some(application.seller_handle.clone()),
+        None => body.seller,
+    };
+    crate::seller_workspace::refuse_closed_seller_named(&state, seller.as_deref()).await?;
 
     // The tag, canonicalised and screened for Ever Now's own brand and authority terms — the same two
     // steps `claims::place` applies, because this is the OTHER lane onto the same namespace. A
@@ -384,7 +404,7 @@ pub async fn intents(
 
     let request = PrepareRequest {
         kind,
-        seller: body.seller,
+        seller,
         tag,
         market: body.market,
         locale: body.locale,
@@ -400,9 +420,12 @@ pub async fn intents(
         engagement_ref: body.engagement_ref,
         return_to,
     };
-    let prepared = prepare::prepare_offer(pool, deps, &request, offer, OffsetDateTime::now_utc())
-        .await
-        .map_err(service_unavailable)?;
+    let now = OffsetDateTime::now_utc();
+    let prepared = match &trial {
+        Some(application) => prepare::prepare_trial(pool, deps, &request, application, now).await,
+        None => prepare::prepare_offer(pool, deps, &request, offer, now).await,
+    }
+    .map_err(service_unavailable)?;
     match prepared {
         Ok(prepared) => {
             // A replay is `200`, a fresh preparation `201`: the same key twice must not read as
@@ -493,6 +516,62 @@ async fn refuse_purchase_over_cap(
     Ok(())
 }
 
+/// The application a trial's checkout names, for the person who sent it, capped for an operator's key
+/// on its fee as a purchase is on its price. `None` for every other kind.
+///
+/// Somebody else's application is answered as one that does not exist. Whether it can be paid is the
+/// checkout's to say, and the booking's again.
+///
+/// # Errors
+/// `422` for a kind and an application that do not go together; `401` signed out; `404` for an
+/// application this account did not send; the cap's refusal; `503` on storage failure.
+async fn trial_of(
+    pool: &sqlx::PgPool,
+    actor: Option<&crate::auth::Actor>,
+    kind: Kind,
+    body: &IntentBody,
+) -> Result<Option<ever_now_plugin_trials::Application>, (StatusCode, String)> {
+    let named = body.trial_application_id.as_deref();
+    let id = match (kind, named) {
+        (Kind::Trial, Some(id)) => id,
+        (Kind::Trial, None) => {
+            return Err((
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "a trial names the approved application it pays for: trial_application_id"
+                    .to_owned(),
+            ));
+        }
+        (_, Some(_)) => {
+            return Err((
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "only a trial names a trial_application_id".to_owned(),
+            ));
+        }
+        (_, None) => return Ok(None),
+    };
+    let Some(actor) = actor else {
+        return Err((
+            StatusCode::UNAUTHORIZED,
+            "sign in with the account you applied with to pay for this trial".to_owned(),
+        ));
+    };
+    let mut conn = pool.acquire().await.map_err(service_unavailable)?;
+    let application = ever_now_plugin_trials::store::read(&mut conn, id)
+        .await
+        .map_err(service_unavailable)?
+        .filter(|application| application.buyer_account == actor.account.id)
+        .ok_or_else(|| {
+            (
+                StatusCode::NOT_FOUND,
+                "application_not_found: you sent no such trial application".to_owned(),
+            )
+        })?;
+    if let Some(fee) = application.fee {
+        crate::auth::refuse_over_cap(&mut conn, actor, fee.minor(), fee.currency().code()).await?;
+    }
+    Ok(Some(application))
+}
+
 /// A claim's tag, canonicalised and screened for the reserved words (see the call in
 /// [`intents`]). Extracted from it for its line budget.
 fn mintable_tag(raw: &str) -> Result<String, (StatusCode, String)> {
@@ -525,7 +604,7 @@ fn mintable_tag(raw: &str) -> Result<String, (StatusCode, String)> {
 fn produced(row: &CheckoutRow) -> Option<&str> {
     match row.kind {
         Kind::Activation => None,
-        Kind::Bid | Kind::Claim | Kind::Purchase => row.domain_ref.as_deref(),
+        Kind::Bid | Kind::Claim | Kind::Purchase | Kind::Trial => row.domain_ref.as_deref(),
     }
 }
 

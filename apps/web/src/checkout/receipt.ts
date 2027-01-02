@@ -22,7 +22,7 @@ export type Receipt = {
   readonly receipt_id: string;
   readonly paid_at: string | null;
   readonly buyer_email: string;
-  readonly kind: "bid" | "claim" | "activation" | "purchase";
+  readonly kind: "bid" | "claim" | "activation" | "purchase" | "trial";
   readonly seller: string | null;
   readonly tag: string | null;
   readonly market: string | null;
@@ -41,6 +41,11 @@ export type Receipt = {
   /** A purchase's itemised lines, read off its frozen quote (spec 037 FR-026); `null` otherwise. */
   readonly items?: PurchaseItems | null;
 };
+
+/** Where a receipt is read. */
+export function receiptPath(receipt: { readonly id: string; readonly token: string }): string {
+  return `/receipts/${encodeURIComponent(receipt.id)}?token=${encodeURIComponent(receipt.token)}`;
+}
 
 /** What a fixed-price purchase was made of, as the API itemises it. */
 export type PurchaseItems = {
@@ -77,6 +82,8 @@ export function boughtWhat(receipt: Receipt): string {
       const what = hours ? `${hours} ${hours === 1 ? "hour" : "hours"}` : "One block";
       return receipt.seller ? `${what} of ${receipt.seller}'s time` : `${what} of a seller's time`;
     }
+    case "trial":
+      return receipt.seller ? `Trial of ${receipt.seller}` : "Trial of a seller";
     default:
       // The API may learn a fourth kind before this file does. Naming the raw value beats
       // rendering an empty line on a document somebody is filing.

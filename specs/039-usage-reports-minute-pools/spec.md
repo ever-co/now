@@ -5,6 +5,47 @@ minutes **settle to the seller** at expiry (OP-039-3), amending D89 and the D3 /
 hosted Ever Ops's payee. The D89 CI gate (`tools/check-feature024-d89.mjs`) gains its counted exemption in the
 change that builds this feature (FR-028), never before.
 
+**Built**: all three phases of [plan.md](plan.md): pool listings, the pool of a sale, usage reports, their slices
+and payouts, corrections, expiry, the hours on the boards and `usage.accepted` (FR-001 to FR-019, FR-024a, FR-026), then
+the 30-day money-back, cancellation, staff resolution of a pool's dispute and the read-backs (FR-020 to FR-024), then the
+buyer's page `/dashboard/hours`, the setting in the workspace console, the checkout's sentences and the policy texts
+(FR-025, FR-027, FR-029). What the build adds to the text below:
+
+- A pool is sold on a **fixed-price** listing only. An auction's winner is charged by a hold on one block of time, and a
+  listing that names `pool` with an auction is refused in words.
+- `per_member` billing stays refused: the pool's own price is one rate, and the members' frozen rates come with it.
+- `report_id` names the **day**, and is the same in every version of it, as FR-009 keys it. Each version has a row of its
+  own, which its draws, slices and reversals point at. The Gauzy connector (Feature 041) relies on it to take minutes off
+  a worker whom a correction no longer names.
+- A sale of another workspace and one that does not exist get the same `404 unknown_slot`, so the answer never says
+  which sales exist.
+- A report on a sale whose buyer has reported a problem is `422 pool_frozen`, and neither its payouts nor its expiry run
+  until staff have decided.
+- A correction is accepted until the pool's last day, also of a pool that was used up, which opens again. After the last
+  day it is `422 pool_expired`.
+- What a correction takes back of a part already sent is kept back from the next transfers of the same seller, in as many
+  steps as it takes, each an `adjustment` line.
+- Minutes that are worth less than a cent are drawn, and the cent is in the part that reaches it.
+- A trial of a pool listing is a pool of its own (Feature 040 US5), written by the trial's booking with no price. Reports
+  draw it like any other, and its parts are worth nothing, so nothing is paid or taken back for them.
+- The money-back is decided `EVER_NOW_REFUND_REPORT_WAIT` minutes after the request (60 by default), or as soon as a
+  report that names the sale arrives. Asking twice is asking once, and the answer is `202` with `decided_by`.
+- Minutes that only a provisional report names are of a day that is not closed. They stay while the rest goes back; the
+  day's final version uses them, and what it leaves, or all of them two days after the request was due, goes back too.
+  So one request can end in two refunds, each with its own movement.
+- A pool nobody has drawn from that has not started is cancelled, not returned: `422 cancel_instead`, because a
+  cancellation gives back the whole payment of any purchase, the first or not.
+- A buyer can report a problem from the start of a pool until its end, and not only after it: the pool is used over weeks
+  and its seller is paid as it goes. An upheld report returns the undrawn value and every part that was not sent to the
+  seller; what was sent stays. `escrow.resolved` says how much in `refunded_minor`. When all of it was sent, staff are
+  told there is nothing left to return and nothing changes.
+- How much of a purchase was used is private to its buyer and its seller (FR-025), so it is on
+  `GET /v1/my/purchases/{slot_id}/usage`, on the buyer's overview and on the workspace's read-backs, and not on
+  `GET /v1/slots/{id}`, which takes no credential.
+- `GET /v1/seller-workspace/usage-reports` answers a credential with `usage.write` or with `payouts.read`.
+- FR-028's exemption lists each file that says how many minutes of a pool are left, with how often it does. One use more
+  or fewer there fails the gate, as any use elsewhere does.
+
 **Rulings** ([register](../../docs/decisions/rulings.md)): **D123** — a sold slot or block of N hours is a pool of N × 60 minutes with `expires_at`,
 drawn down by Ever Ops's daily usage reports against the sale's `slot_id`; Ever Now settles the seller of record
 **per usage report**, not at slot end + 48–72 h; the billing increment is 6 minutes, rounded to the nearest, per

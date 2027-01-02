@@ -219,6 +219,26 @@ fn slot_line(data: &serde_json::Value, pointer: &str) -> String {
     templates::slot_line(start, end)
 }
 
+/// The block a case or a message is about: its hours, or the slot's id for an event queued before
+/// its payload carried them.
+fn block_named(data: &serde_json::Value, slot_id: &str) -> String {
+    if data
+        .get("slot_window")
+        .is_some_and(serde_json::Value::is_object)
+    {
+        return slot_line(data, "/slot_window");
+    }
+    slot_id.to_owned()
+}
+
+/// The same booking as a mail calls it: by its hours where it is used over weeks.
+fn sold<'a>(data: &serde_json::Value, slot: &'a str) -> templates::Sold<'a> {
+    templates::Sold {
+        slot,
+        pool_minutes: i64_field(data, "pool_minutes"),
+    }
+}
+
 /// The entry for a role, or nothing — a role this build has not enabled writes no mail.
 fn entry_for(event_type: &str, role: Role) -> Option<&'static Entry> {
     catalogue::entry(event_type, role)
@@ -279,6 +299,154 @@ async fn gauzy_needs_credentials(
     Ok(out)
 }
 
+/// N11 — a purchased block will not happen. Both parties, one fact, two different sentences.
+///
+/// Silent without the slot's window (a body queued before the event carried it) and for a `why` this
+/// build does not know: a mail that cannot name the hour, or names the wrong reason, is worse than
+/// none.
+async fn slot_cancelled(
+    conn: &mut PgConnection,
+    web_url: &str,
+    event_type: &str,
+    data: &serde_json::Value,
+) -> Result<Vec<Addressed>> {
+    let mut out = Vec::new();
+    let (Some(seller), Some(buyer), Some(slot_id)) = (
+        str_field(data, "seller"),
+        str_field(data, "buyer"),
+        str_field(data, "slot"),
+    ) else {
+        return Ok(out);
+    };
+    if data.get("slot_window").is_none() {
+        return Ok(out);
+    }
+    let why = match str_field(data, "why") {
+        Some("buyer_cancelled") => templates::Cancelled::ByBuyer,
+        Some("capture_declined") => templates::Cancelled::PaymentDeclined,
+        Some("seller_cancelled") => templates::Cancelled::TrialBySeller,
+        _ => return Ok(out),
+    };
+    let slot = slot_line(data, "/slot_window");
+    let charged = charged_of(data, "charged_minor");
+    // Read back rather than trust the event, as the refund lane does: the event says the refund was
+    // booked, the row says where it is now.
+    let refund = match (why, str_field(data, "movement_key")) {
+        (templates::Cancelled::PaymentDeclined, _) | (_, None) => MoneyPosition::Unknown,
+        (_, Some(key)) => ever_now_db::rail_calls::position(conn, key)
+            .await
+            .map_err(upstream)?,
+    };
+    for (role, who) in [(Role::Seller, seller), (Role::Buyer, buyer)] {
+        let Some(entry) = entry_for(event_type, role) else {
+            continue;
+        };
+        let Some(account) = account_for(conn, role, who).await? else {
+            continue;
+        };
+        let money_state = match (why, role) {
+            (templates::Cancelled::PaymentDeclined, _) => {
+                templates::payment_declined(role, charged)
+            }
+            (_, Role::Seller) => refund.counterparty_refund_line(charged),
+            _ => refund.line(ReturnKind::Refund, charged),
+        };
+        let mail = match role {
+            Role::Seller => templates::slot_cancelled_for_seller(
+                entry,
+                sold(data, &slot),
+                why,
+                &money_state,
+                web_url,
+            ),
+            _ => templates::slot_cancelled_for_buyer(
+                entry,
+                seller,
+                sold(data, &slot),
+                why,
+                &money_state,
+                web_url,
+            ),
+        };
+        for recipient in recipients(conn, &account).await? {
+            out.push(Addressed {
+                entry,
+                // One slot is cancelled at most once: the cancellation and the void both close
+                // its gate under the row lock.
+                source_key: slot_id.to_owned(),
+                recipient,
+                mail: name_account(&account, mail.clone()),
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// A trial application moved (spec 040): the seller is told about a request, and the applicant about
+/// the answer.
+///
+/// Keyed on the application and the event, so an approval that is answered twice mails once.
+async fn trial_application(
+    conn: &mut PgConnection,
+    web_url: &str,
+    event_type: &str,
+    data: &serde_json::Value,
+) -> Result<Vec<Addressed>> {
+    let mut out = Vec::new();
+    let (Some(application), Some(seller), Some(buyer), Some(hours)) = (
+        str_field(data, "application_id"),
+        str_field(data, "seller_handle"),
+        str_field(data, "buyer"),
+        i64_field(data, "hours"),
+    ) else {
+        return Ok(out);
+    };
+    let (role, who) = match event_type {
+        "trial.applied" => (Role::Seller, seller),
+        _ => (Role::Buyer, buyer),
+    };
+    let (Some(entry), Some(account)) = (
+        entry_for(event_type, role),
+        account_for(conn, role, who).await?,
+    ) else {
+        return Ok(out);
+    };
+    let mail = match event_type {
+        "trial.applied" => {
+            let from = str_field(data, "work_email").unwrap_or("Somebody");
+            let desk = str_field(data, "workspace_id").map_or_else(
+                || "/dashboard?view=sales".to_owned(),
+                |workspace| format!("/dashboard/workspace?w={workspace}"),
+            );
+            templates::trial_requested(entry, from, hours, &format!("{web_url}{desk}"))
+        }
+        "trial.approved" => {
+            let (Some(fee), Some(pay_by)) = (data.get("fee"), str_field(data, "pay_by")) else {
+                return Ok(out);
+            };
+            let terms = templates::TrialApproved {
+                seller,
+                hours,
+                valid_days: i64_field(data, "valid_days"),
+                fee: charged_of(fee, "amount_minor"),
+                pay_by: &ever_now_core::utc_stamp(pay_by),
+                pay_url: &format!("{web_url}/pay/trial?application={application}"),
+            };
+            templates::trial_approved(entry, &terms)
+        }
+        _ => templates::trial_declined(entry, seller, str_field(data, "reason"), web_url),
+    };
+    for recipient in recipients(conn, &account).await? {
+        out.push(Addressed {
+            entry,
+            source_key: format!("{application}:{event_type}"),
+            recipient,
+            mail: name_account(&account, mail.clone()),
+        });
+    }
+    Ok(out)
+}
+
 /// Every mailbox one notification about `account` goes to (spec 034 FR-046).
 ///
 /// A person: their own address, exactly as before. A seller account a workspace owns has no
@@ -324,6 +492,9 @@ async fn addressed_for(
         "gauzy.needs_credentials" => {
             out.extend(gauzy_needs_credentials(conn, web_url, data).await?);
         }
+        "trial.applied" | "trial.approved" | "trial.declined" => {
+            out.extend(trial_application(conn, web_url, event_type, data).await?);
+        }
         "time.slot_won" => {
             let (Some(seller), Some(buyer)) = (str_field(data, "seller"), str_field(data, "buyer"))
             else {
@@ -351,31 +522,52 @@ async fn addressed_for(
                 .and_then(serde_json::Value::as_bool)
                 .unwrap_or(false);
             let slot = slot_line(data, "/slot");
+            // A trial (spec 040): its fee is no bid, and it has no refusal window to remind of.
+            let trial = str_field(data, "trial_application_id").is_some();
+            // Hours that are used over weeks (spec 039): the slot is when they can be used.
+            let hours = i64_field(data, "pool_minutes");
 
             if let Some(entry) = entry_for(event_type, Role::Buyer)
                 && let Some(account) = account_for(conn, Role::Buyer, buyer).await?
             {
+                let mail = match (trial, hours) {
+                    (true, Some(minutes)) => {
+                        templates::trial_hours_booked(entry, seller, minutes, &slot, paid, web_url)
+                    }
+                    (true, None) => templates::trial_booked(entry, seller, &slot, paid, web_url),
+                    (false, Some(minutes)) => {
+                        templates::hours_booked(entry, seller, minutes, &slot, paid, web_url)
+                    }
+                    (false, None) => templates::won(entry, seller, &slot, paid, escrow, web_url),
+                };
                 for recipient in recipients(conn, &account).await? {
                     out.push(Addressed {
                         entry,
                         source_key: source_key.clone(),
                         recipient,
-                        mail: name_account(
-                            &account,
-                            templates::won(entry, seller, &slot, paid, escrow, web_url),
-                        ),
+                        mail: name_account(&account, mail.clone()),
                     });
                 }
             }
             if let Some(entry) = entry_for(event_type, Role::Seller)
                 && let Some(account) = account_for(conn, Role::Seller, seller).await?
             {
+                let mail = match (trial, hours) {
+                    (true, Some(minutes)) => {
+                        templates::trial_hours_sold(entry, minutes, &slot, paid, web_url)
+                    }
+                    (true, None) => templates::trial_sold(entry, &slot, paid, web_url),
+                    (false, Some(minutes)) => {
+                        templates::hours_sold(entry, minutes, &slot, paid, web_url)
+                    }
+                    (false, None) => templates::sold(entry, &slot, paid, web_url),
+                };
                 for recipient in recipients(conn, &account).await? {
                     out.push(Addressed {
                         entry,
                         source_key: source_key.clone(),
                         recipient,
-                        mail: name_account(&account, templates::sold(entry, &slot, paid, web_url)),
+                        mail: name_account(&account, mail.clone()),
                     });
                 }
             }
@@ -455,6 +647,11 @@ async fn addressed_for(
 
         // N10 — the block has ended. Both parties, one fact, two different sentences.
         "time.slot_ended" => {
+            // A trial has no window to refuse it in (spec 040), and the window is what this mail is
+            // about: both halves would name a deadline that is already over.
+            if str_field(data, "trial_application_id").is_some() {
+                return Ok(out);
+            }
             let (Some(seller), Some(buyer)) = (str_field(data, "seller"), str_field(data, "buyer"))
             else {
                 return Ok(out);
@@ -470,7 +667,8 @@ async fn addressed_for(
             // instant to every other surface; deriving it a second time here is how the mail and
             // the dashboard come to disagree about when a buyer's right ends. Without it there is
             // no mail worth sending, so its absence is silence rather than a vaguer sentence.
-            let Some(closes) = str_field(data, "refusal_closes") else {
+            let Some(closes) = str_field(data, "refusal_closes").map(ever_now_core::utc_stamp)
+            else {
                 return Ok(out);
             };
             let escrow = data
@@ -478,37 +676,49 @@ async fn addressed_for(
                 .and_then(serde_json::Value::as_bool)
                 .unwrap_or(false);
             let slot = slot_line(data, "/slot");
+            let hours = i64_field(data, "pool_minutes");
 
             if let Some(entry) = entry_for(event_type, Role::Buyer)
                 && let Some(account) = account_for(conn, Role::Buyer, buyer).await?
             {
+                let mail = match (hours, str_field(data, "slot_id")) {
+                    (Some(minutes), Some(slot_id)) => {
+                        let hours_url = format!("{web_url}/dashboard/hours?purchase={slot_id}");
+                        templates::hours_ended_for_buyer(
+                            entry, seller, minutes, &closes, &hours_url,
+                        )
+                    }
+                    _ => templates::block_ended_for_buyer(entry, seller, &slot, &closes, web_url),
+                };
                 for recipient in recipients(conn, &account).await? {
                     out.push(Addressed {
                         entry,
                         source_key: source_key.clone(),
                         recipient,
-                        mail: name_account(
-                            &account,
-                            templates::block_ended_for_buyer(entry, seller, &slot, closes, web_url),
-                        ),
+                        mail: name_account(&account, mail.clone()),
                     });
                 }
             }
             if let Some(entry) = entry_for(event_type, Role::Seller)
                 && let Some(account) = account_for(conn, Role::Seller, seller).await?
             {
+                let mail = match hours {
+                    Some(minutes) => templates::hours_ended_for_seller(entry, minutes, &closes),
+                    None => templates::block_ended_for_seller(entry, &slot, &closes, escrow),
+                };
                 for recipient in recipients(conn, &account).await? {
                     out.push(Addressed {
                         entry,
                         source_key: source_key.clone(),
                         recipient,
-                        mail: name_account(
-                            &account,
-                            templates::block_ended_for_seller(entry, &slot, closes, escrow),
-                        ),
+                        mail: name_account(&account, mail.clone()),
                     });
                 }
             }
+        }
+
+        "time.slot_cancelled" => {
+            out.extend(slot_cancelled(conn, web_url, event_type, data).await?);
         }
 
         "auction.bid_leading" => {
@@ -581,6 +791,7 @@ async fn addressed_for(
                 return Ok(out);
             };
             let slot = slot_line(data, "/slot_window");
+            let sold = sold(data, &slot);
             let buyer_account = account_for(conn, Role::Buyer, buyer).await?;
             if let Some(entry) = entry_for(event_type, Role::Seller)
                 && let Some(seller_account) = account_for(conn, Role::Seller, seller).await?
@@ -595,7 +806,7 @@ async fn addressed_for(
                             &seller_account,
                             templates::contact_for_seller(
                                 entry,
-                                &slot,
+                                sold,
                                 buyer_account.email.as_deref().unwrap_or_default(),
                                 buyer_account.handle.as_deref(),
                                 web_url,
@@ -614,7 +825,7 @@ async fn addressed_for(
                         recipient,
                         mail: name_account(
                             &buyer_account,
-                            templates::contact_for_buyer(entry, seller, &slot, web_url),
+                            templates::contact_for_buyer(entry, seller, sold, web_url),
                         ),
                     });
                 }
@@ -687,12 +898,16 @@ async fn addressed_for(
             // be refused twice. The same reasoning covers `escrow.resolved` below, whose own guard
             // is `release_state == "disputed"`. If either guard is ever relaxed, this key must
             // grow the thing that distinguishes the two events.
+            let block = block_named(data, slot_id);
             for recipient in recipients(conn, &account).await? {
                 out.push(Addressed {
                     entry,
                     source_key: slot_id.to_owned(),
                     recipient,
-                    mail: name_account(&account, templates::appeal_opened(entry, slot_id, web_url)),
+                    mail: name_account(
+                        &account,
+                        templates::appeal_opened(entry, sold(data, &block), web_url),
+                    ),
                 });
             }
         }
@@ -706,7 +921,14 @@ async fn addressed_for(
                 return Ok(out);
             };
             let upheld = outcome == "refunded";
-            let charged = charged_of(data, "charged_minor");
+            // What goes back, which for hours paid out as they were used is not all that was charged.
+            // A body queued before it said so is a block's, whose whole charge goes back.
+            let returned = if data["refunded_minor"].is_null() {
+                "charged_minor"
+            } else {
+                "refunded_minor"
+            };
+            let charged = charged_of(data, returned);
             // D97 §2 / D76 c.3: a ruling decides the RECORD. Where the money is, is the rail's
             // fact — so an upheld refusal reads the refund's movement here, exactly like the
             // outbid and refund lanes above, instead of asserting an outcome from the verdict.
@@ -728,6 +950,7 @@ async fn addressed_for(
             } else {
                 MoneyPosition::Unknown
             };
+            let block = block_named(data, slot_id);
             for role in [Role::Seller, Role::Buyer] {
                 let who = match role {
                     Role::Seller => seller.to_owned(),
@@ -763,7 +986,7 @@ async fn addressed_for(
                                 &account,
                                 templates::appeal_ruled(
                                     entry,
-                                    slot_id,
+                                    sold(data, &block),
                                     upheld,
                                     &money_state,
                                     web_url,
@@ -799,6 +1022,7 @@ async fn addressed_for(
             } else {
                 "the seller"
             };
+            let block = block_named(data, &message.slot_id);
             for recipient in recipients(conn, &account).await? {
                 out.push(Addressed {
                     entry,
@@ -810,7 +1034,7 @@ async fn addressed_for(
                             entry,
                             from,
                             role,
-                            &message.slot_id,
+                            sold(data, &block),
                             &message.body,
                             web_url,
                         ),

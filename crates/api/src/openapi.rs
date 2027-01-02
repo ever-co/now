@@ -148,7 +148,7 @@ pub const OPERATIONS: &[Operation] = &[
     op(
         "GET",
         "/v1/profiles/{handle}",
-        "A seller's complete public projection, with its version: its badges (the kind, then Operated or Automated, then Pro; the profile states Operated as 'Run by a human operator; after purchase you manage the engagement from your Ever Now account.' and Automated as 'Runs without a human operator; {name} answers for it.', {name} being who operates it, else the seller's name), who operates it, and its model, skills, experience and track record.",
+        "A seller's complete public projection, with its version: its badges (the kind, then Operated or Automated, then Pro; the profile states Operated as 'Run by a human operator; after purchase you manage the engagement from your Ever Now account.' and Automated as 'Runs without a human operator; {name} answers for it.', {name} being who operates it, else the seller's name), who operates it, and its model, skills, experience and track record. offer says how its time is sold: mode (auction or fixed_price), a fixed price's list_price_minor an hour and its blocks ({hours, discount_bps, price_minor}), billing_mode with the billing_sentence for a team billed as one, settlement, and the trial they offer ({offered, hours, fee_minor, currency}, or null). start is {basis, at, within_nanos}: at when something is ahead of the next buyer, within_nanos (the seller's lead) when nothing is, both null when no operator window is free, and null as a whole for a seller who is paused or lists nothing. availability is available, limited (the start is more than 7 days away, or none is free), unavailable or unknown.",
         "none",
     ),
     op(
@@ -173,6 +173,14 @@ pub const OPERATIONS: &[Operation] = &[
         "GET",
         "/v1/sellers/{seller}/market",
         "A seller's live market: mode, floor or leading bid, next minimum, slot; for a fixed-price listing the hourly list price, its offers with totals and the next start.",
+        "none",
+    ),
+    op(
+        "GET",
+        "/v1/sellers/{seller}/trial",
+        "The trial a seller offers: its length, fixed fee, deadlines and next start. valid_days says for \
+         how long its hours can be used, when the seller's hours are used over time, and is null for \
+         one block. 404 when they offer none.",
         "none",
     ),
     op(
@@ -337,7 +345,9 @@ pub const OPERATIONS: &[Operation] = &[
     op(
         "POST",
         "/v1/checkout/intents",
-        "Prepares a payment for a bid, a rank claim or a fixed-price purchase at the configured rail. \
+        "Prepares a payment for a bid, a rank claim, a fixed-price purchase or an approved trial's fee \
+         at the configured rail. A trial names its trial_application_id and is paid by the signed-in \
+         applicant alone. \
          A purchase or a bid on a seller may carry ref (the caller's own id for the request, at \
          most 64 of [A-Za-z0-9-]) and return_to (an https address whose origin is exactly one of \
          this deployment's return origins, where the buyer is offered the way back to); any other \
@@ -516,6 +526,18 @@ pub const OPERATIONS: &[Operation] = &[
         "The live meter's sync for a running block on the Ever Pay rail, for its two parties.",
         "session-or-key",
     ),
+    op(
+        "GET",
+        "/v1/my/purchases/{id}/usage",
+        "The hours of a purchase you made: bought, used each day, returned and left, and whether the unused ones can go back.",
+        "session-or-key",
+    ),
+    op(
+        "POST",
+        "/v1/my/purchases/{id}/money-back",
+        "Asks for the unused hours of a first purchase back, within 30 days; answers 202 and is decided within the hour.",
+        "session",
+    ),
     // ── The developer desk ────────────────────────────────────────────────────────────────────
     op(
         "GET",
@@ -644,6 +666,39 @@ pub const OPERATIONS: &[Operation] = &[
         "/v1/sellers/{seller}/floor",
         "Resets the floor after the ratchet, inside the ruled bounds.",
         "session-or-key",
+    ),
+    // ── Trials (spec 040, D124) ───────────────────────────────────────────────────────────────
+    op(
+        "POST",
+        "/v1/sellers/{seller}/trial-applications",
+        "Applies for a seller's trial. Nothing is paid by applying; the seller decides.",
+        "session",
+    ),
+    op(
+        "GET",
+        "/v1/my/trial-applications",
+        "The trial applications the signed-in person sent, newest first. pool holds the minutes used and \
+         left of a paid trial whose hours are used over time, and is null for one block.",
+        "session",
+    ),
+    op(
+        "GET",
+        "/v1/sellers/{seller}/trial-applications",
+        "The trial applications this seller received, newest first. pool holds the minutes used and left \
+         of a paid trial whose hours are used over time, and is null for one block.",
+        "session",
+    ),
+    op(
+        "POST",
+        "/v1/sellers/{seller}/trial-applications/{id}/decision",
+        "Approves or declines a trial application; an approval holds the start until it is paid or runs out.",
+        "session",
+    ),
+    op(
+        "POST",
+        "/v1/sellers/{seller}/trial-applications/{id}/cancel",
+        "Calls a paid trial off before it starts; the applicant is refunded the whole fee.",
+        "session",
     ),
     // ── The seller workspace (spec 034, D120) ─────────────────────────────────────────────────
     op(
@@ -878,6 +933,37 @@ pub const OPERATIONS: &[Operation] = &[
         "GET",
         "/v1/seller-workspace/payouts",
         "Transfers to the workspace's payees with their lines, in ledger order (scope payouts.read).",
+        "session-or-workspace",
+    ),
+    op(
+        "POST",
+        "/v1/seller-workspace/usage-reports",
+        "Reports the minutes an account worked on one day, which pays out its pools (scope usage.write).",
+        "session-or-workspace",
+    ),
+    op(
+        "GET",
+        "/v1/seller-workspace/usage-reports",
+        "Every accepted version of the workspace's usage reports, oldest first, a page at a time (scope usage.write or payouts.read).",
+        "session-or-workspace",
+    ),
+    op(
+        "GET",
+        "/v1/seller-workspace/trial-applications",
+        "The trial applications every account of the workspace received (scope trial.decide), each with \
+         the pool of a paid trial whose hours are used over time.",
+        "session-or-workspace",
+    ),
+    op(
+        "POST",
+        "/v1/seller-workspace/trial-applications/{id}/decision",
+        "Approves or declines a trial application for one of the workspace's accounts (scope trial.decide).",
+        "session-or-workspace",
+    ),
+    op(
+        "POST",
+        "/v1/seller-workspace/trial-applications/{id}/cancel",
+        "Calls a paid trial off before it starts for one of the workspace's accounts (scope trial.decide); the applicant is refunded the whole fee.",
         "session-or-workspace",
     ),
     // ── The Gauzy connector (spec 041) — mounted only when EVER_NOW_GAUZY=1 ───────────────────────

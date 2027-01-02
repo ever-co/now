@@ -98,6 +98,10 @@ pub struct Party {
     pub counterparty: Option<String>,
     /// Whether the sale's contact exchange has happened (`p_auction.slot.contact_exchanged_at`).
     pub settled: bool,
+    /// When the sold block starts and ends: how the mail names the booking.
+    pub window: (OffsetDateTime, OffsetDateTime),
+    /// How many minutes were bought, when they are used over weeks: the window is no appointment then.
+    pub pool_minutes: Option<i32>,
 }
 
 /// One message in a thread, as a party reads it.
@@ -231,15 +235,16 @@ pub async fn send(
     // The event NAMES the message; it does not carry its text. The outbox is read by the realtime
     // dispatcher too, and one party's words to another are not a public fact. The fan-out re-reads
     // the body from the row it is about to mail.
-    let event = PendingEvent::new(
-        format!("slot/{}", party.slot_id),
-        RELAY_MESSAGE,
-        serde_json::json!({
-            "message_id": id,
-            "slot": party.slot_id,
-            "to_role": party.side.other().token(),
-        }),
-    );
+    let mut data = serde_json::json!({
+        "message_id": id,
+        "slot": party.slot_id,
+        "to_role": party.side.other().token(),
+        "slot_window": { "start": rfc3339(party.window.0), "end": rfc3339(party.window.1) },
+    });
+    if let Some(minutes) = party.pool_minutes {
+        data["pool_minutes"] = minutes.into();
+    }
+    let event = PendingEvent::new(format!("slot/{}", party.slot_id), RELAY_MESSAGE, data);
     OutboxWriter::append(&mut tx, &event)
         .await
         .map_err(upstream)?;

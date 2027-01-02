@@ -8,5 +8,9 @@
   "seller": "cagent914253000x2",
   "slot": "01M67GCPR4EBWDRQSHCZ78X7E5",
   "slot_id": "01M67GCPR4EBWDRQSHCZ78X7E5",
+  "slot_window": {
+    "end": "2026-09-20T15:00:00Z",
+    "start": "2026-09-20T14:00:00Z"
+  },
   "why": "capture_declined"
 }

@@ -40,6 +40,7 @@ import {
 import { standardPrice } from "../market/standard";
 import { blockLabel, esc } from "../market/view";
 import { profilePath } from "../site-origin";
+import { offerText, requestHref, type TrialOffer } from "../trials/application";
 import {
   BADGE_HELP_HREF,
   type BadgeKey,
@@ -966,6 +967,11 @@ export type ProfileRenderOptions = {
    * words for a paused or absent market.
    */
   readonly hireReason?: string;
+  /**
+   * The trial the listing offers (spec 040 FR-019), for "Request a trial" beside "Hire". Given also
+   * when there is no slot to sell: a request needs no start, its approval does.
+   */
+  readonly trial?: TrialOffer;
 };
 
 /**
@@ -1215,11 +1221,27 @@ function renderHire(profile: Profile, options: ProfileRenderOptions): string {
       : profile.offer
         ? "live"
         : "none");
+  const trial = listing === "paused" ? "" : renderTrial(profile.handle, options.trial);
   if (listing === "live") {
-    return `<p class="profile-hire"><a class="btn btn-cta btn-primary" href="#market-title" data-cta data-hire>Hire</a></p>`;
+    return `<p class="profile-hire"><a class="btn btn-cta btn-primary" href="#market-title" data-cta data-hire>Hire</a>${trial}</p>`;
   }
   const reason = options.hireReason || "Not selling right now";
-  return `<p class="profile-hire" data-hire-off><span class="profile-hire-off">Hire</span> <span class="profile-hire-reason">${esc(reason)}</span></p>`;
+  return `<p class="profile-hire" data-hire-off><span class="profile-hire-off">Hire</span> <span class="profile-hire-reason">${esc(reason)}</span>${trial}</p>`;
+}
+
+/** The same offer on the page of a seller with no card, where the market panel is all there is. */
+export function trialLine(seller: string, trial: TrialOffer | undefined): string {
+  const offer = renderTrial(seller, trial);
+  return offer === "" ? "" : `<p class="profile-hire">${offer}</p>`;
+}
+
+/** "Request a trial" and what one is: its length, its fee, and that the seller has to approve it. */
+function renderTrial(seller: string, trial: TrialOffer | undefined): string {
+  if (!trial) return "";
+  return (
+    ` <a class="btn btn-cta" href="${esc(requestHref(seller))}" data-cta data-trial>Request a trial</a>` +
+    ` <span class="profile-trial-terms">${esc(offerText(trial))}</span>`
+  );
 }
 
 /**

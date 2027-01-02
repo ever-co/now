@@ -49,6 +49,9 @@ importers:
         specifier: ^1.9.21
         version: 1.9.21
     devDependencies:
+      '@axe-core/playwright':
+        specifier: ^4.14.1
+        version: 4.14.1(playwright-core@1.66.1)
       '@playwright/test':
         specifier: ^1.66.1
         version: 1.66.1
@@ -77,8 +80,8 @@ importers:
   apps/web:
     dependencies:
       '@ever-co/ui':
-        specifier: https://github.com/ever-co/ui/archive/refs/tags/v0.2.3.tar.gz
-        version: https://github.com/ever-co/ui/archive/refs/tags/v0.2.3.tar.gz
+        specifier: https://github.com/ever-co/ui/archive/refs/tags/v0.2.4.tar.gz
+        version: https://github.com/ever-co/ui/archive/refs/tags/v0.2.4.tar.gz
       '@solidjs/meta':
         specifier: ^0.29.8
         version: 0.29.8(solid-js@1.9.21)
@@ -482,9 +485,9 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@ever-co/ui@https://github.com/ever-co/ui/archive/refs/tags/v0.2.3.tar.gz':
-    resolution: {integrity: sha512-GMeNm7vv5YF5IJQBc93XP3F6PPVfiTzlTqp/JmMPLBL6RCTH585h31HRi0htnJkUuVN/yFzoiQ4ftKO1o4LS8Q==, tarball: https://github.com/ever-co/ui/archive/refs/tags/v0.2.3.tar.gz}
-    version: 0.2.3
+  '@ever-co/ui@https://github.com/ever-co/ui/archive/refs/tags/v0.2.4.tar.gz':
+    resolution: {integrity: sha512-N05ZhUnA8jw0Al/wY+qHgfB+v0mUORtGqAqeRR3t0nrHchlhyt8GLMqGq+U8VFD3MLlf/iW8ISr0y8wmy2mXjA==, tarball: https://github.com/ever-co/ui/archive/refs/tags/v0.2.4.tar.gz}
+    version: 0.2.4
     engines: {node: '>=20'}
     peerDependencies:
       react: '>=18'
@@ -2369,7 +2372,7 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
-  '@ever-co/ui@https://github.com/ever-co/ui/archive/refs/tags/v0.2.3.tar.gz': {}
+  '@ever-co/ui@https://github.com/ever-co/ui/archive/refs/tags/v0.2.4.tar.gz': {}
 
   '@formatjs/ecma402-abstract@2.3.6':
     dependencies:

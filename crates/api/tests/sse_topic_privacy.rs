@@ -584,6 +584,8 @@ async fn the_escrow_gate_reaches_a_public_watcher_carrying_nothing() {
         amount: Money::from_minor(1_000, Currency::Usd),
         charged: Money::from_minor(1_050, Currency::Usd),
         capture_ref: unique("cap"),
+        start_at: time::OffsetDateTime::now_utc(),
+        end_at: time::OffsetDateTime::now_utc() + time::Duration::hours(1),
     };
     let effects = decide_release(&pending, "confirmed");
     let announcement = effects

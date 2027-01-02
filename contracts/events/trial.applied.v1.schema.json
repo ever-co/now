@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:ever-now:events:trial.applied:v1",
   "title": "trial.applied v1",
-  "description": "Somebody applied for a trial of the seller's profile. The applicant gave their work e-mail, company and answers to the seller by applying, and was told so on the form; the application is private and is never on a public surface. Schema only: emitted once trials are built (spec 040).",
+  "description": "Somebody applied for a trial of the seller's profile. The applicant gave their work e-mail, company and answers to the seller by applying, and was told so on the form; the application is private and is never on a public surface.",
   "type": "object",
   "required": [
     "schema_version",
@@ -150,6 +150,11 @@
       "type": ["integer", "null"],
       "minimum": 1,
       "description": "The trial's length in hours, as the listing offers it, or null."
+    },
+    "valid_days": {
+      "type": ["integer", "null"],
+      "minimum": 1,
+      "description": "For how many days from its start the hours can be used, once approved, when the seller's hours are used over time (spec 039). Null before an approval, and for a trial that is one block of time."
     },
     "fee": {
       "type": ["object", "null"],

@@ -547,13 +547,24 @@ describe("the second factor, enrolled on this page", () => {
     expect(enrol?.headers["ever-now-second-factor"]).toBe("654321");
   });
 
-  it("says, before the button, that replacing leaves no factor until the new one is confirmed", async () => {
-    // The API overwrites the one factor a person has when an enrolment begins. The panel must
-    // not promise that an unfinished replacement keeps the old one.
+  it("says, before the button, that the current one works until the new one is confirmed", async () => {
     factor = { available: true, enrolled: true };
     const has = textOf(panel(await page(), "workspace-factor"));
-    expect(has).toContain("stop working immediately");
-    expect(has).toContain("Protection resumes when you confirm the new app");
+    expect(has).toContain(
+      "Your current app and recovery codes keep working until you confirm the new app",
+    );
+  });
+
+  it("says that the current one still works when a replacement's confirm lost its key", async () => {
+    factor = { available: true, enrolled: true };
+    const result = { ok: false as const, error: "the code is not valid" };
+    const refused = panel(
+      await page({ input: [[]], url: factorConfirmAction.url, pending: false, result }),
+      "workspace-factor",
+    );
+    const restart = refused?.querySelector("[data-factor-restart]")?.textContent;
+    expect(restart).toContain("Your current authenticator and its recovery codes still work");
+    expect(restart).toContain("Replace it again to get a new key");
   });
 
   it("says to set up again when a confirm fails on a page that no longer has the key", async () => {

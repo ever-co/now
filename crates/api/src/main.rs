@@ -92,6 +92,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // a deployment mistake and stops the process: honouring none would quietly drop every buyer's
     // way back, and honouring a mistyped one is how a redirect to the wrong site ships.
     let handoff_origins = ever_now_api::handoff::ReturnOrigins::from_env()?;
+    // What a trial costs here (spec 040 FR-002). A fee under the minimum sale is refused at boot, as
+    // any sale under it is refused.
+    let trial_policy =
+        ever_now_plugin_trials::TrialPolicy::from_env(ever_now_api::settings::minimum_sale())?;
+    let refund_report_wait = ever_now_api::purchases::wait_from_env()?;
     let doors: Vec<&str> = sign_in.offered().iter().map(|door| door.id()).collect();
     info!(
         ?doors,
@@ -132,7 +137,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .with_github_connect(github_connect)
         .with_gauzy(gauzy)
         .with_sign_in(sign_in)
-        .with_handoff_origins(handoff_origins);
+        .with_handoff_origins(handoff_origins)
+        .with_trial_policy(trial_policy)
+        .with_refund_report_wait(refund_report_wait);
     // D114: the boards' earned sections are cached until earnings move, and every move reaches this
     // process's hub as `earnings.settled` (the relay publishes it, whichever pod marked it). Subscribed
     // before anything can publish, so no settlement can slip between a computation and its cache.
@@ -157,6 +164,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // is a restart rather than a pool attached in place is in `db_recovery`.
     let restart = CancellationToken::new();
     state = attach_database(state, recovery, &cancel, &restart).await?;
+    // Only with the real screen: the development door passes everything, and would publish what an
+    // earlier run held.
+    if state.pool.is_some() && state.screen.is_some() && !moderation_allow_all {
+        tokio::spawn(ever_now_api::recheck::run(state.clone(), cancel.clone()));
+    }
 
     state = attach_checkout(state)?;
     let (gauzy_loopback, rail_is_fake) = ever_now_api::gauzy_loopback_posture(&state);

@@ -37,6 +37,7 @@ import { standardPrice } from "../market/standard";
 import { blockLabel } from "../market/view";
 import type { AnyMarket } from "../server/market";
 import { siteUrl } from "../site-origin";
+import { offerText, requestHref } from "../trials/application";
 import {
   BADGE_HELP_HREF,
   type BadgeKey,
@@ -442,6 +443,11 @@ export function renderProfileMarkdown(input: MarkdownProjection): string {
     if (market.slot && market.mode !== "paused" && !isFixedPrice(market)) {
       lines.push(
         `- The exact slot on offer: ${market.slot.start} → ${market.slot.end} (this datetime is the commitment you buy)`,
+      );
+    }
+    if (market.trial && market.mode !== "paused") {
+      lines.push(
+        `- Trial: ${offerText(market.trial)}. Request it: ${siteUrl(requestHref(market.seller))}`,
       );
     }
   }

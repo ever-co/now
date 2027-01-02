@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Keeps `/hire` live (spec 050 FR-007, D64): when a seller on the page changes a price, pauses or
- * starts selling, its row says so.
+ * Keeps `/hire` and a provider's page live (spec 050 FR-007, spec 046 FR-012, D64): when a seller on
+ * the page changes a price, pauses or starts selling, its row says so.
  *
  * The stream is the trigger and the server is the source. An event names the seller that changed;
  * the row's new markup is read from `/api/hire-rows`, written by the renderer that wrote the page,
@@ -9,7 +9,7 @@
  * moves, appears or leaves under a reader, and the order is the one the page came with.
  */
 (() => {
-  const root = document.querySelector("[data-hire]");
+  const root = document.querySelector("[data-hire], [data-provider-live]");
   const topics = root?.getAttribute("data-live-topics");
   if (!topics || typeof EventSource === "undefined") return;
 
@@ -49,6 +49,8 @@
   // while, and a burst of changes is one read. One read at a time: of two, the older answer could
   // arrive last. A failed read is asked again, not forgotten.
   const RETRY_MS = 15_000;
+  // The most sellers `/api/hire-rows` answers for at once. A longer list is read in turns.
+  const MAX_ROWS = 32;
   const waiting = new Set();
   let timer = 0;
   let isReading = false;
@@ -63,8 +65,8 @@
   const read = () => {
     timer = 0;
     isReading = true;
-    const handles = [...waiting];
-    waiting.clear();
+    const handles = [...waiting].slice(0, MAX_ROWS);
+    for (const handle of handles) waiting.delete(handle);
     fetch(`/api/hire-rows?handles=${handles.join(",")}`)
       .then((response) => (response.ok ? response.json() : Promise.reject(response.status)))
       .then((cells) => {

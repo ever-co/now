@@ -223,12 +223,11 @@ impl PublicProjection {
             .publishing("auction.extended", &[])
             // THE ESCROW GATE IS PRIVATE, AND PUBLISHES NOTHING PUBLIC. Two reasons:
             //
-            // 1. The slot id is a JOIN KEY to the buyer's account. These events carry a slot ULID,
-            //    `GET /v1/slots/{id}` is unauthenticated, and its payload names the buyer — so
-            //    allowlisting `slot` here would close the leak on this wire and reopen it one hop
-            //    later: subscribe to `seller/{handle}`, read a slot id off a release, fetch it,
-            //    read the account ULID. Slot ids are ULIDs and unguessable; the stream would be the
-            //    only thing disclosing them.
+            // 1. The slot id opens one buyer's purchase. These events carry a slot ULID, and
+            //    `GET /v1/slots/{id}` answers anyone who has it with what that buyer paid and what
+            //    became of the money — so allowlisting `slot` here would publish both, one hop
+            //    later. Slot ids are ULIDs and unguessable; the stream would be the only thing
+            //    disclosing them.
             // 2. Even without the join, "whoever bought slot X refused to confirm the seller
             //    showed up" is one buyer's private conduct, and the release reason says which.
             //    A named seller's prices are the public board (D34); a named buyer's behaviour is
@@ -243,10 +242,9 @@ impl PublicProjection {
             // A revealed feedback pair (D5). Three fields, and the two that are missing are the
             // point.
             //
-            // `block` is NOT public. A feedback block id **is** a slot id, `GET /v1/slots/{id}` is
-            // unauthenticated and names the buyer, so publishing it would close the leak on this
-            // wire and reopen it one hop later — the identical hole the escrow classification above
-            // exists to shut. `buyer` is not public for the plainer reason: it is an account ULID.
+            // `block` is NOT public. A feedback block id **is** a slot id, and `GET /v1/slots/{id}`
+            // takes no credential, so publishing it would open one buyer's purchase — the identical
+            // hole the escrow classification above exists to shut. `buyer` is not public for the plainer reason: it is an account ULID.
             //
             // What travels is the seller's public rating total, which is exactly what their profile
             // renders, sent as two integers so the page patches values rather than re-deriving a
@@ -372,6 +370,9 @@ impl PublicProjection {
         // A payout to the seller of record (spec 033 FR-016): an account, its money and its
         // workspace — nothing of it is public.
         .publishing("payout.paid", &[])
+        // A usage report (spec 039 FR-024a): what one buyer's hours went to, which is the seller's
+        // and that buyer's business alone.
+        .publishing("usage.accepted", &[])
         // A trial application (spec 033 FR-017, emitted by spec 040): an applicant's work
         // e-mail, company and answers, given to ONE seller. Classified before it is written,
         // and silent.
@@ -802,6 +803,7 @@ mod tests {
             // ahead of their emitter).
             "listing.updated",
             "payout.paid",
+            "usage.accepted",
             "trial.applied",
             "trial.approved",
             "trial.declined",
@@ -814,14 +816,15 @@ mod tests {
                 "{event_type} would publish an empty payload"
             );
         }
-        // 29: the ten base types, the three refund-lifecycle types, the contact exchange, the
+        // 30: the ten base types, the three refund-lifecycle types, the contact exchange, the
         // relay message, D5's revealed feedback pair, D114's `earnings.settled`, spec 033's five
         // silent lifecycle types, spec 041's `gauzy.needs_credentials`, and spec 033 phase B's
-        // `listing.updated`, `payout.paid` and the four trial types. The number is asserted
+        // `listing.updated`, `payout.paid` and the four trial types, and spec 039's
+        // `usage.accepted`. The number is asserted
         // rather than derived so that adding a type without classifying it here is a failing test
         // rather than a silent public field — and it must stay an EQUALITY. A `>=` would keep
         // passing while the very thing it guards went unclassified.
-        assert_eq!(projection.len(), 29, "the table above is the whole table");
+        assert_eq!(projection.len(), 30, "the table above is the whole table");
 
         // The moderation pair is classified AND silent, which is a different thing from being
         // unclassified. Without this the assertions above would pass just as happily if somebody

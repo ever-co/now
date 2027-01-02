@@ -157,7 +157,7 @@ The guards, and what each one holds:
 | [`tools/check-reader-copy.mjs`](../../tools/check-reader-copy.mjs) | No rendered string cites an internal ruling or spec id at a reader. "D79" and "spec 003" are our vocabulary, not a buyer's |
 | [`tools/check-e2e-run.mjs`](../../tools/check-e2e-run.mjs) | A Playwright report executed **every test it listed**, with no skips. This is what turns a green suite into evidence; without it a green run is compatible with having run nothing |
 | [`tools/check-image-modules.mjs`](../../tools/check-image-modules.mjs) | A server entrypoint may not import a file its Dockerfile does not `COPY` — the image builds green and then CrashLoopBackOffs at boot (see preflight, above) |
-| [`tools/check-feature024-d89.mjs`](../../tools/check-feature024-d89.mjs) + `tests/architecture/feature024-d89.test.mjs` | D89's removals stay removed: metered settlement and partial-use refunds are NOT-A-FEATURE, and this guard keeps them so |
+| [`tools/check-feature024-d89.mjs`](../../tools/check-feature024-d89.mjs) + `tests/architecture/feature024-d89.test.mjs` | D89's removals stay removed: metered settlement and partial-use refunds are NOT-A-FEATURE, and this guard keeps them so. The files of a minute pool (D123) are listed with how often they use the words |
 | `apps/web/e2e/a11y.spec.ts` | **The axe-core gate** (D74 §2.18, D69), on WCAG tags only — axe's "best-practice" rules churn between releases and a gate that flakes gets deleted. It carries its own control: an assertion that the scan actually reached axe, without which the scan is a formality |
 
 Not built: nextest profiles, Lighthouse CI as a PR gate, migration-safety and OpenAPI-drift

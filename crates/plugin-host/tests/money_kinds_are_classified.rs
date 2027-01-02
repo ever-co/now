@@ -40,6 +40,9 @@ enum Touches {
     Earned,
     /// Posts a leg that counts toward what was DISBURSED toward the seller.
     Disbursement,
+    /// Posts a leg the seller is owed whole, with no fee taken, and which counts toward nothing they
+    /// EARNED: a trial's verification fee (D124).
+    PassedThrough,
     /// Posts no leg on any `seller:` account at all — the buyer's, the rail's and the platform's
     /// accounts only. These are excluded by the ACCOUNT filter, not by any kind predicate, which
     /// is why they need no entry in either list and do need an entry here.
@@ -54,6 +57,10 @@ const CLASSIFIED: &[(&str, Touches)] = &[
     // The sale, and its retraction. This pair IS "earned".
     ("money.settled", Touches::Earned),
     ("money.settle_reversed", Touches::Earned),
+    // The same, in parts (D123): a slice of a sale as its time is used, and what a correction takes
+    // back of one.
+    ("money.settled_slice", Touches::Earned),
+    ("money.slice_reversed", Touches::Earned),
     // Money leaving toward the seller, and its retraction. Not an earning in either direction: a
     // disbursement is not a de-earning, and the retraction of a disbursement is not an earning.
     ("money.paid_out", Touches::Disbursement),
@@ -70,6 +77,10 @@ const CLASSIFIED: &[(&str, Touches)] = &[
     // MEAN.
     ("money.settled_platform", Touches::NoSellerLeg),
     ("money.settle_platform_reversed", Touches::NoSellerLeg),
+    // A trial's fee, and its undoing (D124). The seller is owed it, so their wallet counts it; it is
+    // no price of time, so no board, fee month or badge does (spec 040 FR-013).
+    ("money.settled_pass_through", Touches::PassedThrough),
+    ("money.settle_pass_through_reversed", Touches::PassedThrough),
     // The buyer's side of the rail. Holds, captures and refunds post to the payable, the gateway
     // and the rail — never to a seller.
     ("money.hold", Touches::NoSellerLeg),

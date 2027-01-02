@@ -35,8 +35,12 @@ use ever_now_plugin_api::{Effect, Effects};
 use ever_now_plugin_auction::engine::{SLOT_STARTED, SLOT_WON};
 use ever_now_plugin_auction::listing::LISTING_UPDATED;
 use ever_now_plugin_profiles::members::TEAM;
+use ever_now_plugin_trials::{TRIAL_APPLIED, TRIAL_APPROVED, TRIAL_DECLINED, TRIAL_EXPIRED};
 use serde_json::{Value, json};
 use sqlx::PgConnection;
+
+/// The trial events (spec 040 FR-010), which name the seller as a sale does.
+const TRIAL_EVENTS: [&str; 4] = [TRIAL_APPLIED, TRIAL_APPROVED, TRIAL_DECLINED, TRIAL_EXPIRED];
 
 /// What the seller's own records say about who sold.
 struct Seller {
@@ -55,7 +59,7 @@ struct Seller {
 pub async fn fill(conn: &mut PgConnection, effects: Effects) -> Result<Effects> {
     let mut filled = Vec::with_capacity(effects.len());
     for effect in effects.as_slice() {
-        filled.push(match effect {
+        let effect = match effect {
             Effect::Event(event) if event.event_type == SLOT_WON => {
                 let mut event = event.clone();
                 fill_sale(conn, &mut event.data).await?;
@@ -71,10 +75,47 @@ pub async fn fill(conn: &mut PgConnection, effects: Effects) -> Result<Effects> 
                 fill_listing(conn, &mut event.data).await?;
                 Effect::Event(event)
             }
+            Effect::Event(event) if TRIAL_EVENTS.contains(&event.event_type.as_str()) => {
+                let mut event = event.clone();
+                fill_trial(conn, &mut event.data).await?;
+                Effect::Event(event)
+            }
             other => other.clone(),
-        });
+        };
+        let copy = for_provider_page(conn, &effect).await?;
+        filled.push(effect);
+        filled.extend(copy);
     }
     Ok(filled.into_iter().collect())
+}
+
+/// The copy of a filled `listing.updated` that the seller's provider page follows (spec 046
+/// FR-012), on `provider/{handle}`: one stream may name 32 topics, and a provider lists more
+/// sellers than that. `None` for any other event, and for a seller no provider's page lists.
+///
+/// A seller with no published card is one of those: which workspace it belongs to is not public
+/// yet, and the topic is.
+async fn for_provider_page(conn: &mut PgConnection, effect: &Effect) -> Result<Option<Effect>> {
+    let Effect::Event(event) = effect else {
+        return Ok(None);
+    };
+    let is_workspace_listing =
+        event.event_type == LISTING_UPDATED && !event.data["workspace_id"].is_null();
+    if !is_workspace_listing {
+        return Ok(None);
+    }
+    let handle = text(&event.data, "seller");
+    let Some(page) = ever_now_auth::workspace::provider_of_seller(&mut *conn, &handle).await?
+    else {
+        return Ok(None);
+    };
+    let card = ever_now_plugin_profiles::store::profile(&mut *conn, &handle).await?;
+    if card.is_none() {
+        return Ok(None);
+    }
+    let mut copy = event.clone();
+    copy.topic = format!("provider/{}", page.handle);
+    Ok(Some(Effect::Event(copy)))
 }
 
 /// Copies a checkout's opaque `ref` into the sale's `time.slot_won.engagement_ref` (spec 033 FR-009);
@@ -183,6 +224,20 @@ async fn fill_listing(conn: &mut PgConnection, data: &mut Value) -> Result<()> {
     Ok(())
 }
 
+/// The trial events' composed fields: who was asked. The workspace is the one the application is
+/// filed under, which the trials plugin already wrote; the rest are the profile's.
+async fn fill_trial(conn: &mut PgConnection, data: &mut Value) -> Result<()> {
+    let handle = text(data, "seller_handle");
+    let seller = seller(conn, &handle).await?;
+    let kind = crate::seller_kind::effective(conn, &handle)
+        .await?
+        .map(|kind| kind.kind);
+    data["kind"] = json!(kind);
+    data["provider_ref"] = json!(seller.provider_ref);
+    data["ever_ops_link"] = seller.ever_ops_link.unwrap_or(Value::Null);
+    Ok(())
+}
+
 /// `time.slot_started`'s composed fields.
 async fn fill_start(conn: &mut PgConnection, data: &mut Value) -> Result<()> {
     let seller = seller(conn, &text(data, "seller")).await?;
@@ -244,11 +299,7 @@ async fn first_from_workspace(
     buyer: &str,
     slot_id: &str,
 ) -> Result<bool> {
-    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
-        .bind(format!("first-purchase:{workspace}:{buyer}"))
-        .execute(&mut *conn)
-        .await
-        .map_err(upstream)?;
+    ever_now_plugin_auction::store::lock_first_purchase(conn, workspace, buyer).await?;
     let sellers = ever_now_auth::workspace::account_handles(conn, workspace).await?;
     let earlier =
         ever_now_plugin_auction::store::bought_before(conn, buyer, &sellers, slot_id).await?;
@@ -260,11 +311,4 @@ fn text(data: &Value, key: &str) -> String {
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned()
-}
-
-fn upstream(error: impl core::fmt::Display) -> ever_now_core::EverNowError {
-    ever_now_core::EverNowError::Upstream {
-        service: "postgres".to_owned(),
-        message: error.to_string(),
-    }
 }

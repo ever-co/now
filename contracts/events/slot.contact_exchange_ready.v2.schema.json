@@ -58,6 +58,11 @@
     "buyer_handle": {
       "type": ["string", "null"],
       "description": "The buyer's public handle when they hold one: the moment the seller learns who bought."
+    },
+    "pool_minutes": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "How many minutes were bought, when they can be used over weeks (spec 039): `slot_window` is then the time they can be used in. Absent for a block."
     }
   },
   "$defs": {

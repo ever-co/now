@@ -753,3 +753,153 @@ async fn a_retry_does_not_reschedule_a_job_another_worker_holds() {
     assert!(!claimed, "released");
     assert!(later > run_at, "put back on the ladder: {later:?}");
 }
+
+/// The start of a seller's only operator window, three hours ahead.
+async fn window_ahead(pool: &PgPool, seller: &str) -> OffsetDateTime {
+    let mut conn = pool.acquire().await.expect("connection");
+    store::upsert_listing(
+        &mut conn,
+        seller,
+        Duration::hours(1),
+        Money::from_minor(6_000, Currency::Usd),
+        Duration::ZERO,
+        false,
+    )
+    .await
+    .expect("listing");
+    drop(conn);
+    let start = (OffsetDateTime::now_utc() + Duration::hours(3))
+        .replace_second(0)
+        .expect("a second")
+        .replace_nanosecond(0)
+        .expect("a nanosecond");
+    sqlx::query(
+        "INSERT INTO p_auction.operator_slot
+             (seller, start_at, end_at, capacity, pushed_capacity, source)
+         VALUES ($1, $2, $3, 1, 1, 'console')",
+    )
+    .bind(seller)
+    .bind(start)
+    .bind(start + Duration::hours(1))
+    .execute(pool)
+    .await
+    .expect("a window");
+    start
+}
+
+/// The `trial.expire` job (spec 040 FR-010): an approval nobody paid. Early, the worker puts the job
+/// back to the payment deadline and the window stays held; once the deadline has passed by the
+/// database's clock, the application is expired, the window is free, and no money ever moved.
+#[tokio::test]
+async fn the_worker_runs_an_unpaid_trial_out_and_frees_its_window() {
+    use ever_now_plugin_auction::operator::{self, Holder};
+    use ever_now_plugin_trials as trials;
+
+    let Some(pool) = pool().await else { return };
+    let now = OffsetDateTime::now_utc();
+    let handle = unique("tjtrial");
+    let start = window_ahead(&pool, &handle).await;
+    let seller = trials::Seller {
+        handle: handle.clone(),
+        workspace_id: None,
+    };
+    let policy = trials::TrialPolicy::defaults();
+    let mut conn = pool.acquire().await.expect("connection");
+    let mut tx = conn.begin().await.expect("begin");
+    let application = trials::apply(
+        &mut tx,
+        &trials::NewApplication {
+            seller: seller.clone(),
+            buyer_account: unique("buyer"),
+            work_email: format!("ana@{}.example", unique("acme")),
+            answers: trials::Answers {
+                what_they_want_to_do: "Port our billing worker.".to_owned(),
+                ..trials::Answers::default()
+            },
+            hours: 4,
+            proposed_start: Some(start),
+        },
+        &policy,
+        now,
+    )
+    .await
+    .expect("storage")
+    .expect("accepted")
+    .application;
+    let held = operator::hold_at(&mut tx, &handle, start, Holder::Trial(&application.id), now)
+        .await
+        .expect("storage")
+        .expect("the window is free");
+    let approved = trials::approve(
+        &mut tx,
+        &application,
+        &seller,
+        trials::Grant {
+            start: trials::Start::OperatorSlot {
+                at: held.start_at,
+                window_end: held.window_end,
+            },
+            over_time: false,
+        },
+        trials::DecidedBy::Console,
+        &policy,
+        now,
+    )
+    .await
+    .expect("approved")
+    .application;
+    tx.commit().await.expect("commit");
+    drop(conn);
+
+    let id = claimable(
+        &pool,
+        trials::EXPIRE_JOB,
+        serde_json::json!({ "application": application.id }),
+    )
+    .await;
+    let pay_by = approved.pay_by.expect("a deadline");
+    let report = run(&pool, id).await;
+    assert_put_back_to(&pool, id, pay_by, report).await;
+    assert_eq!(hold_state(&pool, &application.id).await, "held");
+
+    sqlx::query(
+        "UPDATE p_trials.application SET pay_by = now() - interval '1 second' WHERE id = $1",
+    )
+    .bind(&application.id)
+    .execute(&pool)
+    .await
+    .expect("the deadline passed");
+    make_due(&pool, id).await;
+    assert_eq!(run(&pool, id).await.completed, 1);
+    let status: String =
+        sqlx::query_scalar("SELECT status FROM p_trials.application WHERE id = $1")
+            .bind(&application.id)
+            .fetch_one(&pool)
+            .await
+            .expect("the application");
+    assert_eq!(status, "expired");
+    assert_eq!(hold_state(&pool, &application.id).await, "released");
+    let topic = format!("seller/{handle}");
+    let written: Vec<String> =
+        sqlx::query_scalar("SELECT event_type FROM ever_now_outbox WHERE topic = $1 ORDER BY id")
+            .bind(&topic)
+            .fetch_all(&pool)
+            .await
+            .expect("the outbox");
+    assert_eq!(
+        written,
+        vec![trials::TRIAL_EXPIRED],
+        "the expiry, and not one money event"
+    );
+}
+
+async fn hold_state(pool: &PgPool, application: &str) -> String {
+    sqlx::query_scalar(
+        "SELECT state FROM p_auction.operator_hold
+          WHERE holder_kind = 'trial' AND holder_id = $1",
+    )
+    .bind(application)
+    .fetch_one(pool)
+    .await
+    .expect("the hold")
+}

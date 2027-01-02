@@ -2712,6 +2712,12 @@ fn listing_body(seller: &RosterSeller, floor_minor: i64) -> crate::market::Listi
                 .collect(),
         ),
         billing_mode,
+        // The roster states no trial, so a run never touches one (spec 040).
+        trial_offered: None,
+        trial_hours: None,
+        // Nor how a sale is paid out (spec 039): a run keeps what is stored.
+        settlement: None,
+        pool_validity_days: None,
     }
 }
 

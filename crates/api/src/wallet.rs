@@ -52,12 +52,71 @@ pub async fn my_wallet(
     // policy in force. Composed here rather than inside either plugin because `p_auction` is the
     // auction's alone (D21.1) and the wallet is derived from the ledger, which a refusal never
     // touches — so the API is the one place that can hold both facts at once.
-    let refusals = frozen_refusals(&mut conn, &state, &handle).await?;
-    let view =
-        store::wallet_with_refusals(&mut conn, &handle, OffsetDateTime::now_utc(), &refusals)
-            .await
-            .map_err(service_unavailable)?;
+    let mut refusals = frozen_refusals(&mut conn, &state, &handle).await?;
+    let now = OffsetDateTime::now_utc();
+    let mut later = waiting_trials(&mut conn, &handle, now).await?;
+    used_hours(&mut conn, &handle, &mut refusals, &mut later).await?;
+    let view = store::wallet_with(&mut conn, &handle, now, &refusals, &later)
+        .await
+        .map_err(service_unavailable)?;
     Ok(Json(view))
+}
+
+/// The seller's trials whose fee may still be held: it is paid out counting from the trial's start
+/// (spec 040 FR-015), so every one that starts after the longest guard ago is handed in, and the
+/// wallet applies the seller's own.
+///
+/// # Errors
+/// `503` on storage failure.
+async fn waiting_trials(
+    conn: &mut sqlx::PgConnection,
+    handle: &str,
+    now: OffsetDateTime,
+) -> Result<Vec<store::GuardedLater>, (StatusCode, String)> {
+    let longest = time::Duration::hours(store::guard_hours(0));
+    let trials = ever_now_plugin_auction::store::trials_starting_after(conn, handle, now - longest)
+        .await
+        .map_err(service_unavailable)?;
+    Ok(trials
+        .iter()
+        .map(|trial| store::GuardedLater {
+            amount_minor: trial.fee.minor(),
+            settled_at: trial.settled_at,
+            guard_from: trial.start_at,
+        })
+        .collect())
+}
+
+/// Adds what the seller was credited for used hours and has not been sent (spec 039): frozen with the
+/// sale its buyer refused, and otherwise waiting a day longer than a sale paid out at once.
+///
+/// # Errors
+/// `503` on storage failure.
+async fn used_hours(
+    conn: &mut sqlx::PgConnection,
+    handle: &str,
+    refusals: &mut Vec<store::Refusal>,
+    later: &mut Vec<store::GuardedLater>,
+) -> Result<(), (StatusCode, String)> {
+    let waiting = ever_now_checkout::transfers::waiting_slices(conn, handle)
+        .await
+        .map_err(service_unavailable)?;
+    for slice in waiting {
+        if slice.disputed {
+            refusals.push(store::Refusal {
+                slot_id: slice.slot_id,
+                net_minor: slice.net_minor,
+                settled_at: slice.settled_at,
+            });
+        } else {
+            later.push(store::GuardedLater {
+                amount_minor: slice.net_minor,
+                settled_at: slice.settled_at,
+                guard_from: slice.guard_from,
+            });
+        }
+    }
+    Ok(())
 }
 
 /// The seller's frozen sales, as amounts the wallet can reconcile against its own figures.
@@ -86,10 +145,17 @@ async fn frozen_refusals(
         .map_err(service_unavailable)?;
     let frozen = frozen
         .iter()
-        .map(|sale| (sale.capture_ref.clone(), sale.bid, sale.settled_at))
+        .map(|sale| {
+            (
+                sale.slot_id.clone(),
+                sale.capture_ref.clone(),
+                sale.bid,
+                sale.settled_at,
+            )
+        })
         .collect::<Vec<_>>();
     let mut out = Vec::with_capacity(frozen.len());
-    for (capture, bid, settled_at) in frozen {
+    for (slot_id, capture, bid, settled_at) in frozen {
         let posted = match capture {
             Some(capture) => ever_now_ledger::settled_credit_by_reference(
                 &mut *conn,
@@ -118,6 +184,7 @@ async fn frozen_refusals(
                 .minor(),
         };
         out.push(store::Refusal {
+            slot_id,
             net_minor,
             settled_at,
         });

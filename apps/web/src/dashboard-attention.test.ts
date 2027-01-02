@@ -123,6 +123,18 @@ describe("the attention strip", () => {
     expect(pending[0]?.key).toBe(`gate-${SLOT_ID}`);
   });
 
+  it("names a trial to pay and trial requests to answer, each with its door", () => {
+    const items = attentionItems(overviewWith({ trials: { to_decide: 1, to_pay: 2 } }));
+    expect(items.map((item) => [item.key, item.href])).toEqual([
+      ["trials-to-pay", "?view=purchases#trials"],
+      ["trials-to-decide", "?view=sales#trial-requests"],
+    ]);
+    expect(items[0]?.text).toContain("2 trials");
+    expect(items[1]?.text).toContain("Somebody asked you");
+    // The control: none waiting says nothing.
+    expect(attentionItems(overviewWith({ trials: { to_decide: 0, to_pay: 0 } }))).toEqual([]);
+  });
+
   it("ranks a purchase gate above an outbid claim — money on your answer comes first", () => {
     const items = attentionItems(
       overviewWith({ purchases: [slot(SLOT_ID, "pending")], claims: [position(2)] }),

@@ -35,6 +35,8 @@ ever-now-plugin-ranks = { workspace = true }
 # (`seller_kind`), which the booking judges again before it places a claim.
 ever-now-plugin-profiles = { workspace = true }
 ever-now-plugin-wallet = { workspace = true }
+# Its event names: `sale_facts` fills the seller's own facts on them, as on a sale.
+ever-now-plugin-trials = { workspace = true }
 ever-now-plugin-activation = { workspace = true }
 ever-now-plugin-payments-fake = { workspace = true }
 ever-now-plugin-payments-stripe = { workspace = true, optional = true }

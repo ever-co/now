@@ -17,6 +17,10 @@
     "managed_by"
   ],
   "properties": {
+    "trial_application_id": {
+      "type": ["string", "null"],
+      "description": "The application this slot was a trial for (spec 040). Absent when the slot was no trial."
+    },
     "schema_version": {
       "type": "integer",
       "minimum": 1,

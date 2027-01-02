@@ -15,6 +15,12 @@ use ever_now_plugin_notify::{MIGRATIONS, notify_pass};
 use sqlx::{PgConnection, PgPool, Row};
 use ulid::Ulid;
 
+/// The hour the relay tests' booking is for.
+const BLOCK: (time::OffsetDateTime, time::OffsetDateTime) = (
+    time::macros::datetime!(2026-09-01 15:00 UTC),
+    time::macros::datetime!(2026-09-01 16:00 UTC),
+);
+
 async fn pool() -> Option<PgPool> {
     let Ok(url) = std::env::var("DATABASE_URL") else {
         assert!(
@@ -1076,18 +1082,24 @@ async fn an_appeal_tells_the_seller_it_opened_and_both_sides_how_it_was_ruled() 
     let buyer_id = insert_account(&mut conn, &buyer_email, None).await;
     let slot_id = unique("appeal-slot");
 
+    let window =
+        serde_json::json!({ "start": "2026-09-01T15:00:00Z", "end": "2026-09-01T16:00:00Z" });
+    let hours = "2026-09-01 15:00–16:00 UTC";
+
     let opened = insert_event(
         &mut conn,
         "escrow.disputed",
-        serde_json::json!({ "slot": slot_id, "seller": seller_handle, "buyer": buyer_id }),
+        serde_json::json!({
+            "slot": slot_id, "seller": seller_handle, "buyer": buyer_id, "slot_window": window,
+        }),
     )
     .await;
     drain_until_done(&mut conn, &opened).await;
     let (subject, body) = one_mail(&mut conn, &seller_email).await;
     assert!(subject.contains("refused"), "{subject}");
     assert!(
-        body.contains(&slot_id),
-        "the mail names the booking: {body}"
+        subject.contains(hours) && body.contains(hours) && !body.contains(&slot_id),
+        "the mail names the booking by its hours: {subject} / {body}"
     );
     // D86's naming constraint, in the copy: never "the window", because D25's settlement window
     // and D79's refusal window are the same number on opposite sides of the slot.
@@ -1095,11 +1107,16 @@ async fn an_appeal_tells_the_seller_it_opened_and_both_sides_how_it_was_ruled() 
         body.contains("refusal window"),
         "the window is named: {body}"
     );
-    // D87 amends D78 §3: evidence is LINKS. "attach" sends a seller looking for a file picker,
-    // and D25 §4 rules that no upload surface exists anywhere in the product.
+    // D109 allows evidence files and nothing takes one yet: "attach" would send a seller looking
+    // for a file picker. It is this mail's limit, never the product's: a profile picture is an
+    // upload, so "Ever Now accepts no uploads" would be false.
     assert!(
-        !body.contains("attach"),
-        "nothing is attached to anything on Ever Now: {body}"
+        !body.contains("attach") && body.contains("no place to send an evidence file yet"),
+        "no evidence control exists, and the mail says so: {body}"
+    );
+    assert!(
+        !body.contains("no uploads") && !body.contains("Links only"),
+        "the mail claims no product-wide ban on files: {body}"
     );
     // 🛑 The appeal itself has no endpoint, no field and no staff role (D76 c.4 — `Principal::
     // Staff` is a type no account carries). A mail that pointed a 72-hour deadline at a control
@@ -1112,8 +1129,8 @@ async fn an_appeal_tells_the_seller_it_opened_and_both_sides_how_it_was_ruled() 
     // dropped the ruled right altogether — which would be a different, quieter wrong. So the same
     // mail must still carry D78's substance.
     assert!(
-        body.contains("72 hours") && body.contains("links to evidence"),
-        "the ruled right and D87's shape are still stated: {body}"
+        body.contains("72 hours") && body.contains("share links to it"),
+        "the ruled right and the way to use it today are still stated: {body}"
     );
 
     let ruled = insert_event(
@@ -1126,6 +1143,7 @@ async fn an_appeal_tells_the_seller_it_opened_and_both_sides_how_it_was_ruled() 
             "charged_minor": 7_350,
             "currency": "USD",
             "outcome": "refunded",
+            "slot_window": window,
         }),
     )
     .await;
@@ -1141,7 +1159,11 @@ async fn an_appeal_tells_the_seller_it_opened_and_both_sides_how_it_was_ruled() 
         1,
         "the buyer is told the ruling only — they are the one who opened it"
     );
-    let (_, buyer_body) = one_mail(&mut conn, &buyer_email).await;
+    let (ruled_subject, buyer_body) = one_mail(&mut conn, &buyer_email).await;
+    assert!(
+        ruled_subject.contains(hours) && buyer_body.contains(hours),
+        "{ruled_subject} / {buyer_body}"
+    );
     // 🛑 The rule, not a phrase: this ruling carried no `movement_key`, so the rail has been asked
     // nothing and the mail may claim NOTHING about where the money is. The words are the ones
     // `MoneyPosition::line` and `counterparty_refund_line` use for an arrival, so this assertion
@@ -1226,6 +1248,41 @@ async fn an_upheld_ruling_reads_the_rail_and_words_it_per_side() {
     );
 }
 
+/// Hours paid out as they are used come back without the part the seller was already sent, so both
+/// mails name what goes back and never what was charged.
+#[tokio::test]
+async fn an_upheld_ruling_on_used_hours_names_the_part_that_goes_back() {
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+
+    let seller_email = format!("{}@example.test", unique("part-seller"));
+    let buyer_email = format!("{}@example.test", unique("part-buyer"));
+    let seller_handle = unique("partseller");
+    insert_account(&mut conn, &seller_email, Some(&seller_handle)).await;
+    let buyer_id = insert_account(&mut conn, &buyer_email, None).await;
+    let ruled = insert_event(
+        &mut conn,
+        "escrow.resolved",
+        serde_json::json!({
+            "slot": unique("part-slot"),
+            "seller": seller_handle,
+            "buyer": buyer_id,
+            "charged_minor": 30_450,
+            "refunded_minor": 24_360,
+            "currency": "USD",
+            "outcome": "refunded",
+        }),
+    )
+    .await;
+    drain_until_done(&mut conn, &ruled).await;
+
+    for email in [&buyer_email, &seller_email] {
+        let (_, body) = one_mail(&mut conn, email).await;
+        assert!(body.contains("$243.60"), "{body}");
+        assert!(!body.contains("$304.50"), "{body}");
+    }
+}
+
 /// A refusal that did NOT stand states the absence of a refund — and no position at all.
 ///
 /// There is no movement on this branch, so there is nothing to look up and nothing may be claimed.
@@ -1239,6 +1296,7 @@ async fn a_dismissed_ruling_claims_no_movement_on_either_side() {
     let seller_email = format!("{}@example.test", unique("kept-seller"));
     let buyer_email = format!("{}@example.test", unique("kept-buyer"));
     let seller_handle = unique("keptseller");
+    let slot_id = unique("kept-slot");
     insert_account(&mut conn, &seller_email, Some(&seller_handle)).await;
     let buyer_id = insert_account(&mut conn, &buyer_email, None).await;
 
@@ -1246,7 +1304,7 @@ async fn a_dismissed_ruling_claims_no_movement_on_either_side() {
         &mut conn,
         "escrow.resolved",
         serde_json::json!({
-            "slot": unique("kept-slot"),
+            "slot": slot_id,
             "seller": seller_handle,
             "buyer": buyer_id,
             "charged_minor": 7_350,
@@ -1272,6 +1330,8 @@ async fn a_dismissed_ruling_claims_no_movement_on_either_side() {
             "the sum that was paid is named: {body}"
         );
         assert!(body.contains("did not stand"), "{body}");
+        // An event queued before its payload carried the hours still names the booking.
+        assert!(body.contains(&slot_id), "{body}");
     }
     assert!(
         seller_body.contains("Nothing is refunded to the buyer"),
@@ -1302,6 +1362,8 @@ async fn a_relay_message_reaches_the_counterparty_and_its_text_stays_out_of_the_
         side: Side::Seller,
         counterparty: Some(buyer_id),
         settled: true,
+        window: BLOCK,
+        pool_minutes: None,
     };
     let secret = "the video link for our hour is in my calendar invite";
     let sent = relay::send(&mut conn, &party, secret, time::OffsetDateTime::now_utc())
@@ -1333,6 +1395,10 @@ async fn a_relay_message_reaches_the_counterparty_and_its_text_stays_out_of_the_
 
     let (subject, body) = one_mail(&mut conn, &buyer_email).await;
     assert!(subject.contains("Message from the seller"), "{subject}");
+    assert!(
+        subject.contains("2026-09-01 15:00–16:00 UTC") && !body.contains(&party.slot_id),
+        "the booking is named by its hours: {subject} / {body}"
+    );
     // **The control for the outbox assertion.** `LIKE '%secret%'` returning 0 would also be true
     // if the send had written nothing at all, or if the words never existed. The mail proves the
     // text exists and was fetched from the ROW — the only path by which it could reach a reader.
@@ -1373,6 +1439,8 @@ async fn a_relay_refuses_an_unsettled_sale_and_says_why() {
         side: Side::Seller,
         counterparty: Some(buyer_id),
         settled: false,
+        window: BLOCK,
+        pool_minutes: None,
     };
 
     let refused = relay::send(&mut conn, &party, "hello?", time::OffsetDateTime::now_utc())
@@ -1437,6 +1505,8 @@ async fn a_relay_sender_past_the_hourly_limit_is_refused_and_writes_nothing() {
         side: Side::Seller,
         counterparty: Some(buyer_id),
         settled: true,
+        window: BLOCK,
+        pool_minutes: None,
     };
 
     // 🛑 The NUMBER, not only the mechanism. Everything below drives its loop and its count from
@@ -1568,9 +1638,15 @@ async fn a_block_that_ends_tells_both_sides_when_the_window_closes() {
     // 🔑 The deadline, as a person reads it. Without this the mail is a notification that
     // something happened and not the thing D79 needs it to be.
     assert!(
-        body.contains("2026-09-01 18:00 UTC") || body.contains("2026-09-01T18:00:00Z"),
+        body.contains("2026-09-01 18:00 UTC"),
         "the buyer's mail must carry the instant their right to refuse closes: {body}"
     );
+    let sellers: String = sqlx::query_scalar("SELECT body FROM mail_outbox WHERE to_email = $1")
+        .bind(&seller_email)
+        .fetch_one(&mut *conn)
+        .await
+        .expect("the seller's mail");
+    assert!(sellers.contains("2026-09-01 18:00 UTC"), "{sellers}");
     // And the window they actually bought, both ends — "your slot" is useless to a reader with
     // several.
     assert!(
@@ -1647,6 +1723,574 @@ async fn a_block_end_with_no_deadline_mails_nobody() {
         1,
         "with the deadline present the very same fixture does mail the buyer"
     );
+}
+
+/// The `time.slot_cancelled` body the engine publishes, for one pair of accounts.
+fn cancellation(seller: &str, buyer: &str, slot: &str, why: &str, key: &str) -> serde_json::Value {
+    serde_json::json!({
+        "schema_version": 2,
+        "slot": slot,
+        "slot_id": slot,
+        "seller": seller,
+        "buyer": buyer,
+        "charged_minor": 6_300,
+        "currency": "USD",
+        "outcome": "cancelled",
+        "why": why,
+        "movement_key": key,
+        "slot_window": { "start": "2026-09-01T15:00:00Z", "end": "2026-09-01T16:00:00Z" },
+    })
+}
+
+/// Hours that are used over weeks are named by how many they are in every mail about their sale, and the
+/// weeks they can be used in are never called a slot.
+#[tokio::test]
+async fn a_sale_of_hours_is_named_by_its_hours_in_every_mail_about_it() {
+    use ever_now_plugin_notify::relay::{self, Party, Side};
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+
+    let buyer_email = format!("{}@example.test", unique("namedbuyer"));
+    let seller_email = format!("{}@example.test", unique("namedseller"));
+    let seller = unique("named");
+    let slot = unique("named-hours");
+    let buyer = insert_account(&mut conn, &buyer_email, None).await;
+    let seller_id = insert_account(&mut conn, &seller_email, Some(&seller)).await;
+    let weeks =
+        serde_json::json!({ "start": "2026-09-01T15:00:00Z", "end": "2026-11-30T15:00:00Z" });
+
+    let of_hours = |outcome: &str| {
+        let mut data = cancellation(&seller, &buyer, &slot, "buyer_cancelled", "none");
+        data["slot_window"] = weeks.clone();
+        data["pool_minutes"] = 600.into();
+        data["outcome"] = outcome.into();
+        data
+    };
+    for (kind, outcome) in [
+        ("escrow.disputed", "disputed"),
+        ("escrow.resolved", "released"),
+        ("time.slot_cancelled", "cancelled"),
+    ] {
+        let event = insert_event(&mut conn, kind, of_hours(outcome)).await;
+        drain_until_done(&mut conn, &event).await;
+    }
+    let party = Party {
+        slot_id: slot.clone(),
+        account_id: buyer.clone(),
+        side: Side::Buyer,
+        counterparty: Some(seller_id),
+        settled: true,
+        window: (
+            time::macros::datetime!(2026-09-01 15:00 UTC),
+            time::macros::datetime!(2026-11-30 15:00 UTC),
+        ),
+        pool_minutes: Some(600),
+    };
+    relay::send(
+        &mut conn,
+        &party,
+        "Shall we start on Monday?",
+        time::OffsetDateTime::now_utc(),
+    )
+    .await
+    .expect("no fault")
+    .expect("a message");
+    let event: String = sqlx::query_scalar(
+        "SELECT id FROM ever_now_outbox WHERE event_type = $1 AND data->>'slot' = $2",
+    )
+    .bind(relay::RELAY_MESSAGE)
+    .bind(&slot)
+    .fetch_one(&mut *conn)
+    .await
+    .expect("the message's event");
+    drain_until_done(&mut conn, &event).await;
+
+    let mails: Vec<(String, String)> = sqlx::query_as(
+        "SELECT subject, body FROM mail_outbox WHERE to_email = ANY($1) ORDER BY id",
+    )
+    .bind(vec![buyer_email, seller_email])
+    .fetch_all(&mut *conn)
+    .await
+    .expect("the mails");
+    // The refusal and the message go to the seller alone, the decision and the cancellation to both.
+    assert_eq!(mails.len(), 6, "{mails:?}");
+    for (subject, body) in &mails {
+        assert!(subject.contains("10 hours"), "{subject}");
+        assert!(!subject.contains("2026-"), "{subject}");
+        assert!(body.contains("10 hours"), "{body}");
+        assert!(!body.contains("slot"), "{body}");
+        assert!(!body.contains("refusal window"), "{body}");
+        assert!(!body.contains("cannot move money"), "{body}");
+    }
+    assert!(
+        mails
+            .iter()
+            .any(|(_, body)| body.contains("about the booking of 10 hours:")),
+        "{mails:?}"
+    );
+    let dated = mails
+        .iter()
+        .filter(|(_, body)| body.contains("The booking: 10 hours, to use 2026-09-01 15:00"))
+        .count();
+    assert_eq!(dated, 5, "{mails:?}");
+}
+
+/// N11 — the buyer cancels a booked hour: both sides are told which hour, and each reads the
+/// refund's own position in their own words, never an arrival the rail has not reported.
+#[tokio::test]
+async fn a_cancelled_hour_tells_both_sides_which_hour_and_where_the_refund_is() {
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+
+    let buyer_email = format!("{}@example.test", unique("offbuyer"));
+    let seller_email = format!("{}@example.test", unique("offseller"));
+    let seller = unique("calledoff");
+    let slot = unique("off-slot");
+    let buyer = insert_account(&mut conn, &buyer_email, None).await;
+    insert_account(&mut conn, &seller_email, Some(&seller)).await;
+    let key = format!("money.refund_committed|auction:{slot}:buyer-cancel-refund");
+
+    let event = insert_event(
+        &mut conn,
+        "time.slot_cancelled",
+        cancellation(&seller, &buyer, &slot, "buyer_cancelled", &key),
+    )
+    .await;
+    drain_until_done(&mut conn, &event).await;
+
+    let (buyer_subject, buyer_body) = one_mail(&mut conn, &buyer_email).await;
+    let (seller_subject, seller_body) = one_mail(&mut conn, &seller_email).await;
+    for text in [&buyer_subject, &buyer_body, &seller_subject, &seller_body] {
+        assert!(text.contains("2026-09-01 15:00–16:00 UTC"), "{text}");
+        assert!(
+            !text.contains(&slot),
+            "a raw slot id reached a reader: {text}"
+        );
+    }
+    assert!(
+        buyer_body.contains("You were charged $63.00")
+            && buyer_body.contains("The refund has not been sent yet."),
+        "{buyer_body}"
+    );
+    assert!(
+        seller_body.contains("do not need to keep the time"),
+        "{seller_body}"
+    );
+    assert!(
+        seller_body.contains("The buyer is owed the full $63.00"),
+        "{seller_body}"
+    );
+
+    // The same fact carried by a second outbox row tells nobody twice.
+    let again = insert_event(
+        &mut conn,
+        "time.slot_cancelled",
+        cancellation(&seller, &buyer, &slot, "buyer_cancelled", &key),
+    )
+    .await;
+    drain_until_done(&mut conn, &again).await;
+    assert_eq!(mail_count(&mut conn, &buyer_email).await, 1);
+    assert_eq!(mail_count(&mut conn, &seller_email).await, 1);
+}
+
+/// N11 — the payment was declined: no refund exists, so this is the only mail either side gets, and
+/// it speaks of no refund.
+#[tokio::test]
+async fn a_declined_payment_tells_both_sides_and_promises_no_refund() {
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+
+    let buyer_email = format!("{}@example.test", unique("decbuyer"));
+    let seller_email = format!("{}@example.test", unique("decseller"));
+    let seller = unique("declined");
+    let slot = unique("dec-slot");
+    let buyer = insert_account(&mut conn, &buyer_email, None).await;
+    insert_account(&mut conn, &seller_email, Some(&seller)).await;
+
+    let event = insert_event(
+        &mut conn,
+        "time.slot_cancelled",
+        cancellation(
+            &seller,
+            &buyer,
+            &slot,
+            "capture_declined",
+            "money.captured|auction:bid:k:capture",
+        ),
+    )
+    .await;
+    drain_until_done(&mut conn, &event).await;
+
+    let (_, buyer_body) = one_mail(&mut conn, &buyer_email).await;
+    let (_, seller_body) = one_mail(&mut conn, &seller_email).await;
+    assert!(
+        buyer_body.contains("Your payment of $63.00 did not go through"),
+        "{buyer_body}"
+    );
+    assert!(
+        seller_body.contains("The buyer's payment of $63.00 did not go through"),
+        "{seller_body}"
+    );
+    for body in [&buyer_body, &seller_body] {
+        assert!(body.contains("2026-09-01 15:00–16:00 UTC"), "{body}");
+        assert!(!body.to_lowercase().contains("refund"), "{body}");
+    }
+}
+
+/// The seller calls a paid trial off: the applicant reads which hour and that the fee comes back, and
+/// neither side is told that the buyer did it.
+#[tokio::test]
+async fn a_trial_the_seller_cancelled_tells_both_sides_who_did_it() {
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+
+    let buyer_email = format!("{}@example.test", unique("trialoff"));
+    let seller_email = format!("{}@example.test", unique("trialoffseller"));
+    let seller = unique("calledtrial");
+    let slot = unique("trial-slot");
+    let buyer = insert_account(&mut conn, &buyer_email, None).await;
+    insert_account(&mut conn, &seller_email, Some(&seller)).await;
+    let key = format!("money.refund_committed|auction:{slot}:seller-cancel-refund");
+
+    let fact = cancellation(&seller, &buyer, &slot, "seller_cancelled", &key);
+    let event = insert_event(&mut conn, "time.slot_cancelled", fact).await;
+    drain_until_done(&mut conn, &event).await;
+
+    let (subject, buyer_body) = one_mail(&mut conn, &buyer_email).await;
+    assert!(
+        subject.starts_with(&format!("{seller} cancelled your trial: 2026-09-01 15:00")),
+        "{subject}"
+    );
+    let (_, seller_body) = one_mail(&mut conn, &seller_email).await;
+    assert!(
+        seller_body.contains("You cancelled this trial"),
+        "{seller_body}"
+    );
+    for body in [&buyer_body, &seller_body] {
+        assert!(body.contains("$63.00"), "{body}");
+        assert!(!body.contains("The buyer cancelled"), "{body}");
+    }
+}
+
+/// A body that cannot name the hour, or gives a reason this build does not know, mails nobody.
+#[tokio::test]
+async fn a_cancellation_that_cannot_be_explained_mails_nobody() {
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+
+    let buyer_email = format!("{}@example.test", unique("vague"));
+    let seller = unique("vagueseller");
+    let buyer = insert_account(&mut conn, &buyer_email, None).await;
+    let known = cancellation(
+        &seller,
+        &buyer,
+        &unique("vague-slot"),
+        "buyer_cancelled",
+        "k",
+    );
+
+    let mut no_window = known.clone();
+    no_window
+        .as_object_mut()
+        .expect("an object")
+        .remove("slot_window");
+    let mut unknown_why = known.clone();
+    unknown_why["why"] = serde_json::json!("a_reason_from_a_later_version");
+    for data in [no_window, unknown_why] {
+        let event = insert_event(&mut conn, "time.slot_cancelled", data).await;
+        drain_until_done(&mut conn, &event).await;
+        assert_eq!(mail_count(&mut conn, &buyer_email).await, 0);
+    }
+
+    // The control: the same body, whole, does reach the same buyer.
+    let event = insert_event(&mut conn, "time.slot_cancelled", known).await;
+    drain_until_done(&mut conn, &event).await;
+    assert_eq!(mail_count(&mut conn, &buyer_email).await, 1);
+}
+
+/// A trial's sale tells both sides in its own words, and its end tells nobody: there is no window to
+/// refuse it in (spec 040), and the window is all the ended mail is about.
+#[tokio::test]
+async fn a_trial_is_told_as_a_trial_and_its_end_offers_no_refusal() {
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+
+    let buyer_email = format!("{}@example.test", unique("applicant"));
+    let seller_email = format!("{}@example.test", unique("trialseller"));
+    let seller_handle = unique("trial");
+    let buyer_id = insert_account(&mut conn, &buyer_email, None).await;
+    insert_account(&mut conn, &seller_email, Some(&seller_handle)).await;
+    let sale = unique("trial-capture");
+    let fact = |trial: serde_json::Value| {
+        serde_json::json!({
+            "sale": sale,
+            "trial_application_id": trial,
+            "seller": seller_handle,
+            "buyer": buyer_id,
+            "amount_minor": 9_900,
+            "charged_minor": 9_900,
+            "currency": "USD",
+            "escrow": false,
+            "slot": { "start": "2026-09-01T15:00:00Z", "end": "2026-09-01T16:00:00Z" },
+            "refusal_closes": "2026-09-01T16:00:00Z",
+        })
+    };
+
+    let event = insert_event(&mut conn, "time.slot_won", fact("01JTRIAL".into())).await;
+    drain_until_done(&mut conn, &event).await;
+    for (email, says) in [
+        (&buyer_email, "is booked"),
+        (&seller_email, "All of the fee is yours"),
+    ] {
+        let (subject, body): (String, String) =
+            sqlx::query_as("SELECT subject, body FROM mail_outbox WHERE to_email = $1")
+                .bind(email)
+                .fetch_one(&mut *conn)
+                .await
+                .expect("one mail");
+        assert!(
+            format!("{subject}\n{body}").contains(says),
+            "{subject}: {body}"
+        );
+        assert!(body.contains("$99.00"), "{body}");
+        assert!(
+            !body.contains("bid") && !body.contains("inside the window"),
+            "a trial has no bid and no window to refuse it in: {body}"
+        );
+    }
+
+    let event = insert_event(&mut conn, "time.slot_ended", fact("01JTRIAL".into())).await;
+    drain_until_done(&mut conn, &event).await;
+    assert_eq!(mail_count(&mut conn, &buyer_email).await, 1);
+    assert_eq!(mail_count(&mut conn, &seller_email).await, 1);
+
+    // The control: the same end of an ordinary sale does mail both.
+    let event = insert_event(&mut conn, "time.slot_ended", fact(serde_json::Value::Null)).await;
+    drain_until_done(&mut conn, &event).await;
+    assert_eq!(mail_count(&mut conn, &buyer_email).await, 2);
+    assert_eq!(mail_count(&mut conn, &seller_email).await, 2);
+}
+
+/// Hours that are used over weeks are told in hours (spec 039): the time they can be used in is not a
+/// slot somebody won, and their end asks about the hours that were counted.
+#[tokio::test]
+async fn hours_bought_for_weeks_are_told_in_hours() {
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+
+    let buyer_email = format!("{}@example.test", unique("hoursbuyer"));
+    let seller_email = format!("{}@example.test", unique("hoursseller"));
+    let seller = unique("hours");
+    let buyer = insert_account(&mut conn, &buyer_email, None).await;
+    insert_account(&mut conn, &seller_email, Some(&seller)).await;
+    let fact = serde_json::json!({
+        "sale": unique("hours-capture"),
+        "slot_id": "01JHOURS",
+        "seller": seller,
+        "buyer": buyer,
+        "amount_minor": 29_000,
+        "charged_minor": 30_450,
+        "currency": "USD",
+        "escrow": false,
+        "pool_minutes": 600,
+        "slot": { "start": "2026-09-01T15:00:00Z", "end": "2026-11-30T15:00:00Z" },
+        "refusal_closes": "2026-12-01T15:00:00Z",
+    });
+
+    let event = insert_event(&mut conn, "time.slot_won", fact.clone()).await;
+    drain_until_done(&mut conn, &event).await;
+    let (subject, body) = one_mail(&mut conn, &buyer_email).await;
+    assert_eq!(subject, format!("You bought 10 hours of {seller}'s time"));
+    assert!(body.contains("for $290.00"), "{body}");
+    assert!(body.contains("2026-11-30 15:00 UTC"), "{body}");
+    assert!(!body.contains("bid") && !body.contains("slot"), "{body}");
+    let (subject, body) = one_mail(&mut conn, &seller_email).await;
+    assert_eq!(subject, "You sold 10 hours of your time");
+    assert!(body.contains("after they are reported"), "{body}");
+
+    let event = insert_event(&mut conn, "time.slot_ended", fact).await;
+    drain_until_done(&mut conn, &event).await;
+
+    let slot = unique("01JHOURS");
+    let contact = serde_json::json!({
+        "schema_version": 2,
+        "slot": slot,
+        "slot_id": slot,
+        "seller": seller,
+        "buyer": buyer,
+        "amount_minor": 29_000,
+        "currency": "USD",
+        "escrow": false,
+        "pool_minutes": 600,
+        "slot_window": { "start": "2026-09-01T15:00:00Z", "end": "2026-11-30T15:00:00Z" },
+    });
+    let event = insert_event(&mut conn, "slot.contact_exchange_ready", contact).await;
+    drain_until_done(&mut conn, &event).await;
+    for (email, subject) in [
+        (
+            &buyer_email,
+            format!("{seller} can now reach you: 10 hours"),
+        ),
+        (
+            &seller_email,
+            "Your buyer's contact details: 10 hours".to_owned(),
+        ),
+    ] {
+        let body: String =
+            sqlx::query_scalar("SELECT body FROM mail_outbox WHERE to_email = $1 AND subject = $2")
+                .bind(email)
+                .bind(&subject)
+                .fetch_one(&mut *conn)
+                .await
+                .expect("the mail");
+        assert!(
+            body.contains("Bought: 10 hours. They can be used: 2026-09-01 15:00"),
+            "{body}"
+        );
+        assert!(!body.contains("slot"), "{body}");
+    }
+
+    for (email, says) in [
+        (
+            &buyer_email,
+            "http://web.test/dashboard/hours?purchase=01JHOURS",
+        ),
+        (
+            &seller_email,
+            "The money you have not been sent yet follows",
+        ),
+    ] {
+        let bodies: Vec<String> =
+            sqlx::query_scalar("SELECT body FROM mail_outbox WHERE to_email = $1")
+                .bind(email)
+                .fetch_all(&mut *conn)
+                .await
+                .expect("the mails");
+        assert_eq!(bodies.len(), 3, "{bodies:?}");
+        assert!(bodies.iter().any(|body| body.contains(says)), "{bodies:?}");
+        assert!(bodies.iter().all(|body| !body.contains("block you")));
+    }
+}
+
+/// A trial whose hours are used over time is told as those hours (spec 040 FR-020): how many, until
+/// when, and that nothing is paid for them beyond the fee.
+#[tokio::test]
+async fn a_trial_of_hours_says_how_many_and_until_when() {
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+
+    let buyer_email = format!("{}@example.test", unique("hourstrier"));
+    let seller_email = format!("{}@example.test", unique("hoursgiver"));
+    let seller = unique("trialhours");
+    let buyer = insert_account(&mut conn, &buyer_email, None).await;
+    insert_account(&mut conn, &seller_email, Some(&seller)).await;
+    let fact = serde_json::json!({
+        "sale": unique("trial-capture"),
+        "slot_id": "01JTRIALHOURS",
+        "trial_application_id": "01JTRIAL",
+        "seller": seller,
+        "buyer": buyer,
+        "amount_minor": 900,
+        "charged_minor": 900,
+        "currency": "USD",
+        "escrow": false,
+        "pool_minutes": 240,
+        "slot": { "start": "2026-09-01T15:00:00Z", "end": "2026-10-01T15:00:00Z" },
+    });
+    let event = insert_event(&mut conn, "time.slot_won", fact).await;
+    drain_until_done(&mut conn, &event).await;
+
+    let (subject, body) = one_mail(&mut conn, &buyer_email).await;
+    assert_eq!(
+        subject,
+        format!("Your trial with {seller} is booked: 4 hours")
+    );
+    assert!(body.contains("2026-10-01 15:00 UTC"), "{body}");
+    assert!(body.contains("then expire"), "{body}");
+    assert!(
+        !body.contains("refundable within"),
+        "a trial has no money-back: {body}"
+    );
+    let (subject, body) = one_mail(&mut conn, &seller_email).await;
+    assert_eq!(subject, "Your trial of 4 hours is paid");
+    assert!(body.contains("all you are paid for these hours"), "{body}");
+}
+
+/// A trial application tells the one who has to act (spec 040): the seller about a request, the
+/// applicant about the answer, each once however often the event is carried.
+#[tokio::test]
+async fn a_trial_application_tells_whoever_has_to_act_next() {
+    let Some(pool) = pool().await else { return };
+    let mut conn = pool.acquire().await.expect("connection");
+
+    let applicant = format!("{}@example.test", unique("ana"));
+    let seller_email = format!("{}@example.test", unique("trialdesk"));
+    let seller = unique("desk");
+    let buyer = insert_account(&mut conn, &applicant, None).await;
+    insert_account(&mut conn, &seller_email, Some(&seller)).await;
+    let fact = |application: &str| {
+        serde_json::json!({
+            "application_id": application,
+            "seller_handle": seller,
+            "workspace_id": null,
+            "buyer": buyer,
+            "work_email": applicant,
+            "what_they_want_to_do": "Port our worker.",
+            "hours": 4,
+            "valid_days": 30,
+            "fee": { "amount_minor": 900, "currency": "USD" },
+            "pay_by": "2026-09-03T15:00:00.123456Z",
+            "reason": "We are full this month.",
+        })
+    };
+    let first = unique("app");
+    let second = unique("app");
+    for (event_type, application) in [
+        ("trial.applied", &first),
+        ("trial.applied", &first),
+        ("trial.approved", &first),
+        ("trial.declined", &second),
+    ] {
+        let event = insert_event(&mut conn, event_type, fact(application)).await;
+        drain_until_done(&mut conn, &event).await;
+    }
+
+    let mails = async |conn: &mut PgConnection, to: &str| -> Vec<(String, String)> {
+        sqlx::query_as("SELECT subject, body FROM mail_outbox WHERE to_email = $1 ORDER BY id")
+            .bind(to)
+            .fetch_all(&mut *conn)
+            .await
+            .expect("the mails")
+    };
+    let to_seller = mails(&mut conn, &seller_email).await;
+    assert_eq!(to_seller.len(), 1, "one request, one mail: {to_seller:?}");
+    let (subject, body) = &to_seller[0];
+    assert_eq!(subject, &format!("{applicant} asks you for a trial"));
+    assert!(
+        body.contains("http://web.test/dashboard?view=sales#trial-requests"),
+        "{body}"
+    );
+    assert!(
+        !body.contains("Port our worker"),
+        "what a stranger wrote is read on the page: {body}"
+    );
+
+    let to_applicant = mails(&mut conn, &applicant).await;
+    assert_eq!(to_applicant.len(), 2, "{to_applicant:?}");
+    let (subject, body) = &to_applicant[0];
+    assert!(subject.contains("2026-09-03 15:00 UTC"), "{subject}");
+    assert!(body.contains("$9.00"), "{body}");
+    assert!(
+        body.contains("4 hours, to use within 30 days of its start"),
+        "{body}"
+    );
+    assert!(
+        body.contains(&format!("http://web.test/pay/trial?application={first}")),
+        "{body}"
+    );
+    let (subject, body) = &to_applicant[1];
+    assert_eq!(subject, &format!("{seller} declined your trial request"));
+    assert!(body.contains("We are full this month."), "{body}");
 }
 
 /// N2 — the rank claim tells the person who paid for it.

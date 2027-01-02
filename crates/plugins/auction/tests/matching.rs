@@ -345,6 +345,21 @@ async fn the_filters_start_is_the_market_reads_start_on_every_branch() {
             "{label}: the filter's start is the market read's: {read}"
         );
         assert_eq!(next.paused, read["paused"] == true, "{label}: {read}");
+        // The profile states the same start (spec 042), as a wait only when nothing is ahead.
+        let listing = store::read_listing(&mut conn, seller)
+            .await
+            .unwrap()
+            .unwrap();
+        let stated = service::stated_start(&mut conn, &listing, now, 1)
+            .await
+            .unwrap();
+        assert_eq!(stated.start, next.start, "{label}");
+        let waits = ["idle-now", "paused"].contains(label);
+        assert_eq!(
+            stated.within,
+            waits.then_some(Duration::ZERO),
+            "{label}: {read}"
+        );
     }
 
     // The branches were the branches.

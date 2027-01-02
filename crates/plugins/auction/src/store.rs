@@ -17,6 +17,7 @@ use crate::engine;
 use crate::engine::{IdleListing, OpenAuction, SlotCommitment, Standing};
 use crate::fixed::{BillingMode, HourOffer, ListingMode, Pricing};
 use crate::floor;
+use crate::pool::Settlement;
 
 /// A seller's listing row, locked for the rest of the transaction.
 #[derive(Debug, Clone)]
@@ -43,6 +44,10 @@ pub struct ListingRow {
     /// billing mode (spec 037). An auction listing's pricing is [`Pricing::auction`], or that with
     /// the standard price it states (spec 049).
     pub pricing: Pricing,
+    /// How many hours a trial of this listing lasts, or `None` when it offers none (spec 040).
+    pub trial_hours: Option<i16>,
+    /// Whether the seller is paid a sale whole or as its hours are used (spec 039).
+    pub settlement: Settlement,
 }
 
 impl ListingRow {
@@ -172,13 +177,17 @@ async fn listing_row(
     let query = if lock {
         sqlx::query(
             "SELECT seller, block_nanos, floor_minor, currency, pending_floor_minor, paused, escrow,
-                    lead_offset_nanos, queue_until, start_rule, mode, list_price_minor, billing_mode
+                    lead_offset_nanos, queue_until, start_rule, mode, list_price_minor, billing_mode,
+                    CASE WHEN trial_offered THEN trial_hours END AS trial_hours,
+                    settlement, pool_validity_days
              FROM p_auction.listing WHERE seller = $1 FOR UPDATE",
         )
     } else {
         sqlx::query(
             "SELECT seller, block_nanos, floor_minor, currency, pending_floor_minor, paused, escrow,
-                    lead_offset_nanos, queue_until, start_rule, mode, list_price_minor, billing_mode
+                    lead_offset_nanos, queue_until, start_rule, mode, list_price_minor, billing_mode,
+                    CASE WHEN trial_offered THEN trial_hours END AS trial_hours,
+                    settlement, pool_validity_days
              FROM p_auction.listing WHERE seller = $1",
         )
     };
@@ -211,7 +220,19 @@ async fn listing_row(
             &row.try_get::<String, _>("start_rule").map_err(upstream)?,
         )
         .ok_or_else(|| EverNowError::invalid("listing has an unknown start rule"))?,
+        trial_hours: row.try_get("trial_hours").map_err(upstream)?,
+        settlement: settlement_of(&row)?,
     }))
+}
+
+fn settlement_of(row: &sqlx::postgres::PgRow) -> Result<Settlement> {
+    let token: String = row.try_get("settlement").map_err(upstream)?;
+    if token == Settlement::Block.token() {
+        return Ok(Settlement::Block);
+    }
+    Ok(Settlement::Pool {
+        validity_days: row.try_get("pool_validity_days").map_err(upstream)?,
+    })
 }
 
 /// The pricing columns of a listing row just read, plus — for a fixed price only — its offers. An
@@ -399,6 +420,51 @@ pub async fn set_start_rule(
     Ok(())
 }
 
+/// Sets how the listing's sales reach its seller (spec 039 FR-001). A block leaves the stored validity
+/// alone, so a seller who turns pools off and on again finds the days they had chosen. Who may choose
+/// a pool is the caller's to check: this plugin reads no workspace.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure, a pool on an escrow listing included.
+pub async fn set_settlement(
+    conn: &mut PgConnection,
+    seller: &str,
+    settlement: Settlement,
+) -> Result<()> {
+    sqlx::query(
+        "UPDATE p_auction.listing
+            SET settlement = $2, pool_validity_days = COALESCE($3, pool_validity_days),
+                updated_at = now()
+          WHERE seller = $1",
+    )
+    .bind(seller)
+    .bind(settlement.token())
+    .bind(settlement.validity_days())
+    .execute(&mut *conn)
+    .await
+    .map_err(upstream)?;
+    Ok(())
+}
+
+/// Offers a trial of `hours`, or none (spec 040 FR-001). The seller's choice, never derived from a
+/// kind or a badge (D50 §1).
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn set_trial(conn: &mut PgConnection, seller: &str, hours: Option<i16>) -> Result<()> {
+    sqlx::query(
+        "UPDATE p_auction.listing
+            SET trial_offered = $2 IS NOT NULL, trial_hours = $2, updated_at = now()
+          WHERE seller = $1",
+    )
+    .bind(seller)
+    .bind(hours)
+    .execute(&mut *conn)
+    .await
+    .map_err(upstream)?;
+    Ok(())
+}
+
 /// Sets or clears the paused flag (D43).
 ///
 /// # Errors
@@ -482,7 +548,7 @@ pub async fn open_round(
         "SELECT id, block_nanos, floor_minor, currency, escrow, lead_offset_nanos,
                 scheduled_close, hard_cap, opened_at,
                 leader_bidder, leader_amount_minor, leader_charged_minor, leader_money_ref,
-                leader_placed_at
+                leader_placed_at, queue_until
          FROM p_auction.round WHERE seller = $1 AND status = 'open'",
     )
     .bind(&listing.seller)
@@ -536,7 +602,9 @@ pub async fn open_round(
     // seller's scheduling horizon. A seller holds only one open round at a time (D74 §2.11), so no
     // other SALE moves it underneath an open round; a block that will not be given can move it
     // BACK (spec 037 FR-027), which only lets the winner start earlier, never overlap: the start
-    // is still `max(close, queue_until) + lead`.
+    // is still `max(close, queue_until) + lead`. A paid trial is the one sale made beside an open
+    // round; it goes after the round's own slot and leaves the round the queue its bidders saw
+    // (`keep_round_queue`).
     Ok(Some(OpenAuction {
         id: row.try_get("id").map_err(upstream)?,
         seller: listing.seller.clone(),
@@ -546,7 +614,10 @@ pub async fn open_round(
         hard_cap: row.try_get("hard_cap").map_err(upstream)?,
         leader,
         escrow: row.try_get("escrow").map_err(upstream)?,
-        queue_until: listing.queue_until,
+        queue_until: row
+            .try_get::<Option<OffsetDateTime>, _>("queue_until")
+            .map_err(upstream)?
+            .unwrap_or(listing.queue_until),
         lead_offset: nanos_to_duration(row.try_get("lead_offset_nanos").map_err(upstream)?),
         operator_start: false,
     }))
@@ -722,6 +793,23 @@ pub struct Sale<'a> {
     pub pending_floor: Option<Money>,
     /// The money facts stored for a deferred settle or a refund.
     pub money: SaleMoney,
+    /// The application a trial was sold for (spec 040); `None` on every other sale.
+    pub trial: Option<&'a str>,
+    /// Whether the sale is a pool (spec 039): paid out as its hours are used, so nothing of it is
+    /// settled yet, and it takes no more of the seller's queue than its start. A trial's pool is
+    /// settled: its fee is the whole money, and it was paid with the sale.
+    pub pool: bool,
+}
+
+impl Sale<'_> {
+    /// Where the seller's queue goes on after this sale.
+    fn queue_end(&self) -> OffsetDateTime {
+        if self.pool {
+            self.slot.start
+        } else {
+            self.slot.end
+        }
+    }
 }
 
 /// A fresh slot identifier.
@@ -761,7 +849,7 @@ pub async fn record_sale(conn: &mut PgConnection, sale: &Sale<'_>) -> Result<()>
              floor_minor = CASE WHEN mode = 'fixed_price' THEN floor_minor ELSE $2 END,
              pending_floor_minor = CASE WHEN mode = 'fixed_price' THEN pending_floor_minor
                                         ELSE NULL END,
-             queue_until = $3, updated_at = now()
+             queue_until = GREATEST(queue_until, $3), updated_at = now()
          WHERE seller = $1",
     )
     .bind(sale.seller)
@@ -789,10 +877,11 @@ pub async fn floor_held_by_sale(
     if listing.is_fixed_price() {
         return Ok(None);
     }
-    // A sale at a fixed price carries its lane; one by bids carries none.
+    // A sale at a fixed price carries its lane; one by bids carries none. A trial's fee was never
+    // bid, whatever the listing sells by.
     let last_sale: Option<i64> = sqlx::query_scalar(
         "SELECT amount_minor FROM p_auction.slot
-          WHERE seller = $1 AND currency = $2 AND lane IS NULL
+          WHERE seller = $1 AND currency = $2 AND lane IS NULL AND trial_application_id IS NULL
           ORDER BY created_at DESC, id DESC LIMIT 1",
     )
     .bind(&listing.seller)
@@ -811,14 +900,18 @@ pub async fn floor_held_by_sale(
 ///
 /// # Errors
 /// [`EverNowError::Upstream`] on storage failure.
+///
+/// A pool's sale moves the tail to its start and no further (spec 039 FR-004): its hours are used over
+/// weeks, beside other buyers', and how many buyers fit is the operator's windows to say.
 pub async fn record_purchase(conn: &mut PgConnection, sale: &Sale<'_>, lane: i16) -> Result<()> {
     insert_slot(conn, sale, Some(lane)).await?;
     if lane == 0 {
         sqlx::query(
-            "UPDATE p_auction.listing SET queue_until = $2, updated_at = now() WHERE seller = $1",
+            "UPDATE p_auction.listing SET queue_until = GREATEST(queue_until, $2), updated_at = now()
+              WHERE seller = $1",
         )
         .bind(sale.seller)
-        .bind(sale.slot.end)
+        .bind(sale.queue_end())
         .execute(&mut *conn)
         .await
         .map_err(upstream)?;
@@ -829,12 +922,41 @@ pub async fn record_purchase(conn: &mut PgConnection, sale: &Sale<'_>, lane: i16
         )
         .bind(sale.seller)
         .bind(lane)
-        .bind(sale.slot.end)
+        .bind(sale.queue_end())
         .execute(&mut *conn)
         .await
         .map_err(upstream)?;
     }
     Ok(())
+}
+
+/// Keeps an open round's start where its bidders were shown it while a trial takes the end of the
+/// seller's queue: the round reads `queue_until` from its own row from now on. Once written it stays:
+/// a second trial sold beside the same round finds the value the first one kept.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn keep_round_queue(conn: &mut PgConnection, round: &OpenAuction) -> Result<()> {
+    sqlx::query(
+        "UPDATE p_auction.round SET queue_until = $2
+          WHERE id = $1 AND status = 'open' AND queue_until IS NULL",
+    )
+    .bind(&round.id)
+    .bind(round.queue_until)
+    .execute(&mut *conn)
+    .await
+    .map_err(upstream)?;
+    Ok(())
+}
+
+/// Records a trial in an operator window (spec 040 FR-014): the slot alone. The window is what its
+/// start is counted in, and the trial may be days ahead, so the seller's queue keeps its end and sells
+/// what comes before it. A trial that starts after the queue is [`record_purchase`]'s.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn record_windowed_trial(conn: &mut PgConnection, sale: &Sale<'_>) -> Result<()> {
+    insert_slot(conn, sale, Some(0)).await
 }
 
 /// Gives a block that will not be given back to its seller's queue.
@@ -846,7 +968,8 @@ pub async fn record_purchase(conn: &mut PgConnection, sale: &Sale<'_>, lane: i16
 /// standing on that lane, or to the block's own start when none stands. A block in the middle of
 /// the queue is left as it is: the queue only appends, and moving the blocks after it would move
 /// times already promised to their buyers. With no block standing on the lane, the tail goes back
-/// to no later than now. Under the listing's row lock (the lock a sale takes), so a sale landing
+/// to no later than now. Hours sold as a pool took the queue to their start and no further
+/// ([`Sale::pool`]), so that is the tail they give back. Under the listing's row lock (the lock a sale takes), so a sale landing
 /// meanwhile is either seen as the new tail or waits.
 ///
 /// Returns whether the tail moved.
@@ -855,7 +978,9 @@ pub async fn record_purchase(conn: &mut PgConnection, sale: &Sale<'_>, lane: i16
 /// [`EverNowError::Upstream`] on storage failure.
 pub async fn give_back_queue_time(conn: &mut PgConnection, slot_id: &str) -> Result<bool> {
     let row = sqlx::query(
-        "SELECT seller, COALESCE(lane, 0)::SMALLINT AS lane, start_at, end_at
+        "SELECT seller, COALESCE(lane, 0)::SMALLINT AS lane, start_at,
+                CASE WHEN EXISTS (SELECT 1 FROM p_auction.pool p WHERE p.slot_id = slot.id)
+                     THEN start_at ELSE end_at END AS end_at
            FROM p_auction.slot WHERE id = $1",
     )
     .bind(slot_id)
@@ -877,7 +1002,13 @@ pub async fn give_back_queue_time(conn: &mut PgConnection, slot_id: &str) -> Res
     let standing: Option<OffsetDateTime> = sqlx::query_scalar(
         "SELECT MAX(end_at) FROM p_auction.slot
           WHERE seller = $1 AND COALESCE(lane, 0) = $2 AND id <> $3
-            AND release_state NOT IN ('void', 'refunded')",
+            AND release_state NOT IN ('void', 'refunded')
+            -- A pool's end is the last day its hours can be used, which the queue never reached.
+            AND NOT EXISTS (SELECT 1 FROM p_auction.pool p WHERE p.slot_id = slot.id)
+            -- A trial in an operator window never took the end of the queue (`record_windowed_trial`).
+            AND NOT (trial_application_id IS NOT NULL
+                     AND EXISTS (SELECT 1 FROM p_auction.operator_hold h
+                                  WHERE h.holder_kind = 'slot' AND h.holder_id = slot.id))",
     )
     .bind(&seller)
     .bind(lane)
@@ -935,18 +1066,23 @@ async fn insert_slot(conn: &mut PgConnection, sale: &Sale<'_>, lane: Option<i16>
         slot,
         pending_floor: _,
         ref money,
+        trial,
+        pool,
     } = *sale;
     sqlx::query(
         // `settled_at` is stamped here, in the same statement as the sale, for the IMMEDIATE lane
         // only: a non-escrow sale settles at close, which is this instant and is also when
         // `ever_now_ledger` credits `seller:{handle}`. The escrow lane leaves it NULL and earns it
-        // later, in `set_release_state`. `status` stays `'scheduled'` — it describes delivery, and
+        // later, in `set_release_state`. A pool earns it with its first reported minutes, unless it
+        // is a trial's, whose fee settles at once. `status` stays `'scheduled'` — it describes delivery, and
         // nothing on Ever Now observes delivery yet.
         "INSERT INTO p_auction.slot
              (id, seller, round_id, buyer, amount_minor, currency, start_at, end_at, status,
-              charged_minor, capture_ref, release_state, release_at, settled_at, lane)
+              charged_minor, capture_ref, release_state, release_at, settled_at, lane,
+              trial_application_id)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'scheduled', $9, $10, $11, $12,
-                 CASE WHEN $12::timestamptz IS NULL THEN now() ELSE NULL END, $13)",
+                 CASE WHEN $12::timestamptz IS NULL AND NOT $15 THEN now() ELSE NULL END, $13,
+                 $14)",
     )
     .bind(id)
     .bind(seller)
@@ -965,6 +1101,8 @@ async fn insert_slot(conn: &mut PgConnection, sale: &Sale<'_>, lane: Option<i16>
     })
     .bind(money.release_at)
     .bind(lane)
+    .bind(trial)
+    .bind(pool && trial.is_none())
     .execute(&mut *conn)
     .await
     .map_err(upstream)?;
@@ -1178,6 +1316,8 @@ pub struct SlotRow {
     pub release_state: String,
     /// When silence releases.
     pub release_at: Option<OffsetDateTime>,
+    /// The application a trial was sold for (spec 040); `None` on every other sale.
+    pub trial: Option<String>,
 }
 
 fn slot_row_from(row: &sqlx::postgres::PgRow) -> Result<SlotRow> {
@@ -1199,10 +1339,13 @@ fn slot_row_from(row: &sqlx::postgres::PgRow) -> Result<SlotRow> {
                 .try_get::<Option<String>, _>("capture_ref")
                 .map_err(upstream)?
                 .ok_or_else(|| EverNowError::invalid("slot has no capture reference"))?,
+            start_at: row.try_get("start_at").map_err(upstream)?,
+            end_at: row.try_get("end_at").map_err(upstream)?,
         },
         id,
         release_state: row.try_get("release_state").map_err(upstream)?,
         release_at: row.try_get("release_at").map_err(upstream)?,
+        trial: row.try_get("trial_application_id").map_err(upstream)?,
     })
 }
 
@@ -1213,7 +1356,7 @@ fn slot_row_from(row: &sqlx::postgres::PgRow) -> Result<SlotRow> {
 pub async fn lock_slot(conn: &mut PgConnection, slot_id: &str) -> Result<Option<SlotRow>> {
     let Some(row) = sqlx::query(
         "SELECT id, seller, buyer, amount_minor, currency, charged_minor, capture_ref,
-                release_state, release_at
+                release_state, release_at, start_at, end_at, trial_application_id
          FROM p_auction.slot WHERE id = $1 FOR UPDATE",
     )
     .bind(slot_id)
@@ -1248,6 +1391,9 @@ pub struct SoldBlock {
     pub status: String,
     /// Where the escrow gate stands, or `none` when the sale settled at once.
     pub release_state: String,
+    /// Whether its hours are used over weeks (spec 039): then the start and the end say when they can
+    /// be used, and usage reports say when they were.
+    pub pool: bool,
 }
 
 /// Reads one sold slot as a billing block. `None` if it does not exist.
@@ -1259,7 +1405,8 @@ pub struct SoldBlock {
 /// [`EverNowError::Upstream`] on storage failure.
 pub async fn sold_block(conn: &mut PgConnection, slot_id: &str) -> Result<Option<SoldBlock>> {
     let Some(row) = sqlx::query(
-        "SELECT id, seller, buyer, start_at, end_at, status, release_state
+        "SELECT id, seller, buyer, start_at, end_at, status, release_state,
+                EXISTS (SELECT 1 FROM p_auction.pool p WHERE p.slot_id = slot.id) AS pool
          FROM p_auction.slot WHERE id = $1",
     )
     .bind(slot_id)
@@ -1277,6 +1424,7 @@ pub async fn sold_block(conn: &mut PgConnection, slot_id: &str) -> Result<Option
         end_at: row.try_get("end_at").map_err(upstream)?,
         status: row.try_get("status").map_err(upstream)?,
         release_state: row.try_get("release_state").map_err(upstream)?,
+        pool: row.try_get("pool").map_err(upstream)?,
     }))
 }
 
@@ -1295,6 +1443,18 @@ pub async fn sale_parties(
     sqlx::query_as("SELECT seller, buyer FROM p_auction.slot WHERE id = $1 AND capture_ref = $2")
         .bind(slot_id)
         .bind(capture_ref)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(upstream)
+}
+
+/// Who bought the slot, or `None` for an unknown one.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn buyer_of(conn: &mut PgConnection, slot_id: &str) -> Result<Option<String>> {
+    sqlx::query_scalar("SELECT buyer FROM p_auction.slot WHERE id = $1")
+        .bind(slot_id)
         .fetch_optional(&mut *conn)
         .await
         .map_err(upstream)
@@ -1325,6 +1485,42 @@ pub async fn winning_bid_key(conn: &mut PgConnection, slot_id: &str) -> Result<O
         .as_deref()
         .and_then(engine::bid_key_of)
         .map(str::to_owned))
+}
+
+/// The idempotency key of the request that bought each of `slot_ids`, as `(slot id, key)`. A slot
+/// whose money names no request is absent.
+///
+/// A buy-now's and a fixed-price sale's capture names its own request; a slot an auction sold is
+/// captured by the close, so its key is the winning bid's ([`winning_bid_key`]).
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn sale_request_keys(
+    conn: &mut PgConnection,
+    slot_ids: &[String],
+) -> Result<Vec<(String, String)>> {
+    let rows: Vec<(String, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT s.id, s.capture_ref, r.leader_money_ref
+           FROM p_auction.slot s
+           LEFT JOIN p_auction.round r ON r.id = s.round_id AND r.leader_bidder = s.buyer
+          WHERE s.id = ANY($1)",
+    )
+    .bind(slot_ids)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(upstream)?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(slot, capture, leader)| {
+            let capture = capture.as_deref();
+            let key = capture
+                .and_then(engine::bid_key_of)
+                .or_else(|| capture.and_then(engine::purchase_key_of))
+                .or_else(|| leader.as_deref().and_then(engine::bid_key_of))?
+                .to_owned();
+            Some((slot, key))
+        })
+        .collect())
 }
 
 /// Reads one sold slot as a billing block by its capture reference (the sale's identity). `None`
@@ -1403,7 +1599,7 @@ pub async fn lock_slot_by_capture(
 ) -> Result<Option<SlotRow>> {
     let Some(row) = sqlx::query(
         "SELECT id, seller, buyer, amount_minor, currency, charged_minor, capture_ref,
-                release_state, release_at
+                release_state, release_at, start_at, end_at, trial_application_id
          FROM p_auction.slot WHERE capture_ref = $1 FOR UPDATE",
     )
     .bind(capture_ref)
@@ -1423,6 +1619,8 @@ pub struct SlotWindow {
     pub end: OffsetDateTime,
     /// The block length, which sizes the refusal window.
     pub block: Duration,
+    /// How much time was bought: the block, or a pool's hours, which are used over weeks.
+    pub bought: Duration,
 }
 
 /// The slot's end and block length.
@@ -1430,18 +1628,22 @@ pub struct SlotWindow {
 /// # Errors
 /// [`EverNowError::Upstream`] on storage failure.
 pub async fn slot_window(conn: &mut PgConnection, slot_id: &str) -> Result<Option<SlotWindow>> {
-    let row = sqlx::query("SELECT start_at, end_at FROM p_auction.slot WHERE id = $1")
-        .bind(slot_id)
-        .fetch_optional(&mut *conn)
-        .await
-        .map_err(upstream)?;
+    let row = sqlx::query(
+        "SELECT s.start_at, s.end_at, p.minutes_total
+           FROM p_auction.slot s LEFT JOIN p_auction.pool p ON p.slot_id = s.id
+          WHERE s.id = $1",
+    )
+    .bind(slot_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(upstream)?;
     row.map(|row| {
         let start: OffsetDateTime = row.try_get("start_at").map_err(upstream)?;
         let end: OffsetDateTime = row.try_get("end_at").map_err(upstream)?;
-        Ok(SlotWindow {
-            end,
-            block: end - start,
-        })
+        let pooled: Option<i32> = row.try_get("minutes_total").map_err(upstream)?;
+        let block = end - start;
+        let bought = pooled.map_or(block, |minutes| Duration::minutes(i64::from(minutes)));
+        Ok(SlotWindow { end, block, bought })
     })
     .transpose()
 }
@@ -1501,7 +1703,8 @@ pub async fn transfer_key(conn: &mut PgConnection, slot_id: &str) -> Result<Opti
 
 /// The price of everything `buyer` won since `since`, minor units: D115's buyer volume (FR-003).
 ///
-/// One row per won sale, at its price (the fee is not volume). A refunded sale is removed, and so
+/// One row per won sale, at its price (the fee is not volume). A trial's fee is no price of time, so
+/// it is not volume either (spec 040 FR-013). A refunded sale is removed, and so
 /// is a sale whose capture the rail declined or failed: the buyer never paid for it, so it cannot
 /// move them toward the Pro rate. A capture still in flight counts, because the sale stands until
 /// the rail says otherwise. Beaten bids never made a slot and never count; rank claims and
@@ -1520,6 +1723,7 @@ pub async fn buyer_volume_since(
            LEFT JOIN ever_now_rail_call rc ON rc.movement_key = $3 || s.capture_ref
           WHERE s.buyer = $1
             AND s.created_at >= $2
+            AND s.trial_application_id IS NULL
             AND s.release_state <> 'refunded'
             AND (rc.state IS NULL OR rc.state NOT IN ('declined', 'failed_permanent', 'parked'))",
     )
@@ -1529,6 +1733,25 @@ pub async fn buyer_volume_since(
     .fetch_one(&mut *conn)
     .await
     .map_err(upstream)
+}
+
+/// Makes one buyer's purchases from one workspace wait for each other, to the end of the transaction:
+/// two sold at the same moment would otherwise both read that there is none before them. Taken once the
+/// sale's `slot` row is written and before anything touches the ledger.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn lock_first_purchase(
+    conn: &mut PgConnection,
+    workspace: &str,
+    buyer: &str,
+) -> Result<()> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))")
+        .bind(format!("first-purchase:{workspace}:{buyer}"))
+        .execute(&mut *conn)
+        .await
+        .map_err(upstream)?;
+    Ok(())
 }
 
 /// Whether `buyer` bought from any of `sellers` before, other than in the sale `excluding` — the
@@ -1592,6 +1815,86 @@ pub async fn slot_of_capture(conn: &mut PgConnection, capture_ref: &str) -> Resu
         .fetch_optional(&mut *conn)
         .await
         .map_err(upstream)
+}
+
+/// The application the sale of a capture was a trial for; `None` for every other sale.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn trial_of_capture(
+    conn: &mut PgConnection,
+    capture_ref: &str,
+) -> Result<Option<String>> {
+    sqlx::query_scalar("SELECT trial_application_id FROM p_auction.slot WHERE capture_ref = $1")
+        .bind(capture_ref)
+        .fetch_optional(&mut *conn)
+        .await
+        .map(Option::flatten)
+        .map_err(upstream)
+}
+
+/// The standing sale of a trial application, if it has one: neither void nor refunded.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn slot_of_trial(
+    conn: &mut PgConnection,
+    application_id: &str,
+) -> Result<Option<String>> {
+    sqlx::query_scalar(
+        "SELECT id FROM p_auction.slot
+          WHERE trial_application_id = $1 AND release_state NOT IN ('void', 'refunded')",
+    )
+    .bind(application_id)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(upstream)
+}
+
+/// A trial whose fee the seller has been credited, as the wallet needs it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CreditedTrial {
+    /// The fee.
+    pub fee: Money,
+    /// When the seller was credited.
+    pub settled_at: OffsetDateTime,
+    /// When the trial starts: the fee is paid out counting from here (spec 040 FR-015).
+    pub start_at: OffsetDateTime,
+}
+
+/// The seller's trials that start after `since` and whose fee still stands.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure; [`EverNowError::Invalid`] on an unreadable currency.
+pub async fn trials_starting_after(
+    conn: &mut PgConnection,
+    seller: &str,
+    since: OffsetDateTime,
+) -> Result<Vec<CreditedTrial>> {
+    let rows = sqlx::query(
+        "SELECT amount_minor, currency, settled_at, start_at FROM p_auction.slot
+          WHERE seller = $1 AND trial_application_id IS NOT NULL AND settled_at IS NOT NULL
+            AND start_at > $2 AND release_state <> 'refunded'
+          ORDER BY start_at",
+    )
+    .bind(seller)
+    .bind(since)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(upstream)?;
+    rows.iter()
+        .map(|row| {
+            let code: String = row.try_get("currency").map_err(upstream)?;
+            Ok(CreditedTrial {
+                fee: Money::from_minor(
+                    row.try_get("amount_minor").map_err(upstream)?,
+                    Currency::from_code(&code)?,
+                ),
+                settled_at: row.try_get("settled_at").map_err(upstream)?,
+                start_at: row.try_get("start_at").map_err(upstream)?,
+            })
+        })
+        .collect()
 }
 
 /// What the rail said about the capture that is supposed to fund a transfer.
@@ -1742,6 +2045,16 @@ pub struct SellerStats {
     /// the board and the profile cannot disagree about whether somebody is selling.
     pub paused: bool,
 }
+/// The seconds a sale counts for in its seller's record: a block's length, and of a pool the minutes
+/// its buyer has used (spec 039 FR-026), never the weeks they can be used in. For a query that reads
+/// the slot as `s` and its pool, left-joined, as `p`.
+macro_rules! time_used {
+    () => {
+        "CASE WHEN p.id IS NULL THEN EXTRACT(EPOCH FROM (s.end_at - s.start_at))
+              ELSE p.drawn_minutes * 60 END"
+    };
+}
+
 /// Each seller's delivered seconds, split by BUYER — the input D10's counted-hours cap needs.
 ///
 /// # Why this is a separate read from `seller_stats`
@@ -1784,16 +2097,16 @@ pub async fn seller_hours_by_buyer(
     if sellers.is_empty() {
         return Ok(HashMap::new());
     }
-    let rows = sqlx::query(
-        "SELECT s.seller,
-                s.buyer,
-                SUM(EXTRACT(EPOCH FROM (s.end_at - s.start_at)))::bigint AS seconds
-           FROM p_auction.slot s
-          WHERE s.seller = ANY($1)
-            AND s.settled_at IS NOT NULL
-            AND s.release_state <> 'refunded'
-          GROUP BY s.seller, s.buyer",
-    )
+    let rows = sqlx::query(concat!(
+        "SELECT s.seller, s.buyer, SUM(",
+        time_used!(),
+        ")::bigint AS seconds
+               FROM p_auction.slot s LEFT JOIN p_auction.pool p ON p.slot_id = s.id
+              WHERE s.seller = ANY($1)
+                AND s.settled_at IS NOT NULL
+                AND s.release_state <> 'refunded'
+              GROUP BY s.seller, s.buyer"
+    ))
     .bind(sellers)
     .fetch_all(&mut *conn)
     .await
@@ -1821,6 +2134,9 @@ pub async fn seller_hours_by_buyer(
 /// of sales, and a slot settling is what moves both.
 ///
 /// Dated by the stamp, never by `start_at`: a block bought today for next week is time SOLD today.
+/// A pool's hours are dated one report at a time, each by its own settlement, and a correction by its
+/// own day, as the ledger dates their money (spec 039 FR-026): a span can therefore come out negative
+/// for a buyer whose hours were only corrected in it.
 /// The bounds are written as `COALESCE` ranges rather than `$1 IS NULL OR …`, so a generic plan can
 /// still walk `slot_settled` for a bounded span instead of scanning every slot ever sold.
 ///
@@ -1832,15 +2148,36 @@ pub async fn hours_by_buyer_settled_in(
     until: Option<OffsetDateTime>,
 ) -> Result<HashMap<String, Vec<(String, i64)>>> {
     let rows = sqlx::query(
-        "SELECT s.seller,
-                s.buyer,
-                SUM(EXTRACT(EPOCH FROM (s.end_at - s.start_at)))::bigint AS seconds
-           FROM p_auction.slot s
-          WHERE s.settled_at IS NOT NULL
-            AND s.settled_at >= COALESCE($1::timestamptz, '-infinity'::timestamptz)
-            AND s.settled_at <  COALESCE($2::timestamptz, 'infinity'::timestamptz)
-            AND s.release_state <> 'refunded'
-          GROUP BY s.seller, s.buyer",
+        "WITH span AS (
+             SELECT COALESCE($1::timestamptz, '-infinity'::timestamptz) AS since,
+                    COALESCE($2::timestamptz, 'infinity'::timestamptz) AS until)
+         SELECT seller, buyer, SUM(seconds)::bigint AS seconds FROM (
+             SELECT s.seller, s.buyer, EXTRACT(EPOCH FROM (s.end_at - s.start_at)) AS seconds
+               FROM p_auction.slot s
+              WHERE s.settled_at IS NOT NULL
+                AND s.settled_at >= (SELECT since FROM span)
+                AND s.settled_at <  (SELECT until FROM span)
+                AND s.release_state <> 'refunded'
+                AND NOT EXISTS (SELECT 1 FROM p_auction.pool p WHERE p.slot_id = s.id)
+             UNION ALL
+             SELECT s.seller, s.buyer, x.minutes * 60
+               FROM p_auction.pool_slice x
+               JOIN p_auction.pool p ON p.id = x.pool_id
+               JOIN p_auction.slot s ON s.id = p.slot_id
+              WHERE x.version_id IS NOT NULL
+                AND x.settled_at >= (SELECT since FROM span)
+                AND x.settled_at <  (SELECT until FROM span)
+                AND s.release_state <> 'refunded'
+             UNION ALL
+             SELECT s.seller, s.buyer, -r.minutes * 60
+               FROM p_auction.pool_reversal r
+               JOIN p_auction.pool_slice x ON x.id = r.slice_id
+               JOIN p_auction.pool p ON p.id = x.pool_id
+               JOIN p_auction.slot s ON s.id = p.slot_id
+              WHERE r.reversed_at >= (SELECT since FROM span)
+                AND r.reversed_at <  (SELECT until FROM span)
+                AND s.release_state <> 'refunded') sold
+          GROUP BY seller, buyer",
     )
     .bind(since)
     .bind(until)
@@ -1860,31 +2197,31 @@ pub async fn hours_by_buyer_settled_in(
     Ok(by_seller)
 }
 
-/// Each of `sellers`' billing modes (spec 037 FR-018), for the badge on their board rows (FR-021).
-/// A seller with no listing, or a listing with no billing mode, is absent from the map.
+/// Each of `sellers`' billing modes (spec 037 FR-018) and whether their sales are pools, for the badge
+/// on their board rows (FR-021). A seller with no listing, or a listing with no billing mode, is absent from the map.
 ///
 /// # Errors
 /// [`EverNowError::Upstream`] on storage failure.
 pub async fn billing_modes(
     conn: &mut PgConnection,
     sellers: &[String],
-) -> Result<std::collections::HashMap<String, BillingMode>> {
+) -> Result<HashMap<String, (BillingMode, bool)>> {
     let rows = sqlx::query(
-        "SELECT seller, billing_mode FROM p_auction.listing
+        "SELECT seller, billing_mode, settlement = 'pool' AS is_pool FROM p_auction.listing
           WHERE seller = ANY($1) AND billing_mode IS NOT NULL",
     )
     .bind(sellers)
     .fetch_all(&mut *conn)
     .await
     .map_err(upstream)?;
-    let mut modes = std::collections::HashMap::with_capacity(rows.len());
+    let mut modes = HashMap::with_capacity(rows.len());
     for row in rows {
         let seller: String = row.try_get("seller").map_err(upstream)?;
         let token: String = row.try_get("billing_mode").map_err(upstream)?;
         // The column's CHECK admits only the two tokens; one that does not parse is skipped rather
         // than shown as a badge nobody defined.
         if let Some(mode) = BillingMode::parse(&token) {
-            modes.insert(seller, mode);
+            modes.insert(seller, (mode, row.try_get("is_pool").map_err(upstream)?));
         }
     }
     Ok(modes)
@@ -1901,10 +2238,12 @@ pub async fn seller_stats(conn: &mut PgConnection, sellers: &[String]) -> Result
     if sellers.is_empty() {
         return Ok(Vec::new());
     }
-    let rows = sqlx::query(
+    let rows = sqlx::query(concat!(
         "SELECT l.seller,
-                COALESCE((SELECT SUM(EXTRACT(EPOCH FROM (s.end_at - s.start_at)))::bigint
-                          FROM p_auction.slot s
+                COALESCE((SELECT SUM(",
+        time_used!(),
+        ")::bigint
+                          FROM p_auction.slot s LEFT JOIN p_auction.pool p ON p.slot_id = s.id
                           WHERE s.seller = l.seller
                             AND s.settled_at IS NOT NULL
                             AND s.release_state <> 'refunded'), 0) AS seconds_sold,
@@ -1922,8 +2261,8 @@ pub async fn seller_stats(conn: &mut PgConnection, sellers: &[String]) -> Result
                 -- the board and the profile answer from one field.
                 l.paused
          FROM p_auction.listing l
-         WHERE l.seller = ANY($1)",
-    )
+         WHERE l.seller = ANY($1)"
+    ))
     .bind(sellers)
     .fetch_all(&mut *conn)
     .await
@@ -2022,17 +2361,24 @@ pub async fn seller_track(conn: &mut PgConnection, seller: &str) -> Result<Optio
         // function away, from the ledger — is four figures. See the
         // `20260905120000_slot_settled_at` migration for why the column exists and why the writers
         // do not set `done` instead.
-        "SELECT l.created_at AS listed_since,
+        //
+        // A pool counts as one sale, its time is what was used of it, and what it says of how recent
+        // this seller is, is its last report.
+        concat!(
+            "SELECT l.created_at AS listed_since,
                 COALESCE((SELECT COUNT(*)::bigint FROM p_auction.slot s
                           WHERE s.seller = l.seller
                             AND s.settled_at IS NOT NULL
                             AND s.release_state <> 'refunded'), 0) AS blocks_done,
-                COALESCE((SELECT SUM(EXTRACT(EPOCH FROM (s.end_at - s.start_at)))::bigint
-                          FROM p_auction.slot s
+                COALESCE((SELECT SUM(",
+            time_used!(),
+            ")::bigint
+                          FROM p_auction.slot s LEFT JOIN p_auction.pool p ON p.slot_id = s.id
                           WHERE s.seller = l.seller
                             AND s.settled_at IS NOT NULL
                             AND s.release_state <> 'refunded'), 0) AS seconds_done,
-                (SELECT MAX(s.end_at) FROM p_auction.slot s
+                (SELECT MAX(CASE WHEN p.id IS NULL THEN s.end_at ELSE p.last_report_at END)
+                   FROM p_auction.slot s LEFT JOIN p_auction.pool p ON p.slot_id = s.id
                   WHERE s.seller = l.seller
                     AND s.settled_at IS NOT NULL
                     AND s.release_state <> 'refunded') AS last_delivered_at,
@@ -2045,7 +2391,8 @@ pub async fn seller_track(conn: &mut PgConnection, seller: &str) -> Result<Optio
                             AND s.settled_at IS NOT NULL
                             AND s.release_state <> 'refunded'), 0) AS distinct_buyers
          FROM p_auction.listing l
-         WHERE l.seller = $1",
+         WHERE l.seller = $1"
+        ),
     )
     .bind(seller)
     .fetch_optional(&mut *conn)
@@ -2098,7 +2445,8 @@ pub struct FrozenSale {
     pub capture_ref: Option<String>,
 }
 
-/// The sales of `seller` whose money is in their wallet and whose buyer has refused them.
+/// The sales of `seller` whose money is in their wallet and whose buyer has refused them. Hours paid
+/// out as they are used are not here: they reach the wallet part by part ([`crate::pool::unpaid`]).
 ///
 /// **Settled only.** A refusal on the escrow lane arrives before the settle, so the seller was
 /// never credited and the wallet has nothing to freeze — showing a figure there would invent one.
@@ -2150,6 +2498,7 @@ pub async fn frozen_by_refusal(conn: &mut PgConnection, seller: &str) -> Result<
         "SELECT id, amount_minor, currency, settled_at, capture_ref
          FROM p_auction.slot
          WHERE seller = $1 AND release_state = 'disputed' AND settled_at IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM p_auction.pool p WHERE p.slot_id = slot.id)
          ORDER BY settled_at",
     )
     .bind(seller)
@@ -2213,8 +2562,10 @@ pub async fn recent_sales(conn: &mut PgConnection, limit: i64) -> Result<Vec<Sal
         // same microsecond came back in whatever order the plan produced, so the same feed read
         // twice could differ — and this list is TRUNCATED after a merge, so an unstable order is
         // an unstable membership, not merely an unstable sequence.
+        // A trial is not here: the feed shows what time sold for, and its fee is not that.
         "SELECT seller, COALESCE(charged_minor, amount_minor) AS amount_minor, currency, created_at
          FROM p_auction.slot
+         WHERE trial_application_id IS NULL
          ORDER BY created_at DESC, id DESC
          LIMIT $1",
     )
@@ -2267,6 +2618,8 @@ pub struct SlotSummary {
     /// the sale's capture has not succeeded at the rail yet, and NOTHING about the counterparty
     /// may be disclosed. It is the one predicate both the mail and the dashboard read.
     pub contact_exchanged_at: Option<String>,
+    /// The application a trial was sold for (spec 040); `None` on every other sale.
+    pub trial_application_id: Option<String>,
 }
 
 /// One bid of a bidder's own history — the dashboard's bids panel (017 US2).
@@ -2469,7 +2822,7 @@ async fn slot_summaries(
     // request reaches it (the board module's Sort discipline).
     let sql = format!(
         "SELECT id, seller, buyer, amount_minor, charged_minor, currency, start_at, end_at,
-                status, release_state, release_at, contact_exchanged_at
+                status, release_state, release_at, contact_exchanged_at, trial_application_id
          FROM p_auction.slot
          WHERE {column} = $1
            AND ($3::timestamptz IS NULL OR (start_at, id) < ($3, $4))
@@ -2515,6 +2868,7 @@ async fn slot_summaries(
                     .try_get::<Option<OffsetDateTime>, _>("contact_exchanged_at")
                     .map_err(upstream)?
                     .map(rfc3339),
+                trial_application_id: row.try_get("trial_application_id").map_err(upstream)?,
             })
         })
         .collect()

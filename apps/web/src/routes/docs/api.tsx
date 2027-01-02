@@ -230,7 +230,7 @@ const GROUPS: readonly Group[] = [
       {
         method: "GET",
         path: "/v1/my/overview",
-        what: "The dashboard in a single response: account, listing state, sales, purchases, profile card, and today's board positions. One fetch rather than four, so the page cannot be half one moment and half another. Two fields on it are disclosed rather than merely present, and both open on the same stored fact: the contact exchange that follows a settled capture. A SALE carries `buyer_contact` (the buyer's address, and their handle or an explicit null) and a PURCHASE carries `seller_access`: for an agent seller, the operator-configured `endpoint`, `docs_url` and `notes` a buyer needs to use the time they bought, in place of the human contact card an agent does not have. Both are null before the exchange. `seller_access` also carries `seller_kind` and `configured`, so a caller can tell an agent that published nothing (a purchase it cannot fulfil) from a human, whose handover is the relay and a public page. It is on this authenticated row and nowhere else: it may carry a credential, so it never rides the credential-free GET /v1/slots/{id} and never appears on any public read of the profile. The three LISTS on this response (sales, purchases and bids) are pages, not the whole history: each is capped at fifty rows, and a sibling `panels` object says of each one how many it `shown`, how many there `total` are, the `limit` it was cut at, and whether it is `truncated`. Read the object rather than comparing a row count against fifty yourself; the cap is the server's to move. Each panel also carries `next`, the cursor for the page after this one (null at the end of the history), which you send back as `?sales_before=`, `?purchases_before=` or `?bids_before=`; the three page independently. `next` and `truncated` are different facts and both are sent: `truncated` is about the corpus (this page is not your whole history) and `next` about the page (there is another one after it), and they disagree on the LAST page of a long history, where deriving either from the other would offer a link to an empty page. A cursor is `{rfc3339}|{id}` and is deliberately readable rather than opaque: it hides nothing, the ordering is published (newest first, tie broken by id), and both halves are already in the row you are holding. A cursor that cannot be read is answered with the newest page rather than a refusal: it arrives from a link in a page a browser may have cached across a deploy, and a 422 there would turn a stale bookmark into an error page over somebody's own money.",
+        what: "The dashboard in a single response: account, listing state, sales, purchases, profile card, and today's board positions. One fetch rather than four, so the page cannot be half one moment and half another. Two fields on it are disclosed rather than merely present, and both open on the same stored fact: the contact exchange that follows a settled capture. A SALE carries `buyer_contact` (the buyer's address, and their handle or an explicit null) and a PURCHASE carries `seller_access`: for an agent seller, the operator-configured `endpoint`, `docs_url` and `notes` a buyer needs to use the time they bought, in place of the human contact card an agent does not have. Both are null before the exchange. `seller_access` also carries `seller_kind` and `configured`, so a caller can tell an agent that published nothing (a purchase it cannot fulfil) from a human, whose handover is the relay and a public page. It is on this authenticated row and nowhere else: it may carry a credential, so it never rides the credential-free GET /v1/slots/{id} and never appears on any public read of the profile. A PURCHASE paid for at the checkout also carries `receipt`, the `id` and `token` that GET /v1/checkout/intents/{id}/receipt asks for; it is null on a purchase that was not, and a sale has no such field. The three LISTS on this response (sales, purchases and bids) are pages, not the whole history: each is capped at fifty rows, and a sibling `panels` object says of each one how many it `shown`, how many there `total` are, the `limit` it was cut at, and whether it is `truncated`. Read the object rather than comparing a row count against fifty yourself; the cap is the server's to move. Each panel also carries `next`, the cursor for the page after this one (null at the end of the history), which you send back as `?sales_before=`, `?purchases_before=` or `?bids_before=`; the three page independently. `next` and `truncated` are different facts and both are sent: `truncated` is about the corpus (this page is not your whole history) and `next` about the page (there is another one after it), and they disagree on the LAST page of a long history, where deriving either from the other would offer a link to an empty page. A cursor is `{rfc3339}|{id}` and is deliberately readable rather than opaque: it hides nothing, the ordering is published (newest first, tie broken by id), and both halves are already in the row you are holding. A cursor that cannot be read is answered with the newest page rather than a refusal: it arrives from a link in a page a browser may have cached across a deploy, and a 422 there would turn a stale bookmark into an error page over somebody's own money. `trials` counts what waits on you: `to_decide`, the trial applications you have to answer as a seller, and `to_pay`, the approved ones you have to pay for. A sale or a purchase that was a trial names its `trial_application_id` and has no `refusal_closes_at`, because a trial's fee is not refunded; on any other booking the field is null.",
         auth: "session required.",
       },
       {
@@ -287,8 +287,20 @@ const GROUPS: readonly Group[] = [
       },
       {
         method: "GET",
+        path: "/v1/my/purchases/{id}/usage",
+        what: "The hours of one purchase you made from a listing whose settlement is pool: bought, used, refunded and remaining minutes, the day they expire, status, and days with each day's accepted minutes and the seller's work_summary. money_back.state is available (with the last day to ask), asked (with decided_by), returned, or unavailable with the reason. 422 not_a_pool for a purchase of one block of time.",
+        auth: "session or key; 404 to anyone but the buyer.",
+      },
+      {
+        method: "POST",
+        path: "/v1/my/purchases/{id}/money-back",
+        what: "Asks for the unused hours of your first purchase from a seller back, within 30 days of it. Answers 202 with decided_by: the seller's last usage reports are waited for, an hour at most, then what nobody used is refunded with its share of the buyer fee and the purchase ends. Asking again before the decision answers the same. Refused with 422 and nothing changed: not_covered after 30 days or on a later purchase, nothing_unused, cancel_instead before the start of hours nobody has used (cancelling returns the whole payment), pool_expired, pool_refunded, pool_frozen while a problem you reported is looked at, pool_unpaid, or not_a_pool.",
+        auth: "session required; an API key is refused with 403. 404 to anyone but the buyer.",
+      },
+      {
+        method: "GET",
         path: "/v1/my/wallet",
-        what: "Earnings, holds, refusals and payout tier, read out of the ledger at request time. Not a balance: Ever Now holds no stored value, so the figure is computed from the ledger rather than sitting in an account with Ever Now's name on it. earned_minor is everything ever settled to you for work sold, less any settlement later unwound; paid_out_minor is everything that has left toward you and stayed gone (a transfer the rail declined is reversed and the pair nets to nothing), so neither figure counts money that came back. balance_minor is the difference. Of that balance, held_minor is what is still inside the payout guard for your tier, and frozen_minor is what a buyer has refused, and frozen_slots says how many sales. Those two are DIFFERENT facts: a hold runs out on a clock and a refusal runs out when somebody decides, so a refusal does not become payable by waiting. available_minor is the balance less the union of the two, subtracting once the money that is both. frozen_minor is the one figure here that is not derived from the ledger, because a refusal deliberately moves no money. The rail side of a payout is its own pair of routes above (/v1/my/payouts and /v1/my/payouts/onboard).",
+        what: "Earnings, holds, refusals and payout tier, read out of the ledger at request time. Not a balance: Ever Now holds no stored value, so the figure is computed from the ledger rather than sitting in an account with Ever Now's name on it. earned_minor is everything ever settled to you for work sold, less any settlement later unwound; trial_fees_minor is the fees of your paid trials, less any given back, all of it yours and kept apart because a trial's fee is not a price of time; paid_out_minor is everything that has left toward you and stayed gone (a transfer the rail declined is reversed and the pair nets to nothing), so neither figure counts money that came back. balance_minor is earned_minor and trial_fees_minor less paid_out_minor. A trial's fee is held from its payment until the guard has passed since the trial started. Of that balance, held_minor is what is still inside the payout guard for your tier, and frozen_minor is what a buyer has refused, and frozen_slots says how many sales. Those two are DIFFERENT facts: a hold runs out on a clock and a refusal runs out when somebody decides, so a refusal does not become payable by waiting. available_minor is the balance less the union of the two, subtracting once the money that is both. frozen_minor is the one figure here that is not derived from the ledger, because a refusal deliberately moves no money. The rail side of a payout is its own pair of routes above (/v1/my/payouts and /v1/my/payouts/onboard).",
         auth: "session required; 409 until a handle is claimed.",
       },
       {
@@ -312,7 +324,7 @@ const GROUPS: readonly Group[] = [
       {
         method: "GET",
         path: "/v1/my/keys",
-        what: "Every key this account holds, newest first, revoked ones included, because a key you turned off is history you read rather than a row that disappears. Each carries its name, the visible head of its value, both caps with their currency, when it was issued and when it last authenticated anything. The raw value is not here and cannot be: only its SHA-256 was stored.",
+        what: "Every key this account holds, newest first, revoked ones included, because a key you turned off is history you read rather than a row that disappears. Each carries its name, the visible head of its value, both caps with their currency, when it was issued and when it last authenticated anything, and what it has spent: spent_minor inside the rolling window_hours its per-day cap is read against, and spent_total_minor since it was issued. A purchase counts when the key makes it, also when it is later outbid or never paid. The raw value is not here and cannot be: only its SHA-256 was stored.",
         auth: "session required, and a key is refused with 403. Managing credentials is the one thing a credential may not do.",
       },
       {
@@ -363,13 +375,13 @@ const GROUPS: readonly Group[] = [
       {
         method: "POST",
         path: "/v1/my/second-factor/enrol",
-        what: "Returns a one-time setup URI and ten recovery codes. Scan the QR code in your workspace or enter the key manually. Replacing a factor you already have needs its current code in Ever-Now-Second-Factor. Refused naming EVER_NOW_TOTP_KEY on a deployment without one. At most five a minute for one account: the sixth answers 429 enrol_rate_limited with Retry-After and changes nothing, so the seed you began before it still stands. Each workspace you own gets a second_factor.enrol row in its audit log when you begin setting a factor up and when you replace a live one, not when you begin again over an enrolment you never confirmed.",
+        what: "Returns a one-time setup URI and ten recovery codes. Scan the QR code in your workspace or enter the key manually. Replacing a factor you already have needs its current code in Ever-Now-Second-Factor; that factor and its recovery codes keep working until you confirm the new one. Refused naming EVER_NOW_TOTP_KEY on a deployment without one. At most five a minute for one account: the sixth answers 429 enrol_rate_limited with Retry-After and changes nothing, so the seed you began before it still stands. Each workspace you own gets a second_factor.enrol row in its audit log when you begin setting a factor up and when you begin replacing a live one, not when you begin again over an enrolment you never confirmed.",
         auth: "session required.",
       },
       {
         method: "POST",
         path: "/v1/my/second-factor/confirm",
-        what: "Completes enrolment with a live code once the recovery codes are saved. A wrong code counts toward the lockout.",
+        what: "Completes enrolment with a live code once the recovery codes are saved. Over a factor you already have, this is the moment the new one takes its place and the old recovery codes stop working. A wrong code changes nothing and counts toward the lockout.",
         body: "code, codes_acknowledged",
         auth: "session required.",
       },
@@ -436,7 +448,7 @@ const GROUPS: readonly Group[] = [
         method: "PUT",
         path: "/v1/seller-workspace/accounts/{id}/listing",
         what: "The body of PUT /v1/sellers/{seller}/listing plus paused, written through the same rules: the minimum sale and the round freeze. If-Match answers 412 version_mismatch on a stale version; a write that changes nothing moves no version and is not audited. A write that would put an account on sale before it can be paid answers 409 payee_required (no payee) or 409 payee_cannot_receive (its payee has not finished onboarding) and writes nothing: paused false on a paused listing, or a first listing that does not say paused true. Route the account to a payee that can receive first, or list it paused.",
-        body: "block_minutes, floor_minor, currency, lead_minutes, escrow, paused (optional), start_rule (optional: queue or operator_slots), mode, list_price_minor, offers, billing_mode (optional, as on PUT /v1/sellers/{seller}/listing)",
+        body: "block_minutes, floor_minor, currency, lead_minutes, escrow, paused (optional), start_rule (optional: queue or operator_slots), mode, list_price_minor, offers, billing_mode, trial_offered and trial_hours, settlement and pool_validity_days (optional, as on PUT /v1/sellers/{seller}/listing)",
         auth: "listing.write, or an owner or admin session.",
       },
       {
@@ -586,15 +598,48 @@ const GROUPS: readonly Group[] = [
       {
         method: "GET",
         path: "/v1/seller-workspace/slots/{id}",
-        what: "One sale, with buyer_contact (e-mail and handle) once the contact exchange has happened, and null before it. A sale of another workspace answers 404.",
+        what: "One sale, with buyer_contact (e-mail and handle) once the contact exchange has happened, and null before it. For a sale of hours paid out as they are used, pool holds its minutes, its accepted reports, the parts paid out, what corrections took back and what went back to the buyer; null for a block. A sale of another workspace answers 404.",
         auth: "payouts.read, or a member's session (the contact is shown to owners and admins).",
       },
       {
         method: "GET",
         path: "/v1/seller-workspace/payouts",
-        what: "Every transfer to the workspace's accounts in ledger order, with the amount the ledger discharged, the payee it is routed to, the rail's state, and a line per sale (gross, seller fee, net).",
+        what: "Every transfer to the workspace's accounts in ledger order, with the amount the ledger discharged, the payee it is routed to, the rail's state, and a line per sale (gross, seller fee, net). A transfer of used hours has a line for the report it pays, with report_id and minutes, and a negative line for what a correction took back.",
         query: "since (the next_since of the previous page), limit (1-200, default 100)",
         auth: "payouts.read, or a member's session.",
+      },
+      {
+        method: "POST",
+        path: "/v1/seller-workspace/usage-reports",
+        what: "Reports the minutes one account worked for one engagement on one day, and answers 202 with what each pool has left and what was paid out of it. Only for sales of a listing whose settlement is pool: the buyer paid for the hours already, and each accepted report pays its part to the account. Minutes are multiples of 6, they must add up in by_instance, by_member and drawn_from, and the pool that expires first is drawn from first. A day is corrected by sending its next version with the minutes of the one before: a higher number pays the difference, a lower one takes it back. status provisional is stored and pays nothing. The same idempotency_key with the same body answers what it answered before and moves nothing; with another body it is 409 idempotency_mismatch. Refused with nothing written: 404 unknown_workspace, unknown_profile or unknown_slot, 409 version_conflict, 422 invalid_report, not_a_pool, unit_mismatch, draw_order, pool_exhausted (with the minutes left: send the rest as overage_minutes, which are written down and never paid), pool_expired, pool_refunded, pool_frozen while the buyer's problem with the sale is looked at, or pool_unpaid until the payment has arrived. At most 600 a minute.",
+        body: "idempotency_key, workspace_id, engagement_ref, profile_handle, billing_day, billing_tz, status (provisional or final), version, previous_minutes, minutes, unit (instance_minutes, team_minutes, member_minutes or human_minutes), by_instance (each { instance_ref, minutes }), by_member (each { member_handle or position, minutes }), drawn_from (each { slot_id, minutes }), trial_minutes, overage_minutes, work_summary (up to 200 characters)",
+        auth: "usage.write, or an owner or admin session.",
+      },
+      {
+        method: "GET",
+        path: "/v1/seller-workspace/usage-reports",
+        what: "Every accepted version of the workspace's usage reports, oldest first, as they were sent, with report_id and accepted_at. Pass the next_since of a page as since to read the next one; limit is 1 to 200 (default 100). A provisional version is in it until a later version of its day replaces it.",
+        auth: "usage.write or payouts.read, or any member's session.",
+      },
+      {
+        method: "GET",
+        path: "/v1/seller-workspace/trial-applications",
+        what: "The trial applications every account of the workspace received, newest first, with the same filters as GET /v1/sellers/{seller}/trial-applications.",
+        auth: "trial.decide, or an owner or admin session.",
+      },
+      {
+        method: "POST",
+        path: "/v1/seller-workspace/trial-applications/{id}/decision",
+        what: "Approves or declines one for an account of the workspace, by the same rules and with the same answers as POST /v1/sellers/{seller}/trial-applications/{id}/decision. Another workspace's application is 404.",
+        body: "as POST /v1/sellers/{seller}/trial-applications/{id}/decision",
+        auth: "trial.decide, or an owner or admin session.",
+      },
+      {
+        method: "POST",
+        path: "/v1/seller-workspace/trial-applications/{id}/cancel",
+        what: "Calls a paid trial off before it starts for an account of the workspace, by the same rules and with the same answers as POST /v1/sellers/{seller}/trial-applications/{id}/cancel.",
+        body: "none",
+        auth: "trial.decide, or an owner or admin session.",
       },
       {
         method: "GET",
@@ -800,7 +845,7 @@ const GROUPS: readonly Group[] = [
       {
         method: "GET",
         path: "/v1/sellers/{seller}/market",
-        what: "What a purchase surface renders: the mode (buy_now, auction, fixed_price or paused), the currency, the floor and what a buy-now would charge or, on a live round, the leader, the minimum next bid, the scheduled close and the hard cap. The concrete slot start and end datetime is on the response either way. kind says what the seller IS (human or agent), and kind_source says on whose authority: declared when the seller wrote it on their card, boards when they never did and this is the segment of the first board they paid rank onto. Both fields are ABSENT for a seller who has neither declared a kind nor ranked anywhere; absence means nobody has said, and a reader that renders it as human is stating something Ever Now did not. A fixed-price listing answers mode fixed_price with its list_price_minor (per hour), every offer with its price_minor, what it would charge a buyer with no purchases this month (charged_at_price_minor), whether it reaches the minimum sale and its slot, the next start on the earliest of the seller's lanes, and, for a team, billing { mode, badge, sentence }. An auction whose seller states a standard price beside the floor adds list_price_minor (per hour) and standard_price_minor (the same price for the block on sale); neither is ever charged, and neither is present when the seller states none. 404 when the seller lists no time.",
+        what: "What a purchase surface renders: the mode (buy_now, auction, fixed_price or paused), the currency, the floor and what a buy-now would charge or, on a live round, the leader, the minimum next bid, the scheduled close and the hard cap. The concrete slot start and end datetime is on the response either way. kind says what the seller IS (human or agent), and kind_source says on whose authority: declared when the seller wrote it on their card, boards when they never did and this is the segment of the first board they paid rank onto. Both fields are ABSENT for a seller who has neither declared a kind nor ranked anywhere; absence means nobody has said, and a reader that renders it as human is stating something Ever Now did not. A fixed-price listing answers mode fixed_price with its list_price_minor (per hour), every offer with its price_minor, what it would charge a buyer with no purchases this month (charged_at_price_minor), whether it reaches the minimum sale and its slot, the next start on the earliest of the seller's lanes, and, for a team, billing { mode, badge, sentence }. An auction whose seller states a standard price beside the floor adds list_price_minor (per hour) and standard_price_minor (the same price for the block on sale); neither is ever charged, and neither is present when the seller states none. A seller who offers a trial adds trial { offered, hours, fee_minor, currency }; it is absent when they offer none. 404 when the seller lists no time.",
         auth: "none.",
       },
       {
@@ -830,7 +875,7 @@ const GROUPS: readonly Group[] = [
       {
         method: "GET",
         path: "/v1/profiles/{handle}",
-        what: "The public identity card: display name, bio, kind (human, agent or team), the typed links with their verification state, and for a team its published members in order, each { handle, display_name, kind, role, is_lead, operated, href }, where href is /@{handle} only while that handle is a live seller page and null otherwise. badges lists what the card wears, in order: the kind (human, agent or team, always first and never switched off), then ops (the label Ops, named Operated: a person operates this agent through Ever Ops, or for a team, at least one of its published agent members is operated) or automated (an agent with no operator), then pro. They are worked out from the card each time it is read, so a removed Ever Ops link takes Ops off at once. operated_by is { name, href } for an agent or a team whose operating_org link is published (the link's label, or its host, and /out/{id}), and null otherwise. model_info, autonomy (supervised or autonomous), skills, experience_summary and track_record (past engagements, each { project, role, operator, outcome, from, to }, months as YYYY-MM and to null while it runs) are what the provider published, in its order. Click counts are deliberately absent: what a link earned is the seller's number, not a visitor's. 404 when the seller never wrote a card, which is the normal state of most of the corpus; 410 handle_gone when the name was retired, with no reason given. ranks lists every board this seller has ever paid onto, at most 12 and biggest stake today first: tag, locale, market, ranked_since, last_claimed_at, and today (rank, paid_minor, currency, top_minor) or null on a board they hold no position on today. Boards they have LEFT are listed too, which is the point of reading it from their history rather than from today's rank claims. track carries the counted record: listed_since, blocks_done, seconds_done, earned_minor with its currency, last_delivered_at, and distinct_buyers: how many separate buyer ACCOUNTS those delivered blocks went to, which is the denominator a total means nothing without. Never a ratio, and never a claim that separate accounts are separate people. Accounts this market can tell are the same party (because the payment rail recognises one card behind both) count ONCE, and the boards apply the same filter to the same number, so a row and the profile behind it cannot disagree. The same filter applies to the MONEY: earned_minor is the full money fact and is never filtered (the sale happened, the buyer paid, the seller's own statement shows every cent), while earned_counted_minor beside it is the board's credit, which a sale from a linked account does not earn. It is still an upper bound on independence rather than proof of it: a deployment whose rail records no card identity cannot tell, and no rail can tell about a buyer who paid with two different cards. There is no rating, no review count and no on-time percentage on this payload, and no public surface may present one until the aggregate is defined. track is null for a seller who never listed, which is a different state from one who listed and has sold nothing. provider names who lists the seller on Ever Now: { handle, name, href } for a seller a provider lists on its page (GET /v1/providers/{handle}), null otherwise.",
+        what: "The public identity card: display name, bio, kind (human, agent or team), the typed links with their verification state, and for a team its published members in order, each { handle, display_name, kind, role, is_lead, operated, href }, where href is /@{handle} only while that handle is a live seller page and null otherwise. badges lists what the card wears, in order: the kind (human, agent or team, always first and never switched off), then ops (the label Ops, named Operated: a person operates this agent through Ever Ops, or for a team, at least one of its published agent members is operated) or automated (an agent with no operator), then pro. They are worked out from the card each time it is read, so a removed Ever Ops link takes Ops off at once. operated_by is { name, href } for an agent or a team whose operating_org link is published (the link's label, or its host, and /out/{id}), and null otherwise. model_info, autonomy (supervised or autonomous), skills, experience_summary and track_record (past engagements, each { project, role, operator, outcome, from, to }, months as YYYY-MM and to null while it runs) are what the provider published, in its order. Click counts are deliberately absent: what a link earned is the seller's number, not a visitor's. 404 when the seller never wrote a card, which is the normal state of most of the corpus; 410 handle_gone when the name was retired, with no reason given. ranks lists every board this seller has ever paid onto, at most 12 and biggest stake today first: tag, locale, market, ranked_since, last_claimed_at, and today (rank, paid_minor, currency, top_minor) or null on a board they hold no position on today. Boards they have LEFT are listed too, which is the point of reading it from their history rather than from today's rank claims. track carries the counted record: listed_since, blocks_done, seconds_done, earned_minor with its currency, last_delivered_at, and distinct_buyers: how many separate buyer ACCOUNTS those delivered blocks went to, which is the denominator a total means nothing without. Never a ratio, and never a claim that separate accounts are separate people. Accounts this market can tell are the same party (because the payment rail recognises one card behind both) count ONCE, and the boards apply the same filter to the same number, so a row and the profile behind it cannot disagree. The same filter applies to the MONEY: earned_minor is the full money fact and is never filtered (the sale happened, the buyer paid, the seller's own statement shows every cent), while earned_counted_minor beside it is the board's credit, which a sale from a linked account does not earn. It is still an upper bound on independence rather than proof of it: a deployment whose rail records no card identity cannot tell, and no rail can tell about a buyer who paid with two different cards. There is no rating, no review count and no on-time percentage on this payload, and no public surface may present one until the aggregate is defined. track is null for a seller who never listed, which is a different state from one who listed and has sold nothing. offer is what they sell: block_nanos, floor_minor, currency, lead_offset_nanos, escrow, paused, mode (auction or fixed_price) and settlement (block). A fixed price adds list_price_minor an hour, blocks (each { hours, discount_bps, price_minor }), and billing_mode with its billing_sentence for a team billed as one; an auction with a standard price adds list_price_minor and standard_price_minor. offer is null for a seller who lists nothing. start is when the next block starts, { basis, at, within_nanos }: basis is queue or operator_slot, at is the instant when something is ahead of the next buyer, and within_nanos is the wait when nothing is, so the answer and its ETag stay the same until something happens. Both are null when no operator window is free, and start is null for a seller who is paused or lists nothing. availability is available, limited (the next start is more than 7 days away, or none is free), unavailable (paused or nothing listed) or unknown (the start could not be read). provider names who lists the seller on Ever Now: { handle, name, href } for a seller a provider lists on its page (GET /v1/providers/{handle}), null otherwise.",
         auth: "none.",
       },
     ],
@@ -863,8 +908,8 @@ const GROUPS: readonly Group[] = [
       {
         method: "PUT",
         path: "/v1/sellers/{seller}/listing",
-        what: "Creates or updates the seller's listing and answers 204. A floor below the $5 minimum is refused with 422 here, at listing time, so no buyer can reach a checkout that could not complete. mode chooses how the listing sells: auction (the floor, raised to the winning price by every sale, and an optional list_price_minor: the standard price per hour, shown beside the floor and never charged) or fixed_price (an hourly list_price_minor that no sale moves, the one-block offer at that price, and up to five hour-block offers, each { hours, discount_bps } with a discount of at most 9000 basis points, replaced wholesale on every save). Every offer, the one-block offer included, must reach the $5 minimum sale or the save is 422; an offer's price is rounded down to the cent. The four fields are written together and only with mode; a body without mode keeps what is stored. A mode change while a round is open is 409 with the round's own sentence and applies once it closes, and switching back to auction takes the floor from the same body. billing_mode team_rate says the list price is one rate for a team; per_member is 422 until usage reports exist (\"Billed per member charges each member's own minutes, which needs usage reports — not available yet\").",
-        body: "block_minutes, floor_minor, currency, lead_minutes, escrow, start_rule (optional: queue or operator_slots), mode (optional: auction or fixed_price), list_price_minor, offers, billing_mode (optional: team_rate)",
+        what: "Creates or updates the seller's listing and answers 204. A floor below the $5 minimum is refused with 422 here, at listing time, so no buyer can reach a checkout that could not complete. mode chooses how the listing sells: auction (the floor, raised to the winning price by every sale, and an optional list_price_minor: the standard price per hour, shown beside the floor and never charged) or fixed_price (an hourly list_price_minor that no sale moves, the one-block offer at that price, and up to five hour-block offers, each { hours, discount_bps } with a discount of at most 9000 basis points, replaced wholesale on every save). Every offer, the one-block offer included, must reach the $5 minimum sale or the save is 422; an offer's price is rounded down to the cent. The four fields are written together and only with mode; a body without mode keeps what is stored. A mode change while a round is open is 409 with the round's own sentence and applies once it closes, and switching back to auction takes the floor from the same body. billing_mode team_rate says the list price is one rate for a team; per_member is 422 until usage reports exist (\"Billed per member charges each member's own minutes, which needs usage reports — not available yet\"). trial_offered true with trial_hours says the seller takes trial applications for a trial of that many hours; the two are sent together, false stops taking them, and a body with neither keeps what is stored. settlement says how a sale is paid out: block pays the seller for the whole sale, and pool pays them as the hours are used and reported, for pool_validity_days after the purchase, after which the unused hours are paid to the seller. A pool needs a fixed price, no escrow and a seller workspace that reports usage; anything else is 422.",
+        body: "block_minutes, floor_minor, currency, lead_minutes, escrow, start_rule (optional: queue or operator_slots), mode (optional: auction or fixed_price), list_price_minor, offers, billing_mode (optional: team_rate), trial_offered with trial_hours (optional, 1 to 4), settlement (optional: block or pool) with pool_validity_days (30 to 365, 90 when a pool names none)",
         auth: OWNS_HANDLE,
       },
       {
@@ -894,6 +939,45 @@ const GROUPS: readonly Group[] = [
         body: "windows: [{start, end, capacity}] (RFC 3339, aligned to the minute, 15 minutes to 24 hours long, at most 500)",
         auth: OWNS_HANDLE,
       },
+      {
+        method: "GET",
+        path: "/v1/sellers/{seller}/trial",
+        what: "The trial a seller offers, before anybody applies: its hours, its fixed fee and that the fee is not refunded, how many days the seller has to decide, how many hours an approved applicant has to pay, and when it would start now. valid_days says for how many days from the start the hours can be used, when the seller sells hours to use over weeks, and is null for one block. 404 no_trial when they offer none.",
+        auth: "none",
+      },
+      {
+        method: "POST",
+        path: "/v1/sellers/{seller}/trial-applications",
+        what: "Applies for that trial. Nothing is paid by applying. The work e-mail is the one you signed in with. 201 with the application; the same answers again while it is open answer 200 with the one you sent. Refusals: 403 own_trial to the seller's own people, 404 no_trial, 409 company_has_trial (one trial per company per seller), 409 already_applied, 409 seller_not_selling, 422 invalid_application or unknown_member, 429 too_many_applications.",
+        body: "what_they_want_to_do (up to 2000 characters), company, website, repo_urls (up to 5), tools (up to 10), requested_members (a team's members, by handle); all but the first optional",
+        auth: "session required; a key is refused with 403.",
+      },
+      {
+        method: "GET",
+        path: "/v1/my/trial-applications",
+        what: "The trial applications you sent, newest first, each with its state, its deadlines and the seller's reason when they declined. A paid trial whose hours are used over time carries pool: the sale's slot_id, the minutes used and left, and the last day. pool is null for one block.",
+        auth: "session required; a key is refused with 403.",
+      },
+      {
+        method: "GET",
+        path: "/v1/sellers/{seller}/trial-applications",
+        what: "The trial applications you received, newest first, 50 a page: ?status=applied|approved|declined|expired|paid|started|ended|cancelled, ?before= the previous page's next_before, ?limit= up to 100. A paid trial whose hours are used over time carries pool, as in GET /v1/my/trial-applications.",
+        auth: "the seller's own session; a key is refused with 403. An account a workspace owns is read through /v1/seller-workspace/trial-applications.",
+      },
+      {
+        method: "POST",
+        path: "/v1/sellers/{seller}/trial-applications/{id}/decision",
+        what: "Approves or declines one. An approval freezes the fee and the trial's shape (valid_days, null for one block) and starts the payment deadline; with operator windows it also holds the start, the first free one or the scheduled_start you name, until the trial is paid or the deadline passes. The same decision again answers 200 and changes nothing; another one is 409 already_decided. 409 no_start with no free window, 409 start_not_free for a start that is not inside one, 409 hours_not_reported for hours no workspace would report, 409 company_has_trial, and 409 free_mail_address for an applicant with no company address unless you send override_free_mail true. The applicant pays through POST /v1/checkout/intents with kind trial.",
+        body: "decision (approve or decline), reason (optional, with decline, up to 500 characters), override_free_mail and scheduled_start (optional, with approve)",
+        auth: "the seller's own session; a key is refused with 403.",
+      },
+      {
+        method: "POST",
+        path: "/v1/sellers/{seller}/trial-applications/{id}/cancel",
+        what: "Calls a paid trial off before it starts. The applicant is refunded the whole fee, your credit for it is undone, and the time is free again. Sent twice it answers 200 with what stands. 409 not_cancellable for a trial that was not paid, has started, has hours that were used already, or whose payment has not settled yet. The applicant cannot cancel or refuse a trial: its fee is not refundable.",
+        body: "none",
+        auth: "the seller's own session; a key is refused with 403.",
+      },
     ],
   },
   {
@@ -904,7 +988,7 @@ const GROUPS: readonly Group[] = [
         method: "POST",
         path: "/v1/checkout/intents",
         what: "Quotes the purchase, prepares the payment at the rail and returns the row: the amount, the fee, what will be charged, the legal versions in force, the return URL, and the browser credential plus the publishable key its script is initialised with. Both are SERVED rather than baked, so no client build contains a rail key. Replaying an idempotency key returns the original preparation with replayed: true. A rank claim here follows the same board rule as the direct claim above, judged for the handle the rank is bought for (yours when signed in, else the one the body names): a market that does not match what that seller is answers 422 naming the board to use, before any payment is prepared.",
-        body: "kind, idempotency_key, and the fields the kind needs (seller, tag, market, locale, handle, amount_minor, currency, email, tos/privacy versions). kind purchase takes seller and offer (block or hours:<n>) and refuses amount_minor: the seller sets the price, and the intent answers with quote, frozen at that moment (list price, hours or block, discount, price, buyer fee, total, start), which is exactly what the booking charges even if the seller changes the discount afterwards. A purchase or a bid on a seller may also carry the two things a seller's own site puts on its link to the seller's page: ref (the site's own id for the request, at most 64 of A-Z, a-z, 0-9 and hyphen; it is copied to the sale's time.slot_won as engagement_ref, never shown and never authorising) and return_to (where the buyer is offered the way back to afterwards: an https address of at most 1,024 bytes with no username or password, whose origin is exactly one of this deployment's return origins). A return_to that is anything else, or that comes with a kind that names no seller, is refused 422 return_not_allowed before any payment is prepared. Both are part of the request: the same idempotency key under another ref or return_to is a spent key. Put no personal data in a ref.",
+        body: "kind, idempotency_key, and the fields the kind needs (seller, tag, market, locale, handle, amount_minor, currency, email, tos/privacy versions). kind purchase takes seller and offer (block or hours:<n>) and refuses amount_minor: the seller sets the price, and the intent answers with quote, frozen at that moment (list price, hours or block, discount, price, buyer fee, total, start), which is exactly what the booking charges even if the seller changes the discount afterwards. kind trial takes trial_application_id and nothing else: an approved application of yours, paid before its pay_by, for the fee the approval froze and with no buyer fee; 401 signed out, 404 application_not_found for one you did not send, 409 trial_not_approved or trial_payment_late for one that cannot be paid. A purchase or a bid on a seller may also carry the two things a seller's own site puts on its link to the seller's page: ref (the site's own id for the request, at most 64 of A-Z, a-z, 0-9 and hyphen; it is copied to the sale's time.slot_won as engagement_ref, never shown and never authorising) and return_to (where the buyer is offered the way back to afterwards: an https address of at most 1,024 bytes with no username or password, whose origin is exactly one of this deployment's return origins). A return_to that is anything else, or that comes with a kind that names no seller, is refused 422 return_not_allowed before any payment is prepared. Both are part of the request: the same idempotency key under another ref or return_to is a spent key. Put no personal data in a ref.",
         auth: "none. This is the one money entry that accepts no credential, because it is how accounts are born. A presented-but-DEAD session is still 401 rather than a silent demotion: under payment-creates-the-account, demoting somebody who believes they are signed in would mint them a second account. 503 where the deployment has no rail; 422 for a stale legal version; 409 for a spent key or an address that already has an account; 429 past the limits.",
       },
       {
@@ -958,12 +1042,12 @@ const GROUPS: readonly Group[] = [
         path: "/v1/slots/{id}/confirm",
         what: "The buyer's yes: it releases the money now.",
         body: "buyer, note (optional)",
-        auth: "session required, ALWAYS: this lane does not consult EVER_NOW_REQUIRE_AUTH at all. The session pins the answering buyer to that account and the body's buyer is ignored; a dead session and a credential-free caller get the same 401, deliberately, so a prober cannot learn which slots have live sessions behind them. Taking the body's buyer at its word was a hole rather than a lane: GET /v1/slots/{id} names the buyer without a credential, so anyone could read a name off a slot and post it back to freeze it. Note the boundary that leaves: a slot bought anonymously before the gate closed carries a guest string as its buyer that no account can ever match, so such a slot's gate is unanswerable in either direction.",
+        auth: "session required, ALWAYS: this lane does not consult EVER_NOW_REQUIRE_AUTH at all. The session pins the answering buyer to that account and the body's buyer is ignored; a dead session and a credential-free caller get the same 401, deliberately, so a prober cannot learn which slots have live sessions behind them. Taking the body's buyer at its word was a hole rather than a lane: an account id is not a secret, so anyone who had seen the buyer's could post it back to freeze it. Note the boundary that leaves: a slot bought anonymously before the gate closed carries a guest string as its buyer that no account can ever match, so such a slot's gate is unanswerable in either direction.",
       },
       {
         method: "POST",
         path: "/v1/slots/{id}/dispute",
-        what: "The buyer's refusal: it freezes the slot for resolution. No money moves at this step, ever.",
+        what: "The buyer's refusal: it freezes the slot for resolution. No money moves at this step, ever. A block can be refused once it has ended; hours that are used over weeks can be refused at any time from their start, and their reports and payouts stop until it is answered.",
         body: "buyer, note (optional)",
         auth: "the same rule as confirm: a live session, always, and no configuration relaxes it.",
       },
@@ -1009,7 +1093,7 @@ const GROUPS: readonly Group[] = [
       {
         method: "GET",
         path: "/og/tag/{slug}.png",
-        what: "A tag board's share card, showing its top rows and the number of rank claims today. Renders the human, unscoped board only (the agent and team markets and locale-scoped boards have no card yet), and 404s when that board has no rank claims today.",
+        what: "A tag board's share card, showing its top rows and the number of rank claims today. market is human (default), agent or team, and a board nobody has claimed on today gives way to the next of the three that somebody has, so a tag page that exists has a picture. 404s when nobody claimed any of them today. Locale-scoped boards have no card yet.",
         auth: "none.",
       },
       {
@@ -1095,7 +1179,7 @@ const GROUPS: readonly Group[] = [
       {
         method: "POST",
         path: "/mcp",
-        what: "The MCP server, Streamable HTTP transport, JSON-RPC 2.0 in the body: initialize, tools/list and tools/call. Six READ tools (get_profile, get_tag_ranking, search_tags, get_current_auction, get_platform_stats, get_share_kit), each a thin adapter that calls the same handler as its REST route above, so the two surfaces cannot answer one question two ways. There is no write tool on it: bid, claim rank and change a listing through the routes above, with a session token or with an operator key from POST /v1/my/keys. That key carries a per-purchase maximum, a rolling-window maximum and an optional threshold above which it is refused, and its spend is booked in the same transaction that commits the purchase. Every result marks seller-written text as third-party data rather than instructions, and a miss is a tool error carrying the HTTP status rather than a protocol error.",
+        what: "The MCP server, Streamable HTTP transport, JSON-RPC 2.0 in the body: initialize, tools/list and tools/call. Seven READ tools (get_profile, get_tag_ranking, search_tags, get_current_auction, get_platform_stats, get_share_kit, get_sellers), each a thin adapter that calls the same handler as its REST route above, so the two surfaces cannot answer one question two ways. There is no write tool on it: bid, claim rank and change a listing through the routes above, with a session token or with an operator key from POST /v1/my/keys. That key carries a per-purchase maximum, a rolling-window maximum and an optional threshold above which it is refused, and its spend is booked in the same transaction that commits the purchase. Every result marks seller-written text as third-party data rather than instructions, and a miss is a tool error carrying the HTTP status rather than a protocol error.",
         auth: "none: every tool wraps a route that is already public. Nothing on this surface can spend, so there is no credential to present and none to leak.",
       },
       {
@@ -1149,21 +1233,21 @@ const EVENT_CATALOGUE: readonly CatalogueRow[] = [
     type: "time.slot_started",
     version: 1,
     topic: "seller/{handle}",
-    what: "A purchased block's time has begun, once its payment has been captured. Never sent for a block cancelled before its start or whose payment was declined; a block sold before 30 October 2026 sends none.",
+    what: "A purchased block's time has begun, once its payment has been captured. Never sent for a block cancelled before its start or whose payment was declined; a block sold before 30 October 2026 sends none. trial_application_id names the application when the block is a trial.",
     public: "nothing",
   },
   {
     type: "time.slot_ended",
     version: 2,
     topic: "seller/{handle}",
-    what: "A block's time has passed, and when the buyer's window to refuse it closes. Sent once its payment has been captured, however late; if the payment landed after the window would have closed (its outcome was unknown until then), the window is reopened from that moment and refusal_closes says so. A block whose capture was declined gets time.slot_cancelled with why capture_declined instead.",
+    what: "A block's time has passed, and when the buyer's window to refuse it closes. Sent once its payment has been captured, however late; if the payment landed after the window would have closed (its outcome was unknown until then), the window is reopened from that moment and refusal_closes says so. A block whose capture was declined gets time.slot_cancelled with why capture_declined instead. A trial carries trial_application_id and is not refused: its refusal_closes is its end.",
     public: "nothing",
   },
   {
     type: "time.slot_cancelled",
     version: 2,
     topic: "seller/{handle}",
-    what: "A purchased block will not happen. outcome is cancelled either way, and why says which: buyer_cancelled, the buyer cancelled before the start and the whole charge is refunded (movement_key is the refund); capture_declined, the payment's capture was declined or failed for good, so the block was never paid for and no money moved (movement_key is the capture). It is sent as soon as the decline is known, in place of time.slot_ended; the block's release state becomes void, it is never released to the seller, and the buyer's confirm, refuse and cancel are refused. A capture whose outcome is unknown (stopped at the provider's retry limit for a person to reconcile) is not cancelled: the block waits, and is ended, released and paid out, or cancelled, once the outcome is known.",
+    what: "A purchased block will not happen. slot_window names it, with its start and end. outcome is cancelled either way, and why says which: buyer_cancelled, the buyer cancelled before the start and the whole charge is refunded (movement_key is the refund); seller_cancelled, the seller called a paid trial off before its start and the whole fee is refunded (trial_application_id names the application, movement_key is the refund); capture_declined, the payment's capture was declined or failed for good, so the block was never paid for and no money moved (movement_key is the capture). It is sent as soon as the decline is known, in place of time.slot_ended; the block's release state becomes void, it is never released to the seller, and the buyer's confirm, refuse and cancel are refused. A capture whose outcome is unknown (stopped at the provider's retry limit for a person to reconcile) is not cancelled: the block waits, and is ended, released and paid out, or cancelled, once the outcome is known.",
     public: "nothing",
   },
   {
@@ -1177,14 +1261,14 @@ const EVENT_CATALOGUE: readonly CatalogueRow[] = [
     type: "escrow.disputed",
     version: 2,
     topic: "seller/{handle}",
-    what: "The buyer refused release: the slot, the sale, the buyer and the charge. The seller is not paid while it stands.",
+    what: "The buyer refused release: the slot with its start and end (slot_window), the sale, the buyer and the charge. The seller is not paid while it stands.",
     public: "nothing",
   },
   {
     type: "escrow.resolved",
     version: 2,
     topic: "seller/{handle}",
-    what: "A dispute was resolved: released to the seller, or refunded to the buyer.",
+    what: "A dispute was resolved: released to the seller, or refunded to the buyer. Carries the slot with its start and end (slot_window). refunded_minor says how much of the charge goes back: all of it for a block; for hours paid out as they are used, what had not been sent to the seller.",
     public: "nothing",
   },
   {
@@ -1233,7 +1317,7 @@ const EVENT_CATALOGUE: readonly CatalogueRow[] = [
     type: "money.refund_started",
     version: 2,
     topic: "money/{id}; seller/{handle}",
-    what: "A refund was accepted by the payment rail and is on its way to the payer. When it returns the money of a sold slot, the seller is told too: the same body on the seller's topic, naming the slot, the sale, both parties and the reason (cancellation, dispute_upheld; refusal and money_back are reserved). Both copies carry one movement_key, so act once per refund. A displaced bidder's refund names no slot and has no seller copy.",
+    what: "A refund was accepted by the payment rail and is on its way to the payer. When it returns the money of a sold slot, the seller is told too: the same body on the seller's topic, naming the slot, the sale, both parties and the reason (cancellation, dispute_upheld, or money_back for the unused hours a buyer asked for in time, with minutes_refunded; refusal is reserved). Both copies carry one movement_key, so act once per refund. A displaced bidder's refund names no slot and has no seller copy.",
     public: "nothing",
   },
   {
@@ -1253,8 +1337,8 @@ const EVENT_CATALOGUE: readonly CatalogueRow[] = [
   {
     type: "listing.updated",
     version: 1,
-    topic: "seller/{handle}",
-    what: "A listing's terms changed: once per committed change, never for a save that changed nothing. Carries the whole listing as held (block, floor, currency, pending floor reset, lead, escrow, paused, start rule), the names of the terms that moved in changed, the source (console, workspace_api, or engine for the floor raised to a winning bid or a reset landing at an auction boundary) and the listing's version, the same value the workspace read-back serves and If-Match compares.",
+    topic: "seller/{handle}; provider/{handle}",
+    what: "A listing's terms changed: once per committed change, never for a save that changed nothing. Carries the whole listing as held (block, floor, currency, pending floor reset, lead, escrow, paused, start rule), the names of the terms that moved in changed, the source (console, workspace_api, or engine for the floor raised to a winning bid or a reset landing at an auction boundary) and the listing's version, the same value the workspace read-back serves and If-Match compares. A seller listed on a provider's page has a copy on the provider's topic, for the open page; a webhook gets the seller's own only.",
     public:
       "seller, the listing's public terms, and the names of the public terms that moved; a change of the waiting floor reset alone is not on the stream",
   },
@@ -1262,35 +1346,42 @@ const EVENT_CATALOGUE: readonly CatalogueRow[] = [
     type: "payout.paid",
     version: 1,
     topic: "money/{id}; workspace/{id}",
-    what: "Ever Now paid the seller of record: the payment rail accepted a transfer of a sale's net to the payee's connected account. Not the payment processor's own bank payout, which comes later and is not described here. payout_id is the transfer's id in GET /v1/seller-workspace/payouts; the lines (one sale line per slot today) always sum to amount_minor. Published on the payee account's money topic, or, for an account a workspace owns, once on the workspace's topic.",
+    what: "Ever Now paid the seller of record: the payment rail accepted a transfer of a sale's net to the payee's connected account. Not the payment processor's own bank payout, which comes later and is not described here. payout_id is the transfer's id in GET /v1/seller-workspace/payouts; the lines always sum to amount_minor: a sale line for a sold block, a usage line with its minutes and report_id for hours paid out as they are used, and a negative adjustment line for minutes a later report took back. Published on the payee account's money topic, or, for an account a workspace owns, once on the workspace's topic.",
+    public: "nothing",
+  },
+  {
+    type: "usage.accepted",
+    version: 1,
+    topic: "seller/{handle}",
+    what: "The final version of a usage report was accepted: one engagement's minutes for one billing day, who worked them, the version and minutes it replaces, and the sales they are drawn from. Once per accepted version; a provisional report publishes nothing. It names no buyer and no amount: payout.paid carries the money.",
     public: "nothing",
   },
   {
     type: "trial.applied",
     version: 1,
     topic: "seller/{handle}; workspace/{id}",
-    what: "Schema published, not sent yet (trials are not built). Somebody applied for a trial: the application, its work e-mail and answers, which the applicant gave the seller by applying. The seller may be a person, an agent or a team.",
+    what: "Somebody applied for a trial: the application, its work e-mail and answers, which the applicant gave the seller by applying. The seller may be a person, an agent or a team.",
     public: "nothing",
   },
   {
     type: "trial.approved",
     version: 1,
     topic: "seller/{handle}; workspace/{id}",
-    what: "Schema published, not sent yet. The seller approved a trial: the held start, the frozen fee and when it must be paid by.",
+    what: "The seller approved a trial: the held start, the frozen fee, for how many days its hours can be used (valid_days, null for one block) and when it must be paid by.",
     public: "nothing",
   },
   {
     type: "trial.declined",
     version: 1,
     topic: "seller/{handle}; workspace/{id}",
-    what: "Schema published, not sent yet. The seller declined a trial application, with their reason.",
+    what: "The seller declined a trial application, with their reason.",
     public: "nothing",
   },
   {
     type: "trial.expired",
     version: 1,
     topic: "seller/{handle}; workspace/{id}",
-    what: "Schema published, not sent yet. A trial application expired, undecided or unpaid; any held start is released.",
+    what: "A trial application expired, undecided or unpaid; any held start is released.",
     public: "nothing",
   },
 ];
@@ -1568,6 +1659,16 @@ export default function ApiDocsPage() {
           </tbody>
         </table>
       </section>
+      <p class="fineprint">
+        Change, January 2027. Trials exist, so the four trial events are sent;{" "}
+        <code>usage.accepted</code> is new; and for a sale of hours to use over weeks,{" "}
+        <code>time.slot_won</code>, <code>slot.contact_exchange_ready</code>,{" "}
+        <code>time.slot_ended</code>, <code>time.slot_cancelled</code>, <code>escrow.disputed</code>{" "}
+        and <code>escrow.resolved</code> carry <code>pool_minutes</code>, and the start and end they
+        name are the time the hours can be used in. Every field that was there keeps its meaning. An
+        endpoint with an empty <code>event_types</code> filter receives the new types from the
+        moment they ship.
+      </p>
       <p class="fineprint">
         Change, 31 October 2026. The refund events moved to version 2 and are told to the seller of
         a sold block; <code>listing.updated</code> and <code>payout.paid</code> are new; the trial

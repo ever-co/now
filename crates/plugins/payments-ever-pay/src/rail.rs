@@ -496,6 +496,8 @@ impl EverPayRail {
             // Ever Pay does not expose a card identity, so linkage cannot be decided from this
             // rail: UNKNOWN, never "distinct".
             instrument_identity: None,
+            // Nor what its own fraud screen saw.
+            risk: None,
             payer: payer.map(|p| self.reference(p)),
             payer_contact: None,
             capture_reference: capture.map(|c| self.reference(c)),

@@ -875,6 +875,8 @@ fn sale<'a>(
             capture_ref: unique("cap"),
             release_at,
         },
+        trial: None,
+        pool: false,
     }
 }
 
@@ -1652,6 +1654,10 @@ async fn a_non_escrow_sale_can_be_refused_and_the_refusal_freezes_the_transfer()
         serde_json::Value::String(format!("Did {seller} give you the time you bought?")),
         "the API asks the buyer a question it must then be willing to answer"
     );
+    assert!(
+        !state.to_string().contains(&buyer),
+        "the public read names nobody's account: {state}"
+    );
 
     let ends = slot_end(&pool, &slot_id).await;
     // A one-hour block: D79 gives two hours, computed from start and end because a non-escrow
@@ -2143,6 +2149,36 @@ async fn a_buyer_cancels_a_block_that_has_not_started_and_gets_every_cent_back()
         ledger_balance(&pool, &format!("seller:{seller}")).await,
         0,
         "a cancelled block owes the seller nothing"
+    );
+
+    // The event names the hour itself, as the row stores it: the mail to both sides has no other
+    // place to read which hour is off.
+    let event = placed
+        .effects
+        .as_slice()
+        .iter()
+        .find_map(|effect| match effect {
+            ever_now_plugin_api::Effect::Event(event)
+                if event.event_type == "time.slot_cancelled" =>
+            {
+                Some(event)
+            }
+            _ => None,
+        })
+        .expect("the cancellation is announced");
+    let window: (OffsetDateTime, OffsetDateTime) =
+        sqlx::query_as("SELECT start_at, end_at FROM p_auction.slot WHERE id = $1")
+            .bind(&slot_id)
+            .fetch_one(&pool)
+            .await
+            .expect("the slot");
+    let rfc3339 = |at: OffsetDateTime| {
+        at.format(&time::format_description::well_known::Rfc3339)
+            .expect("an instant formats")
+    };
+    assert_eq!(
+        event.data["slot_window"],
+        serde_json::json!({ "start": rfc3339(window.0), "end": rfc3339(window.1) })
     );
 }
 

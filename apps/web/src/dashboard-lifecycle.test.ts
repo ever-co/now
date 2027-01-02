@@ -311,3 +311,40 @@ describe("awaitsSettlement", () => {
     expect(awaitsSettlement(slot({ settled: false, release_state: "void" }))).toBe(false);
   });
 });
+
+describe("a trial's row (spec 040)", () => {
+  const trial = (parts: Partial<SlotSummary> = {}) =>
+    slot({ trial_application_id: "01JTR1A1", refusal_closes_at: null, ...parts });
+  const BEFORE = at("2026-09-04T14:00:00Z");
+
+  it("offers neither side a window to refuse in, where an ordinary booking does", () => {
+    expect(purchaseState(trial(), BEFORE).detail).toBe(
+      "Your trial is paid for. It starts 2026-09-04 15:00 UTC.",
+    );
+    expect(purchaseState(trial(), BEFORE).detail).not.toContain("tell us");
+    expect(saleState(trial(), BEFORE).detail).toContain("A trial you approved is paid for.");
+    // The control: the same slot, sold as an ordinary booking.
+    expect(purchaseState(slot(), BEFORE).detail).toContain("tell us");
+  });
+
+  it("runs and ends like any other hour", () => {
+    expect(purchaseState(trial(), at("2026-09-04T15:30:00Z")).key).toBe("running");
+    expect(purchaseState(trial(), at("2026-09-04T16:00:00Z")).detail).toBe("This trial has ended.");
+    expect(saleState(trial(), at("2026-09-04T16:00:00Z")).detail).toContain("Your Wallet");
+  });
+
+  it("says who cancelled it and where the fee went", () => {
+    const cancelled = trial({ release_state: "refunded" });
+    expect(purchaseState(cancelled, BEFORE).detail).toBe(
+      "The seller cancelled this trial before it started, and your fee was refunded.",
+    );
+    expect(saleState(cancelled, BEFORE).label).toBe("Cancelled");
+  });
+
+  it("reads a declined payment like any other booking's", () => {
+    const declined = { release_state: "void" } as const;
+    expect(purchaseState(trial(declined), BEFORE)).toEqual(
+      purchaseState(slot({ ...declined, refusal_closes_at: null }), BEFORE),
+    );
+  });
+});

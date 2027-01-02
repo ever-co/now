@@ -8,6 +8,12 @@ import { pathToFileURL } from "node:url";
 /**
  * Enforces D89 at the executable boundary: MVP sells and charges one whole block.
  *
+ * D123 amends D89 for minute pools (Feature 039): the buyer still pays for all the hours at once, the
+ * seller is paid part by part, and both can read how many minutes are left. A trial given in hours
+ * (Feature 040, D124) is such a pool, whose fee never depends on them. The files that say so are
+ * listed in `POOL_SURFACES`, each with how often it uses the words below. Everywhere else they stay
+ * forbidden, and a listed file fails too when its count changes: whoever adds one reads this first.
+ *
  * This is deliberately a shape check, not a broad vocabulary ban. Ledger debit/credit polarity,
  * total refunds, referral credit and API rate limits are valid concepts. Superseded proposals may
  * remain in explicitly historical/North-Star documents, but active source, persistence schemas,
@@ -54,6 +60,15 @@ const FORBIDDEN = [
       /\b(?:partial[_-]?(?:use|time)[_-]?refund|(?:consumed|used|unused)[_\s-]?(?:minutes?|time|duration)[^\r\n]{0,48}refund)\b/i,
   },
 ];
+
+const POOL_SURFACES = {
+  ruling: "D123",
+  files: {
+    "apps/web/src/pools/hours.ts": { "remaining-meter-state": 11 },
+    "apps/web/src/trials/application.ts": { "remaining-meter-state": 4 },
+    "crates/plugins/auction/src/pool/read.rs": { "remaining-meter-state": 2 },
+  },
+};
 
 const ALLOWLISTED_REFERENCE_PATHS = [
   /^product\/(?:research|decisions)\//,
@@ -110,6 +125,10 @@ function inventoriesFor(relative) {
   return [...new Set(inventories)];
 }
 
+function occurrences(source, expression) {
+  return [...source.matchAll(new RegExp(expression.source, `${expression.flags}g`))].length;
+}
+
 function excerpt(source, index, length) {
   const start = Math.max(0, source.lastIndexOf("\n", index) + 1);
   const lineEnd = source.indexOf("\n", index + length);
@@ -127,6 +146,7 @@ export function scanD89(root) {
   );
   const violations = [];
   const allowlistedReferences = [];
+  const exemptions = [];
 
   for (const file of walk(absoluteRoot)) {
     const relative = slash(path.relative(absoluteRoot, file));
@@ -153,6 +173,21 @@ export function scanD89(root) {
 
     const fileInventories = inventoriesFor(relative);
     if (fileInventories.length === 0) continue;
+    const allowed = POOL_SURFACES.files[relative] ?? {};
+    for (const [rule, expected] of Object.entries(allowed)) {
+      const { expression } = FORBIDDEN.find((entry) => entry.rule === rule);
+      const found = occurrences(source, expression);
+      if (found === expected) {
+        exemptions.push({ file: relative, rule, count: found, ruling: POOL_SURFACES.ruling });
+        continue;
+      }
+      violations.push({
+        file: relative,
+        inventories: fileInventories,
+        rule,
+        excerpt: `${found} uses, where ${POOL_SURFACES.ruling} has ${expected} counted`,
+      });
+    }
     const fileDigest = `sha256:${sha256(source)}`;
     for (const inventory of fileInventories) {
       inventories[inventory].files += 1;
@@ -160,6 +195,7 @@ export function scanD89(root) {
     }
 
     for (const { rule, expression } of matchedRules) {
+      if (rule in allowed) continue;
       const match = expression.exec(source);
       for (const inventory of fileInventories) inventories[inventory].matches += 1;
       violations.push({
@@ -182,6 +218,7 @@ export function scanD89(root) {
     passed: violations.length === 0,
     inventories,
     violations,
+    exemptions,
     allowlistedReferences,
   };
 }
@@ -288,6 +325,9 @@ function main() {
     );
     console.log(`D89 absence gate passed (${counts})`);
     console.log(`Scoped history/North-Star references: ${report.allowlistedReferences.length}`);
+    for (const { file, rule, count, ruling } of report.exemptions) {
+      console.log(`Counted under ${ruling}: ${count} of ${rule} in ${file}`);
+    }
   } else {
     console.error("D89 gate failed.\n");
     for (const violation of report.violations) {

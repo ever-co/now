@@ -3,6 +3,30 @@
 **Status**: Approved. The trial's **shape** follows the listing's settlement — a 240-minute pool on a pool
 listing (D123, Feature 039), else a block of up to 4 hours — so the trial ships either way.
 
+**Built**: [plan.md](plan.md): applications and decisions over the API (FR-001 to FR-010), the money path (FR-011
+to FR-018) and the screens (FR-019 to FR-021), for a block listing and for a pool listing. What the build adds
+to the text below: the offer is `trial` in `GET /v1/sellers/{seller}/market` and in the seller's own listing;
+both dashboards count what waits for them (`trials.to_decide`, `trials.to_pay`); the seller is e-mailed about a
+request and the applicant about the answer, with the deadline to pay; a seller whose next start is an operator
+window is asked for one at approval and answers `409 no_start` with none; the payment deadline is never later
+than the end of the held window, because a hold is worth nothing after it; a trial sold beside an open auction
+round starts after that round's own block, so its bidders keep the start they were shown; the whole fee is
+authorised first and captured by the booking, so a payment that comes too late is released rather than refunded;
+and a payment the card's bank declines after the booking ends the application as `expired`.
+
+What the build adds for a pool listing (US5):
+
+- The pool holds the hours the seller offers, 60 minutes for each of them. Four hours is the 240 of D124, and a
+  seller who offers two sells 120.
+- The approval freezes the shape as it freezes the fee: `valid_days` on the application, null for one block. A
+  listing that changes afterwards changes nothing for somebody already approved.
+- Hours need somebody to report them, so a pool listing no workspace owns any more answers `409 hours_not_reported`
+  to an approval.
+- The seller can call the trial off until it starts, and only while none of its minutes is used.
+- A trial is no purchase: the buyer's first purchase from the seller afterwards still has its 30-day money-back.
+- The applicant's list carries `pool` with the minutes used and left. Neither party is shown a part or a payout of a
+  trial's minutes, because there are none.
+
 **Rulings** ([register](../../docs/decisions/rulings.md)): **D124** — a free trial is possible but gated: the buyer applies, the seller approves, and
 the buyer pays a nominal non-refundable verification fee by card; up to 4 operated agent-hours, one per company
 **per provider**; the trial slot is priced at that fee. The fee is $9 flat, configured per instance, carries **no

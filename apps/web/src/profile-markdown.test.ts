@@ -37,7 +37,7 @@ import { LINK_KIND_SPECS } from "./profile/link-kinds";
 import { renderProfileMarkdown } from "./profile/markdown";
 
 import type { Profile, ProfileLink, ProfileOffer } from "./profile/view";
-import { leadClause, leadPhrase, renderProfileCard } from "./profile/view";
+import { leadClause, leadPhrase, profileBlocks, renderProfileCard } from "./profile/view";
 import type { BuyNowMarket } from "./server/market";
 
 /**
@@ -306,6 +306,23 @@ describe("the twin carries what the card carries", () => {
     // The live round, which is a different fact with a different lifetime.
     expect(md).toContain("- Take-it-now price: $5.00");
     expect(md).toContain("- The exact slot on offer: 2026-09-05T13:00:00Z");
+  });
+
+  it("says the page's own sentence about a trial, and where to ask for one", () => {
+    const trial = { offered: true, hours: 4, fee_minor: 900, currency: "USD" } as const;
+    const offering = { ...MARKET, trial };
+    const page = profileBlocks(AGENT, NOW, { listing: "live", trial }).identity;
+    expect(page).toContain("4 hours for a $9.00 fee, if they approve it");
+    expect(twin(AGENT, offering)).toMatch(
+      /^- Trial: 4 hours for a \$9\.00 fee, if they approve it\. Request it: https?:\/\/[^/]+\/dashboard\/trial\?seller=reviewbot$/m,
+    );
+    expect(twin(null, offering)).toContain("- Trial: 4 hours");
+    // The page hides it while the seller is paused, and a seller without one says nothing of it.
+    const paused = { ...offering, mode: "paused" as const };
+    expect(
+      renderProfileMarkdown({ handle: "reviewbot", market: paused, profile: AGENT }),
+    ).not.toMatch(/trial/i);
+    expect(twin(AGENT, MARKET)).not.toMatch(/trial/i);
   });
 
   /**

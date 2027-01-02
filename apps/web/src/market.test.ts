@@ -159,6 +159,14 @@ describe("the market client, live half", () => {
     expect(document.querySelector(".refresh-notice")?.textContent).toMatch(/refresh/i);
   });
 
+  it("does not say that the slot on the page was sold when a trial was", () => {
+    mount();
+    FakeEventSource.last?.emit("time.slot_won", { seller: "atlas", sale_type: "trial" });
+    const notice = document.querySelector(".refresh-notice")?.textContent;
+    expect(notice).toContain("Some of this seller's time was just taken");
+    expect(notice).not.toContain("This slot was just sold");
+  });
+
   it("labels the page stale when the stream drops, exactly like the board", () => {
     const client = mount();
     expect(client.isStale()).toBe(false);

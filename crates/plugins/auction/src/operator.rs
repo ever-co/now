@@ -123,6 +123,8 @@ pub enum Holder<'a> {
     Round(&'a str),
     /// A sold slot, by its id — the booking itself.
     Slot(&'a str),
+    /// An approved trial application, by its id, until it is paid or runs out (spec 040).
+    Trial(&'a str),
 }
 
 impl<'a> Holder<'a> {
@@ -131,12 +133,13 @@ impl<'a> Holder<'a> {
             Self::Checkout(_) => "checkout",
             Self::Round(_) => "round",
             Self::Slot(_) => "slot",
+            Self::Trial(_) => "trial",
         }
     }
 
     const fn id(self) -> &'a str {
         match self {
-            Self::Checkout(id) | Self::Round(id) | Self::Slot(id) => id,
+            Self::Checkout(id) | Self::Round(id) | Self::Slot(id) | Self::Trial(id) => id,
         }
     }
 }
@@ -294,6 +297,80 @@ pub async fn hold_first(
         // Taken since the read: that window is full for this caller, the next one may not be.
         candidates.retain(|candidate| candidate.start_at != window);
     }
+}
+
+/// A start held for somebody, and how long its window stays open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeldStart {
+    /// The start.
+    pub start_at: OffsetDateTime,
+    /// When the window it is in ends: no start in it is possible from then on.
+    pub window_end: OffsetDateTime,
+}
+
+/// Holds the start at `wanted` for `holder`: the free window it falls in. `None` when no window
+/// with room covers it, which a seller picking a start is told rather than given another.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn hold_at(
+    conn: &mut PgConnection,
+    seller: &str,
+    wanted: OffsetDateTime,
+    holder: Holder<'_>,
+    now: OffsetDateTime,
+) -> Result<Option<HeldStart>> {
+    let covering: Vec<Window> = windows(conn, seller, now, true, Some(holder))
+        .await?
+        .into_iter()
+        .filter(|window| window.start_at <= wanted)
+        .collect();
+    let Some((window, start_at)) = first_start(&covering, wanted) else {
+        return Ok(None);
+    };
+    hold_locked(conn, seller, &covering, (window, start_at), holder, now).await
+}
+
+/// Holds the first start at or after `earliest` for `holder`, or `None` when no window in the
+/// horizon has room. As [`hold_first`], with the window's end beside the start.
+///
+/// # Errors
+/// [`EverNowError::Upstream`] on storage failure.
+pub async fn hold_next(
+    conn: &mut PgConnection,
+    seller: &str,
+    earliest: OffsetDateTime,
+    holder: Holder<'_>,
+    now: OffsetDateTime,
+) -> Result<Option<HeldStart>> {
+    let open = windows(conn, seller, now, true, Some(holder)).await?;
+    let Some(chosen) = first_start(&open, earliest) else {
+        return Ok(None);
+    };
+    hold_locked(conn, seller, &open, chosen, holder, now).await
+}
+
+/// Takes the unit of a window the caller read under its lock, so the capacity it saw is the
+/// capacity there is.
+async fn hold_locked(
+    conn: &mut PgConnection,
+    seller: &str,
+    read: &[Window],
+    (window, start_at): (OffsetDateTime, OffsetDateTime),
+    holder: Holder<'_>,
+    now: OffsetDateTime,
+) -> Result<Option<HeldStart>> {
+    if !hold(conn, seller, window, holder, now).await? {
+        return Ok(None);
+    }
+    let window_end = read
+        .iter()
+        .find(|candidate| candidate.start_at == window)
+        .map_or(start_at, |candidate| candidate.end_at);
+    Ok(Some(HeldStart {
+        start_at,
+        window_end,
+    }))
 }
 
 /// Releases a holder's live hold, if it has one (an intent expired or failed, a round lapsed).

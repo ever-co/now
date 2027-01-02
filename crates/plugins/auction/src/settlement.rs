@@ -77,11 +77,13 @@ pub async fn settlement_pass(
     // is the single place that composition lives.
     let rows = sqlx::query(
         "SELECT s.id, s.seller, s.buyer, s.amount_minor, s.charged_minor, s.currency,
-                s.start_at, s.end_at, s.release_state, b.handle AS buyer_handle
+                s.start_at, s.end_at, s.release_state, b.handle AS buyer_handle,
+                p.minutes_total AS pool_minutes
            FROM p_auction.slot s
            JOIN ever_now_rail_call rc
              ON rc.movement_key = $2 || s.capture_ref
            LEFT JOIN account b ON b.id = s.buyer
+           LEFT JOIN p_auction.pool p ON p.slot_id = s.id
           WHERE s.contact_exchanged_at IS NULL
             AND s.capture_ref IS NOT NULL
             AND rc.state = 'succeeded'
@@ -115,32 +117,36 @@ pub async fn settlement_pass(
         let seller: String = row.try_get("seller").map_err(upstream)?;
         let start: OffsetDateTime = row.try_get("start_at").map_err(upstream)?;
         let end: OffsetDateTime = row.try_get("end_at").map_err(upstream)?;
-        let event = PendingEvent::new(
-            format!("seller/{seller}"),
-            CONTACT_EXCHANGE_READY,
-            serde_json::json!({
-                "schema_version": SALE_SCHEMA_VERSION,
-                "slot": id,
-                // Equal to `slot`, under the name every version 2 event uses (spec 033 FR-010).
-                // Nothing personal is added: the contact is read back, never written here (D86).
-                "slot_id": id,
-                "seller": seller,
-                // The buyer's public handle, when they hold one — named to the seller HERE, at
-                // the exchange, and never on the sale event (spec 033): the
-                // seller's console shows it only inside the contact, from this moment on.
-                "buyer_handle": row
-                    .try_get::<Option<String>, _>("buyer_handle")
-                    .map_err(upstream)?,
-                "buyer": row.try_get::<String, _>("buyer").map_err(upstream)?,
-                "amount_minor": row.try_get::<i64, _>("amount_minor").map_err(upstream)?,
-                "charged_minor": row
-                    .try_get::<Option<i64>, _>("charged_minor")
-                    .map_err(upstream)?,
-                "currency": row.try_get::<String, _>("currency").map_err(upstream)?,
-                "escrow": row.try_get::<String, _>("release_state").map_err(upstream)? == "pending",
-                "slot_window": { "start": wire(start), "end": wire(end) },
-            }),
-        );
+        let mut data = serde_json::json!({
+            "schema_version": SALE_SCHEMA_VERSION,
+            "slot": id,
+            // Equal to `slot`, under the name every version 2 event uses (spec 033 FR-010).
+            // Nothing personal is added: the contact is read back, never written here (D86).
+            "slot_id": id,
+            "seller": seller,
+            // The buyer's public handle, when they hold one — named to the seller HERE, at
+            // the exchange, and never on the sale event (spec 033): the
+            // seller's console shows it only inside the contact, from this moment on.
+            "buyer_handle": row
+                .try_get::<Option<String>, _>("buyer_handle")
+                .map_err(upstream)?,
+            "buyer": row.try_get::<String, _>("buyer").map_err(upstream)?,
+            "amount_minor": row.try_get::<i64, _>("amount_minor").map_err(upstream)?,
+            "charged_minor": row
+                .try_get::<Option<i64>, _>("charged_minor")
+                .map_err(upstream)?,
+            "currency": row.try_get::<String, _>("currency").map_err(upstream)?,
+            "escrow": row.try_get::<String, _>("release_state").map_err(upstream)? == "pending",
+            "slot_window": { "start": wire(start), "end": wire(end) },
+        });
+        // Hours that are used over weeks: the window is when they can be used, and no appointment.
+        if let Some(minutes) = row
+            .try_get::<Option<i32>, _>("pool_minutes")
+            .map_err(upstream)?
+        {
+            data["pool_minutes"] = minutes.into();
+        }
+        let event = PendingEvent::new(format!("seller/{seller}"), CONTACT_EXCHANGE_READY, data);
         OutboxWriter::append(&mut tx, &event)
             .await
             .map_err(upstream)?;

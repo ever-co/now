@@ -3,8 +3,8 @@
  * The checkout client — the browser half of D83's payment flow.
  *
  * Ships as a plain minified file (`public/checkout.js`) with its own gzip budget, enforced by
- * `tools/build-checkout.mjs`. It is loaded `defer` on exactly four pages (the seller market, the
- * claim page, the activation page and `/pay/return`) and nowhere else — Stripe's own script is
+ * `tools/build-checkout.mjs`. It is loaded `defer` on exactly five pages (the seller market, the
+ * claim page, the activation page, `/pay/trial` and `/pay/return`) and nowhere else — Stripe's own script is
  * loaded later still, on the first `start()`, so a visitor who never opens a payment sheet
  * downloads neither.
  *
@@ -242,18 +242,26 @@
   };
 
   /** What is being bought, for copy. Never derived from anything the browser decided. */
-  const NOUN = { bid: "bid", claim: "rank claim", activation: "activation", purchase: "purchase" };
+  const NOUN = {
+    bid: "bid",
+    claim: "rank claim",
+    activation: "activation",
+    purchase: "purchase",
+    trial: "trial",
+  };
   const PLACING = {
     bid: "Payment authorised. Placing your bid.",
     claim: "Payment authorised. Claiming your rank.",
     activation: "Payment authorised. Activating your account.",
     purchase: "Payment authorised. Booking your time.",
+    trial: "Payment authorised. Booking your trial.",
   };
   const BOOKED = {
     bid: "Bid placed.",
     claim: "Rank claimed.",
     activation: "Account activated.",
     purchase: "Time booked.",
+    trial: "Trial booked.",
   };
 
   // ── The hosted page ────────────────────────────────────────────────────────
@@ -376,6 +384,7 @@
       request.amount_minor,
       request.currency,
       request.offer,
+      request.trial_application_id,
     ].join(" ");
 
   const emailValue = () => (emailField ? String(emailField.value || "").trim() : "");
@@ -397,6 +406,7 @@
     if (request.tag) body.tag = request.tag;
     if (request.market) body.market = request.market;
     if (request.handle) body.handle = request.handle;
+    if (request.trial_application_id) body.trial_application_id = request.trial_application_id;
     // A purchase names its offer (spec 037 FR-011); the price comes from the server's quote.
     if (request.offer) body.offer = request.offer;
     // The hand-off's pair, on a purchase or a bid on this page's seller and on nothing else.
@@ -1026,7 +1036,7 @@
     const landedOn = market && market.getAttribute("data-seller");
     if (landedOn) handoff(landedOn);
 
-    // `/claim` and `/activate` own their own entry form; the seller market's bid form calls
+    // `/claim`, `/activate` and `/pay/trial` own their own entry form; the seller market's bid form calls
     // `start()` from the market client instead, because that form already owns the amount.
     const form = document.querySelector("[data-checkout-form]");
     if (form) {
@@ -1038,6 +1048,10 @@
         };
         if (kind === "activation") {
           start({ kind: "activation" });
+          return;
+        }
+        if (kind === "trial") {
+          start({ kind: "trial", trial_application_id: form.getAttribute("data-checkout-trial") });
           return;
         }
         const amount = minorFrom(field("[data-checkout-amount-input]"));

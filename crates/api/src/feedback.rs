@@ -19,9 +19,9 @@
 //! # A body-supplied identity is not a credential
 //!
 //! Both party-facing routes require a live session **always**, whatever `EVER_NOW_REQUIRE_AUTH` says —
-//! `crate::auth::session_only`, the same rule the escrow gate holds. `GET /v1/slots/{id}` names
-//! the buyer without a credential, so a body-supplied reviewer would let anyone who can read a slot
-//! review as its buyer, on the one surface whose entire purpose is that reviews are attributable.
+//! `crate::auth::session_only`, the same rule the escrow gate holds. An account id is not a secret,
+//! so a body-supplied reviewer would let anyone who has seen the buyer's review in their name, on the
+//! one surface whose entire purpose is that reviews are attributable.
 //!
 //! **A guest buyer therefore cannot leave feedback**, and that is the honest consequence rather
 //! than an oversight: a bid may be placed anonymously (it mints a throwaway identity and commits
@@ -263,8 +263,8 @@ pub async fn leave(
         return Err((StatusCode::NOT_FOUND, format!("slot `{id}`")));
     };
     // `403` rather than `404` here, unlike the read below: this caller asserted they are a party
-    // and is entitled to be told they are not. It discloses nothing new — `GET /v1/slots/{id}`
-    // already names both parties without a credential.
+    // and is entitled to be told they are not. It discloses nothing new: the slot's own public read,
+    // `GET /v1/slots/{id}`, already says it exists.
     let Some(author) = party_of(&account, &block.seller, &block.buyer) else {
         return Err((
             StatusCode::FORBIDDEN,

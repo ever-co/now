@@ -79,6 +79,16 @@ import { siteUrl } from "~/site-origin";
  *
  * The Terms name Ever Now and Ever Co. LTD. Same rule: the version line and `LEGAL_VERSIONS.tos`
  * move together, and the words are pinned under the date.
+ *
+ * # Trials (spec 040 FR-021)
+ *
+ * §3 states the one sale with no window to refuse it in and no fee to Ever Now (§2), in the words
+ * `for_trial` (`crates/checkout/src/disclosures.rs`) shows before the payment.
+ *
+ * # Hours used over weeks (spec 039 FR-029)
+ *
+ * §3 states what `for_pool` shows before the payment: unused hours go back within 30 days of a first
+ * purchase, and are paid to the seller on their last day.
  */
 
 /** The page's addressable sections — the contract a table of contents reads (`~/sections`). */
@@ -99,7 +109,7 @@ export default function TermsPage() {
 
       <h1>Terms of Service</h1>
       <p class="version-line" id="v1">
-        Version 1 (draft), 2026-12-13
+        Version 1 (draft), 2027-01-03
       </p>
 
       <H2 s={S["what-ever-now-is"]}>1. What Ever Now is</H2>
@@ -129,7 +139,8 @@ export default function TermsPage() {
         sales leave out sales to the seller's own linked accounts. The buyer fee is fixed when you
         check out and the charge is the amount you were shown; the seller fee is fixed when the sale
         settles. On a $100 sale between two people new this month the buyer is charged $105 and the
-        seller receives $90. A rank claim carries no fee (section 5).
+        seller receives $90. A rank claim carries no fee (section 5), and neither does a trial
+        (section 3).
       </p>
       <p>
         Payment-processing, payout and refund costs are absorbed by Ever Now and never itemised to
@@ -147,6 +158,23 @@ export default function TermsPage() {
         concerns delivery of the time, not satisfaction with the outcome. Silence within the stated
         window releases the funds. A refusal inside the window stops the seller being paid: the full
         charge, the fee included, is owed back to you and returned when the refusal is settled.
+      </p>
+      <p>
+        A seller may offer a trial: a set number of hours for a set fee. The seller approves or
+        declines each request, and each company gets one trial from a seller. Nothing is charged for
+        asking. Once a request is approved, the fee is shown to you and charged when you pay it, and
+        the seller receives all of it. That fee is not refundable and a trial has no window to
+        refuse it in, unless the seller cancels before the trial starts: then you get all of it
+        back. With a seller whose hours are used over weeks, the hours of a trial can be used within
+        30 days of its start, and the ones not used by then expire.
+      </p>
+      <p>
+        Some sellers sell hours to use over weeks. You pay for all of them once, and they can be
+        used until the day shown at the payment step. The seller reports the time worked on each
+        day, rounded to six minutes, and is paid for it part by part. Hours nobody has used by the
+        last day are paid to the seller. The unused hours of your first purchase from a seller are
+        refundable within 30 days, with their share of the buyer fee. If you report a problem while
+        you are using the hours, the seller is paid nothing more until it is settled.
       </p>
 
       <H2 s={S.disputes}>4. Disputes</H2>

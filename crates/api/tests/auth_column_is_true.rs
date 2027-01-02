@@ -83,6 +83,7 @@ const MODULES: &[(&str, &str)] = &[
     ("payouts", include_str!("../src/payouts.rs")),
     ("profiles", include_str!("../src/profiles.rs")),
     ("providers", include_str!("../src/providers.rs")),
+    ("purchases", include_str!("../src/purchases.rs")),
     ("relay", include_str!("../src/relay.rs")),
     ("search", include_str!("../src/search.rs")),
     (
@@ -97,11 +98,20 @@ const MODULES: &[(&str, &str)] = &[
         "seller_workspace::readback",
         include_str!("../src/seller_workspace/readback.rs"),
     ),
+    (
+        "seller_workspace::trials",
+        include_str!("../src/seller_workspace/trials.rs"),
+    ),
+    (
+        "seller_workspace::usage",
+        include_str!("../src/seller_workspace/usage.rs"),
+    ),
     ("settings", include_str!("../src/settings.rs")),
     ("sellers", include_str!("../src/sellers.rs")),
     ("sign_in", include_str!("../src/sign_in.rs")),
     ("slots", include_str!("../src/slots.rs")),
     ("sse", include_str!("../src/sse.rs")),
+    ("trials", include_str!("../src/trials.rs")),
     ("wallet", include_str!("../src/wallet.rs")),
     ("webhook_desk", include_str!("../src/webhook_desk.rs")),
     ("webhooks", include_str!("../src/webhooks.rs")),

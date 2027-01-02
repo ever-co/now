@@ -44,6 +44,15 @@
       "$ref": "#/$defs/datetime",
       "description": "When the buyer's right to say the time was not given closes."
     },
+    "trial_application_id": {
+      "type": ["string", "null"],
+      "description": "The application this slot was a trial for (spec 040). Absent when the slot was no trial."
+    },
+    "pool_minutes": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "How many minutes were bought, when they could be used over weeks (spec 039): the slot is then the time they could be used in. Absent for a block."
+    },
     "schema_version": {
       "type": "integer",
       "minimum": 2,

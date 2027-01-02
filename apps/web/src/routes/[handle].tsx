@@ -19,7 +19,7 @@ import {
   profileTitle,
   profileTitleNoMarket,
 } from "~/profile/meta";
-import { type Profile, type ProfileBlocks, profileBlocks } from "~/profile/view";
+import { type Profile, type ProfileBlocks, profileBlocks, trialLine } from "~/profile/view";
 import { providerDescription, providerTitle, renderProvider } from "~/provider/view";
 import { isReservedHandle } from "~/reserved";
 import type { AnyMarket } from "~/server/market";
@@ -406,6 +406,7 @@ export default function SellerMarket(props: { params: { handle: string } }) {
       disclosure: live == null,
       listing,
       ...(reason ? { hireReason: reason } : {}),
+      ...(live?.trial ? { trial: live.trial } : {}),
     });
   });
   /** The blocks above "Buy time" (who, a team's members, About) and below it (Experience, Ranked
@@ -590,6 +591,9 @@ export default function SellerMarket(props: { params: { handle: string } }) {
                 <Meta name="twitter:card" content="summary_large_image" />
                 <Link rel="canonical" href={siteUrl(profilePath(page().handle))} />
                 <div class="profile-block" innerHTML={renderProvider(page())} />
+                <Show when={page().sellers.length > 0}>
+                  <script src="/hire.js" defer />
+                </Show>
               </>
             )}
           </Show>
@@ -767,6 +771,8 @@ export default function SellerMarket(props: { params: { handle: string } }) {
                   innerHTML={renderMarket(data(), panel(), {
                     discloseKind: profile() == null,
                     pageHeading: profile() == null,
+                    underHeading:
+                      data().mode === "paused" ? "" : trialLine(data().seller, data().trial),
                     signedIn: checkout()?.signedIn === true,
                   })}
                 />

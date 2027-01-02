@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ever-now:events:usage.accepted:v1",
+  "title": "usage.accepted v1",
+  "description": "A workspace's usage report was accepted: the final minutes of one engagement for one billing day, and the sales they were drawn from. Published once per accepted final version, in the transaction that settles it; a provisional report publishes nothing. A later version replaces the one before it, and previous_minutes says what that one held. It names no buyer and no amount.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "report_id",
+    "seller_handle",
+    "version",
+    "previous_minutes",
+    "minutes",
+    "unit",
+    "billing_day",
+    "billing_tz",
+    "engagement_ref",
+    "by_instance",
+    "by_member",
+    "drawn_from",
+    "overage_minutes",
+    "work_summary"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The version of the shape this body was written at — at least 1, so a body written at a later version (a strict superset) still validates against this one."
+    },
+    "report_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The accepted version, as the report's acknowledgement names it. Each version has its own."
+    },
+    "seller_handle": {
+      "$ref": "#/$defs/handle"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "1 for the day's first final version, then one more for each correction."
+    },
+    "previous_minutes": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The minutes of the version before this one; 0 for the first."
+    },
+    "minutes": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The day's minutes now."
+    },
+    "unit": {
+      "enum": ["instance_minutes", "team_minutes", "member_minutes", "human_minutes"],
+      "description": "Whose minutes they are."
+    },
+    "billing_day": {
+      "type": "string",
+      "format": "date",
+      "description": "The day worked."
+    },
+    "billing_tz": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The IANA time zone that day is counted in."
+    },
+    "engagement_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "description": "The engagement, in the workspace's own words."
+    },
+    "by_instance": {
+      "type": "array",
+      "description": "Which instances worked them; empty when the report named none.",
+      "items": {
+        "type": "object",
+        "required": ["instance_ref", "minutes"],
+        "properties": {
+          "instance_ref": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The workspace's own name for the instance."
+          },
+          "minutes": {
+            "$ref": "#/$defs/minutes"
+          }
+        }
+      }
+    },
+    "by_member": {
+      "type": "array",
+      "description": "Which members worked them, each named by member_handle or by position; empty when the report named none.",
+      "items": {
+        "type": "object",
+        "required": ["minutes"],
+        "properties": {
+          "member_handle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The member's handle."
+          },
+          "position": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "The member's position in the team."
+          },
+          "minutes": {
+            "$ref": "#/$defs/minutes"
+          }
+        }
+      }
+    },
+    "drawn_from": {
+      "type": "array",
+      "description": "The sales the day's minutes are drawn from, the one that expires first ahead.",
+      "items": {
+        "type": "object",
+        "required": ["slot_id", "minutes"],
+        "properties": {
+          "slot_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The sale (time.slot_won's slot_id)."
+          },
+          "minutes": {
+            "$ref": "#/$defs/minutes"
+          }
+        }
+      }
+    },
+    "overage_minutes": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Those of the minutes no sale had room for: written down, never paid."
+    },
+    "work_summary": {
+      "type": ["string", "null"],
+      "maxLength": 200,
+      "description": "The workspace's line about the work, or null. Private to the seller and the buyer."
+    }
+  },
+  "$defs": {
+    "minutes": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Whole minutes."
+    },
+    "handle": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A seller's public handle."
+    }
+  }
+}

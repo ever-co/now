@@ -266,6 +266,8 @@ A refused money-back request moves no money and emits nothing.
 - **FR-011** `time.slot_ended`, `time.slot_cancelled`, `escrow.released`, `escrow.disputed`,
   `escrow.resolved` and `feedback.revealed` MUST add `schema_version` and `slot_id`; `escrow.disputed` MUST
   add `buyer`, `sale`, `charged_minor`, `currency`. Existing fields are kept with their meaning.
+  *Additive within version 2:* `escrow.disputed` and `escrow.resolved` carry `slot_window` (`{start, end}`), which
+  is how the mails about a refusal name the booking.
   A
   sale whose capture the rail declined or failed for good publishes `time.slot_cancelled` version 2 with
   `outcome: "cancelled"` and the additive `why: "capture_declined"`, and `movement_key` naming the capture
@@ -285,6 +287,8 @@ A refused money-back request moves no money and emits nothing.
   version 1 (`contracts/events/validate-events.cjs` refuses a v2 fixture v1 rejects). A `time.slot_ended`
   for a captured block is published however late its job runs; one whose capture has not answered by the
   refusal window's close is told neither.
+  Both bodies carry the additive `slot_window` (`{start, end}`), the booked block as the store has it, so a
+  subscriber can name the hour that will not happen without a second read.
 - **FR-012** `time.slot_started` (new) MUST be published by a `slot.started` job due at `slot.start`,
   carrying `{schema_version, slot_id, sale, seller, seller_handle, buyer, slot{start,end},
   scheduled_start, workspace_id | null, managed_by | null}`; a slot cancelled before its start publishes
@@ -318,6 +322,9 @@ A refused money-back request moves no money and emits nothing.
   the workspace read-back serves and `If-Match` compares, so an event and a read can be compared; the
   listing is `{block_nanos, floor_minor, currency, pending_floor_minor, lead_offset_nanos, escrow,
   paused, start_rule}` in the public profile's units. No concurrency attribute exists yet.
+  *Additive, with spec 046 FR-012:* for a seller on a provider's public page the same event is also written on
+  `provider/{handle}`, which only the open page follows. No webhook family or read-back covers that topic, so an
+  integrator still receives each change once.
 - **FR-016** `payout.paid` MUST be published when a transfer to the payee's connected account succeeds at
   the rail (the `money.transferred` movement), carrying `{schema_version, payout_id, platform_entity,
   payee_account, workspace_id | null, amount_minor, currency, paid_at, lines: [{slot_id, sale, kind

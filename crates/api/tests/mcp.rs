@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `POST /mcp` at the HTTP boundary — the door exists, and it opens onto exactly six reads.
+//! `POST /mcp` at the HTTP boundary — the door exists, and it opens onto exactly seven reads.
 //!
 //! `crates/api/src/mcp.rs` holds the unit tests for the catalogue's SHAPE. This file asks the
 //! different question: does the router actually serve it, and does a tool call reach the same
@@ -155,9 +155,9 @@ async fn the_endpoint_is_routed_and_completes_the_handshake() {
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
 }
 
-/// `tools/list` over HTTP names the six read tools and no write.
+/// `tools/list` over HTTP names the seven read tools and no write.
 #[tokio::test]
-async fn tools_list_serves_the_six_reads_over_http() {
+async fn tools_list_serves_the_seven_reads_over_http() {
     let (status, body) = rpc(json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" })).await;
     assert_eq!(status, StatusCode::OK);
     let names: Vec<&str> = body
@@ -177,6 +177,7 @@ async fn tools_list_serves_the_six_reads_over_http() {
             "get_current_auction",
             "get_platform_stats",
             "get_share_kit",
+            "get_sellers",
         ],
     );
     // The security property, asserted where a client would read it rather than only in the unit
@@ -323,5 +324,52 @@ async fn a_tool_and_its_rest_route_answer_identically() {
             .and_then(Value::as_str)
             .is_some_and(|notice| notice.contains("THIRD-PARTY CONTENT")),
         "seller-written text must reach a model marked as data: {rpc_body}"
+    );
+}
+
+/// The list of sellers through the tool is the route's, including what it refuses.
+#[tokio::test]
+async fn the_sellers_tool_lists_and_refuses_as_its_route_does() {
+    let Some(pool) = pool().await else { return };
+    let state = AppState::new(Hub::new()).with_pool(pool);
+    let tool = async |arguments: Value| {
+        let (_, body) = call(
+            state.clone(),
+            json!({
+                "jsonrpc": "2.0",
+                "id": 6,
+                "method": "tools/call",
+                "params": { "name": "get_sellers", "arguments": arguments },
+            }),
+        )
+        .await;
+        body["result"].clone()
+    };
+
+    // A null is an argument left out, as in every tool here.
+    let listed = tool(json!({ "kind": "agent", "limit": 1, "after": null })).await;
+    assert_eq!(listed["isError"], json!(false), "{listed}");
+    let data = &listed["structuredContent"]["data"];
+    let (status, rest) = get(state.clone(), "/v1/sellers?kind=agent&limit=1").await;
+    assert_eq!(status, StatusCode::OK);
+    let keys = |value: &Value| -> Vec<String> {
+        let object = value.as_object().expect("an object");
+        object.keys().cloned().collect()
+    };
+    assert_eq!(keys(data), keys(&rest));
+    assert_eq!(data["per_kind"], json!(1));
+    assert_eq!(
+        data["counts"]["human"],
+        Value::Null,
+        "one kind was asked for"
+    );
+
+    // What the route refuses, the model reads as a sentence it can act on.
+    let refused = tool(json!({ "after": "selling.maria" })).await;
+    assert_eq!(refused["isError"], json!(true), "{refused}");
+    let said = refused["content"][0]["text"].as_str().expect("a sentence");
+    assert!(
+        said.contains("422") && said.contains("send it with kind"),
+        "{said}"
     );
 }

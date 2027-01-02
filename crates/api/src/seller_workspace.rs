@@ -52,6 +52,8 @@ use crate::{AppState, auth::Credential};
 
 pub mod payees;
 pub mod readback;
+pub mod trials;
+pub mod usage;
 
 type Refusal = (StatusCode, String);
 
@@ -1651,6 +1653,12 @@ fn listing_json(
             .pricing
             .billing_mode
             .map(ever_now_plugin_auction::fixed::BillingMode::token),
+        // Spec 040: whether it offers a trial, and how long that lasts.
+        "trial_offered": listing.trial_hours.is_some(),
+        "trial_hours": listing.trial_hours,
+        // Spec 039: whether its sales are paid out whole or as their hours are used.
+        "settlement": listing.settlement.token(),
+        "pool_validity_days": listing.settlement.validity_days(),
         "version": listing_version(listing),
         "source": source,
     })
@@ -1749,6 +1757,18 @@ pub struct WorkspaceListingBody {
     /// `team_rate` or `per_member` (`fixed_price` only; `per_member` needs pool settlement).
     #[serde(default)]
     pub billing_mode: Option<String>,
+    /// Whether the listing offers a trial (spec 040); absent keeps what is stored.
+    #[serde(default)]
+    pub trial_offered: Option<bool>,
+    /// How many whole hours the trial lasts, sent with `trial_offered: true`.
+    #[serde(default)]
+    pub trial_hours: Option<i16>,
+    /// `block` or `pool` (spec 039); absent keeps what is stored.
+    #[serde(default)]
+    pub settlement: Option<String>,
+    /// How many days a pool's hours can be used, sent with `settlement: pool`.
+    #[serde(default)]
+    pub pool_validity_days: Option<i32>,
 }
 
 /// The workspace's listing body written through the console's own write (spec 034 FR-023), with its
@@ -1757,6 +1777,7 @@ async fn write_listing(
     tx: &mut sqlx::PgConnection,
     handle: &str,
     body: &WorkspaceListingBody,
+    trial: &ever_now_plugin_trials::TrialPolicy,
 ) -> Result<(), Refusal> {
     let console_body = crate::market::ListingBody {
         block_minutes: body.block_minutes,
@@ -1769,8 +1790,20 @@ async fn write_listing(
         list_price_minor: body.list_price_minor,
         offers: body.offers.clone(),
         billing_mode: body.billing_mode.clone(),
+        trial_offered: body.trial_offered,
+        trial_hours: body.trial_hours,
+        settlement: body.settlement.clone(),
+        pool_validity_days: body.pool_validity_days,
     };
     crate::market::upsert_listing_for(&mut *tx, handle, &console_body).await?;
+    crate::trials::write_offer(
+        &mut *tx,
+        handle,
+        console_body.trial_offered,
+        console_body.trial_hours,
+        trial,
+    )
+    .await?;
     if let Some(paused) = body.paused {
         ever_now_plugin_auction::store::set_paused(&mut *tx, handle, paused)
             .await
@@ -1840,7 +1873,9 @@ pub async fn put_listing(
     {
         return Err(r(version_mismatch(before_version.as_deref())));
     }
-    write_listing(&mut tx, &handle, &body).await.map_err(r)?;
+    write_listing(&mut tx, &handle, &body, &state.trial_policy)
+        .await
+        .map_err(r)?;
     let after = ever_now_plugin_auction::store::read_listing(&mut tx, &handle)
         .await
         .map_err(|e| r(service_unavailable(e)))?
@@ -2597,7 +2632,7 @@ pub async fn audit_log(
 
 /// POST `/v1/my/second-factor/enrol` — mint a TOTP seed and ten recovery codes, shown once
 /// (D97 §1's machinery, reused for workspace owners — FR-049). Replacing a live factor requires
-/// presenting it in `Ever-Now-Second-Factor`.
+/// presenting it in `Ever-Now-Second-Factor`, and leaves it in force until the new one is confirmed.
 ///
 /// # Its own limit, and what it leaves on a workspace's log
 ///
@@ -2608,8 +2643,8 @@ pub async fn audit_log(
 ///   counted from the recovery-code sets the enrolments mint. The one over the limit answers
 ///   `429 enrol_rate_limited` and writes nothing: the seed begun before it stands;
 /// - **an audit row only when something changed.** A workspace's log is told when its owner's
-///   factor begins to be set up and when a live one is replaced. Beginning again over an
-///   enrolment that was never confirmed swaps one unconfirmed seed for another, which changes
+///   factor begins to be set up and when the replacement of a live one begins. Beginning again over
+///   an enrolment that was never confirmed swaps one unconfirmed seed for another, which changes
 ///   nothing a workspace depends on, and writes no row. Those rows count toward the workspace's
 ///   write budget (`refuse_over_rate`), so a row per call would let one person's loop refuse
 ///   every write of every workspace they own.
@@ -2660,7 +2695,7 @@ pub async fn second_factor_enrol(
     // An enrolment begun and never confirmed: beginning another changes nothing but the seed.
     let pending = factor
         .as_ref()
-        .is_some_and(ever_now_auth::staff::FactorState::is_pending);
+        .is_some_and(|factor| factor.is_pending() || factor.replacement_pending);
     let caller_verified = if enrolled {
         require_second_factor(&state, &headers, &account).await?;
         true
@@ -2758,6 +2793,10 @@ pub async fn second_factor_confirm(
     let now = OffsetDateTime::now_utc();
     let mut conn = pool.acquire().await.map_err(service_unavailable)?;
     let mut tx = conn.begin().await.map_err(service_unavailable)?;
+    let replaced = ever_now_auth::staff::factor_state(&mut tx, &account.id)
+        .await
+        .map_err(service_unavailable)?
+        .is_some_and(|factor| factor.replacement_pending);
     let outcome = ever_now_auth::staff::confirm_enrolment(
         &mut tx,
         key,
@@ -2772,7 +2811,7 @@ pub async fn second_factor_confirm(
             &mut tx,
             &account,
             CONFIRM_ACTION,
-            &serde_json::json!({}),
+            &serde_json::json!({ "replaced": replaced }),
             now,
         )
         .await?;

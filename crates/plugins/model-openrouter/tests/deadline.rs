@@ -142,3 +142,34 @@ async fn the_request_deadline_applies_a_slow_answer_times_out_at_six_seconds_and
         return;
     }
 }
+
+/// An answer the deadline cuts off half way is a timeout. Read as a parse failure it would send an
+/// operator looking for a model that answers badly, when it is one that answers slowly.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_answer_still_arriving_at_the_deadline_is_a_timeout() {
+    let fake = FakeOpenRouter::start_halfway(&flash_answer(), Some(Duration::from_secs(30)));
+    let mut request = assistant_request();
+    request.timeout = Duration::from_secs(3);
+
+    let error = fake
+        .gateway()
+        .chat(&request)
+        .await
+        .expect_err("half an answer");
+
+    assert_eq!(error, GatewayError::Timeout);
+}
+
+/// An answer whose connection closes half way is a lost connection, for the same reason.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_answer_cut_off_by_its_connection_is_a_transport_failure() {
+    let fake = FakeOpenRouter::start_halfway(&flash_answer(), None);
+
+    let error = fake
+        .gateway()
+        .chat(&assistant_request())
+        .await
+        .expect_err("half an answer");
+
+    assert!(matches!(error, GatewayError::Transport(_)), "{error:?}");
+}

@@ -34,7 +34,7 @@ use ever_now_core::{
 };
 
 use crate::fees::SellerLinkage;
-use ever_now_ledger::{NewEntry, Posting};
+use ever_now_ledger::{EntryRecord, NewEntry, Posting};
 
 /// The topic [`EARNINGS_SETTLED`] is published on. Market-agnostic on purpose: the ledger does not
 /// know which board a seller stands on, and the signal says nothing a market would refine.
@@ -267,7 +267,7 @@ pub struct Applied {
 struct AppliedMoney {
     command: MoneyCommand,
     entry: NewEntry,
-    record: ever_now_ledger::EntryRecord,
+    record: EntryRecord,
 }
 
 /// Applies a plugin's effects inside the caller's transaction.
@@ -460,6 +460,88 @@ async fn apply_money(
             .await?
         }
 
+        MoneyCommand::SettlePassThrough {
+            capture_id,
+            payer,
+            payee,
+            amount,
+            purpose,
+            idempotency_key,
+        } => {
+            let settled = PassThrough {
+                capture_id,
+                buyer: payer,
+                seller: payee,
+                amount: *amount,
+                idempotency_key,
+            };
+            map_settle_pass_through(tx, scope, &settled, purpose).await?
+        }
+
+        // The one command that names an entry already in the ledger, so it is posted from that entry
+        // and not from the accounts the command mentions.
+        MoneyCommand::ReversePassThrough {
+            capture_id,
+            payer,
+            payee,
+            amount,
+            settle_key,
+        } => {
+            let settled = PassThrough {
+                capture_id,
+                buyer: payer,
+                seller: payee,
+                amount: *amount,
+                idempotency_key: settle_key,
+            };
+            let (entry, record) = reverse_pass_through(tx, plugin, scope, &settled).await?;
+            return Ok(AppliedMoney {
+                command: command.clone(),
+                entry,
+                record,
+            });
+        }
+
+        MoneyCommand::SettleSlice {
+            capture_id,
+            payer,
+            payee,
+            price,
+            buyer_fee,
+            idempotency_key,
+        } => {
+            let slice = Slice {
+                capture_id,
+                buyer: payer,
+                seller: payee,
+                price: *price,
+                buyer_fee: *buyer_fee,
+                idempotency_key,
+            };
+            map_settle_slice(tx, scope, &slice).await?
+        }
+
+        MoneyCommand::ReverseSlice {
+            capture_id,
+            payer,
+            payee,
+            price,
+            buyer_fee,
+            reversed_before,
+            slice_key,
+            idempotency_key,
+        } => {
+            let back = Slice {
+                capture_id,
+                buyer: payer,
+                seller: payee,
+                price: *price,
+                buyer_fee: *buyer_fee,
+                idempotency_key,
+            };
+            map_reverse_slice(tx, plugin, scope, &back, slice_key, *reversed_before).await?
+        }
+
         MoneyCommand::Settle {
             capture_id,
             payer,
@@ -625,10 +707,10 @@ fn validate_rail_reference(command: &MoneyCommand) -> Result<()> {
 /// Exact entries to reverse if this rail movement is definitively refused.
 ///
 /// Every rail-bound movement owns its own optimistic entry. Capture additionally owns any Settle
-/// — or platform settle (D93) — in the same effect set that names that capture's idempotency
-/// key: that allocation is funded by the capture and is equally false when the capture never
-/// happens. Entry ids, not amounts or fee inputs, travel to the worker so compensation reads and
-/// reverses the immutable stored postings.
+/// — or platform settle (D93), or fee-free settle (D124) — in the same effect set that names that
+/// capture's idempotency key: that allocation is funded by the capture and is equally false when the
+/// capture never happens. Entry ids, not amounts or fee inputs, travel to the worker so compensation
+/// reads and reverses the immutable stored postings.
 fn compensation_entries(movement: &AppliedMoney, all: &[AppliedMoney]) -> Vec<serde_json::Value> {
     if !movement.command.rail_op().is_rail_bound() {
         return Vec::new();
@@ -648,6 +730,7 @@ fn compensation_entries(movement: &AppliedMoney, all: &[AppliedMoney]) -> Vec<se
             // settle is the same shape of allocation and is compensated by the same rule.
             MoneyCommand::Settle { capture_id, .. }
             | MoneyCommand::SettlePlatform { capture_id, .. }
+            | MoneyCommand::SettlePassThrough { capture_id, .. }
                 if capture_id == idempotency_key =>
             {
                 Some(serde_json::json!({
@@ -691,6 +774,7 @@ pub async fn compensate_terminal_failure(
             "money.captured" => "money.capture_reversed",
             "money.settled" => "money.settle_reversed",
             "money.settled_platform" => "money.settle_platform_reversed",
+            PASS_THROUGH => PASS_THROUGH_REVERSED,
             "money.refund_committed" => "money.refund_reversed",
             "money.transferred" => "money.transfer_reversed",
             "money.paid_out" => "money.payout_reversed",
@@ -741,7 +825,7 @@ async fn dispatch_to_rail(
     scope: &MoneyScope,
     command: &MoneyCommand,
     entry: &NewEntry,
-    record: &ever_now_ledger::EntryRecord,
+    record: &EntryRecord,
     compensation_entries: &[serde_json::Value],
 ) -> Result<()> {
     let op = command.rail_op();
@@ -982,23 +1066,7 @@ async fn map_settle(
     ensure(tx, FEES_BUYER, "revenue", charged).await?;
     ensure(tx, FEES_SELLER, "revenue", charged).await?;
 
-    // The seller's month so far, then the fee on this sale from it (D115).
-    ever_now_ledger::lock_tail(tx).await?;
-    let now: time::OffsetDateTime = sqlx::query_scalar("SELECT now()")
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(|error| EverNowError::Upstream {
-            service: "postgres".to_owned(),
-            message: error.to_string(),
-        })?;
-    let volume = crate::fees::seller_month_volume(
-        tx,
-        scope.linkage.as_deref(),
-        seller_account,
-        ever_now_core::month_start(now),
-    )
-    .await?;
-    let seller_fee = scope.fees.seller.fee(bid, volume)?;
+    let seller_fee = seller_fee_now(tx, scope, seller_account, bid).await?;
     let seller_net = bid.checked_sub(seller_fee)?;
 
     // charged − seller_net − buyer_fee − seller_fee
@@ -1015,6 +1083,168 @@ async fn map_settle(
         ],
     )
     .with_reference(format!("{capture_id}:{idempotency_key}")))
+}
+
+/// The fee on a price this seller settles now, from their month so far (D115).
+///
+/// Takes the chain lock and keeps it to the post, so call it after every [`ensure`] of the entry.
+async fn seller_fee_now(
+    tx: &mut PgConnection,
+    scope: &MoneyScope,
+    seller: &str,
+    price: Money,
+) -> Result<Money> {
+    ever_now_ledger::lock_tail(tx).await?;
+    let now: time::OffsetDateTime = sqlx::query_scalar("SELECT now()")
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|error| EverNowError::Upstream {
+            service: "postgres".to_owned(),
+            message: error.to_string(),
+        })?;
+    let volume = crate::fees::seller_month_volume(
+        tx,
+        scope.linkage.as_deref(),
+        seller,
+        ever_now_core::month_start(now),
+    )
+    .await?;
+    scope.fees.seller.fee(price, volume)
+}
+
+/// One part of a sale that is paid out as its time is used, and what a correction takes back of one.
+const SLICE: &str = "money.settled_slice";
+const SLICE_REVERSED: &str = "money.slice_reversed";
+
+/// A part of a sale: between whom, how much of the price and of the buyer fee, under which key.
+struct Slice<'a> {
+    capture_id: &'a str,
+    buyer: &'a str,
+    seller: &'a str,
+    price: Money,
+    buyer_fee: Money,
+    idempotency_key: &'a str,
+}
+
+impl Slice<'_> {
+    /// Refuses a part that is no part: nothing at all, or a negative side.
+    fn check(&self) -> Result<Money> {
+        let total = self.price.checked_add(self.buyer_fee)?;
+        if self.price.minor() < 0 || self.buyer_fee.minor() < 0 || !total.is_positive() {
+            return Err(EverNowError::money(format!(
+                "a part of {} and a buyer fee of {} of `{}` moves nothing",
+                self.price, self.buyer_fee, self.capture_id
+            )));
+        }
+        Ok(total)
+    }
+
+    fn reference(&self) -> String {
+        format!("{}:{}", self.capture_id, self.idempotency_key)
+    }
+}
+
+/// Part of a captured sale becomes its seller's (spec 039 FR-013): [`map_settle`]'s entry, for a slice.
+///
+/// Nothing here can know how much of the sale was settled before: the plugin that holds the sale
+/// draws it under a row lock and takes each slice as the difference of two running totals
+/// ([`Money::share_of`]), so they add up to the capture and never past it.
+async fn map_settle_slice(
+    tx: &mut PgConnection,
+    scope: &MoneyScope,
+    slice: &Slice<'_>,
+) -> Result<NewEntry> {
+    let total = slice.check()?;
+    let payable = format!("payable:{}", slice.buyer);
+    let seller = format!("seller:{}", slice.seller);
+    ensure(tx, &payable, "liability", total).await?;
+    ensure(tx, &seller, "liability", total).await?;
+    ensure(tx, FEES_BUYER, "revenue", total).await?;
+    ensure(tx, FEES_SELLER, "revenue", total).await?;
+    let seller_fee = seller_fee_now(tx, scope, slice.seller, slice.price).await?;
+    Ok(NewEntry::new(
+        SLICE,
+        scope.platform_entity.clone(),
+        vec![
+            Posting::debit(&payable, total),
+            Posting::credit(&seller, slice.price.checked_sub(seller_fee)?)?,
+            Posting::credit(FEES_BUYER, slice.buyer_fee)?,
+            Posting::credit(FEES_SELLER, seller_fee)?,
+        ],
+    )
+    .with_reference(slice.reference()))
+}
+
+/// Takes part of a slice back from its seller (spec 039 FR-015).
+///
+/// The slice is read from the ledger, under the reference [`map_settle_slice`] gave it, so the two
+/// parties and the ceiling are what was booked and not what the command says. The seller fee returns
+/// in the proportion of the price that returns, over a running total and rounded up: whole when the
+/// whole slice is back, in however many steps, and never more than it was.
+async fn map_reverse_slice(
+    tx: &mut PgConnection,
+    plugin: PluginId,
+    scope: &MoneyScope,
+    back: &Slice<'_>,
+    slice_key: &str,
+    reversed_before: Money,
+) -> Result<NewEntry> {
+    let total = back.check()?;
+    let reference = format!("{plugin}:{}:{slice_key}", back.capture_id);
+    let booked = ever_now_ledger::booked_entry(tx, SLICE, &reference)
+        .await?
+        .ok_or_else(|| {
+            EverNowError::money(format!(
+                "no slice is booked as `{reference}`, so there is none to take back"
+            ))
+        })?;
+    let payable = format!("payable:{}", back.buyer);
+    let seller = format!("seller:{}", back.seller);
+    let credited = |account: &str| -> Result<Money> {
+        let leg = booked
+            .postings
+            .iter()
+            .find(|leg| leg.account == account)
+            .ok_or_else(|| {
+                EverNowError::money(format!(
+                    "the slice booked as `{reference}` names no `{account}`; it is not taken back"
+                ))
+            })?;
+        Money::zero(leg.amount.currency()).checked_sub(leg.amount)
+    };
+    credited(&payable)?;
+    let seller_fee = credited(FEES_SELLER)?;
+    let price = credited(&seller)?.checked_add(seller_fee)?;
+    let reversed_after = reversed_before.checked_add(back.price)?;
+    if reversed_before.minor() < 0
+        || reversed_after.checked_gt(price)?
+        || back.buyer_fee.checked_gt(credited(FEES_BUYER)?)?
+    {
+        return Err(EverNowError::money(format!(
+            "the slice booked as `{reference}` was {price}; {reversed_after} of it cannot be taken \
+             back"
+        )));
+    }
+    let fee_back = if price.is_zero() {
+        seller_fee
+    } else {
+        seller_fee
+            .share_of_rounded_up(reversed_after.minor(), price.minor())?
+            .checked_sub(seller_fee.share_of_rounded_up(reversed_before.minor(), price.minor())?)?
+    };
+    ensure(tx, &payable, "liability", total).await?;
+    ensure(tx, &seller, "liability", total).await?;
+    Ok(NewEntry::new(
+        SLICE_REVERSED,
+        scope.platform_entity.clone(),
+        vec![
+            Posting::credit(&payable, total)?,
+            Posting::debit(&seller, back.price.checked_sub(fee_back)?),
+            Posting::debit(FEES_BUYER, back.buyer_fee),
+            Posting::debit(FEES_SELLER, fee_back),
+        ],
+    )
+    .with_reference(back.reference()))
 }
 
 /// A captured PLATFORM charge becomes Ever Now's revenue in one entry (D93: the Account Activation
@@ -1058,6 +1288,110 @@ async fn map_settle_platform(
         ],
     )
     .with_reference(format!("{capture_id}:{idempotency_key}")))
+}
+
+/// The entry of a charge owed whole to its payee, and the one that undoes it. In neither
+/// `ever_now_ledger::EARNED_ENTRY_KINDS` nor any fee: a trial's fee is not a price of time, so it
+/// counts toward no month, no badge and no board (spec 040 FR-013).
+const PASS_THROUGH: &str = "money.settled_pass_through";
+const PASS_THROUGH_REVERSED: &str = "money.settle_pass_through_reversed";
+
+/// A fee-free settlement: what it allocates, between whom, and under which key.
+struct PassThrough<'a> {
+    capture_id: &'a str,
+    buyer: &'a str,
+    seller: &'a str,
+    amount: Money,
+    idempotency_key: &'a str,
+}
+
+/// A captured charge becomes its payee's in one entry, whole (spec 040 FR-012, D124).
+///
+/// Every other sale pays two fees, so leaving them out is an exemption and this is where it is
+/// granted: by the purpose, against the list in `ever_now_core`, and never because a plugin asked. A
+/// plugin that could name its own purpose could sell time with no fee on it.
+async fn map_settle_pass_through(
+    tx: &mut PgConnection,
+    scope: &MoneyScope,
+    settled: &PassThrough<'_>,
+    purpose: &str,
+) -> Result<NewEntry> {
+    if !ever_now_core::PASS_THROUGH_PURPOSES.contains(&purpose) {
+        return Err(EverNowError::money(format!(
+            "a charge is settled without a fee only for {}; `{purpose}` is not one of them",
+            ever_now_core::PASS_THROUGH_PURPOSES.join(", ")
+        )));
+    }
+    if !settled.amount.is_positive() {
+        return Err(EverNowError::money(format!(
+            "a fee-free settlement of {} settles nothing",
+            settled.amount
+        )));
+    }
+    let payable = format!("payable:{}", settled.buyer);
+    let seller = format!("seller:{}", settled.seller);
+    ensure(tx, &payable, "liability", settled.amount).await?;
+    ensure(tx, &seller, "liability", settled.amount).await?;
+    Ok(NewEntry::new(
+        PASS_THROUGH,
+        scope.platform_entity.clone(),
+        vec![
+            Posting::debit(&payable, settled.amount),
+            Posting::credit(&seller, settled.amount)?,
+        ],
+    )
+    .with_reference(format!(
+        "{}:{}",
+        settled.capture_id, settled.idempotency_key
+    )))
+}
+
+/// Takes a fee-free settlement back from its payee, exactly (spec 040 FR-016).
+///
+/// The entry is found under the reference [`map_settle_pass_through`] gave it, qualified with the
+/// plugin that booked it, and its stored postings are negated, so nothing here is recomputed. The
+/// command's own parties and amount are checked against those postings first: a caller that names
+/// other ones is asking about another settlement, and is refused rather than answered with this one.
+///
+/// Undoing it twice posts once. So does a reversal the rail's refusal already made, because both
+/// write the reference `ever_now_ledger::reverse_entry` derives from the entry they undo.
+async fn reverse_pass_through(
+    tx: &mut PgConnection,
+    plugin: PluginId,
+    scope: &MoneyScope,
+    settled: &PassThrough<'_>,
+) -> Result<(NewEntry, EntryRecord)> {
+    let owner = format!("{plugin}:");
+    let reference = format!("{owner}{}:{}", settled.capture_id, settled.idempotency_key);
+    let booked = ever_now_ledger::booked_entry(tx, PASS_THROUGH, &reference)
+        .await?
+        .ok_or_else(|| {
+            EverNowError::money(format!(
+                "no fee-free settlement is booked as `{reference}`, so there is none to undo"
+            ))
+        })?;
+    let expected = [
+        Posting::debit(format!("payable:{}", settled.buyer), settled.amount),
+        Posting::credit(format!("seller:{}", settled.seller), settled.amount)?,
+    ];
+    if booked.postings != expected {
+        return Err(EverNowError::money(format!(
+            "the settlement booked as `{reference}` moved another amount or names other parties; \
+             it is not undone"
+        )));
+    }
+    let record =
+        ever_now_ledger::reverse_entry(tx, booked.id, PASS_THROUGH, &owner, PASS_THROUGH_REVERSED)
+            .await?;
+    let entry = NewEntry::new(
+        PASS_THROUGH_REVERSED,
+        scope.platform_entity.clone(),
+        vec![
+            Posting::credit(&expected[0].account, settled.amount)?,
+            Posting::debit(&expected[1].account, settled.amount),
+        ],
+    );
+    Ok((entry, record))
 }
 
 /// A refund **committed** — the rail has accepted it, but it has not landed yet.

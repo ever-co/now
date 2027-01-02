@@ -14,6 +14,8 @@ use ever_now_plugin_auction::engine::{
     self, AuctionPolicy, BidOutcome, BidRequest, Lane as EngineLane, SoftClose,
 };
 use ever_now_plugin_auction::fixed::{Offer, PricedOffer};
+use ever_now_plugin_auction::pool::{self, Settlement};
+use ever_now_plugin_auction::service::{SellerFacts, sold_pool};
 use ever_now_plugin_auction::store as auction_store;
 use ever_now_plugin_ranks::{ClaimRequest, RankPolicy, day_of, standing_today};
 use sqlx::PgConnection;
@@ -49,6 +51,9 @@ pub struct Quote {
     pub lane: Lane,
     /// The block a bid buys, for the disclosures.
     pub block: Option<Duration>,
+    /// For how many days from its start a trial's hours can be used, when they are used over time; for
+    /// the disclosures.
+    pub valid_days: Option<i16>,
     /// What the next legal bid would be, for the sheet.
     pub minimum_next_bid: Option<Money>,
 }
@@ -140,6 +145,7 @@ pub async fn quote_bid(
         charged,
         lane,
         block: Some(block),
+        valid_days: None,
         minimum_next_bid: Some(policy.minimum_to_displace(amount)?),
     }))
 }
@@ -148,8 +154,8 @@ pub async fn quote_bid(
 /// `buyer_volume_minor` this calendar month (spec 037 FR-009–FR-011; D115).
 ///
 /// The price is the seller's, read from the listing as it stands; the buyer fee is priced here from
-/// the buyer's month and rounded up (D72 2.6); the start is the earliest of the seller's
-/// `concurrency` lanes (FR-016). The whole quote is run through the REAL decision
+/// the buyer's month and rounded up (D72 2.6); the start is the earliest of the seller's lanes
+/// (FR-016). The whole quote is run through the REAL decision
 /// (`engine::decide_purchase`) with the fee frozen, so the charge shown is the charge the booking
 /// will make — and it comes back as the JSON the checkout row freezes beside the [`Quote`].
 ///
@@ -162,7 +168,7 @@ pub async fn quote_purchase(
     buyer_volume_minor: i64,
     now: OffsetDateTime,
     policy: &AuctionPolicy,
-    concurrency: i32,
+    facts: SellerFacts<'_>,
 ) -> Result<std::result::Result<(Quote, serde_json::Value), QuoteRefusal>> {
     let Some(listing) = auction_store::read_listing(conn, seller).await? else {
         return Ok(Err(QuoteRefusal::NotFound(format!(
@@ -177,7 +183,7 @@ pub async fn quote_purchase(
         conn,
         &listing,
         now,
-        concurrency,
+        facts.concurrency,
         None,
         false,
     )
@@ -185,6 +191,10 @@ pub async fn quote_purchase(
     {
         Ok(start) => start,
         Err(no_start) => return Ok(Err(QuoteRefusal::Rejected(no_start.to_owned()))),
+    };
+    let pool = match sold_pool(listing.settlement, facts.workspace) {
+        Ok(pool) => pool.map(|(terms, _)| terms),
+        Err(reason) => return Ok(Err(QuoteRefusal::Rejected(reason.to_owned()))),
     };
     let fee = policy.buyer_fee.fee(priced.price, buyer_volume_minor)?;
     let decision = engine::decide_purchase(
@@ -195,6 +205,7 @@ pub async fn quote_purchase(
             start: start.start,
             operator_start: start.window.is_some(),
             billing_mode: listing.pricing.billing_mode,
+            pool,
         },
         &engine::PurchaseRequest {
             buyer: "quote".to_owned(),
@@ -219,6 +230,7 @@ pub async fn quote_purchase(
         charged,
         start.start,
         listing.pricing.billing_mode,
+        listing.settlement,
     );
     Ok(Ok((
         Quote {
@@ -228,6 +240,7 @@ pub async fn quote_purchase(
             charged,
             lane,
             block: Some(priced.length),
+            valid_days: None,
             minimum_next_bid: None,
         },
         frozen,
@@ -236,7 +249,8 @@ pub async fn quote_purchase(
 
 /// A purchase's quote as the checkout row freezes it and every surface reads it (FR-011): list
 /// price, hours or block, discount, price, buyer fee, total, currency and the start shown — with
-/// D89's line (FR-014) and the billing badge (FR-021). The price is the row's `amount_minor`, the fee
+/// D89's line (FR-014), or a pool's own with its last day (spec 039), and the billing badge (FR-021).
+/// The price is the row's `amount_minor`, the fee
 /// its `fee_minor`, the total its `charged_minor`; this is the rest of what the buyer was shown.
 #[must_use]
 pub fn purchase_quote_json(
@@ -245,7 +259,15 @@ pub fn purchase_quote_json(
     charged: Money,
     starts_at: OffsetDateTime,
     billing_mode: Option<ever_now_plugin_auction::fixed::BillingMode>,
+    settlement: Settlement,
 ) -> serde_json::Value {
+    let what_you_bought = match settlement {
+        Settlement::Block => ever_now_plugin_auction::fixed::BLOCK_IS_WHAT_YOU_BOUGHT.to_owned(),
+        Settlement::Pool { validity_days } => {
+            pool::unused_hours_line(starts_at + Duration::days(i64::from(validity_days)))
+        }
+    };
+    let is_pool = settlement != Settlement::Block;
     serde_json::json!({
         "offer": offer.offer.token(),
         "list_price_minor": offer.list_price.minor(),
@@ -259,10 +281,11 @@ pub fn purchase_quote_json(
         "starts_at": starts_at
             .format(&time::format_description::well_known::Rfc3339)
             .unwrap_or_default(),
-        "settlement": "block",
-        "block_is_what_you_bought": ever_now_plugin_auction::fixed::BLOCK_IS_WHAT_YOU_BOUGHT,
-        // The sentence for THIS purchase's settlement, which the line above freezes as block.
-        "billing": ever_now_plugin_auction::fixed::billing_json(billing_mode, false),
+        "settlement": settlement.token(),
+        "pool_validity_days": settlement.validity_days(),
+        "block_is_what_you_bought": what_you_bought,
+        // The sentence for THIS purchase's settlement, which the lines above freeze.
+        "billing": ever_now_plugin_auction::fixed::billing_json(billing_mode, is_pool),
     })
 }
 
@@ -297,6 +320,14 @@ pub fn frozen_purchase(
             "a purchase checkout's quote disagrees with the amounts its row charges",
         ));
     }
+    // A quote frozen before pools existed names a block, which has no validity.
+    let days = quote["pool_validity_days"]
+        .as_i64()
+        .and_then(|days| i32::try_from(days).ok());
+    let settlement = quote["settlement"]
+        .as_str()
+        .and_then(|token| pool::parse_settlement(token, days).ok())
+        .ok_or_else(unreadable)?;
     Ok(ever_now_plugin_auction::service::FrozenQuote {
         offer: PricedOffer {
             offer,
@@ -310,6 +341,7 @@ pub fn frozen_purchase(
             price,
         },
         buyer_fee: fee,
+        settlement,
     })
 }
 
@@ -364,6 +396,7 @@ pub async fn quote_claim(
         charged: request.amount,
         lane: Lane::Capture,
         block: None,
+        valid_days: None,
         minimum_next_bid: None,
     }))
 }
@@ -389,6 +422,7 @@ pub fn quote_activation(
         charged: price,
         lane: Lane::Capture,
         block: None,
+        valid_days: None,
         minimum_next_bid: None,
     })
 }
@@ -400,7 +434,7 @@ mod tests {
     use ever_now_plugin_auction::fixed::{BillingMode, Offer, PricedOffer};
     use time::{Duration, OffsetDateTime};
 
-    use super::purchase_quote_json;
+    use super::{Settlement, frozen_purchase, purchase_quote_json};
 
     fn ten_hours() -> PricedOffer {
         PricedOffer {
@@ -426,6 +460,7 @@ mod tests {
             charged,
             start,
             Some(BillingMode::TeamRate),
+            Settlement::Block,
         );
         assert_eq!(billed["billing"]["mode"], "team_rate");
         assert_eq!(billed["billing"]["badge"], "Billed as a team");
@@ -433,7 +468,32 @@ mod tests {
             billed["billing"]["sentence"],
             "One team rate per hour of the team's time you book."
         );
-        let plain = purchase_quote_json(&ten_hours(), fee, charged, start, None);
+        let plain = purchase_quote_json(&ten_hours(), fee, charged, start, None, Settlement::Block);
         assert!(plain["billing"].is_null(), "{plain}");
+    }
+
+    /// What the buyer was shown is what is booked: a pool's quote says when the hours expire and who
+    /// is paid for them, and reads back as the pool it was. The control: a block reads back a block.
+    #[test]
+    fn a_pools_quote_names_its_last_day_and_reads_back() {
+        let fee = Money::from_minor(1_305, Currency::Usd);
+        let charged = Money::from_minor(27_405, Currency::Usd);
+        let start = time::macros::datetime!(2027-01-04 09:00 UTC);
+        let price = ten_hours().price;
+        let sold = Settlement::Pool { validity_days: 90 };
+        let quote = purchase_quote_json(&ten_hours(), fee, charged, start, None, sold);
+        assert_eq!(quote["settlement"], "pool");
+        assert_eq!(
+            quote["block_is_what_you_bought"],
+            "Unused hours of your first block are refundable within 30 days. Unused hours expire on \
+             2027-04-04 and are paid to the seller."
+        );
+        let read = frozen_purchase(Some(&quote), price, fee).unwrap();
+        assert_eq!(read.settlement, sold);
+
+        let block = Settlement::Block;
+        let quote = purchase_quote_json(&ten_hours(), fee, charged, start, None, block);
+        let read = frozen_purchase(Some(&quote), price, fee).unwrap();
+        assert_eq!(read.settlement, block);
     }
 }

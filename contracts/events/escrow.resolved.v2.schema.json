@@ -28,6 +28,10 @@
     "charged_minor": {
       "$ref": "#/$defs/minor"
     },
+    "refunded_minor": {
+      "$ref": "#/$defs/minor",
+      "description": "On an upheld dispute, what of the charge goes back: all of it for a block; for hours paid out as they are used, what had not been sent to the seller. Absent from bodies written before it existed, where it is the whole charge."
+    },
     "currency": {
       "$ref": "#/$defs/currency"
     },
@@ -48,6 +52,15 @@
       "type": "string",
       "minLength": 1,
       "description": "The sold slot's id (p_auction.slot.id). Private: it joins to the buyer."
+    },
+    "pool_minutes": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "How many minutes were bought, when they can be used over weeks (spec 039): `slot_window` is then the time they can be used in. Absent for a block."
+    },
+    "slot_window": {
+      "$ref": "#/$defs/window",
+      "description": "The sold block. Added within version 2, so a body written before it has none."
     }
   },
   "$defs": {
@@ -71,6 +84,23 @@
       "type": "string",
       "minLength": 1,
       "description": "A seller's public handle."
+    },
+    "datetime": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "window": {
+      "type": "object",
+      "description": "A purchased block: when it starts and when it ends.",
+      "required": ["start", "end"],
+      "properties": {
+        "start": {
+          "$ref": "#/$defs/datetime"
+        },
+        "end": {
+          "$ref": "#/$defs/datetime"
+        }
+      }
     }
   }
 }

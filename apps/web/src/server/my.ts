@@ -28,8 +28,10 @@ import { weightNotice } from "~/dashboard/feedback";
 import type { MemberBody } from "~/dashboard/members";
 import type { EverOpsLink, OperatedBody } from "~/dashboard/operated";
 import type { PanelCursors, PanelPage } from "~/dashboard/panels";
+import type { BoughtHours } from "~/pools/hours";
 import type { OwnedTeamMember } from "~/profile/members";
 import type { OperatedBy, TrackRecordEntry } from "~/profile/operated";
+import type { TrialOffer } from "~/trials/application";
 
 import type { AnyMarket } from "./market";
 // `silentFailure` is not imported here: every site that needs it goes through `refusalText`,
@@ -64,7 +66,11 @@ export type Account = {
  * it). Known gaps, noted rather than papered over: the auction-mode view has no `block_nanos`,
  * and no mode echoes `lead_minutes` back — the edit form states both defaults at the use site.
  */
-export type ListingView = AnyMarket & { readonly escrow: boolean };
+export type ListingView = AnyMarket & {
+  readonly escrow: boolean;
+  /** The trial they offer (spec 040); absent when they offer none. */
+  readonly trial?: TrialOffer;
+};
 
 /**
  * The buyer's contact details, as their SELLER may see them — and only after settlement (D86).
@@ -206,7 +212,23 @@ export type SlotSummary = {
    * endpoint that may carry a bearer token cannot ride an unauthenticated read.
    */
   readonly seller_access?: PurchaseSellerAccess | null;
+  /**
+   * What opens this PURCHASE's receipt. `null` when it was not paid for at the checkout, and absent
+   * on a sale row: the receipt is the buyer's.
+   */
+  readonly receipt?: ReceiptAccess | null;
+  /** The application a trial was sold for (spec 040); `null` on every other booking. */
+  readonly trial_application_id?: string | null;
 };
+
+/** The two halves of a receipt's address. */
+export type ReceiptAccess = {
+  readonly id: string;
+  readonly token: string;
+};
+
+/** A slot on its buyer's list, with the hours of a purchase that is used over weeks (spec 039). */
+export type PurchaseSummary = SlotSummary & { readonly pool?: BoughtHours | null };
 
 /**
  * One of the signed-in account's own bids — the dashboard's bids panel (`BidSummary` in
@@ -483,7 +505,9 @@ export type Overview = {
     readonly purchases: PanelPage;
     readonly bids: PanelPage;
   };
-  readonly purchases: readonly SlotSummary[];
+  readonly purchases: readonly PurchaseSummary[];
+  /** Trials that wait on this account: requests to answer, and approved ones to pay for (spec 040). */
+  readonly trials?: { readonly to_decide: number; readonly to_pay: number };
   /**
    * The account's own bids. Not nullable: bidding needs no handle, so this panel exists for
    * every signed-in account from its first bid — unlike `sales`, which is a seller surface.
@@ -543,9 +567,14 @@ export type Wallet = {
    * settlement later unwound, and never raised by a payout the rail sent back.
    */
   readonly earned_minor: number;
+  /**
+   * The fees of paid trials, less any given back. The seller's in full, and apart from
+   * `earned_minor` because a trial's fee is not a price of time.
+   */
+  readonly trial_fees_minor: number;
   /** Lifetime debits — what has left toward them. */
   readonly paid_out_minor: number;
-  /** `earned_minor - paid_out_minor`. */
+  /** `earned_minor + trial_fees_minor - paid_out_minor`. */
   readonly balance_minor: number;
   /** The part of the balance still inside the guard window. */
   readonly held_minor: number;
@@ -670,6 +699,9 @@ export type ListingBody = {
   readonly currency: string;
   readonly lead_minutes: number;
   readonly escrow: boolean;
+  /** Sent together or not at all: a body without them keeps the trial as it is (spec 040 FR-001). */
+  readonly trial_offered?: boolean;
+  readonly trial_hours?: number;
 };
 
 /**
@@ -689,9 +721,9 @@ export async function setPaused(handle: string, paused: boolean): Promise<Action
  * POST `/v1/slots/{id}/feedback` — one side of a block's review pair (D5, D50).
  *
  * No party field crosses from here, unlike `confirmSlot` below. The API pins the author to the
- * SESSION on this lane always — `crate::auth::session_only` — because `GET /v1/slots/{id}` names
- * both parties without a credential, so a body-supplied reviewer would let anyone who can read a
- * slot review as its buyer, on the one surface whose entire point is that reviews are attributable.
+ * SESSION on this lane always — `crate::auth::session_only` — because an account id is not a secret,
+ * so a body-supplied reviewer would let anyone who has seen the buyer's review in their name, on the
+ * one surface whose entire point is that reviews are attributable.
  *
  * An empty comment is sent as an empty string rather than omitted: a rating with no words is a
  * complete review under D5, and the API skips the moderation screen for it rather than filing zero
@@ -1175,6 +1207,10 @@ export type ApiKeyRow = {
   readonly created_at: string | null;
   readonly last_used_at: string | null;
   readonly revoked_at: string | null;
+  /** What it spent inside the cap's rolling window. Absent from an API older than this page. */
+  readonly spent_minor?: number;
+  /** What it spent since it was issued. */
+  readonly spent_total_minor?: number;
 };
 
 /** What `GET /v1/my/keys` answers: the list, the prefix a key carries, and the cap's window. */

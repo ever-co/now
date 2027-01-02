@@ -241,7 +241,7 @@ test("the worked fee example is arithmetically true and agrees with /about", asy
   expect(docs, "/docs/how-it-works and /about state different fee examples").toEqual(about);
 });
 
-test("/docs/mcp publishes the six read tools and promises no write tool", async ({ request }) => {
+test("/docs/mcp publishes the seven read tools and promises no write tool", async ({ request }) => {
   const html = await (await request.get(`${E2E_WEB}/docs/mcp`)).text();
   const text = textOf(serverBody(html));
 
@@ -267,6 +267,7 @@ test("/docs/mcp publishes the six read tools and promises no write tool", async 
     "get_current_auction",
     "get_platform_stats",
     "get_share_kit",
+    "get_sellers",
   ]) {
     expect(text, `/docs/mcp does not name ${tool}`).toContain(tool);
   }

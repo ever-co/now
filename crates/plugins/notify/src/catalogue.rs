@@ -149,6 +149,21 @@ pub const CATALOGUE: &[Entry] = &[
         role: Role::Seller,
         mentions_money: true,
     },
+    // N11 — the block will not happen: the buyer cancelled it before it started, or its payment was
+    // declined. Both parties. The seller is the one holding the hour free, and a buyer whose
+    // payment was declined hears of it nowhere else: no refund is booked, so N8 never fires.
+    Entry {
+        id: "N11",
+        event_type: "time.slot_cancelled",
+        role: Role::Buyer,
+        mentions_money: true,
+    },
+    Entry {
+        id: "N11",
+        event_type: "time.slot_cancelled",
+        role: Role::Seller,
+        mentions_money: true,
+    },
     // N9 — the settlement window's contact exchange (D86), one entry per side.
     Entry {
         id: "N9",
@@ -216,6 +231,26 @@ pub const CATALOGUE: &[Entry] = &[
         id: "RELAY",
         event_type: "slot.relay_message",
         role: Role::Seller,
+        mentions_money: false,
+    },
+    // Trial applications (spec 040). Each has a deadline its reader would otherwise find out about
+    // only by opening the dashboard in time: the seller's to answer, the applicant's to pay.
+    Entry {
+        id: "TRIAL",
+        event_type: "trial.applied",
+        role: Role::Seller,
+        mentions_money: false,
+    },
+    Entry {
+        id: "TRIAL",
+        event_type: "trial.approved",
+        role: Role::Buyer,
+        mentions_money: true,
+    },
+    Entry {
+        id: "TRIAL",
+        event_type: "trial.declined",
+        role: Role::Buyer,
         mentions_money: false,
     },
     // The Gauzy connector (spec 041 FR-011). Not an N-row either: a seller's own integration

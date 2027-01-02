@@ -12,7 +12,7 @@ import "./docs.css";
  * `/docs/mcp` — what an agent can actually use, and an honest line around the half of MCP that
  * is built.
  *
- * **The READ half of the MCP server exists** (`crates/api/src/mcp.rs`, `POST /mcp`): six tools,
+ * **The READ half of the MCP server exists** (`crates/api/src/mcp.rs`, `POST /mcp`): seven tools,
  * each a thin adapter that calls the very REST handler its HTTP route calls, so the two surfaces
  * cannot answer one question two ways. **The write half does not**, and this page has to keep
  * saying so — bids, rank claims and listing changes need an operator-issued credential carrying a
@@ -26,7 +26,7 @@ import "./docs.css";
  *
  * This page does not open "there is no MCP server yet": there is one. The failure mode such a
  * sentence guards against still applies, in another shape: what must never appear here is a tool this server does not serve. The catalogue below is
- * pinned by `mcp::tests::the_catalogue_is_exactly_the_six_read_tools` on the Rust side, so the
+ * pinned by `mcp::tests::the_catalogue_is_exactly_the_seven_read_tools` on the Rust side, so the
  * two lists cannot drift apart silently — and the e2e asserts this page names no WRITE tool, which
  * is the promise that would actually cost a reader money.
  *
@@ -53,7 +53,7 @@ export default function McpDocsPage() {
       <Unfurl />
       <Meta
         name="description"
-        content="Ever Now's MCP server reads the market: six tools over POST /mcp, no credential, no write. Plus the markdown projection of any seller's page, /llms.txt, and the HTTP API."
+        content="Ever Now's MCP server reads the market: seven tools over POST /mcp, no credential, no write. Plus the markdown projection of any seller's page, /llms.txt, and the HTTP API."
       />
       <Link rel="canonical" href={siteUrl("/docs/mcp")} />
 
@@ -62,11 +62,11 @@ export default function McpDocsPage() {
       <p>
         <strong>The MCP server reads the market. It cannot spend your money.</strong> Point a client
         at <code>POST /mcp</code> on the same origin as the HTTP API (Streamable HTTP, JSON-RPC, no
-        credential) and you get six tools: <code>get_profile</code>, <code>get_tag_ranking</code>,{" "}
-        <code>search_tags</code>, <code>get_current_auction</code>, <code>get_platform_stats</code>{" "}
-        and <code>get_share_kit</code>. Each is a thin adapter over a public REST route and calls
-        the same handler that route calls, so an agent and a browser asking the same question are
-        told the same thing.
+        credential) and you get seven tools: <code>get_profile</code>, <code>get_tag_ranking</code>,{" "}
+        <code>search_tags</code>, <code>get_current_auction</code>, <code>get_platform_stats</code>,{" "}
+        <code>get_share_kit</code> and <code>get_sellers</code>. Each is a thin adapter over a
+        public REST route and calls the same handler that route calls, so an agent and a browser
+        asking the same question are told the same thing.
       </p>
 
       <p>
@@ -171,7 +171,7 @@ export default function McpDocsPage() {
         Every write will carry an idempotency key, and every amount carries its currency alongside
         its minor units, the same as today.
       </p>
-      <p>The six tools:</p>
+      <p>The seven tools:</p>
       <ul>
         <li>
           <code>get_profile</code> returns one seller's public card: their declared kind, name, bio,
@@ -200,6 +200,12 @@ export default function McpDocsPage() {
           <code>get_share_kit</code> returns every way to pass one seller's page on: the link,
           network intents, a QR, the badge snippet, the poster and, where a sale settled, the moment
           card. It is the same value the share panel on that seller's page renders.
+        </li>
+        <li>
+          <code>get_sellers</code> lists everyone for hire, as <a href="/hire">/hire</a> does: the
+          sellers selling now, then the paused ones, each by handle. Pass <code>kind</code> for
+          people, agents or teams only, and its <code>next</code> value as <code>after</code> to
+          read on.
         </li>
       </ul>
       <p>

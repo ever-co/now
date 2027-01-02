@@ -110,6 +110,16 @@ pub fn version(listing: &ListingRow) -> String {
             let _ = write!(canonical, "|{}:{}", offer.hours, offer.discount_bps);
         }
     }
+    // And for a trial (spec 040).
+    if let Some(hours) = listing.trial_hours {
+        use core::fmt::Write as _;
+        let _ = write!(canonical, "|trial:{hours}");
+    }
+    // And for hours paid out as they are used (spec 039).
+    if let Some(days) = listing.settlement.validity_days() {
+        use core::fmt::Write as _;
+        let _ = write!(canonical, "|pool:{days}");
+    }
     let digest = Sha256::digest(canonical.as_bytes());
     digest
         .iter()
@@ -124,7 +134,8 @@ pub fn version(listing: &ListingRow) -> String {
 /// The listing as `listing.updated` carries it: the terms in the public profile's units
 /// (durations in nanoseconds, as decimal strings — time is the only unit, D31), the pending reset,
 /// the start rule, and how it is sold (spec 037: the mode, the hourly list price, the hour-block
-/// offers and the billing mode; an auction listing carries `auction`, nulls and no offers).
+/// offers and the billing mode; an auction listing carries `auction`, nulls and no offers), and the
+/// trial it offers (spec 040), and how its sales are paid out (spec 039).
 #[must_use]
 pub fn terms(listing: &ListingRow) -> Value {
     json!({
@@ -145,6 +156,10 @@ pub fn terms(listing: &ListingRow) -> Value {
             .map(|o| json!({ "hours": o.hours, "discount_bps": o.discount_bps }))
             .collect::<Vec<_>>(),
         "billing_mode": listing.pricing.billing_mode.map(crate::fixed::BillingMode::token),
+        "trial_offered": listing.trial_hours.is_some(),
+        "trial_hours": listing.trial_hours,
+        "settlement": listing.settlement.token(),
+        "pool_validity_days": listing.settlement.validity_days(),
     })
 }
 
@@ -167,6 +182,10 @@ pub fn differences(before: Option<&ListingRow>, after: &ListingRow) -> Vec<&'sta
         "list_price_minor",
         "offers",
         "billing_mode",
+        "trial_offered",
+        "trial_hours",
+        "settlement",
+        "pool_validity_days",
     ]
     .into_iter()
     .filter(|name| then.as_ref().is_none_or(|then| then[*name] != now[*name]))
@@ -252,6 +271,8 @@ mod tests {
             queue_until: OffsetDateTime::UNIX_EPOCH,
             start_rule: StartRule::Queue,
             pricing: crate::fixed::Pricing::auction(),
+            trial_hours: None,
+            settlement: crate::pool::Settlement::Block,
         }
     }
 
@@ -270,7 +291,42 @@ mod tests {
         assert_eq!(differences(Some(&held), &raised), vec!["floor_minor"]);
         assert_ne!(version(&held), version(&raised));
         // A listing created is every term.
-        assert_eq!(differences(None, &held).len(), 12);
+        assert_eq!(differences(None, &held).len(), 16);
+    }
+
+    #[test]
+    fn a_pool_moves_the_version_and_a_block_listing_keeps_its_own() {
+        let held = listing();
+        let mut pooled = held.clone();
+        pooled.settlement = crate::pool::Settlement::Pool { validity_days: 90 };
+        assert_eq!(
+            differences(Some(&held), &pooled),
+            vec!["settlement", "pool_validity_days"]
+        );
+        assert_ne!(version(&held), version(&pooled));
+        let mut longer = pooled.clone();
+        longer.settlement = crate::pool::Settlement::Pool { validity_days: 120 };
+        assert_eq!(
+            differences(Some(&pooled), &longer),
+            vec!["pool_validity_days"]
+        );
+        assert_ne!(version(&pooled), version(&longer));
+    }
+
+    #[test]
+    fn a_trial_moves_the_version_and_a_listing_that_offers_none_keeps_its_own() {
+        let held = listing();
+        let mut trial = held.clone();
+        trial.trial_hours = Some(4);
+        assert_eq!(
+            differences(Some(&held), &trial),
+            vec!["trial_offered", "trial_hours"]
+        );
+        assert_ne!(version(&held), version(&trial));
+        let mut shorter = trial.clone();
+        shorter.trial_hours = Some(2);
+        assert_eq!(differences(Some(&trial), &shorter), vec!["trial_hours"]);
+        assert_ne!(version(&trial), version(&shorter));
     }
 
     /// Spec 037 on `listing.updated`: a pricing-only edit is a change — it is
