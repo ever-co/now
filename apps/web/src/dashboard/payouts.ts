@@ -76,6 +76,8 @@ export type PayoutDesk = {
   readonly outstanding: readonly string[];
   /** A page on this site where the next step is taken, when it is not on this one. */
   readonly link?: { readonly href: string; readonly label: string };
+  /** The page for somebody who came here for another purpose, and the sentence that says which. */
+  readonly also?: { readonly text: string; readonly href: string; readonly label: string };
 };
 
 /**
@@ -130,7 +132,12 @@ const NO_HANDLE: PayoutDesk = {
   action: null,
   canReceive: false,
   outstanding: [],
-  link: { href: "/sell", label: "Claim a handle" },
+  link: { href: "/dashboard?view=claim", label: "Claim a handle" },
+  also: {
+    text: "Setting up payouts for a workspace? That is done on the workspace's own page.",
+    href: "/dashboard/workspace",
+    label: "Open your workspace",
+  },
 };
 
 /** The desk, for a reader with no live session. The page shows its own way in. */

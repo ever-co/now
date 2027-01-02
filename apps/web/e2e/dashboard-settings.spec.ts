@@ -103,25 +103,20 @@ test("saving lands the seller listed, not auctioned, until a bid opens a round",
   await page.locator("#settings-floor").fill("60");
   await page.locator("#settings-lead").fill("10");
   await page.locator("[data-save-terms]").click();
-  // 🔑 THE POSITIVE SIGNAL FIRST. The ladder re-renders from the server's own matrix, so a checked
-  // 30-minute rung is proof the save round-tripped. It has to be asserted BEFORE the error channel,
-  // because `toHaveCount(0)` passes instantly against a page that has not finished submitting.
-  // With the two the other way round this spec stays green while the form's field name and the
-  // server's `form.get(...)` disagree, and every save answers "pick a block from the ladder" and
-  // writes nothing.
-  await expect(page.locator('[data-rung="30"] input[type=radio]')).toBeChecked();
-  // And now the absence means something: the page finished, and `data-terms-error` — its own
+  // 🔑 THE POSITIVE SIGNAL FIRST, and only the SERVER can give it: the clicked rung is ticked before
+  // the save has left the page, so a ticked rung proves nothing. The public market endpoint is the
+  // reader, not the settings payload: a page that echoed its own form back would look saved and have
+  // written nothing.
+  await expect
+    .poll(async () => (await getMarket(handle)).block_nanos)
+    .toBe(30 * 60 * 1_000_000_000);
+  expect((await getMarket(handle)).floor_minor).toBe(6_000);
+  // Now the absence means something: the save arrived, and `data-terms-error` — the page's own
   // failure channel — is empty.
   await expect(page.locator("[data-terms-error]")).toHaveCount(0);
+  await expect(page.locator('[data-rung="30"] input[type=radio]')).toBeChecked();
   await expect(page.locator("#settings-floor")).toHaveValue("60");
   await expect(page.locator("#settings-lead")).toHaveValue("10");
-
-  // And the SERVER has the seller's new terms, which is what "saved" has to mean. The public
-  // market endpoint is the reader, not the settings payload the page just rendered: a page that
-  // echoed its own form back would satisfy the assertions above and have written nothing.
-  const saved = await getMarket(handle);
-  expect(saved.block_nanos).toBe(30 * 60 * 1_000_000_000);
-  expect(saved.floor_minor).toBe(6_000);
 
   const state = page.locator("[data-sale-state]");
   await expect(state).toHaveAttribute("data-sale-state", "listed_not_auctioned");

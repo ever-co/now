@@ -5,9 +5,9 @@
  * # The defect this spec exists to catch, and why nothing caught it before
  *
  * `crates/checkout/src/payouts.rs` mints the rail's return links as
- * `{web_url}/dashboard/payouts?return=1` and `?refresh=1`. Without such a route,
- * a seller who finished Stripe's hosted onboarding — the last step of getting paid — was
- * returned to the site's 404 page. And nothing in the product linked to the route either, so
+ * `{web_url}/dashboard/payouts?return=1` and `?refresh=1` for a seller who started here. Without
+ * such a route, a seller who finished Stripe's hosted onboarding — the last step of getting paid —
+ * was returned to the site's 404 page. And nothing in the product linked to the route either, so
  * nobody could start in the first place: `GET /v1/my/payouts` and `POST /v1/my/payouts/onboard`
  * were mounted, working, and reachable only by an agent reading `/docs/api`.
  *
@@ -85,6 +85,25 @@ test("the rail's two return URLs each say what happened", async ({ page, context
   expect(plain?.status()).toBe(200);
   await expect(page.getByTestId("payouts-returned")).toHaveCount(0);
   await expect(page.getByTestId("payouts-refresh")).toHaveCount(0);
+});
+
+test("an account with no handle is led to the form that claims one, or to its workspace", async ({
+  page,
+  context,
+}) => {
+  const token = await apiSession(`${uniqueHandle("pay-nohandle")}@example.test`);
+  await context.addCookies([{ name: "ever_now_session", value: token, url: E2E_WEB }]);
+
+  await page.goto(`${E2E_WEB}/dashboard/payouts`);
+  await expect(page.getByTestId("payouts-headline")).toHaveText("Claim your handle first");
+  await page.getByTestId("payouts-link").click();
+  await expect(page.locator("[data-dash-claim] h2")).toHaveText("Claim your handle");
+  await expect(page.getByLabel("Handle", { exact: true })).toBeVisible();
+
+  // The owner of a workspace is paid through it, and needs no handle.
+  await page.goto(`${E2E_WEB}/dashboard/payouts`);
+  await page.getByTestId("payouts-also").getByRole("link").click();
+  await expect(page).toHaveURL(/\/dashboard\/workspace$/);
 });
 
 test("a signed-out reader gets 401 and a way in, not a payouts page", async ({ page }) => {

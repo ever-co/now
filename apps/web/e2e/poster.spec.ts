@@ -84,7 +84,10 @@ test("a name nobody holds has no poster", async () => {
   const free = uniqueHandle("e2e-post-free");
   const response = await fetch(`${WEB}/poster/${free}`, { headers: { accept: "text/html" } });
   expect(response.status, "a poster was minted for a name nobody holds").toBe(404);
-  expect(await response.text()).toContain("Nobody sells under");
+  const html = await response.text();
+  expect(html).toContain("Nobody sells under");
+  // The form that claims a handle, and not the page that explains selling and claims a rank.
+  expect(html).toMatch(/<a [^>]*href="\/dashboard\?view=claim"[^>]*>Claim the handle<\/a>/);
 });
 
 test("the print stylesheet hides the shell and forces black on white", async ({ page }) => {
