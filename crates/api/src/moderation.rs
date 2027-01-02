@@ -267,9 +267,12 @@ async fn decide_inner(
 /// Asks the screen about one submission, **outside any transaction**: its verdict, and what
 /// produced it.
 pub(crate) async fn ask(state: &AppState, submission: &NewSubmission) -> (Verdict, ScreenMeta) {
-    let verdict = screen_or_hold(state.screen.as_deref(), &screen_request(submission)).await;
+    let screened = screen_or_hold(state.screen.as_deref(), &screen_request(submission)).await;
     let meta = ScreenMeta {
-        model: ever_now_plugin_moderation_ai::MODEL.to_owned(),
+        model: screened
+            .model
+            .unwrap_or(ever_now_plugin_moderation_ai::MODEL)
+            .to_owned(),
         provider: None,
         policy_version: state
             .policy_version
@@ -277,7 +280,7 @@ pub(crate) async fn ask(state: &AppState, submission: &NewSubmission) -> (Verdic
             .unwrap_or_else(|| NO_POLICY.to_owned()),
         latency_ms: None,
     };
-    (verdict, meta)
+    (screened.verdict, meta)
 }
 
 fn screen_request(submission: &NewSubmission) -> ScreenRequest {

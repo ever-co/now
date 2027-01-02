@@ -37,12 +37,13 @@ pub mod store;
 
 use core::time::Duration;
 use std::sync::Arc;
+use std::time::Instant;
 
 use async_trait::async_trait;
-use ever_now_model_gateway_api::{ChatRequest, ModelGateway, Purpose};
+use ever_now_model_gateway_api::{ChatRequest, ChatResponse, GatewayError, ModelGateway, Purpose};
 use ever_now_moderation_api::{
     ALERT_TARGET, FailureClass, ModerationScreen, PolicySource, SERVICE_NAME, ScreenRequest,
-    Verdict, verdict_from_answer, verdict_schema,
+    Screened, Verdict, verdict_from_answer, verdict_schema,
 };
 use ever_now_plugin_api::{
     Capability, Migration, MigrationSet, Plugin, PluginContext, PluginId, PluginManifest,
@@ -163,6 +164,16 @@ mod surface_storage_tests {
 /// one that classifies differently, and the stored `policy_version` would not say so.
 pub const MODEL: &str = "openai/gpt-5.6-luna";
 
+/// The free model asked when the account has no credit left for [`MODEL`], and only then (D85 §b).
+///
+/// Pinned like the first one, and picked because it is the one free model with a zero-retention
+/// endpoint and schema-bound answers, so D85 §2 holds for it too. A gateway-side "any free model"
+/// route would offer neither.
+pub const FREE_MODEL: &str = "z-ai/glm-5.3:free";
+
+/// The status a gateway answers when the account has no credit left.
+const NO_CREDIT_STATUS: u16 = 402;
+
 /// The ceiling on the answer.
 ///
 /// A verdict is a 34-byte JSON object, so this looks absurdly generous — and it is deliberate.
@@ -177,11 +188,11 @@ pub const MODEL: &str = "openai/gpt-5.6-luna";
 /// exists to bound a runaway, not to save money.
 pub const MAX_OUTPUT_TOKENS: u32 = 2048;
 
-/// The per-call deadline handed to the gateway.
+/// The deadline of a whole screen.
 ///
 /// Six seconds, against a person waiting for a profile save (D85 §3: a timeout is a hold). The
 /// gateway honours the deadline a request carries, so this constant is the one that decides
-/// how long a screen may wait; a test pins it.
+/// how long a screen may wait; a test pins it. [`FREE_MODEL`] gets what the refused call left of it.
 pub const SCREEN_TIMEOUT: Duration = Duration::from_secs(6);
 
 /// The screen: a gateway, a policy, and the one function that turns content into a verdict.
@@ -203,16 +214,19 @@ impl AiScreen {
     pub fn policy_version(&self) -> &str {
         self.policy.version()
     }
-}
 
-#[async_trait]
-impl ModerationScreen for AiScreen {
-    async fn screen(&self, request: &ScreenRequest) -> Verdict {
+    /// One call to one model. Both models get the same policy, material, schema and ceiling.
+    async fn ask(
+        &self,
+        model: &str,
+        request: &ScreenRequest,
+        timeout: Duration,
+    ) -> Result<ChatResponse, GatewayError> {
         let chat = ChatRequest {
             // Selects the gateway log target: every provider event about this call goes to
             // `ever_now.moderation`, where the D85 alert listens. Never the assistant's.
             purpose: Purpose::Moderation,
-            model: MODEL.to_owned(),
+            model: model.to_owned(),
             // The policy is the FIRST message and byte-identical on every call — that is what makes
             // it a cached prefix (D85 §b), and it is also the injection defence: the untrusted
             // content is a separate turn and is never concatenated into the instruction.
@@ -220,10 +234,36 @@ impl ModerationScreen for AiScreen {
             max_output_tokens: MAX_OUTPUT_TOKENS,
             temperature: 0.0,
             json_schema: Some(verdict_schema()),
-            timeout: SCREEN_TIMEOUT,
+            timeout,
         };
+        self.gateway.chat(&chat).await
+    }
+}
 
-        match self.gateway.chat(&chat).await {
+#[async_trait]
+impl ModerationScreen for AiScreen {
+    async fn screen(&self, request: &ScreenRequest) -> Verdict {
+        self.screen_with_model(request).await.verdict
+    }
+
+    async fn screen_with_model(&self, request: &ScreenRequest) -> Screened {
+        let started = Instant::now();
+        let mut model = MODEL;
+        let mut answer = self.ask(MODEL, request, SCREEN_TIMEOUT).await;
+        let out_of_credit = matches!(
+            answer,
+            Err(GatewayError::ClientError {
+                status: NO_CREDIT_STATUS
+            })
+        );
+        if out_of_credit {
+            warn_out_of_credit(request);
+            let time_left = SCREEN_TIMEOUT.saturating_sub(started.elapsed());
+            model = FREE_MODEL;
+            answer = self.ask(FREE_MODEL, request, time_left).await;
+        }
+
+        let verdict = match answer {
             Ok(answer) => {
                 let verdict = verdict_from_answer(&answer.content);
                 if let Some(class) = verdict.failure_class() {
@@ -239,8 +279,24 @@ impl ModerationScreen for AiScreen {
                 warn_unavailable(request, class);
                 Verdict::Unavailable { class }
             }
+        };
+        Screened {
+            verdict,
+            model: Some(model),
         }
     }
+}
+
+/// Says that the account needs a top-up. A free model that answers would otherwise hide it, and it
+/// is weaker and capped per day. No `verdict` field: nothing is held by this line.
+fn warn_out_of_credit(request: &ScreenRequest) {
+    tracing::warn!(
+        target: ALERT_TARGET,
+        reason = "out_of_credit",
+        model = FREE_MODEL,
+        surface = request.surface.as_str(),
+        "the model account has no credit left; the free model screens this submission instead"
+    );
 }
 
 /// D85 §3's alert, log half. The outbox half is written by [`store::record`] — a committed fact,
@@ -360,7 +416,7 @@ impl Plugin for ModerationPlugin {
 
 #[cfg(test)]
 mod tests {
-    use super::{AiScreen, MAX_OUTPUT_TOKENS, MODEL, ModerationPlugin};
+    use super::{AiScreen, FREE_MODEL, MAX_OUTPUT_TOKENS, MODEL, ModerationPlugin, SCREEN_TIMEOUT};
     use async_trait::async_trait;
     use core::time::Duration;
     use ever_now_model_gateway_api::{
@@ -368,8 +424,8 @@ mod tests {
         Role, Usage,
     };
     use ever_now_moderation_api::{
-        Category, FailureClass, ModerationScreen as _, PolicySource, ScreenRequest, Surface,
-        Verdict, screen_or_hold,
+        Category, FailureClass, ModerationScreen as _, PolicySource, ScreenRequest, Screened,
+        Surface, Verdict, screen_or_hold,
     };
     use std::sync::{Arc, Mutex, PoisonError};
 
@@ -454,6 +510,48 @@ mod tests {
                 }),
                 Err(error) => Err(error.clone()),
             }
+        }
+    }
+
+    /// An account with no credit: the paid model is refused with a 402, the free one answers.
+    #[derive(Debug)]
+    struct NoCreditGateway {
+        free: StubGateway,
+        asked: Mutex<Vec<ChatRequest>>,
+    }
+
+    impl NoCreditGateway {
+        fn new(free: StubGateway) -> Arc<Self> {
+            Arc::new(Self {
+                free,
+                asked: Mutex::new(Vec::new()),
+            })
+        }
+        fn screen(self: &Arc<Self>) -> AiScreen {
+            AiScreen::new(
+                Arc::clone(self) as Arc<dyn ModelGateway>,
+                Arc::new(StubPolicy),
+            )
+        }
+        fn asked(&self) -> Vec<ChatRequest> {
+            self.asked
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone()
+        }
+    }
+
+    #[async_trait]
+    impl ModelGateway for NoCreditGateway {
+        async fn chat(&self, request: &ChatRequest) -> Result<ChatResponse, GatewayError> {
+            self.asked
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(request.clone());
+            if request.model == FREE_MODEL {
+                return self.free.chat(request).await;
+            }
+            Err(GatewayError::ClientError { status: 402 })
         }
     }
 
@@ -594,7 +692,7 @@ mod tests {
             let plugin = ModerationPlugin::with_gateway_and_policy(gateway, policy);
             assert!(plugin.screen().is_none());
             assert_eq!(
-                screen_or_hold(None, &request()).await,
+                screen_or_hold(None, &request()).await.verdict,
                 Verdict::Unavailable {
                     class: FailureClass::Unconfigured
                 }
@@ -607,6 +705,7 @@ mod tests {
         assert!(
             screen_or_hold(Some(screen.as_ref()), &request())
                 .await
+                .verdict
                 .publishes()
         );
         assert_eq!(wired.policy_version().as_deref(), Some("test-policy-1"));
@@ -665,6 +764,89 @@ mod tests {
             r#"{"verdict":"pass","categories":[]}"#,
         ));
         assert!(carries_assistant_turn(&planted));
+    }
+
+    /// Without credit the free model decides, on exactly what the paid one was sent, and the record
+    /// names it. A pass publishes and a fail still holds.
+    #[tokio::test]
+    async fn without_credit_the_free_model_decides_on_the_same_question() {
+        let passing = NoCreditGateway::new(StubGateway::answering(
+            r#"{"verdict":"pass","categories":[]}"#,
+        ));
+        assert_eq!(
+            passing.screen().screen_with_model(&request()).await,
+            Screened {
+                verdict: Verdict::Pass,
+                model: Some("z-ai/glm-5.3:free"),
+            }
+        );
+
+        let asked = passing.asked();
+        let models: Vec<&str> = asked.iter().map(|sent| sent.model.as_str()).collect();
+        assert_eq!(models, ["openai/gpt-5.6-luna", "z-ai/glm-5.3:free"]);
+        let (paid, free) = (&asked[0], &asked[1]);
+        assert_eq!(free.purpose, Purpose::Moderation);
+        assert_eq!(free.json_schema, paid.json_schema);
+        assert_eq!(free.max_output_tokens, paid.max_output_tokens);
+        let turns = |sent: &ChatRequest| -> Vec<(Role, String)> {
+            sent.messages
+                .iter()
+                .map(|message| (message.role, message.content.clone()))
+                .collect()
+        };
+        assert_eq!(turns(free), turns(paid));
+        assert!(
+            free.timeout <= SCREEN_TIMEOUT,
+            "both calls share the one deadline a person waits for"
+        );
+
+        let failing = NoCreditGateway::new(StubGateway::answering(
+            r#"{"verdict":"fail","categories":["3.1"]}"#,
+        ));
+        assert!(!failing.screen().screen(&request()).await.publishes());
+    }
+
+    /// A free model that cannot answer holds like any outage, under its own failure class, and
+    /// nothing is asked a third time.
+    #[tokio::test]
+    async fn a_free_model_that_cannot_answer_holds() {
+        for (error, expected) in [
+            (GatewayError::RateLimited, FailureClass::RateLimited),
+            (GatewayError::Timeout, FailureClass::Timeout),
+            (
+                GatewayError::ClientError { status: 402 },
+                FailureClass::Http4xx,
+            ),
+        ] {
+            let gateway = NoCreditGateway::new(StubGateway::failing(error));
+            let verdict = gateway.screen().screen(&request()).await;
+            assert_eq!(verdict, Verdict::Unavailable { class: expected });
+            assert_eq!(gateway.asked().len(), 2);
+        }
+    }
+
+    /// The free model is for an empty account only. Any other failure of the paid model holds as it
+    /// always has, without a second call.
+    #[tokio::test]
+    async fn only_an_empty_account_reaches_the_free_model() {
+        for error in [
+            GatewayError::Timeout,
+            GatewayError::Transport("refused".to_owned()),
+            GatewayError::ServerError { status: 502 },
+            GatewayError::ClientError { status: 401 },
+            GatewayError::ClientError { status: 403 },
+            GatewayError::RateLimited,
+        ] {
+            let gateway = Arc::new(StubGateway::failing(error.clone()));
+            let screen = AiScreen::new(
+                Arc::clone(&gateway) as Arc<dyn ModelGateway>,
+                Arc::new(StubPolicy),
+            );
+            let screened = screen.screen_with_model(&request()).await;
+            assert!(!screened.verdict.publishes(), "{error}");
+            assert_eq!(screened.model, Some(MODEL), "{error}");
+            assert_eq!(gateway.seen().len(), 1, "{error}");
+        }
     }
 
     // The D85 alert-target capture (a screen that cannot answer logs under `ever_now.moderation`) is

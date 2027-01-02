@@ -424,6 +424,7 @@ submit ──▶ canonicalise (existing: slug / handle rules)
         ├──▶ [outside any transaction]  screen_or_hold(gateway, request)
         │       policy prefix (byte-identical, cached) + the submitted content
         │       fixed model openai/gpt-5.6-luna, data collection denied, 6 s timeout
+        │       no credit left (402): the fixed free model z-ai/glm-5.3:free, in the same 6 s
         │       ▼
         │    Verdict ∈ { Pass, Fail{cats}, Unsure{cats}, Unavailable{class} }
         │
@@ -566,14 +567,15 @@ than as a published number, because D85 §c deliberately softened everything out
 |---|---|---|
 | Endpoint | `POST https://openrouter.ai/api/v1/chat/completions` | |
 | Model | `openai/gpt-5.6-luna`, pinned, **no picker** | D85 §b |
+| Model without credit | `z-ai/glm-5.3:free`, pinned. Asked once, only after the first model is refused with a 402, with the same policy, schema and retention filters, in what is left of the 6 s. The screen row names the model that decided, and every such screen logs `reason = "out_of_credit"` under `ever_now.moderation`. Free calls are limited to 20 a minute and, for the whole account, 1,000 a day; past that, or with a negative balance, the call is refused and the content holds | D131 |
 | Auth | `Authorization: Bearer $OPENROUTER_API_KEY` | read from the environment — never echoed, never committed |
 | Attribution | `HTTP-Referer`, `X-Title` from the environment | OpenRouter's documented attribution headers |
 | Retention | `provider.data_collection = "deny"` + `provider.zdr = true`. **`require_parameters` is NOT sent** — see the live check below | D85 §2 |
 | Timeout | 6 s connect+read; a timeout is `Unavailable{Timeout}` and therefore a hold. The screen sends its `SCREEN_TIMEOUT` (6 s) as `ChatRequest::timeout` and the gateway honours the deadline each request carries, capped at `MAX_REQUEST_TIMEOUT` (120 s, a backstop for the assistant's longer calls) and never spending more than 6 s connecting | D85 §3 |
 | Log target | every gateway event about a screening call is logged under `ever_now.moderation`. The request's `Purpose::Moderation` selects it through a `match` whose arms each carry a constant target, because a `tracing` target is static; assistant calls log under `ever_now.assistant` and never reach the alert. Tests in both plugins capture the events and assert the literal: `crates/plugins/model-openrouter/tests/log_targets.rs` and `crates/plugins/moderation-ai/tests/alert_log_target.rs`. Each is the only test in its binary, because a thread-scoped capture that shares a process with tests reaching the same callsite loses events to a tracing-core interest race (86 failures in 150 runs as a unit test) | D85 §3 — a moved target disarms the alert silently |
-| Post-deploy smoke | after every model-gateway change reaches an environment, run `kubectl exec -n <namespace> deploy/ever-now-api -- ever-now-admin moderation-smoke` in the pod that serves the merged image. It screens a plainly clean bio with the deployment's own composed screen (one real call on its key) and requires `pass`, then sends the same screen with a key that is not a credential and requires `Unavailable`, an upstream answer, and the screen's alert line plus the gateway's line each logged once under the literal `ever_now.moderation`. Exit 1 names every reason. It captures its own events, so it proves this build's targets, not a log pipeline or an alert rule; it writes nothing and never runs in CI. Tested against a fake in `crates/cli/tests/moderation_smoke.rs`, with the moved-target cases in `crates/cli/src/moderation_smoke.rs` | spec 021 FR124 |
+| Post-deploy smoke | after every model-gateway change reaches an environment, run `kubectl exec -n <namespace> deploy/ever-now-api -- ever-now-admin moderation-smoke` in the pod that serves the merged image. It screens a plainly clean bio with the deployment's own composed screen (one real call on its key) and requires `pass`, then sends the same screen with a key that is not a credential and requires `Unavailable`, an upstream answer, and the screen's alert line plus the gateway's line each logged once under the literal `ever_now.moderation`. Exit 1 names every reason. While the account has no credit the first half stays `NOT PROVEN` even when the free model passes the bio, because that screen logs the `out_of_credit` alert: top the account up, then run it again. It captures its own events, so it proves this build's targets, not a log pipeline or an alert rule; it writes nothing and never runs in CI. Tested against a fake in `crates/cli/tests/moderation_smoke.rs`, with the moved-target cases in `crates/cli/src/moderation_smoke.rs` | spec 021 FR124 |
 | Plugins | **no `plugins` key is ever sent**, for either purpose: zero retention covers routing to endpoints, not OpenRouter's plugins | D85 §2, D107 |
-| Retries | **none inside the request path.** One screening call, then a verdict | a retry loop on a latency-sensitive pre-publication path turns one slow provider into a slow site; the hold is already the safe answer |
+| Retries | **none inside the request path.** One screening call, then a verdict; an account without credit is the one case with a second call, to the other model | a retry loop on a latency-sensitive pre-publication path turns one slow provider into a slow site; the hold is already the safe answer |
 | Client | `reqwest` with `rustls-tls`, `default-features = false` | `openssl` is banned by `deny.toml`; every transitive crate (`hyper`, `hyper-rustls`, `rustls`, `http`, `url`, `base64`) is already in `Cargo.lock` |
 
 ⚖️ **The live check — and this is the row D85 §2 exists to protect.** The live check is
@@ -599,7 +601,7 @@ the deadline holds clean content.
 **D85 §1's sub-processor disclosure.** The ruling is not optional: *"OpenRouter **and** the
 upstream provider are sub-processors of user-submitted content … Both must be named in the Privacy
 Policy and in the central sub-processor registry."* The served page,
-`apps/web/src/routes/privacy.tsx`, names both in §4: a screening gate makes *"nothing else is shared
+`apps/web/src/routes/privacy.tsx`, names OpenRouter and the provider behind each model in §4: a screening gate makes *"nothing else is shared
 with any third party"* false the moment `OPENROUTER_API_KEY` is set in an environment carrying real
 user content.
 
@@ -934,6 +936,7 @@ malformed JSON, and a hang).
 | The retention setting is sent (D85 §2) | the fake server records the deny-data-collection field on the request | a fixture with the field stripped fails the assertion — the checker's self-test |
 | Priority and SLA (D85 §c) | a §3.1/§3.2/§3.8/§3.9 category -> `priority 0`, `due_at = +24 h` | a §3.5 category -> `priority 1`, no 24 h due |
 | The model is fixed | the request body names `openai/gpt-5.6-luna` | a request naming another model fails the assertion |
+| Without credit the free model decides (D131) | a 402 for the first model, a `pass` from `z-ai/glm-5.3:free` -> published, and the screen row names the free model | a `fail` from the free model holds; any other failure of the first model never reaches it |
 | Approve publishes; reject does not | approve -> the content renders | reject -> still held, with the reason recorded |
 
 ### 8.4 End-to-end (constitution VII makes these mandatory for trust flows)

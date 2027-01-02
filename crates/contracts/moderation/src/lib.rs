@@ -640,6 +640,16 @@ pub trait PolicySource: Send + Sync + core::fmt::Debug {
     fn embargoed_regions(&self) -> &[String];
 }
 
+/// A verdict, and the model it came from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Screened {
+    /// What the screen decided.
+    pub verdict: Verdict,
+    /// The model asked last, which is the one that answered when there is an answer. `None` from a
+    /// screen that has no model to name.
+    pub model: Option<&'static str>,
+}
+
 /// Screen one submission.
 ///
 /// Returns a [`Verdict`] and not a `Result`, by the same argument as [`screen_or_hold`]: an
@@ -649,6 +659,15 @@ pub trait PolicySource: Send + Sync + core::fmt::Debug {
 pub trait ModerationScreen: Send + Sync + core::fmt::Debug {
     /// The verdict for this submission. Never fails; a failure **is** a verdict.
     async fn screen(&self, request: &ScreenRequest) -> Verdict;
+
+    /// The same verdict, with the model to record beside it. A screen that can ask more than one
+    /// model overrides this, so the record never names a model that did not decide.
+    async fn screen_with_model(&self, request: &ScreenRequest) -> Screened {
+        Screened {
+            verdict: self.screen(request).await,
+            model: None,
+        }
+    }
 }
 
 /// Screen, or hold — the entry point every submitting surface calls.
@@ -659,11 +678,14 @@ pub trait ModerationScreen: Send + Sync + core::fmt::Debug {
 pub async fn screen_or_hold(
     screen: Option<&dyn ModerationScreen>,
     request: &ScreenRequest,
-) -> Verdict {
+) -> Screened {
     match screen {
-        Some(screen) => screen.screen(request).await,
-        None => Verdict::Unavailable {
-            class: FailureClass::Unconfigured,
+        Some(screen) => screen.screen_with_model(request).await,
+        None => Screened {
+            verdict: Verdict::Unavailable {
+                class: FailureClass::Unconfigured,
+            },
+            model: None,
         },
     }
 }
@@ -708,7 +730,7 @@ mod tests {
     #[tokio::test]
     async fn no_screen_configured_holds_rather_than_publishing() {
         let request = ScreenRequest::new(Surface::ProfileBio, "account", "a", "hello");
-        let verdict = screen_or_hold(None, &request).await;
+        let verdict = screen_or_hold(None, &request).await.verdict;
         assert_eq!(
             verdict,
             Verdict::Unavailable {
@@ -720,7 +742,9 @@ mod tests {
         // The control: the same function with a screen that passes DOES publish, so the assertion
         // above is about the missing screen rather than about `screen_or_hold` refusing everything.
         let fake = super::fake::FixedScreen::pass();
-        assert!(screen_or_hold(Some(&fake), &request).await.publishes());
+        let screened = screen_or_hold(Some(&fake), &request).await;
+        assert!(screened.verdict.publishes());
+        assert_eq!(screened.model, None, "a screen without a model names none");
     }
 
     #[test]

@@ -1011,12 +1011,13 @@ list is for handles only).
 
 - **§a** Screening is a strict hold. Text that fails or is unsure stays unpublished until a person
   decides.
-- **§b** One fixed model, reached through OpenRouter, does the screening. It sits behind a plugin,
+- **§b** One fixed model, reached through OpenRouter, does the screening, and one fixed free model
+  does it while the account has no credit ([D131](#d131)). It sits behind a plugin,
   and the policy text is sent as a cached prefix. The numbered points below belong to this section,
   so `D85 (b).3` is §3.
 - **§c** Content that is clearly illegal is removed within 24 hours. Everything else is handled as
   soon as possible.
-- **§1** OpenRouter and the provider that serves the model are named as sub-processors.
+- **§1** OpenRouter and every provider that serves a screening model are named as sub-processors.
 - **§2** Zero retention and no training on the content are configured, and a command that can be run
   again verifies them.
 - **§3** A screening error is a fourth state beside pass, fail and unsure. It holds the content and
@@ -1025,7 +1026,7 @@ list is for handles only).
 - **§5** Evidence in a dispute is not screened.
 - **§6** This ruling covers the moderation model only. D104 covers the assistant's models.
 
-Amends [D14](#d14).
+Amends [D14](#d14). Amended by [D131](#d131) (the free model without credit).
 
 <a id="d86"></a>
 ## D86 — Contact between buyer and seller
@@ -1743,3 +1744,19 @@ The boards show who paid or earned a place. A visitor also needs to see everyone
   bought or earned: the boards stay the only ranked lists.
 - **§3** It is linked from the Buy menu, and the home page shows the first few under the board.
 - **Constraint** The home board, its two sections and its order are unchanged ([D114](#d114)).
+
+<a id="d131"></a>
+## D131 — Screening without credit
+
+An empty model account must not stop everyone from claiming a name or publishing a profile.
+
+- **§1** When the paid screening model is refused because the account has no credit left, one fixed
+  free model screens the text instead.
+- **§2** The free model gets the same policy, the same text and the same zero-retention and no-training
+  filters, inside the same wait. The record names the model that decided.
+- **§3** Only an empty account leads to the free model. Any other failure of the paid model holds, and so
+  does a free model that cannot answer.
+- **§4** Every screen without credit raises the alert, so the account is topped up. The free model is weaker
+  and its calls are limited per day: it bridges a gap and does not replace the paid one.
+
+Amends [D85](#d85) §b (one model).

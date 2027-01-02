@@ -76,7 +76,7 @@ export default function PrivacyPage() {
 
       <h1>Privacy</h1>
       <p class="version-line" id="v1">
-        Version 1 (draft), 2027-01-01
+        Version 1 (draft), 2027-01-03
       </p>
 
       <H2 s={S["what-we-store"]}>1. What we store</H2>
@@ -121,12 +121,13 @@ export default function PrivacyPage() {
         feedback text.
       </p>
       <p>
-        That screening is performed by a model, so the submitted text is sent to two sub-processors:{" "}
+        That screening is performed by a model, so the submitted text is sent to sub-processors:{" "}
         <strong>OpenRouter</strong>, the gateway that routes the request, and{" "}
-        <strong>OpenAI</strong>, the upstream provider that answers it. Both are in the United
+        <strong>OpenAI</strong>, the upstream provider that answers it. When OpenAI's model is not
+        available to us, <strong>Decart</strong> answers it instead. All three are in the United
         States. The request is sent with zero-retention and no-training flags where the gateway
         supports them, and what is sent is the submitted text itself, not your account, your contact
-        address or your money records. A profile picture is not screened: it is sent to neither of
+        address or your money records. A profile picture is not screened: it is sent to none of
         them, and it is published as you add it.
       </p>
       <p>
