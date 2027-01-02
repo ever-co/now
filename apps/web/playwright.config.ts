@@ -29,7 +29,9 @@ export default defineConfig({
   // market's -- landing on a different test each run. Matching the core count is what makes the
   // suite's `retries: 0` honest there. A developer's machine keeps four.
   workers: process.env.CI ? 2 : 4,
-  timeout: 30_000,
+  // A limit against a test that hangs, not a speed budget: those are measured on their own. A busy CI
+  // machine needs longer for the same steps, so it gets the minute the staff desk's suite has.
+  timeout: process.env.CI ? 60_000 : 30_000,
   expect: {
     // SSE latency budget: outbox dispatcher polls at 250 ms + stream flush window 250 ms.
     // 10 s is generous headroom over that, not a sleep — expect() returns the moment it passes.
