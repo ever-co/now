@@ -60,13 +60,7 @@ export const PRODUCTS: readonly Product[] = [
     "Translation management for teams",
     "#091E0B",
   ),
-  product(
-    "one",
-    "Ever One",
-    "https://one.ever.co",
-    "The open platform under Ever apps",
-    "#1E210F",
-  ),
+  product("one", "Ever One", "https://one.ever.co", "The open platform under Ever apps", "#1E210F"),
   product("ops", "Ever Ops", "https://ops.ever.co", "Run AI agents and teams", "#100223"),
   product(
     "pay",
