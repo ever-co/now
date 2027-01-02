@@ -29,7 +29,7 @@ import { Route, Router } from "@solidjs/router";
 import type { Component } from "solid-js";
 import { getAssets, type RequestEvent, renderToString } from "solid-js/web";
 import { provideRequestEvent } from "solid-js/web/storage";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import NotFoundPage from "./routes/[...notfound]";
 import AboutPage from "./routes/about";
 import ActivatePage from "./routes/activate";
@@ -142,6 +142,10 @@ const HEADS = Object.entries(PAGES).map(([path, Page]) => ({ path, head: headOf(
 const titleOf = (head: string) => /<title[^>]*>([^<]*)<\/title>/.exec(head)?.[1] ?? "";
 const descriptionOf = (head: string) =>
   /<meta[^>]*name="description"[^>]*content="([^"]*)"/.exec(head)?.[1] ?? "";
+
+// A page's server functions import their modules when they are called, and a synchronous render does not
+// wait for them. On a busy machine such an import can outlive this file, which fails the whole run.
+afterAll(() => vi.dynamicImportSettled());
 
 describe("every prose route", () => {
   it("was actually rendered — the control for every absence below", () => {
