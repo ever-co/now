@@ -53,6 +53,7 @@ const ENTRIES = [
     budget: 2304,
   },
   { src: "counters.js", out: "counters.js", who: "/about — the counter strip" },
+  { src: "hire.js", out: "hire.js", who: "/hire, the list of everyone for hire", budget: 1024 },
   // The frame's controls on every page: the theme, the menu drawer, fetching the app launcher.
   // Every page loads it, so it carries its own, smaller budget: half the patcher's, because a
   // frame that needed more script than the live board it frames would have its priorities inverted.

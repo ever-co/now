@@ -25,6 +25,7 @@ import { isReservedHandle } from "~/reserved";
 import type { AnyMarket } from "~/server/market";
 
 import "./profile.css";
+import "../provider/sellers.css";
 import { SharePanel } from "~/share-panel";
 import { profilePath, siteHost, siteUrl } from "~/site-origin";
 import NotFound from "./[...notfound]";
@@ -322,6 +323,14 @@ export default function SellerMarket(props: { params: { handle: string } }) {
   });
 
   /**
+   * The provider read has ANSWERED, and the answer is no. While it is still on its way `provider()`
+   * is `undefined`, and a branch rendered for that moment leaves its head tags behind when the
+   * provider's page replaces it: `@solidjs/meta` adds a `robots` tag on the server and never takes
+   * one back, so a provider's page was sent with the claimed page's `noindex`.
+   */
+  const noProvider = () => provider() === null;
+
+  /**
    * The QR for this page, resolved server-side so the panel's markup is whole in the first byte.
    *
    * `deferStream`, like its three siblings, and the reason is not politeness — it is that this
@@ -506,7 +515,7 @@ export default function SellerMarket(props: { params: { handle: string } }) {
           a listing is a real seller who is not selling, never inventory.
         */}
           {/*
-          `!provider()`: a provider's page is somebody's, whatever the handle-state read said. That
+          `noProvider()`: a provider's page is somebody's, whatever the handle-state read said. That
           read answers "available" when it FAILS (see `~/server/handles`), and without this guard
           a failed read rendered this wall — and its 404 — together with the provider's page.
         */}
@@ -514,7 +523,7 @@ export default function SellerMarket(props: { params: { handle: string } }) {
             when={
               market() === null &&
               profile() === null &&
-              !provider() &&
+              noProvider() &&
               handleState() !== "held" &&
               handleState() !== "retired"
             }
@@ -586,7 +595,7 @@ export default function SellerMarket(props: { params: { handle: string } }) {
           </Show>
           <Show
             when={
-              market() === null && profile() === null && !provider() && handleState() === "held"
+              market() === null && profile() === null && noProvider() && handleState() === "held"
             }
           >
             <div class="market-404" data-handle-held={handle()}>

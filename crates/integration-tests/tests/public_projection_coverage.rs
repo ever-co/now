@@ -311,6 +311,20 @@ fn phase_b_s_types_publish_what_fr_021_allows_and_nothing_else() {
         !projection.withholds(LISTING_UPDATED, &change),
         "a public term moved"
     );
+    // How it is sold and the hourly price are on the public profile too: a change of one of them
+    // alone is news to a page that shows it (spec 050).
+    for name in ["mode", "list_price_minor"] {
+        let mut price_only = change.clone();
+        price_only["changed"] = serde_json::json!([name]);
+        assert!(
+            !projection.withholds(LISTING_UPDATED, &price_only),
+            "a change of `{name}` alone would never reach an open page"
+        );
+        assert_eq!(
+            projection.project(LISTING_UPDATED, &price_only)["changed"],
+            serde_json::json!([name])
+        );
+    }
     // A floor reset recorded and nothing else: no public term moved, so the public stream carries
     // nothing for it at all — even the name would say a lower price is waiting.
     let mut reset_only = change.clone();

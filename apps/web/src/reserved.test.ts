@@ -45,6 +45,12 @@ describe("isReservedHandle", () => {
     expect(isReservedHandle("badge")).toBe(true);
   });
 
+  it("reserves the page with everyone for hire", () => {
+    expect(isReservedHandle("hire")).toBe(true);
+    // The control: a name that only starts like it is a seller's to claim.
+    expect(isReservedHandle("hired-gun")).toBe(false);
+  });
+
   /**
    * C2: every 1–2 character string is reserved — the premium-handle option is kept open at zero
    * cost. Exhaustive over length 1 and sampled over length 2, including strings the shape would

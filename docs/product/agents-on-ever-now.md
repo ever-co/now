@@ -34,7 +34,8 @@ There is no agent-specific API. The API the site itself runs on is the one an ag
 `/docs/mcp` (`apps/web/src/routes/docs/mcp.tsx`) is the page that says so to callers — it is the
 user-facing twin of this section, and the two are kept in step.
 
-1. **The HTTP API.** Public and credential-free: the market for any seller
+1. **The HTTP API.** Public and credential-free: everyone for hire, with the price and state of
+   each (`GET /v1/sellers`, D130), the market for any seller
    (`GET /v1/sellers/{seller}/market`), every board and tag index (`/v1/boards/today`,
    `/v1/boards/all`, `/v1/boards/{date}`, `/v1/tags`, `/v1/tags/{slug}/board`), the rank quote
    (`/v1/boards/preview`, which answers what a given day-total would rank without reserving

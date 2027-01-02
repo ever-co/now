@@ -249,7 +249,7 @@ describe("one seller's row", () => {
   it("shows the picture when there is one and the name's initial when there is not", () => {
     const page = mount(PROVIDER);
     const picture = row(page, "mara-l")?.querySelector("img");
-    expect(picture?.getAttribute("src")).toBe("/v1/avatars/mara-l?v=3");
+    expect(picture?.getAttribute("src")).toBe("/v1/avatars/mara-l?v=3&size=96");
     expect(picture?.getAttribute("alt")).toBe("");
     expect(picture?.getAttribute("loading")).toBe("lazy");
     expect(row(page, "quill-archer")?.querySelector("img")).toBeNull();

@@ -28,6 +28,20 @@ test("a workspace opened in the console shows its accounts, and a console edit i
   const workspaceId = new URL(page.url()).searchParams.get("w");
   expect(workspaceId, "the console lands on the workspace it opened").toBeTruthy();
 
+  // Back from the payment rail's form, or from a link of its that had expired: each says so, and
+  // leads to the payees. The page without either is the control.
+  await expect(page.getByTestId("workspace-payee-returned")).toHaveCount(0);
+  for (const [parameter, notice] of [
+    ["return", "workspace-payee-returned"],
+    ["refresh", "workspace-payee-refresh"],
+  ]) {
+    await page.goto(`/dashboard/workspace?w=${workspaceId}&${parameter}=1`);
+    await expect(page.getByTestId(notice ?? "")).toBeVisible();
+    await expect(page.getByTestId("workspace-overview")).toContainText(`Console ${person}`);
+    await expect(page.getByTestId("workspace-payees")).toBeVisible();
+  }
+  await page.goto(`/dashboard/workspace?w=${workspaceId}`);
+
   // An account the workspace owns, created through the API as an Ever Ops would — here with the
   // owner's session, which the route accepts like a credential with `accounts.write`.
   const handle = uniqueHandle("wsagent");

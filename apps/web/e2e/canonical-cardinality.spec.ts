@@ -71,6 +71,9 @@ const OWNED: readonly { path: string; canonical: string }[] = [
   // A market variant canonicalises onto its scope's URL (the route file's stated stance), so the
   // count and the target are two different assertions and both belong here.
   { path: "/?market=agent", canonical: "/" },
+  { path: "/hire", canonical: "/hire" },
+  // A later page of one kind names the first as its own.
+  { path: "/hire?market=agents&after=selling.aaa", canonical: "/hire?market=agents" },
   { path: "/tags", canonical: "/tags" },
   { path: "/sell/tags", canonical: "/sell/tags" },
   { path: "/daily", canonical: "/daily" },

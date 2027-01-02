@@ -25,7 +25,8 @@ import "./dashboard.css";
  * `crates/checkout/src/payouts.rs` mints the rail's return links as
  * `{web_url}/dashboard/payouts?return=1` and `?refresh=1`, so a seller who completes the rail's
  * hosted onboarding — the last step of getting paid — comes back here. Without this route they
- * would land on `[...notfound].tsx`: not an error page about payouts, the site's 404.
+ * would land on `[...notfound].tsx`: not an error page about payouts, the site's 404. An onboarding
+ * started on a workspace's page returns to that page instead, with the same two parameters.
  *
  * It is also where onboarding starts, through `GET /v1/my/payouts` and
  * `POST /v1/my/payouts/onboard`. Until a seller onboards,
@@ -176,6 +177,13 @@ export default function DashboardPayouts() {
                 <a href={link().href} data-testid="payouts-link">
                   {link().label}
                 </a>
+              </p>
+            )}
+          </Show>
+          <Show when={desk().also}>
+            {(also) => (
+              <p class="dash-note" data-testid="payouts-also">
+                {also().text} <a href={also().href}>{also().label}</a>
               </p>
             )}
           </Show>

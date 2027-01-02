@@ -13,6 +13,7 @@ const COLUMNS: readonly { readonly title: string; readonly links: readonly FootL
   {
     title: "Market",
     links: [
+      ["Hire", "/hire"],
       ["Today", "/today"],
       ["All-time", "/?scope=all"],
       ["Daily", "/daily"],

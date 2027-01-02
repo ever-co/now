@@ -843,3 +843,7 @@ p.dash-quiet {
 .dash-panel + p.dash-note {
   margin-top: var(--space-4);
 }
+/* A refusal under a form, and not against its last field. */
+.dash-form + .dash-error {
+  margin-top: var(--space-3);
+}

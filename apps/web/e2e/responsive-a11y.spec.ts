@@ -74,6 +74,7 @@ const PUBLIC_ROUTES = [
   "/",
   "/today",
   "/search?q=design",
+  "/hire",
   "/tags",
   "/daily",
   "/stats",
@@ -785,6 +786,7 @@ test.describe("axe at phone width", () => {
 
   for (const route of [
     "/",
+    "/hire",
     "/tags",
     "/stats",
     "/pricing",

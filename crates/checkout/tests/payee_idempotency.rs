@@ -557,17 +557,9 @@ async fn start_as(
     contact: &str,
     country: &str,
 ) -> std::result::Result<(String, OffsetDateTime), OnboardRefusal> {
-    onboard(
-        pool,
-        deps,
-        ACCOUNT,
-        handle,
-        contact,
-        country,
-        OffsetDateTime::now_utc(),
-    )
-    .await
-    .expect("storage is fine; the rail's answer is the thing under test")
+    onboard(pool, deps, ACCOUNT, handle, contact, country)
+        .await
+        .expect("storage is fine; the rail's answer is the thing under test")
 }
 
 /// The control: the fake rail really does enforce Stripe's rule.

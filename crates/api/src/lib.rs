@@ -51,6 +51,7 @@ pub mod roster;
 pub mod search;
 pub mod seller_kind;
 pub mod seller_workspace;
+pub mod sellers;
 pub mod settings;
 pub mod sign_in;
 pub mod slots;
@@ -976,6 +977,9 @@ pub fn router(state: AppState) -> Router {
         // A provider's page (spec 046): the sellers a public workspace lists, each as its own
         // profile states it. Public and credential-free, like the profile it links to.
         .route("/v1/providers/{handle}", get(providers::provider))
+        // Everyone for hire (spec 050): the market's sellers, whoever owns them, in an order nobody
+        // can buy. The boards above are the ranked lists.
+        .route("/v1/sellers", get(sellers::sellers))
         // The revealed reviews about one seller (D5). Public, because a track record a buyer
         // cannot read is not a track record.
         .route("/v1/profiles/{handle}/feedback", get(feedback::public))
