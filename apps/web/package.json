@@ -22,7 +22,7 @@
     "e2e:checkout": "playwright test --config playwright.checkout.config.ts"
   },
   "dependencies": {
-    "@ever-co/ui": "https://github.com/ever-co/ui/archive/refs/tags/v0.2.3.tar.gz",
+    "@ever-co/ui": "https://github.com/ever-co/ui/archive/refs/tags/v0.2.4.tar.gz",
     "@solidjs/meta": "^0.29.8",
     "@solidjs/router": "^1.0.3",
     "@solidjs/start": "^2.2.5",

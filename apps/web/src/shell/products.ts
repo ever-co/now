@@ -35,7 +35,13 @@ export const PRODUCTS: readonly Product[] = [
     "One account for every Ever app",
     "#000000",
   ),
-  product("si", "Ever SI", "https://ever.si", "Shared intelligence for companies", "#000B2F", true),
+  product(
+    "si",
+    "Ever SI",
+    "https://ever.co/#start",
+    "Answers and apps for your business",
+    "#000B2F",
+  ),
   product(
     "works",
     "Ever Works",
@@ -60,16 +66,14 @@ export const PRODUCTS: readonly Product[] = [
     "https://one.ever.co",
     "The open platform under Ever apps",
     "#1E210F",
-    true,
   ),
-  product("ops", "Ever Ops", "https://ops.ever.co", "Run AI agents and teams", "#100223", true),
+  product("ops", "Ever Ops", "https://ops.ever.co", "Run AI agents and teams", "#100223"),
   product(
     "pay",
     "Ever Pay",
     "https://pay.ever.co",
     "Payments that stream by the second",
     "#00261E",
-    true,
   ),
   product(
     "fire",
@@ -77,7 +81,6 @@ export const PRODUCTS: readonly Product[] = [
     "https://fire.ever.co",
     "Local AI, tuned to your machine",
     "#00182B",
-    true,
   ),
   product(
     "pinler",
